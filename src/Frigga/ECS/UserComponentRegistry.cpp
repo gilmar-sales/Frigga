@@ -144,14 +144,18 @@ namespace FRIGGA_NAMESPACE
     {
         std::lock_guard lock(mMutex);
         mDeferred.clear();
+        ++mDeferredGeneration;
     }
 
     std::size_t UserComponentRegistry::ApplyDeferred(fr::Registry &registry)
     {
         std::vector<UserComponentSnapshotEntry> pending;
+        std::uint64_t generation = 0;
         {
             std::lock_guard lock(mMutex);
-            pending = mDeferred;
+            pending = std::move(mDeferred);
+            mDeferred.clear();
+            generation = mDeferredGeneration;
         }
 
         if(pending.empty())
@@ -182,7 +186,21 @@ namespace FRIGGA_NAMESPACE
 
         {
             std::lock_guard lock(mMutex);
-            mDeferred = std::move(remaining);
+            if(generation == mDeferredGeneration)
+            {
+                for(auto &entry : remaining)
+                {
+                    const auto existing = std::ranges::find_if(
+                        mDeferred, [&](const UserComponentSnapshotEntry &queued) {
+                            return queued.entity == entry.entity &&
+                                   queued.instance.typeId == entry.instance.typeId;
+                        });
+                    if(existing == mDeferred.end())
+                    {
+                        mDeferred.push_back(std::move(entry));
+                    }
+                }
+            }
         }
         return applied;
     }

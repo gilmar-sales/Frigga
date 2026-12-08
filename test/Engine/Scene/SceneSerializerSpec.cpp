@@ -35,6 +35,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <latch>
+#include <thread>
 #include <filesystem>
 #include <glm/glm.hpp>
 #include <string>
@@ -649,6 +651,38 @@ TEST_F(SceneSerializerSpec, DeferredUserComponents_ApplyWhenTypesRegister)
             EXPECT_NEAR(comp.max, 100.0f, kEpsilon);
         });
     EXPECT_TRUE(found);
+}
+
+TEST_F(SceneSerializerSpec, ClearDeferredDuringApplyDoesNotRestoreStaleEntries)
+{
+    std::latch applyStarted(1);
+    std::latch allowApplyToFinish(1);
+    fg::RuntimeComponentOps ops{};
+    ops.typeId = "Blocking";
+    ops.addDefault = [](fr::Registry &, fr::Entity) {};
+    ops.remove = [](fr::Registry &, fr::Entity) {};
+    ops.has = [](fr::Registry &, fr::Entity) { return false; };
+    ops.toInstance = [](fr::Registry &, fr::Entity, fg::UserComponentInstance &) { return false; };
+    ops.fromInstance = [&](fr::Registry &, fr::Entity, const fg::UserComponentInstance &) {
+        applyStarted.count_down();
+        allowApplyToFinish.wait();
+    };
+    ops.forEachEntity = [](fr::Registry &, const std::function<void(fr::Entity)> &) {};
+    ops.removeFromAllEntities = [](fr::Registry &) {};
+    ops.unregisterFromFreyr = [](fr::Registry &) { return true; };
+    mUserComponents->Register(std::move(ops));
+    mUserComponents->EnqueueDeferred(1, fg::UserComponentInstance{.typeId = "Blocking"});
+    mUserComponents->EnqueueDeferred(2, fg::UserComponentInstance{.typeId = "Unregistered"});
+
+    std::size_t applied = 0;
+    std::thread worker([&] { applied = mUserComponents->ApplyDeferred(*mRegistry); });
+    applyStarted.wait();
+    mUserComponents->ClearDeferred();
+    allowApplyToFinish.count_down();
+    worker.join();
+
+    EXPECT_EQ(applied, 1u);
+    EXPECT_TRUE(mUserComponents->GetDeferred().empty());
 }
 
 TEST_F(SceneSerializerSpec, ClearEntities_DropsDeferredUserComponents)

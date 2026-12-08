@@ -108,6 +108,7 @@ namespace FRIGGA_NAMESPACE
         std::unordered_map<std::string, RuntimeComponentOps> mTypes;
         std::vector<std::string> mOrder;
         std::vector<UserComponentSnapshotEntry> mDeferred;
+        std::uint64_t mDeferredGeneration = 0;
         mutable std::vector<RuntimeComponentOps> mOrderedCache;
         mutable bool mOrderedCacheDirty = true;
     };

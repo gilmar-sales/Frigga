@@ -99,6 +99,19 @@ class McpServerTests(unittest.TestCase):
 
 
 class EditorRpcReconnectTests(unittest.TestCase):
+    def test_mutation_is_not_retried_after_response_timeout(self):
+        rpc = EditorRpc(Path("/tmp/frigga-mcp-test.endpoint"), timeout=1.0)
+        rpc.sock = MagicMock()
+        sent = []
+        rpc._send = sent.append
+        rpc._read = MagicMock(side_effect=TimeoutError("response timed out"))
+        rpc.close = MagicMock()
+
+        with self.assertRaises(RuntimeError):
+            rpc.call("scene.create", {"name": "Example"})
+
+        self.assertEqual(len(sent), 1)
+
     def test_call_reconnects_after_connection_drop(self):
         rpc = EditorRpc(Path("/tmp/frigga-mcp-test.endpoint"), timeout=1.0)
         rpc.sock = MagicMock()
