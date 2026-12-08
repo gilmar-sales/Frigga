@@ -27,6 +27,7 @@ MaterialPropertiesLayer::MaterialPropertiesLayer(
 
 void MaterialPropertiesLayer::onUpdate()
 {
+    mFileDialog.Poll(mAssets->CatalogGeneration());
     processPendingTextureImport();
 }
 
@@ -93,49 +94,41 @@ void MaterialPropertiesLayer::onGui()
 
 void MaterialPropertiesLayer::requestTextureImport(EditorMaterialUi::TextureSlot slot)
 {
-    {
-        std::lock_guard lock(mDialogMutex);
-        mPendingTextureSlot    = slot;
-        mHasPendingTextureSlot = true;
-        mPendingTexturePath.reset();
-    }
+    if(mFileDialog.Busy()) return;
+    mPendingTextureSlot    = slot;
+    mPendingMaterialId     = mMaterialSelection->Get();
+    mHasPendingTextureSlot = true;
+    mPendingTexturePath.reset();
 
-    SDL_ShowOpenFileDialog(onTextureDialog, this,
-                           static_cast<SDL_Window *>(mWindow->NativeWindow()), kTextureFilters,
-                           static_cast<int>(std::size(kTextureFilters)), nullptr, false);
+    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     kTextureFilters, {}, mAssets->CatalogGeneration(), onTextureDialog, this);
 }
 
-void MaterialPropertiesLayer::onTextureDialog(void *userdata, const char *const *filelist, int)
+void MaterialPropertiesLayer::onTextureDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<MaterialPropertiesLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
-        std::lock_guard lock(self->mDialogMutex);
         self->mHasPendingTextureSlot = false;
         return;
     }
 
-    std::lock_guard lock(self->mDialogMutex);
-    self->mPendingTexturePath = filelist[0];
+    self->mPendingTexturePath = path;
 }
 
 void MaterialPropertiesLayer::processPendingTextureImport()
 {
-    EditorMaterialUi::TextureSlot slot = EditorMaterialUi::TextureSlot::Albedo;
-    std::filesystem::path path;
+    if(!mHasPendingTextureSlot || !mPendingTexturePath)
     {
-        std::lock_guard lock(mDialogMutex);
-        if(!mHasPendingTextureSlot || !mPendingTexturePath)
-        {
-            return;
-        }
-        slot                     = mPendingTextureSlot;
-        path                     = *mPendingTexturePath;
-        mHasPendingTextureSlot   = false;
-        mPendingTexturePath.reset();
+        return;
     }
+    const auto slot        = mPendingTextureSlot;
+    const auto path        = std::move(*mPendingTexturePath);
+    mHasPendingTextureSlot = false;
+    mPendingTexturePath.reset();
 
-    if(mSimulation->IsPlaying() || !mMaterialSelection->HasSelection())
+    if(mSimulation->IsPlaying() || !mMaterialSelection->HasSelection() ||
+       mMaterialSelection->Get() != mPendingMaterialId)
     {
         return;
     }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Editor/App/EditorFileDialog.hpp"
+
 #include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Editor/Ui/MaterialInspector.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
@@ -10,7 +12,6 @@
 #include <Frigga/Core/Layer.hpp>
 
 #include <filesystem>
-#include <mutex>
 #include <optional>
 
 class MaterialPropertiesLayer: public fg::Layer
@@ -29,7 +30,7 @@ class MaterialPropertiesLayer: public fg::Layer
   private:
     void requestTextureImport(EditorMaterialUi::TextureSlot slot);
     void processPendingTextureImport();
-    static void onTextureDialog(void *userdata, const char *const *filelist, int filter);
+    static void onTextureDialog(void *userdata, const std::filesystem::path &path);
 
     skr::Arc<fg::AssetRegistry> mAssets;
     skr::Arc<fg::PrimitiveMeshFactory> mPrimitives;
@@ -37,8 +38,9 @@ class MaterialPropertiesLayer: public fg::Layer
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fra::Window> mWindow;
 
-    std::mutex mDialogMutex;
+    EditorFileDialog mFileDialog;
     EditorMaterialUi::TextureSlot mPendingTextureSlot = EditorMaterialUi::TextureSlot::Albedo;
+    std::uint32_t mPendingMaterialId                  = MaterialSelectionContext::Invalid;
     bool mHasPendingTextureSlot                       = false;
     std::optional<std::filesystem::path> mPendingTexturePath;
 };

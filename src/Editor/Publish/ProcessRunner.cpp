@@ -1,8 +1,12 @@
 #include "ProcessRunner.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
+#include <memory>
+#include <span>
 #include <string>
 
 #include "../Project/DecimalParse.hpp"
@@ -13,6 +17,10 @@
 #endif
 #include <windows.h>
 #else
+#include <cerrno>
+#include <csignal>
+#include <fcntl.h>
+#include <poll.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -116,13 +124,12 @@ namespace publish
     ProcessResult IProcessRunner::Run(const ProcessOptions &options,
                                       const std::function<void(std::string_view)> &onLine)
     {
+        if(options.stop.stop_requested()) return {};
         const auto begin = std::chrono::steady_clock::now();
         ProcessResult result;
         result.started = true;
-        std::string pending;
         const int code = Run(options.command, [&](std::string_view line) {
             AppendCapped(result.output, result.truncated, options.maxOutputBytes, line);
-            pending.append(line);
             if(onLine)
             {
                 onLine(line);
@@ -145,6 +152,48 @@ namespace publish
 #ifdef _WIN32
     namespace
     {
+        struct CloseWinHandle
+        {
+            void operator()(HANDLE handle) const
+            {
+                CloseHandle(handle);
+            }
+        };
+        using WinHandle = std::unique_ptr<void, CloseWinHandle>;
+
+        class ChildHandles
+        {
+          public:
+            ChildHandles()                                = default;
+            ChildHandles(const ChildHandles &)            = delete;
+            ChildHandles &operator=(const ChildHandles &) = delete;
+
+            ~ChildHandles()
+            {
+                if(mList) DeleteProcThreadAttributeList(mList);
+            }
+
+            LPPROC_THREAD_ATTRIBUTE_LIST Set(std::span<HANDLE> handles)
+            {
+                SIZE_T bytes = 0;
+                InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+                if(bytes == 0) return nullptr;
+                mStorage.resize(bytes);
+                auto *list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(mStorage.data());
+                if(!InitializeProcThreadAttributeList(list, 1, 0, &bytes)) return nullptr;
+                mList = list;
+                return UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                                 handles.data(), handles.size_bytes(), nullptr,
+                                                 nullptr)
+                           ? mList
+                           : nullptr;
+            }
+
+          private:
+            std::vector<std::byte> mStorage;
+            LPPROC_THREAD_ATTRIBUTE_LIST mList = nullptr;
+        };
+
         std::wstring ComSpec()
         {
             wchar_t buffer[MAX_PATH];
@@ -176,6 +225,20 @@ namespace publish
     {
         const auto begin = std::chrono::steady_clock::now();
         ProcessResult result;
+        if(options.stop.stop_requested()) return result;
+
+        WinHandle job;
+        if(options.stop.stop_possible())
+        {
+            job.reset(CreateJobObjectW(nullptr, nullptr));
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if(!job || !SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation,
+                                                &limits, sizeof(limits)))
+            {
+                return result;
+            }
+        }
 
         SECURITY_ATTRIBUTES sa {};
         sa.nLength              = sizeof(sa);
@@ -198,41 +261,60 @@ namespace publish
             result.started  = false;
             return result;
         }
-        // Parent must not inherit the read end, otherwise ReadFile never sees EOF.
-        SetHandleInformation(readPipe, HANDLE_FLAG_INHERIT, 0);
+        WinHandle readEnd(readPipe);
+        WinHandle writeEnd(writePipe);
+        if(!SetHandleInformation(readPipe, HANDLE_FLAG_INHERIT, 0)) return result;
 
-        HANDLE nulInput = CreateFileW(L"NUL", GENERIC_READ,
-                                      FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING,
-                                      FILE_ATTRIBUTE_NORMAL, nullptr);
+        const auto openNull = [&](DWORD access) {
+            const auto handle = CreateFileW(L"NUL", access, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            return WinHandle(handle == INVALID_HANDLE_VALUE ? nullptr : handle);
+        };
+        auto input = openNull(GENERIC_READ);
+        if(!input) return result;
+        WinHandle errorOutput;
+        if(!options.mergeStderr)
+        {
+            HANDLE inheritedError   = nullptr;
+            const auto parent       = GetCurrentProcess();
+            const auto stderrHandle = GetStdHandle(STD_ERROR_HANDLE);
+            if(stderrHandle && stderrHandle != INVALID_HANDLE_VALUE &&
+               DuplicateHandle(parent, stderrHandle, parent, &inheritedError, 0, TRUE,
+                               DUPLICATE_SAME_ACCESS))
+                errorOutput.reset(inheritedError);
+            else
+                errorOutput = openNull(GENERIC_WRITE);
+            if(!errorOutput) return result;
+        }
 
-        STARTUPINFOW si {};
-        si.cb         = sizeof(si);
-        si.dwFlags    = STARTF_USESTDHANDLES;
-        si.hStdOutput = writePipe;
-        si.hStdError  = options.mergeStderr ? writePipe : GetStdHandle(STD_ERROR_HANDLE);
-        si.hStdInput  = nulInput != INVALID_HANDLE_VALUE ? nulInput : nullptr;
+        STARTUPINFOEXW si{};
+        si.StartupInfo.cb         = sizeof(si);
+        si.StartupInfo.dwFlags    = STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdOutput = writePipe;
+        si.StartupInfo.hStdError  = options.mergeStderr ? writePipe : errorOutput.get();
+        si.StartupInfo.hStdInput  = input.get();
+        std::array handles{writePipe, input.get(), errorOutput.get()};
+        ChildHandles attributes;
+        si.lpAttributeList =
+            attributes.Set(std::span(handles).first(options.mergeStderr ? 2u : 3u));
+        if(!si.lpAttributeList) return result;
 
         std::wstring cmdLine = ShellCommandLine(options.command);
         const wchar_t *workDir =
             options.workDir.empty() ? nullptr : options.workDir.c_str();
 
         PROCESS_INFORMATION pi {};
-        DWORD flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT;
+        DWORD flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
         if(!options.hideWindow)
         {
             flags &= static_cast<DWORD>(~CREATE_NO_WINDOW);
         }
-        const BOOL spawned = CreateProcessW(nullptr, cmdLine.data(), nullptr, nullptr, TRUE,
-                                            flags, nullptr, workDir, &si, &pi);
-        // Parent closes its write end + NUL handle; child keeps its copies.
-        CloseHandle(writePipe);
-        if(nulInput != INVALID_HANDLE_VALUE && nulInput != nullptr)
-        {
-            CloseHandle(nulInput);
-        }
+        if(job) flags |= CREATE_SUSPENDED;
+        const BOOL spawned = CreateProcessW(nullptr, cmdLine.data(), nullptr, nullptr, TRUE, flags,
+                                            nullptr, workDir, &si.StartupInfo, &pi);
+        writeEnd.reset(); // Only the child keeps a writer open.
         if(!spawned)
         {
-            CloseHandle(readPipe);
             result.exitCode = -1;
             result.started  = false;
             const std::chrono::duration<double> elapsed =
@@ -240,16 +322,46 @@ namespace publish
             result.seconds = elapsed.count();
             return result;
         }
+        WinHandle process(pi.hProcess);
+        WinHandle thread(pi.hThread);
+        if(job && (!AssignProcessToJobObject(job.get(), process.get()) ||
+                   ResumeThread(thread.get()) == static_cast<DWORD>(-1)))
+        {
+            TerminateProcess(process.get(), 1);
+            WaitForSingleObject(process.get(), INFINITE);
+            return result;
+        }
         result.started = true;
-        CloseHandle(pi.hThread);
 
         std::string pending;
         std::array<char, 4096> buffer {};
-        DWORD bytesRead = 0;
-        while(ReadFile(readPipe, buffer.data(), static_cast<DWORD>(buffer.size()), &bytesRead,
-                       nullptr) &&
-              bytesRead > 0)
+        while(!options.stop.stop_requested())
         {
+            DWORD requested = static_cast<DWORD>(buffer.size());
+            if(job)
+            {
+                DWORD available = 0;
+                if(!PeekNamedPipe(readEnd.get(), nullptr, 0, nullptr, &available, nullptr)) break;
+                if(available == 0)
+                {
+                    if(WaitForSingleObject(process.get(), 25) != WAIT_TIMEOUT)
+                    {
+                        if(!PeekNamedPipe(readEnd.get(), nullptr, 0, nullptr, &available,
+                                          nullptr) ||
+                           available == 0)
+                            break;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
+                requested = (std::min)(requested, available);
+            }
+            DWORD bytesRead = 0;
+            if(!ReadFile(readEnd.get(), buffer.data(), requested, &bytesRead, nullptr) ||
+               bytesRead == 0)
+                break;
             EmitLines(pending, std::string_view(buffer.data(), bytesRead), onLine,
                       result.output, result.truncated, options.maxOutputBytes);
         }
@@ -259,18 +371,33 @@ namespace publish
             {
                 onLine(pending);
             }
-            AppendCapped(result.output, result.truncated, options.maxOutputBytes, pending);
-            pending.clear();
         }
-        CloseHandle(readPipe);
+        readEnd.reset();
 
-        WaitForSingleObject(pi.hProcess, INFINITE);
+        if(job)
+        {
+            while(!options.stop.stop_requested() &&
+                  WaitForSingleObject(process.get(), 25) == WAIT_TIMEOUT)
+            {
+            }
+            if(options.stop.stop_requested())
+            {
+                job.reset(); // Kills the shell and its descendants.
+                WaitForSingleObject(process.get(), INFINITE);
+                result.seconds =
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+                return result;
+            }
+        }
+        else
+        {
+            WaitForSingleObject(process.get(), INFINITE);
+        }
         DWORD code = 1;
-        if(!GetExitCodeProcess(pi.hProcess, &code))
+        if(!GetExitCodeProcess(process.get(), &code))
         {
             code = 1;
         }
-        CloseHandle(pi.hProcess);
 
         result.exitCode = static_cast<int>(code);
         const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - begin;
@@ -302,6 +429,53 @@ namespace publish
         return true;
     }
 #else
+    namespace
+    {
+        bool SpawnPipedShell(std::string &shell, int &reader, pid_t &child)
+        {
+            int ends[2];
+#if defined(__linux__)
+            if(pipe2(ends, O_CLOEXEC) != 0) return false;
+#else
+            if(pipe(ends) != 0) return false;
+            fcntl(ends[0], F_SETFD, FD_CLOEXEC);
+            fcntl(ends[1], F_SETFD, FD_CLOEXEC);
+#endif
+            reader           = ends[0];
+            const int writer = ends[1];
+
+            posix_spawn_file_actions_t actions;
+            posix_spawnattr_t attributes;
+            const int actionsError    = posix_spawn_file_actions_init(&actions);
+            const int attributesError = posix_spawnattr_init(&attributes);
+            bool success              = false;
+            if(!actionsError && !attributesError)
+            {
+                char shellPath[]   = "/bin/sh";
+                char shellOption[] = "-c";
+                char *argv[]       = {shellPath, shellOption, shell.data(), nullptr};
+                success = posix_spawn_file_actions_addclose(&actions, reader) == 0 &&
+                          posix_spawn_file_actions_adddup2(&actions, writer, STDOUT_FILENO) == 0 &&
+                          posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP) == 0 &&
+                          posix_spawnattr_setpgroup(&attributes, 0) == 0 &&
+                          posix_spawn(&child, shellPath, &actions, &attributes, argv, environ) == 0;
+            }
+            if(!actionsError) posix_spawn_file_actions_destroy(&actions);
+            if(!attributesError) posix_spawnattr_destroy(&attributes);
+            close(writer);
+            if(!success) close(reader);
+            return success;
+        }
+
+        void StopChild(pid_t child)
+        {
+            kill(-child, SIGKILL);
+            while(waitpid(child, nullptr, 0) < 0 && errno == EINTR)
+            {
+            }
+        }
+    } // namespace
+
     int SystemProcessRunner::Run(const std::string &command,
                                  const std::function<void(std::string_view)> &onLine)
     {
@@ -315,7 +489,6 @@ namespace publish
     {
         const auto begin = std::chrono::steady_clock::now();
         ProcessResult result;
-        result.started = true;
 
         std::string shell = options.command;
         if(!options.workDir.empty())
@@ -326,44 +499,54 @@ namespace publish
         {
             shell += " 2>&1";
         }
-        FILE *pipe = popen(shell.c_str(), "r");
-        if(!pipe)
-        {
-            result.exitCode = -1;
-            result.started  = false;
-            return result;
-        }
+        int reader  = -1;
+        pid_t child = -1;
+        if(options.stop.stop_requested() || !SpawnPipedShell(shell, reader, child)) return result;
+        result.started = true;
 
         std::string pending;
         std::array<char, 4096> buffer {};
-        while(fgets(buffer.data(), static_cast<int>(buffer.size()), pipe) != nullptr)
+        try
         {
-            EmitLines(pending, std::string_view(buffer.data()), onLine, result.output,
-                      result.truncated, options.maxOutputBytes);
-        }
-        if(!pending.empty())
-        {
-            if(onLine)
+            while(!options.stop.stop_requested())
             {
-                onLine(pending);
+                pollfd ready{reader, POLLIN, 0};
+                const int polled = poll(&ready, 1, 25);
+                if(polled == 0 || (polled < 0 && errno == EINTR)) continue;
+                if(polled < 0) break;
+                const auto count = read(reader, buffer.data(), buffer.size());
+                if(count < 0 && errno == EINTR) continue;
+                if(count <= 0) break;
+                EmitLines(pending, std::string_view(buffer.data(), static_cast<std::size_t>(count)),
+                          onLine, result.output, result.truncated, options.maxOutputBytes);
             }
-            AppendCapped(result.output, result.truncated, options.maxOutputBytes, pending);
+            if(!pending.empty() && onLine) onLine(pending);
         }
+        catch(...)
+        {
+            close(reader);
+            StopChild(child);
+            throw;
+        }
+        close(reader);
 
-        const int status = pclose(pipe);
-        if(status == -1)
+        int status   = 0;
+        pid_t waited = 0;
+        while(!options.stop.stop_requested())
         {
-            result.exitCode = -1;
-            result.started  = false;
+            waited = waitpid(child, &status, WNOHANG);
+            if(waited < 0 && errno == EINTR)
+            {
+                waited = 0;
+                continue;
+            }
+            if(waited != 0) break;
+            poll(nullptr, 0, 25);
         }
-        else if(WIFEXITED(status))
-        {
+        if(waited == 0)
+            StopChild(child);
+        else if(waited == child && WIFEXITED(status))
             result.exitCode = WEXITSTATUS(status);
-        }
-        else
-        {
-            result.exitCode = -1;
-        }
         const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - begin;
         result.seconds                              = elapsed.count();
         (void)ToUtf8(L"");

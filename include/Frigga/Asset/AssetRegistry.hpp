@@ -266,6 +266,10 @@ namespace FRIGGA_NAMESPACE
         /// This registry's resources root: the project `Resources/` while a project is
         /// open, otherwise `EngineResourcesRoot()`.
         [[nodiscard]] std::filesystem::path ResourcesRoot() const;
+        [[nodiscard]] std::uint64_t CatalogGeneration() const
+        {
+            return mCatalogGeneration;
+        }
 
         /// Point this registry's asset lookup at @p root (typically `{project}/Resources`).
         /// Empty @p root restores `EngineResourcesRoot()`. Flushes the manifest and drops
@@ -330,6 +334,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<IAudioEngine> mAudioEngine;
 
         std::filesystem::path mResourcesRoot = EngineResourcesRoot();
+        std::uint64_t mCatalogGeneration     = 0;
         PrefabCache           mPrefabCache;
 
         std::vector<ModelAsset> mModels;

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
+
 #include "Editor/Project/ProjectDescriptor.hpp"
 #include "Editor/Project/ModuleCatalog.hpp"
 #include "../Preferences/EditorPreferences.hpp"
@@ -97,6 +100,10 @@ class ProjectSession
     {
         return mProjectFile.has_value();
     }
+    [[nodiscard]] std::uint64_t ProjectGeneration() const
+    {
+        return mProjectGeneration;
+    }
     [[nodiscard]] const std::optional<std::filesystem::path> &GetProjectFile() const
     {
         return mProjectFile;
@@ -110,7 +117,7 @@ class ProjectSession
 
     [[nodiscard]] bool IsBuilding() const
     {
-        return mBuildRunning.load(std::memory_order_acquire);
+        return mBuildThread.joinable();
     }
     [[nodiscard]] ModuleBuildPhase GetBuildPhase() const;
     /// 0..1 when known from Ninja; otherwise an animated indeterminate value for UI.
@@ -190,9 +197,13 @@ class ProjectSession
     void ensureProjectGraphicsConfig(const std::filesystem::path &projectRoot);
     void bindProjectResources(const std::filesystem::path &projectRoot);
     void unbindProjectResources();
-    void joinBuildThread();
-    void runBuildJob(std::filesystem::path root, std::filesystem::path buildDir,
-                     std::string cmakeTarget, ProjectDescriptor engine);
+    bool canChangeProject();
+    int runBuildJob(std::stop_token stop, const std::filesystem::path &root,
+                    const std::filesystem::path &buildDir, const std::string &cmakeTarget,
+                    const ProjectDescriptor &engine);
+    bool startBuildJob(std::function<int(std::stop_token)> work);
+    void applyBuildResult();
+    bool reloadModule();
     void appendBuildLog(std::string_view line);
     void writeEditorSessionMarker();
     void clearEditorSessionMarker();
@@ -219,6 +230,7 @@ class ProjectSession
 
     EditorSessionMode mMode = EditorSessionMode::Home;
     std::optional<std::filesystem::path> mProjectFile;
+    std::uint64_t mProjectGeneration = 0;
     std::optional<std::filesystem::path> mPendingStartupScene;
     ProjectDescriptor mDescriptor {};
 
@@ -226,18 +238,16 @@ class ProjectSession
     std::string mStatusMessage;
     std::string mLastError;
 
-    std::atomic<bool> mBuildRunning {false};
     std::atomic<ModuleBuildPhase> mBuildPhase {ModuleBuildPhase::Idle};
     std::atomic<float> mBuildProgress {0.0f};
     std::atomic<bool> mBuildProgressDeterminate {false};
     std::atomic<bool> mBuildFinished {false};
-    std::atomic<int> mBuildExitCode {0};
-    std::atomic<bool> mPublishing {false};
-    std::atomic<bool> mLastOperationWasPublish {false};
+    int mBuildExitCode            = 0; ///< Published by mBuildFinished.
+    bool mPublishing              = false;
+    bool mLastOperationWasPublish = false;
     std::filesystem::path mPublishDestination;
     std::string mPublishStageLabel; ///< guarded by mMutex
     std::string mPublishError;      ///< guarded by mMutex
     std::string mBuildLogTail;
-    bool mReloadAfterBuild = false;
-    std::thread mBuildThread;
+    std::jthread mBuildThread;
 };

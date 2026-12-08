@@ -3,6 +3,7 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,6 +23,7 @@ namespace publish
         bool hideWindow = true;
         /// Cap for ProcessResult::output; older bytes are dropped, @see truncated.
         std::size_t maxOutputBytes = 256 * 1024;
+        std::stop_token stop;
     };
 
     /// Simplified feedback for a finished process: exit code, collected logs and timing.

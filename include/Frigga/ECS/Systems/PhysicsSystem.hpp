@@ -1,9 +1,14 @@
 #pragma once
 
+#include "Frigga/Physics/PhysicsBodyHandle.hpp"
 #include "Frigga/Physics/PhysicsFwd.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
 
+#include <Freyr/Concurrency/UnboundedMPMCQueue.hpp>
 #include <Freyr/Freyr.hpp>
+
+#include <cstdint>
+#include <vector>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -27,10 +32,23 @@ namespace FRIGGA_NAMESPACE
 
         void PreUpdate(float deltaTime) override;
         void Update(float deltaTime) override;
+        void PostUpdate(float deltaTime) override;
 
       private:
+        struct BodyPose
+        {
+            fr::EntityHandle entity;
+            PhysicsBodyHandle body;
+            glm::vec3 position{};
+            glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+            std::uint16_t depth = 0;
+        };
+
         skr::Arc<IPhysicsWorld> mPhysicsWorld;
         skr::Arc<SceneSimulationState> mSimulation;
+        rigtorp::UnboundedMPMCQueue<BodyPose> mPendingPoses;
+        std::vector<BodyPose> mPoses;
+        bool mAdvance  = false;
         bool mStepOnce = false;
     };
 

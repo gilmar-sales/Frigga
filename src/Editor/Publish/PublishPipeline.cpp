@@ -3,12 +3,24 @@
 #include "../Project/ProjectFile.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <sstream>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
 namespace publish
 {
@@ -17,6 +29,63 @@ namespace publish
         namespace fs = std::filesystem;
 
         constexpr std::string_view kReleaseMarker = ".frigga-release-config";
+
+        // Keep the lock file in the parent so rebuilding the tree cannot remove it.
+        // The OS releases the lock even if the owner process exits unexpectedly.
+        class DirectoryLock
+        {
+          public:
+            DirectoryLock()                                 = default;
+            DirectoryLock(const DirectoryLock &)            = delete;
+            DirectoryLock &operator=(const DirectoryLock &) = delete;
+
+            ~DirectoryLock()
+            {
+#if defined(_WIN32)
+                if(mFile != INVALID_HANDLE_VALUE) CloseHandle(mFile);
+#else
+                if(mFile >= 0) close(mFile);
+#endif
+            }
+
+            bool TryAcquire(const fs::path &directory)
+            {
+                auto name = directory.filename();
+                name += ".frigga.lock";
+                const auto file = directory.parent_path() / name;
+#if defined(_WIN32)
+                mFile = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+                return mFile != INVALID_HANDLE_VALUE;
+#else
+                mFile = open(file.c_str(), O_CREAT | O_WRONLY | O_CLOEXEC, 0666);
+                return mFile >= 0 && flock(mFile, LOCK_EX | LOCK_NB) == 0;
+#endif
+            }
+
+          private:
+#if defined(_WIN32)
+            HANDLE mFile = INVALID_HANDLE_VALUE;
+#else
+            int mFile = -1;
+#endif
+        };
+
+        fs::path CreatePublishWorkspace(const fs::path &parent, std::error_code &error)
+        {
+            static std::atomic<std::uint64_t> sequence{0};
+            const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+            for(int attempt = 0; attempt < 32; ++attempt)
+            {
+                const auto workspace =
+                    parent / (".frigga-publish-" + std::to_string(nonce) + "-" +
+                              std::to_string(sequence.fetch_add(1, std::memory_order_relaxed)));
+                if(fs::create_directory(workspace, error)) return workspace;
+                if(error && error != std::errc::file_exists) return {};
+            }
+            error = std::make_error_code(std::errc::file_exists);
+            return {};
+        }
 
 #if defined(_WIN32)
         constexpr std::string_view kPlatform = "windows";
@@ -500,10 +569,26 @@ namespace publish
                                     ToString(mOptions.profile), mOptions.destination.string());
         }
 
+        DirectoryLock buildLock;
         bool ok = true;
         for(const auto &entry: steps)
         {
             mCurrent = entry.stage;
+            if(mOptions.stop.stop_requested())
+            {
+                ok = fail("Publication cancelled");
+                break;
+            }
+            if(entry.stage == Stage::Configure)
+            {
+                std::error_code error;
+                fs::create_directories(mBuildDir.parent_path(), error);
+                if(error || !buildLock.TryAcquire(mBuildDir))
+                {
+                    ok = fail("Unable to lock publication build directory: " + mBuildDir.string());
+                    break;
+                }
+            }
             if(mLogger)
             {
                 mLogger->LogInformation("publish stage started: {}", ToString(entry.stage));
@@ -520,21 +605,17 @@ namespace publish
             progress(entry.stage, 1.0f);
         }
 
-        if(!ok)
+        if(!mStagingRoot.empty() && !mKeepBackup)
         {
-            // Failed publications never touch the destination; drop the partial staging.
             std::error_code ec;
-            if(!mStaging.empty())
+            fs::remove_all(mStagingRoot, ec);
+            if(ec && mLogger)
             {
-                fs::remove_all(mStaging, ec);
-                if(ec && mLogger)
-                {
-                    mLogger->LogWarning("Unable to clean publish staging {}: {}", mStaging.string(),
-                                        ec.message());
-                }
+                mLogger->LogWarning("Unable to clean publish workspace {}: {}",
+                                    mStagingRoot.string(), ec.message());
             }
         }
-        else if(mLogger)
+        if(ok && mLogger)
         {
             mLogger->LogInformation("Publish succeeded -> {} ({} files)",
                                     mReport.destination.string(), mReport.files.size());
@@ -629,9 +710,14 @@ namespace publish
             }
         }
 
-        mBuildDir = mOptions.buildDir.empty() ? root / "build-release" : mOptions.buildDir;
-        mStaging  = destination.parent_path() /
-                   ("." + destination.filename().string() + ".frigga-staging");
+        const auto buildPath = fs::absolute(
+            mOptions.buildDir.empty() ? root / "build-release" : mOptions.buildDir, ec);
+        if(!ec) mBuildDir = fs::weakly_canonical(buildPath, ec);
+        if(ec) return fail("Unable to resolve publication build directory: " + ec.message());
+        if(IsSameOrInside(mBuildDir, canonicalRoot))
+            return fail("Publication build directory must not contain the project");
+        if(IsSameOrInside(mBuildDir, destination) || IsSameOrInside(destination, mBuildDir))
+            return fail("Publication build directory and destination overlap");
         return true;
     }
 
@@ -667,7 +753,10 @@ namespace publish
             cmd += " -DCMAKE_CXX_COMPILER=" + QuotePath(mOptions.cxxCompiler);
         }
 
-        const int code = mRunner->Run(cmd, [this](std::string_view line) { log(line); });
+        const int code = mRunner
+                             ->Run(ProcessOptions{.command = cmd, .stop = mOptions.stop},
+                                   [this](std::string_view line) { log(line); })
+                             .exitCode;
         if(code != 0)
         {
             return fail("CMake configure failed (exit " + std::to_string(code) + ")", code);
@@ -682,14 +771,17 @@ namespace publish
     bool Pipeline::build()
     {
         const auto cmd = "cmake --build " + QuotePath(mBuildDir) + " --parallel";
-        const int code = mRunner->Run(cmd, [this](std::string_view line) {
-            log(line);
-            float fraction = 0.0f;
-            if(TryParseNinjaProgress(line, fraction))
-            {
-                progress(Stage::Build, fraction, true);
-            }
-        });
+        const int code = mRunner
+                             ->Run(ProcessOptions{.command = cmd, .stop = mOptions.stop},
+                                   [this](std::string_view line) {
+                                       log(line);
+                                       float fraction = 0.0f;
+                                       if(TryParseNinjaProgress(line, fraction))
+                                       {
+                                           progress(Stage::Build, fraction, true);
+                                       }
+                                   })
+                             .exitCode;
         if(code != 0)
         {
             return fail("Build failed (exit " + std::to_string(code) + ")", code);
@@ -700,7 +792,12 @@ namespace publish
     bool Pipeline::install()
     {
         std::error_code ec;
-        fs::remove_all(mStaging, ec);
+        const auto parent = mReport.destination.parent_path();
+        fs::create_directories(parent, ec);
+        if(ec) return fail("Unable to create publication parent directory: " + ec.message());
+        mStagingRoot = CreatePublishWorkspace(parent, ec);
+        if(ec) return fail("Unable to reserve a publication workspace: " + ec.message());
+        mStaging = mStagingRoot / "package";
         fs::create_directories(mStaging, ec);
         if(ec)
         {
@@ -708,7 +805,10 @@ namespace publish
         }
         const auto cmd =
             "cmake --install " + QuotePath(mBuildDir) + " --prefix " + QuotePath(mStaging);
-        const int code = mRunner->Run(cmd, [this](std::string_view line) { log(line); });
+        const int code = mRunner
+                             ->Run(ProcessOptions{.command = cmd, .stop = mOptions.stop},
+                                   [this](std::string_view line) { log(line); })
+                             .exitCode;
         if(code != 0)
         {
             return fail("Install failed (exit " + std::to_string(code) + ")", code);
@@ -832,16 +932,23 @@ namespace publish
             out << json.str();
         }
 
-        // Swap into place. Staging sits next to the destination so rename stays on one volume
-        // and the destination is either the old tree or the complete new one.
+        // The workspace sits beside the destination so both renames stay on one volume.
         const auto &destination = mReport.destination;
-        fs::create_directories(destination.parent_path(), ec);
+        DirectoryLock destinationLock;
+        if(!destinationLock.TryAcquire(destination))
+            return fail("Unable to lock publication destination: " + destination.string());
+        if(mOptions.stop.stop_requested()) return fail("Publication cancelled");
+        const bool hasDestination = fs::exists(destination, ec);
+        if(ec) return fail("Unable to check publication destination: " + ec.message());
         fs::path backup;
-        if(fs::exists(destination, ec))
+        if(hasDestination)
         {
-            backup = destination.parent_path() /
-                     ("." + destination.filename().string() + ".frigga-old");
-            fs::remove_all(backup, ec);
+            if(!fs::is_directory(destination, ec) || ec)
+                return fail("Publication destination is not a directory: " + destination.string());
+            if(!mOptions.cleanDestination && (!fs::is_empty(destination, ec) || ec))
+                return fail("Publication destination must be empty (or pass --clean): " +
+                            destination.string());
+            backup = mStagingRoot / "previous";
             fs::rename(destination, backup, ec);
             if(ec)
             {
@@ -854,15 +961,17 @@ namespace publish
             const auto message = ec.message();
             if(!backup.empty())
             {
-                fs::rename(backup, destination, ec); // restore the previous tree
+                fs::rename(backup, destination, ec);
+                if(ec)
+                {
+                    mKeepBackup = true;
+                    return fail("Unable to move publication into place: " + message +
+                                ". Previous publication kept at " + backup.string() +
+                                " (restore failed: " + ec.message() + ")");
+                }
             }
             return fail("Unable to move publication into place: " + message);
         }
-        if(!backup.empty())
-        {
-            fs::remove_all(backup, ec);
-        }
-        mStaging.clear();
         mReport.releaseManifest = destination / ReleaseManifestName;
         return true;
     }

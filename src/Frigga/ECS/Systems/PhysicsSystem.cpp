@@ -5,21 +5,44 @@
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 
+#include <algorithm>
 #include <vector>
 
 namespace FRIGGA_NAMESPACE
 {
+    namespace
+    {
+        void WriteLocalBodyPose(TransformComponent &transform, const glm::mat4 &parentWorld,
+                                const glm::vec3 &position, const glm::quat &rotation)
+        {
+            const auto scale =
+                TransformUtil::Decompose(parentWorld * TransformUtil::LocalMatrix(transform)).scale;
+            const auto world = glm::translate(glm::mat4(1.0f), position) *
+                               glm::mat4_cast(rotation) * glm::scale(glm::mat4(1.0f), scale);
+            TransformUtil::ApplyLocalMatrix(transform,
+                                            TransformUtil::LocalFromWorld(parentWorld, world));
+        }
+
+        glm::mat4 CurrentParentWorld(fr::Registry &registry, fr::Entity entity)
+        {
+            glm::mat4 world(1.0f);
+            for(auto parent = registry.GetParent(entity); parent != fr::NullEntity;
+                parent      = registry.GetParent(parent))
+            {
+                registry.TryGetComponents<TransformComponent>(
+                    parent, [&](const TransformComponent &local) {
+                        world = TransformUtil::LocalMatrix(local) * world;
+                    });
+            }
+            return world;
+        }
+    } // namespace
 
     void WriteBodyPose(fr::Registry &registry, fr::Entity entity, TransformComponent &transform,
                        const glm::vec3 &position, const glm::quat &rotation)
     {
-        const glm::mat4 parentWorld = TransformUtil::ParentWorldMatrix(registry, entity);
-        const glm::vec3 worldScale =
-            TransformUtil::Decompose(parentWorld * TransformUtil::LocalMatrix(transform)).scale;
-        glm::mat4 world = glm::translate(glm::mat4(1.0f), position) * glm::mat4_cast(rotation);
-        world           = glm::scale(world, worldScale);
-        TransformUtil::ApplyLocalMatrix(transform,
-                                        TransformUtil::LocalFromWorld(parentWorld, world));
+        WriteLocalBodyPose(transform, TransformUtil::ParentWorldMatrix(registry, entity), position,
+                           rotation);
     }
 
     void MarkDynamicBodiesDirty(fr::Registry &registry)
@@ -47,13 +70,16 @@ namespace FRIGGA_NAMESPACE
 
     void PhysicsSystem::PreUpdate(float deltaTime)
     {
+        mAdvance  = false;
+        mStepOnce = false;
         if(!mSimulation->IsPlaying())
         {
             return;
         }
 
         mStepOnce = mSimulation->ConsumeStepRequest();
-        if(!mSimulation->IsRunning() && !mStepOnce)
+        mAdvance  = mSimulation->IsRunning() || mStepOnce;
+        if(!mAdvance)
         {
             return;
         }
@@ -73,6 +99,10 @@ namespace FRIGGA_NAMESPACE
 
     void PhysicsSystem::Update(float deltaTime)
     {
+        if(!mAdvance)
+        {
+            return;
+        }
         if(mStepOnce)
         {
             FREYR_TRACE("APP", "PhysicsWorld::StepFixed");
@@ -85,19 +115,57 @@ namespace FRIGGA_NAMESPACE
         }
 
         mRegistry->CreateMutation()
-            ->WithLabel("Write dynamic simulation poses back")
-            .EachAsync([this](fr::Entity entity, TransformComponent &transform,
-                              RigidBodyComponent &rigidBody) {
+            ->WithLabel("Collect dynamic simulation poses")
+            .EachAsync([this](fr::Entity entity, const TransformComponent &,
+                              const RigidBodyComponent &rigidBody) {
                 if(!rigidBody.body.IsValid() || rigidBody.motion == BodyMotionType::Kinematic)
                 {
                     return;
                 }
-                glm::vec3 position{};
-                glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
-                mPhysicsWorld->GetTransform(rigidBody.body, position, rotation);
-                WriteBodyPose(*mRegistry, entity, transform, position, rotation);
+                BodyPose pose{.entity = mRegistry->HandleOf(entity), .body = rigidBody.body};
+                mPhysicsWorld->GetTransform(rigidBody.body, pose.position, pose.rotation);
+                mPendingPoses.push(std::move(pose));
             });
-        MarkDynamicBodiesDirty(*mRegistry);
+    }
+
+    void PhysicsSystem::PostUpdate(float)
+    {
+        mPoses.clear();
+        BodyPose pose;
+        while(mPendingPoses.try_pop(pose))
+        {
+            if(mRegistry->IsAlive(pose.entity))
+            {
+                pose.depth = mRegistry->GetDepth(pose.entity.entity);
+                mPoses.push_back(pose);
+            }
+        }
+        if(std::ranges::any_of(mPoses, [](const BodyPose &entry) { return entry.depth != 0; }))
+        {
+            std::ranges::sort(mPoses, {}, &BodyPose::depth);
+        }
+        // The hierarchy pipeline runs after Simulation. Resolve parent transforms
+        // from the current locals so children see the parent's pose from this step.
+        for(const auto &entry: mPoses)
+        {
+            const auto entity = entry.entity.entity;
+            mRegistry->TryGetComponents<TransformComponent, RigidBodyComponent>(
+                entity, [&](TransformComponent &transform, const RigidBodyComponent &body) {
+                    if(body.body.id != entry.body.id || body.motion == BodyMotionType::Kinematic)
+                        return;
+                    if(entry.depth == 0)
+                    {
+                        transform.position = entry.position;
+                        transform.rotation = entry.rotation;
+                    }
+                    else
+                    {
+                        WriteLocalBodyPose(transform, CurrentParentWorld(*mRegistry, entity),
+                                           entry.position, entry.rotation);
+                    }
+                    TransformUtil::MarkDirty(*mRegistry, entity);
+                });
+        }
     }
 
 } // namespace FRIGGA_NAMESPACE

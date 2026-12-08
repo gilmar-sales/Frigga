@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Editor/App/EditorFileDialog.hpp"
+
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
@@ -16,7 +18,6 @@
 #include <Frigga/Frigga.hpp>
 
 #include <filesystem>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -119,8 +120,8 @@ class HierarchyLayer: public fg::Layer
     void processPendingPrefabSave();
     void processPendingEntityParents();
     void requestSavePrefabDialog(fr::Entity entity);
-    static void onTextureDialog(void *userdata, const char *const *filelist, int filter);
-    static void onPrefabSaveDialog(void *userdata, const char *const *filelist, int filter);
+    static void onTextureDialog(void *userdata, const std::filesystem::path &path);
+    static void onPrefabSaveDialog(void *userdata, const std::filesystem::path &path);
 
     skr::Arc<fr::Registry> mRegistry;
     skr::Arc<fg::Scene> mScene;
@@ -137,13 +138,12 @@ class HierarchyLayer: public fg::Layer
     /// True while an entity Hierarchy drag is active (skip select-on-release).
     bool mHierarchyEntityDragActive = false;
 
-    std::mutex mDialogMutex;
+    EditorFileDialog mFileDialog;
     PendingTextureSlot mPendingTextureSlot = PendingTextureSlot::None;
     std::optional<std::filesystem::path> mPendingTexturePath;
-    fr::Entity mPendingTextureEntity = SelectionContext::Invalid;
+    fr::EntityHandle mPendingTextureEntity;
     std::optional<std::filesystem::path> mPendingPrefabPath;
-    fr::Entity mPendingPrefabEntity = SelectionContext::Invalid;
-    std::string mDialogDefaultLocation;
+    fr::EntityHandle mPendingPrefabEntity;
 
     struct PendingEntityParent
     {

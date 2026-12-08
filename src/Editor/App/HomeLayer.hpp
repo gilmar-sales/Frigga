@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Editor/App/EditorFileDialog.hpp"
+
 #include "ProjectSession.hpp"
 
 #include <Frigga/Core/Layer.hpp>
@@ -7,7 +9,6 @@
 #include <Freya/Core/Window.hpp>
 
 #include <filesystem>
-#include <mutex>
 #include <optional>
 #include <string>
 
@@ -41,8 +42,8 @@ class HomeLayer: public fg::Layer
     void requestBrowseParentDialog();
     void processPendingDialogs();
 
-    static void onOpenProjectDialog(void *userdata, const char *const *filelist, int filter);
-    static void onBrowseParentDialog(void *userdata, const char *const *filelist, int filter);
+    static void onOpenProjectDialog(void *userdata, const std::filesystem::path &path);
+    static void onBrowseParentDialog(void *userdata, const std::filesystem::path &path);
 
     skr::Arc<ProjectSession> mSession;
     skr::Arc<fra::Window> mWindow;
@@ -52,10 +53,9 @@ class HomeLayer: public fg::Layer
     int mTemplateIndex     = 0; // 0 = 3D, 1 = 2D
     char mParentDir[512]   = {};
 
-    std::mutex mDialogMutex;
+    EditorFileDialog mFileDialog;
     PendingAction mPendingAction = PendingAction::None;
     std::optional<std::filesystem::path> mPendingPath;
-    std::string mDialogDefaultLocation;
     std::string mUiError;
 
     std::optional<PendingDelete> mPendingDelete;

@@ -6,24 +6,28 @@
 #include <Frigga/ECS/Components/BillboardComponent.hpp>
 #include <Frigga/ECS/Components/BillboardTextComponent.hpp>
 #include <Frigga/ECS/Components/CameraComponent.hpp>
-#include <Frigga/ECS/Components/PostProcessComponent.hpp>
-#include <Frigga/ECS/Components/HealthBarComponent.hpp>
 #include <Frigga/ECS/Components/EntityRef.hpp>
+#include <Frigga/ECS/Components/HealthBarComponent.hpp>
 #include <Frigga/ECS/Components/LightComponent.hpp>
 #include <Frigga/ECS/Components/MaterialComponent.hpp>
 #include <Frigga/ECS/Components/MeshComponent.hpp>
 #include <Frigga/ECS/Components/NameComponent.hpp>
 #include <Frigga/ECS/Components/ParticleEmitterComponent.hpp>
+#include <Frigga/ECS/Components/PostProcessComponent.hpp>
 #include <Frigga/ECS/Components/PrefabComponent.hpp>
 #include <Frigga/ECS/Components/RigidBodyComponent.hpp>
 #include <Frigga/ECS/Components/TransformComponent.hpp>
-#include <Frigga/ECS/TransformUtil.hpp>
 #include <Frigga/ECS/Components/UserDataComponent.hpp>
+#include <Frigga/ECS/Components/WorldTransformComponent.hpp>
+#include <Frigga/ECS/Systems/PhysicsSystem.hpp>
+#include <Frigga/ECS/TransformPolicy.hpp>
+#include <Frigga/ECS/TransformUtil.hpp>
 #include <Frigga/ECS/UserComponentReflection.hpp>
 #include <Frigga/ECS/UserComponentRegistry.hpp>
-#include <Frigga/ECS/TransformPolicy.hpp>
+#include <Frigga/Physics/JoltPhysicsWorld.hpp>
 #include <Frigga/Scene/Scene.hpp>
 #include <Frigga/Scene/SceneSerializer.hpp>
+#include <Frigga/Scene/SceneSimulationState.hpp>
 
 #include <Freya/Core/Renderer.hpp>
 #include <Freyr/Freyr.hpp>
@@ -277,6 +281,62 @@ class SceneSerializerSpec: public ::testing::Test
     skr::Arc<fg::UserComponentRegistry> mUserComponents;
     skr::Arc<fg::Scene> mScene;
 };
+
+TEST_F(SceneSerializerSpec, PhysicsPublishesParentAndChildPosesFromTheSameStep)
+{
+    auto services = mApp->GetRootServiceProvider();
+    auto world    = skr::MakeArc<fg::JoltPhysicsWorld>();
+    world->SetGravity(glm::vec3(0.0f));
+    services->AddSingleton<fg::IPhysicsWorld>(world);
+    auto logger =
+        skr::MakeArc<skr::Logger<fg::SceneSimulationState>>(skr::MakeArc<skr::LoggerOptions>());
+    auto simulation = skr::MakeArc<fg::SceneSimulationState>(mRegistry, world, mScene, mPrimitives,
+                                                             mUserComponents, logger,
+                                                             skr::Arc<fg::AudioController>{});
+    services->AddSingleton<fg::SceneSimulationState>(simulation);
+    services->AddSingleton<fg::PhysicsSystem>();
+    mRegistry->RegisterSystem<fg::PhysicsSystem>(
+        mRegistry->RegisterPipeline("Simulation", 0.0f, 0));
+
+    const auto parent = mRegistry->CreateEntity(fg::NameComponent{.name = "Parent"},
+                                                fg::TransformComponent{}, fg::RigidBodyComponent{});
+    const auto child  = mRegistry->CreateEntity(
+        fg::NameComponent{
+            .name = "Child"
+    },
+        fg::TransformComponent{.position = {0.0f, 4.0f, 0.0f}}, fg::RigidBodyComponent{});
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(mRegistry->SetParent(child, parent));
+    constexpr float dt = 1.0f / 60.0f;
+    mRegistry->Update(dt);
+    simulation->Play();
+
+    fg::PhysicsBodyHandle parentBody;
+    fg::PhysicsBodyHandle childBody;
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::RigidBodyComponent>(
+        parent, [&](const fg::RigidBodyComponent &body) { parentBody = body.body; }));
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::RigidBodyComponent>(
+        child, [&](const fg::RigidBodyComponent &body) { childBody = body.body; }));
+    ASSERT_TRUE(parentBody.IsValid());
+    ASSERT_TRUE(childBody.IsValid());
+    world->SetLinearVelocity(parentBody, {6.0f, 0.0f, 0.0f});
+    mRegistry->Update(dt);
+
+    glm::vec3 position;
+    glm::quat rotation;
+    world->GetTransform(childBody, position, rotation);
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::WorldTransformComponent>(
+        child, [&](const fg::WorldTransformComponent &transform) {
+            EXPECT_NEAR(transform.matrix[3].x, position.x, 1e-4f);
+            EXPECT_NEAR(transform.matrix[3].y, position.y, 1e-4f);
+        }));
+    const auto parentPosition = fg::TransformUtil::GetWorldPose(*mRegistry, parent).position;
+    EXPECT_GT(parentPosition.x, 0.05f);
+
+    simulation->Pause();
+    mRegistry->Update(dt);
+    EXPECT_EQ(fg::TransformUtil::GetWorldPose(*mRegistry, parent).position, parentPosition);
+}
 
 TEST_F(SceneSerializerSpec, RoundTrip_DefaultScenePreservesEntities)
 {

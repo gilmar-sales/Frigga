@@ -11,7 +11,6 @@
 #include <Skirnir/Logging/Logger.hpp>
 
 #include <atomic>
-#include <condition_variable>
 #include <cstdint>
 #include <filesystem>
 #include <future>
@@ -70,7 +69,7 @@ class EditorMcpService
     std::string HandleModulesReload();
     std::string HandleModulesSetEnabled(std::string_view params);
 
-    void NetworkLoop();
+    void NetworkLoop(std::intptr_t server);
     void FailPending(std::string_view message);
 
     skr::Arc<ProjectSession> mSession;
@@ -84,6 +83,4 @@ class EditorMcpService
     std::queue<skr::Arc<Request>> mRequests;
     std::filesystem::path mEndpointFile;
     std::string mToken;
-    std::atomic<std::intptr_t> mServerSocket {-1};
-    std::atomic<std::intptr_t> mClientSocket {-1};
 };

@@ -44,6 +44,7 @@
 #include <map>
 #include <sstream>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace
@@ -443,58 +444,47 @@ void HierarchyLayer::createPrefabFromSelection()
 
 void HierarchyLayer::requestSavePrefabDialog(fr::Entity entity)
 {
+    if(mFileDialog.Busy()) return;
     std::string name = "Prefab";
     mRegistry->TryGetComponents<fg::NameComponent>(
         entity, [&](fg::NameComponent &component) { name = component.name; });
     const auto stem = fg::Prefab::SanitizeFileStem(name);
     const auto path = (fg::Prefab::DefaultDirectory(*mAssets) / stem).replace_extension(".prefab");
 
-    {
-        std::lock_guard lock(mDialogMutex);
-        mPendingPrefabEntity   = entity;
-        mDialogDefaultLocation = path.string();
-    }
+    mPendingPrefabEntity = mRegistry->HandleOf(entity);
 
     std::error_code ec;
     std::filesystem::create_directories(fg::Prefab::DefaultDirectory(*mAssets), ec);
-    SDL_ShowSaveFileDialog(onPrefabSaveDialog, this,
-                           static_cast<SDL_Window *>(mWindow->NativeWindow()), kPrefabFilters,
-                           static_cast<int>(std::size(kPrefabFilters)),
-                           mDialogDefaultLocation.c_str());
+    mFileDialog.Show(SDL_FILEDIALOG_SAVEFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     kPrefabFilters, path.string(), mAssets->CatalogGeneration(),
+                     onPrefabSaveDialog, this);
 }
 
-void HierarchyLayer::onPrefabSaveDialog(void *userdata, const char *const *filelist, int)
+void HierarchyLayer::onPrefabSaveDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<HierarchyLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
         return;
     }
 
-    std::lock_guard lock(self->mDialogMutex);
-    self->mPendingPrefabPath = filelist[0];
+    self->mPendingPrefabPath = path;
 }
 
 void HierarchyLayer::processPendingPrefabSave()
 {
-    std::filesystem::path path;
-    fr::Entity entity = SelectionContext::Invalid;
-    {
-        std::lock_guard lock(mDialogMutex);
-        if(!mPendingPrefabPath)
-        {
-            return;
-        }
-        path   = *mPendingPrefabPath;
-        entity = mPendingPrefabEntity;
-        mPendingPrefabPath.reset();
-        mPendingPrefabEntity = SelectionContext::Invalid;
-    }
-
-    if(entity == SelectionContext::Invalid)
+    if(!mPendingPrefabPath)
     {
         return;
     }
+
+    auto path = std::move(*mPendingPrefabPath);
+    mPendingPrefabPath.reset();
+    if(!mRegistry->IsAlive(mPendingPrefabEntity))
+    {
+        return;
+    }
+    const auto entity = mPendingPrefabEntity.entity;
     if(path.extension().empty())
     {
         path.replace_extension(".prefab");
@@ -1078,55 +1068,42 @@ void HierarchyLayer::drawTextureSlot(const char *label, PendingTextureSlot slot,
 
 void HierarchyLayer::requestTextureForSlot(PendingTextureSlot slot)
 {
-    {
-        std::lock_guard lock(mDialogMutex);
-        mPendingTextureSlot   = slot;
-        mPendingTextureEntity = mSelection->Get();
-        mPendingTexturePath.reset();
-    }
+    if(mFileDialog.Busy()) return;
+    mPendingTextureSlot   = slot;
+    mPendingTextureEntity = mRegistry->HandleOf(mSelection->Get());
+    mPendingTexturePath.reset();
 
-    SDL_ShowOpenFileDialog(onTextureDialog, this,
-                           static_cast<SDL_Window *>(mWindow->NativeWindow()), kTextureFilters,
-                           static_cast<int>(std::size(kTextureFilters)), nullptr, false);
+    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     kTextureFilters, {}, mAssets->CatalogGeneration(), onTextureDialog, this);
 }
 
-void HierarchyLayer::onTextureDialog(void *userdata, const char *const *filelist, int)
+void HierarchyLayer::onTextureDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<HierarchyLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
-        std::lock_guard lock(self->mDialogMutex);
         self->mPendingTextureSlot = PendingTextureSlot::None;
         return;
     }
 
-    std::lock_guard lock(self->mDialogMutex);
-    self->mPendingTexturePath = filelist[0];
+    self->mPendingTexturePath = path;
 }
 
 void HierarchyLayer::processPendingTextureImport()
 {
-    PendingTextureSlot slot = PendingTextureSlot::None;
-    std::filesystem::path path;
-    fr::Entity entity = SelectionContext::Invalid;
-    {
-        std::lock_guard lock(mDialogMutex);
-        if(mPendingTextureSlot == PendingTextureSlot::None || !mPendingTexturePath)
-        {
-            return;
-        }
-        slot                = mPendingTextureSlot;
-        path                = *mPendingTexturePath;
-        entity              = mPendingTextureEntity;
-        mPendingTextureSlot = PendingTextureSlot::None;
-        mPendingTexturePath.reset();
-        mPendingTextureEntity = SelectionContext::Invalid;
-    }
-
-    if(entity == SelectionContext::Invalid || mSimulation->IsPlaying())
+    if(mPendingTextureSlot == PendingTextureSlot::None || !mPendingTexturePath)
     {
         return;
     }
+    const auto slot = std::exchange(mPendingTextureSlot, PendingTextureSlot::None);
+    const auto path = std::move(*mPendingTexturePath);
+    mPendingTexturePath.reset();
+
+    if(!mRegistry->IsAlive(mPendingTextureEntity) || mSimulation->IsPlaying())
+    {
+        return;
+    }
+    const auto entity = mPendingTextureEntity.entity;
 
     const auto texture = mAssets->ImportTexture(path);
     if(!texture)
@@ -1189,6 +1166,7 @@ void HierarchyLayer::processPendingTextureImport()
 
 void HierarchyLayer::onUpdate()
 {
+    mFileDialog.Poll(mAssets->CatalogGeneration());
     processPendingTextureImport();
     processPendingPrefabSave();
     processPendingEntityParents();

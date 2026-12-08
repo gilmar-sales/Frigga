@@ -22,7 +22,10 @@
 #    include <ws2tcpip.h>
 #else
 #    include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
 #    include <netinet/in.h>
+#include <poll.h>
 #    include <sys/socket.h>
 #    include <unistd.h>
 #endif
@@ -32,11 +35,6 @@ namespace
 using Socket = std::intptr_t;
 
 constexpr Socket InvalidSocket = -1;
-
-Socket AsSocket(std::intptr_t value)
-{
-    return value;
-}
 
 void CloseSocket(Socket socket)
 {
@@ -51,17 +49,48 @@ void CloseSocket(Socket socket)
 #endif
 }
 
-void ShutdownSocket(Socket socket)
+bool SetNonBlocking(Socket socket)
 {
-    if(socket == InvalidSocket)
-    {
-        return;
-    }
 #if defined(_WIN32)
-    ::shutdown(static_cast<SOCKET>(socket), SD_BOTH);
+    u_long mode = 1;
+    return ::ioctlsocket(static_cast<SOCKET>(socket), FIONBIO, &mode) == 0;
 #else
-    ::shutdown(static_cast<int>(socket), SHUT_RDWR);
+    const auto flags = ::fcntl(static_cast<int>(socket), F_GETFL, 0);
+    return flags >= 0 && ::fcntl(static_cast<int>(socket), F_SETFL, flags | O_NONBLOCK) == 0;
 #endif
+}
+
+bool WouldBlock()
+{
+#if defined(_WIN32)
+    return WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+#endif
+}
+
+bool WaitForSocket(Socket socket, bool writing, const std::atomic<bool> &running)
+{
+    while(running)
+    {
+#if defined(_WIN32)
+        fd_set ready;
+        FD_ZERO(&ready);
+        FD_SET(static_cast<SOCKET>(socket), &ready);
+        timeval timeout{0, 50000};
+        const int result =
+            ::select(0, writing ? nullptr : &ready, writing ? &ready : nullptr, nullptr, &timeout);
+#else
+        pollfd ready{static_cast<int>(socket), static_cast<short>(writing ? POLLOUT : POLLIN), 0};
+        const int result = ::poll(&ready, 1, 50);
+#endif
+        if(result != 0)
+        {
+            if(result < 0 && WouldBlock()) continue;
+            return result > 0 && running;
+        }
+    }
+    return false;
 }
 
 std::string JsonEscape(std::string_view value)
@@ -259,17 +288,18 @@ std::string OkResult(std::string_view data = "{}")
     return "{\"ok\":true,\"data\":" + std::string(data) + "}";
 }
 
-std::string ReadLine(Socket socket)
+std::string ReadLine(Socket socket, const std::atomic<bool> &running)
 {
     std::string line;
     char ch = '\0';
-    while(line.size() < 1024 * 1024)
+    while(running && line.size() < 1024 * 1024)
     {
 #if defined(_WIN32)
         const auto count = ::recv(static_cast<SOCKET>(socket), &ch, 1, 0);
 #else
         const auto count = ::recv(static_cast<int>(socket), &ch, 1, 0);
 #endif
+        if(count < 0 && WouldBlock() && WaitForSocket(socket, false, running)) continue;
         if(count <= 0)
         {
             return {};
@@ -286,12 +316,12 @@ std::string ReadLine(Socket socket)
     return {};
 }
 
-bool SendLine(Socket socket, std::string_view line)
+bool SendLine(Socket socket, std::string_view line, const std::atomic<bool> &running)
 {
     std::string payload(line);
     payload += '\n';
     std::size_t sent = 0;
-    while(sent < payload.size())
+    while(running && sent < payload.size())
     {
 #if defined(_WIN32)
         const auto count = ::send(static_cast<SOCKET>(socket), payload.data() + sent,
@@ -300,13 +330,14 @@ bool SendLine(Socket socket, std::string_view line)
         const auto count = ::send(static_cast<int>(socket), payload.data() + sent,
                                   payload.size() - sent, MSG_NOSIGNAL);
 #endif
+        if(count < 0 && WouldBlock() && WaitForSocket(socket, true, running)) continue;
         if(count <= 0)
         {
             return false;
         }
         sent += static_cast<std::size_t>(count);
     }
-    return true;
+    return sent == payload.size();
 }
 
 std::string RandomToken()
@@ -358,6 +389,9 @@ bool EditorMcpService::Start(std::string &error)
     {
         error = "Unable to create MCP socket";
         mRunning = false;
+#if defined(_WIN32)
+        WSACleanup();
+#endif
         return false;
     }
     int reuse = 1;
@@ -391,6 +425,9 @@ bool EditorMcpService::Start(std::string &error)
         CloseSocket(server);
         error = "Unable to bind MCP loopback socket";
         mRunning = false;
+#if defined(_WIN32)
+        WSACleanup();
+#endif
         return false;
     }
     socklen_t length = sizeof(address);
@@ -401,7 +438,16 @@ bool EditorMcpService::Start(std::string &error)
         static_cast<int>(server),
 #endif
         reinterpret_cast<sockaddr *>(&address), &length);
-    mServerSocket = server;
+    if(!SetNonBlocking(server))
+    {
+        CloseSocket(server);
+        error    = "Unable to make MCP loopback socket nonblocking";
+        mRunning = false;
+#if defined(_WIN32)
+        WSACleanup();
+#endif
+        return false;
+    }
     mToken         = RandomToken();
     std::ofstream endpoint(mEndpointFile, std::ios::trunc);
     endpoint << "{\"host\":\"127.0.0.1\",\"port\":" << ntohs(address.sin_port)
@@ -410,10 +456,21 @@ bool EditorMcpService::Start(std::string &error)
     if(!endpoint)
     {
         error = "Unable to write MCP endpoint file";
+        CloseSocket(server);
         Stop();
         return false;
     }
-    mNetworkThread = std::thread(&EditorMcpService::NetworkLoop, this);
+    try
+    {
+        mNetworkThread = std::thread(&EditorMcpService::NetworkLoop, this, server);
+    }
+    catch(const std::system_error &ex)
+    {
+        CloseSocket(server);
+        error = ex.what();
+        Stop();
+        return false;
+    }
     return true;
 }
 
@@ -423,15 +480,7 @@ void EditorMcpService::Stop()
     {
         return;
     }
-    const auto server = mServerSocket.exchange(InvalidSocket);
-    ShutdownSocket(AsSocket(server));
-    CloseSocket(AsSocket(server));
-    const auto client = mClientSocket.exchange(InvalidSocket);
-    ShutdownSocket(AsSocket(client));
-    CloseSocket(AsSocket(client));
-    // Resolve requests before joining. The network thread may be blocked in
-    // future::get() after it queued a request, while the UI thread is already
-    // leaving the frame loop.
+    // Resolve queued requests while the network worker exits its bounded waits.
     FailPending("Editor MCP service stopped");
     if(mNetworkThread.joinable())
     {
@@ -444,44 +493,44 @@ void EditorMcpService::Stop()
 #endif
 }
 
-void EditorMcpService::NetworkLoop()
+void EditorMcpService::NetworkLoop(std::intptr_t server)
 {
-    while(mRunning)
+    while(WaitForSocket(server, false, mRunning))
     {
         sockaddr_in clientAddress {};
 #if defined(_WIN32)
         int length = sizeof(clientAddress);
-        const Socket client = static_cast<Socket>(
-            ::accept(static_cast<SOCKET>(mServerSocket.load()), reinterpret_cast<sockaddr *>(&clientAddress),
-                     &length));
+        const Socket client = static_cast<Socket>(::accept(
+            static_cast<SOCKET>(server), reinterpret_cast<sockaddr *>(&clientAddress), &length));
 #else
         socklen_t length = sizeof(clientAddress);
-        const Socket client = static_cast<Socket>(
-            ::accept(static_cast<int>(mServerSocket.load()), reinterpret_cast<sockaddr *>(&clientAddress),
-                     &length));
+        const Socket client = static_cast<Socket>(::accept(
+            static_cast<int>(server), reinterpret_cast<sockaddr *>(&clientAddress), &length));
 #endif
         if(client == InvalidSocket)
         {
             continue;
         }
-        mClientSocket = client;
-        const auto first = ReadLine(client);
-        if(first.empty() || Field(first, "token") != mToken)
+        if(!SetNonBlocking(client))
         {
-            SendLine(client, "{\"ok\":false,\"error_code\":\"unauthorized\"}");
             CloseSocket(client);
-            mClientSocket = InvalidSocket;
             continue;
         }
-        if(!SendLine(client, "{\"ok\":true,\"data\":{\"transport\":\"loopback\"}}"))
+        const auto first = ReadLine(client, mRunning);
+        if(first.empty() || Field(first, "token") != mToken)
+        {
+            SendLine(client, "{\"ok\":false,\"error_code\":\"unauthorized\"}", mRunning);
+            CloseSocket(client);
+            continue;
+        }
+        if(!SendLine(client, "{\"ok\":true,\"data\":{\"transport\":\"loopback\"}}", mRunning))
         {
             CloseSocket(client);
-            mClientSocket = InvalidSocket;
             continue;
         }
         while(mRunning)
         {
-            const auto line = ReadLine(client);
+            const auto line = ReadLine(client, mRunning);
             if(line.empty())
             {
                 break;
@@ -502,15 +551,18 @@ void EditorMcpService::NetworkLoop()
                 }
                 mRequests.push(request);
             }
-            const auto response = future.get();
-            if(!SendLine(client, response))
+            while(mRunning &&
+                  future.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready)
+            {
+            }
+            if(!mRunning || !SendLine(client, future.get(), mRunning))
             {
                 break;
             }
         }
         CloseSocket(client);
-        mClientSocket = InvalidSocket;
     }
+    CloseSocket(server);
 }
 
 void EditorMcpService::Poll()

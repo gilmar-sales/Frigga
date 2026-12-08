@@ -24,6 +24,7 @@
 #include <format>
 #include <imgui.h>
 #include <system_error>
+#include <utility>
 
 namespace
 {
@@ -1002,81 +1003,70 @@ void ResourcesLayer::drawBrowser()
     }
 }
 
-void ResourcesLayer::onImportModelDialog(void *userdata, const char *const *filelist, int)
+void ResourcesLayer::onImportModelDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<ResourcesLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
         return;
     }
 
-    std::lock_guard lock(self->mDialogMutex);
     self->mPendingImport = PendingImport::Model;
-    self->mPendingPath   = filelist[0];
+    self->mPendingPath   = path;
 }
 
-void ResourcesLayer::onImportTextureDialog(void *userdata, const char *const *filelist, int)
+void ResourcesLayer::onImportTextureDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<ResourcesLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
         return;
     }
 
-    std::lock_guard lock(self->mDialogMutex);
     self->mPendingImport = PendingImport::Texture;
-    self->mPendingPath   = filelist[0];
+    self->mPendingPath   = path;
 }
 
-void ResourcesLayer::onImportAudioDialog(void *userdata, const char *const *filelist, int)
+void ResourcesLayer::onImportAudioDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<ResourcesLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
         return;
     }
 
-    std::lock_guard lock(self->mDialogMutex);
     self->mPendingImport = PendingImport::Audio;
-    self->mPendingPath   = filelist[0];
+    self->mPendingPath   = path;
 }
 
 void ResourcesLayer::requestImportModel()
 {
-    SDL_ShowOpenFileDialog(onImportModelDialog, this,
-                           static_cast<SDL_Window *>(mWindow->NativeWindow()), kModelFilters,
-                           static_cast<int>(std::size(kModelFilters)), nullptr, false);
+    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     kModelFilters, {}, mAssets->CatalogGeneration(), onImportModelDialog, this);
 }
 
 void ResourcesLayer::requestImportTexture()
 {
-    SDL_ShowOpenFileDialog(onImportTextureDialog, this,
-                           static_cast<SDL_Window *>(mWindow->NativeWindow()), kTextureFilters,
-                           static_cast<int>(std::size(kTextureFilters)), nullptr, false);
+    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     kTextureFilters, {}, mAssets->CatalogGeneration(), onImportTextureDialog,
+                     this);
 }
 
 void ResourcesLayer::requestImportAudio()
 {
-    SDL_ShowOpenFileDialog(onImportAudioDialog, this,
-                           static_cast<SDL_Window *>(mWindow->NativeWindow()), kAudioFilters,
-                           static_cast<int>(std::size(kAudioFilters)), nullptr, false);
+    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     kAudioFilters, {}, mAssets->CatalogGeneration(), onImportAudioDialog, this);
 }
 
 void ResourcesLayer::processPendingImports()
 {
-    PendingImport action = PendingImport::None;
-    std::filesystem::path path;
+    if(mPendingImport == PendingImport::None || !mPendingPath)
     {
-        std::lock_guard lock(mDialogMutex);
-        if(mPendingImport == PendingImport::None || !mPendingPath)
-        {
-            return;
-        }
-        action         = mPendingImport;
-        path           = *mPendingPath;
-        mPendingImport = PendingImport::None;
-        mPendingPath.reset();
+        return;
     }
+    const auto action = std::exchange(mPendingImport, PendingImport::None);
+    auto path         = std::move(*mPendingPath);
+    mPendingPath.reset();
 
     if(action == PendingImport::Model)
     {
@@ -1612,6 +1602,7 @@ void ResourcesLayer::drawInspector()
 
 void ResourcesLayer::onUpdate()
 {
+    mFileDialog.Poll(mAssets->CatalogGeneration());
     processPendingImports();
     if(mScannedRoot != mAssets->ResourcesRoot())
     {

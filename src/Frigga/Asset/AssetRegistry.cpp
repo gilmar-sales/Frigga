@@ -182,6 +182,7 @@ namespace FRIGGA_NAMESPACE
 
     void AssetRegistry::SetResourcesRoot(std::filesystem::path root)
     {
+        ++mCatalogGeneration;
         // Persist pending manifest imports against the previous root before
         // retargeting lookups.
         FlushManifest();
@@ -200,6 +201,7 @@ namespace FRIGGA_NAMESPACE
 
     void AssetRegistry::ClearCatalog()
     {
+        ++mCatalogGeneration;
         FlushManifest();
         mModels.clear();
         mTextures.clear();

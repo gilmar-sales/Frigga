@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Editor/App/EditorFileDialog.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
@@ -17,6 +18,7 @@ class AudioAssetsLayer: public fg::Layer
     ~AudioAssetsLayer() override = default;
 
     void onGui() override;
+    void onUpdate() override;
 
   private:
     skr::Arc<fg::AssetRegistry> mAssets;
@@ -24,5 +26,6 @@ class AudioAssetsLayer: public fg::Layer
     skr::Arc<fr::Registry> mRegistry;
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fra::Window> mWindow;
+    EditorFileDialog mFileDialog;
     char mFilter[128] = {};
 };

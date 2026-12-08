@@ -30,6 +30,11 @@ AudioAssetsLayer::AudioAssetsLayer(skr::Arc<fg::AssetRegistry> assets,
 {
 }
 
+void AudioAssetsLayer::onUpdate()
+{
+    mFileDialog.Poll(mAssets->CatalogGeneration());
+}
+
 void AudioAssetsLayer::onGui()
 {
     const auto title = EditorDock::WindowId(getName().c_str());
@@ -41,20 +46,22 @@ void AudioAssetsLayer::onGui()
 
     ImGui::InputTextWithHint("Filter", "event:/SFX/...", mFilter, sizeof(mFilter));
 
-    if(!mSimulation->IsPlaying() && ImGui::Button("Import Bank"))
+    ImGui::BeginDisabled(mFileDialog.Busy() || mSimulation->IsPlaying());
+    if(ImGui::Button("Import Bank"))
     {
-        SDL_ShowOpenFileDialog(
-            [](void *userdata, const char *const *filelist, int) {
+        mFileDialog.Show(
+            SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+            kBankFilters, {}, mAssets->CatalogGeneration(),
+            [](void *userdata, const std::filesystem::path &path) {
                 auto *self = static_cast<AudioAssetsLayer *>(userdata);
-                if(filelist == nullptr || filelist[0] == nullptr)
+                if(!path.empty() && !self->mSimulation->IsPlaying())
                 {
-                    return;
+                    (void)self->mAssets->ImportBank(path);
                 }
-                (void)self->mAssets->ImportBank(filelist[0]);
             },
-            this, static_cast<SDL_Window *>(mWindow->NativeWindow()), kBankFilters, 2, nullptr,
-            false);
+            this);
     }
+    ImGui::EndDisabled();
 
     ImGui::Separator();
 

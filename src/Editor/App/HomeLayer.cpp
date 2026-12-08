@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <imgui.h>
+#include <utility>
 
 namespace
 {
@@ -30,6 +31,7 @@ HomeLayer::HomeLayer(skr::Arc<ProjectSession> session, skr::Arc<fra::Window> win
 
 void HomeLayer::onUpdate()
 {
+    mFileDialog.Poll(mSession->ProjectGeneration());
     processPendingDialogs();
 }
 
@@ -276,63 +278,45 @@ void HomeLayer::drawDeleteConfirmPopup()
 
 void HomeLayer::requestOpenProjectDialog()
 {
-    {
-        std::lock_guard lock(mDialogMutex);
-        mDialogDefaultLocation = mParentDir;
-    }
-    SDL_ShowOpenFileDialog(onOpenProjectDialog, this,
-                           static_cast<SDL_Window *>(mWindow->NativeWindow()),
-                           kProjectFilters,
-                           static_cast<int>(std::size(kProjectFilters)),
-                           mDialogDefaultLocation.c_str(), false);
+    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     kProjectFilters, mParentDir, mSession->ProjectGeneration(),
+                     onOpenProjectDialog, this);
 }
 
 void HomeLayer::requestBrowseParentDialog()
 {
-    {
-        std::lock_guard lock(mDialogMutex);
-        mDialogDefaultLocation = mParentDir;
-    }
-    SDL_ShowOpenFolderDialog(onBrowseParentDialog, this,
-                             static_cast<SDL_Window *>(mWindow->NativeWindow()),
-                             mDialogDefaultLocation.c_str(), false);
+    mFileDialog.Show(SDL_FILEDIALOG_OPENFOLDER, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     {}, mParentDir, mSession->ProjectGeneration(), onBrowseParentDialog, this);
 }
 
-void HomeLayer::onOpenProjectDialog(void *userdata, const char *const *filelist, int)
+void HomeLayer::onOpenProjectDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<HomeLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
         return;
     }
-    std::lock_guard lock(self->mDialogMutex);
+
     self->mPendingAction = PendingAction::OpenProject;
-    self->mPendingPath   = filelist[0];
+    self->mPendingPath   = path;
 }
 
-void HomeLayer::onBrowseParentDialog(void *userdata, const char *const *filelist, int)
+void HomeLayer::onBrowseParentDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<HomeLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
         return;
     }
-    std::lock_guard lock(self->mDialogMutex);
+
     self->mPendingAction = PendingAction::BrowseParent;
-    self->mPendingPath   = filelist[0];
+    self->mPendingPath   = path;
 }
 
 void HomeLayer::processPendingDialogs()
 {
-    PendingAction action = PendingAction::None;
-    std::optional<std::filesystem::path> path;
-    {
-        std::lock_guard lock(mDialogMutex);
-        action         = mPendingAction;
-        path           = mPendingPath;
-        mPendingAction = PendingAction::None;
-        mPendingPath.reset();
-    }
+    const auto action = std::exchange(mPendingAction, PendingAction::None);
+    auto path         = std::exchange(mPendingPath, std::nullopt);
 
     if(action == PendingAction::None || !path)
     {

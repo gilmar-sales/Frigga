@@ -31,6 +31,7 @@
 #include <format>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <utility>
 
 namespace
 {
@@ -94,6 +95,7 @@ MainLayer::MainLayer(skr::Arc<fg::Scene> scene, skr::Arc<fg::LayerStack> layerSt
 
 void MainLayer::onUpdate()
 {
+    mFileDialog.Poll(mSession->ProjectGeneration());
     mSession->Poll();
 
     if(!mSession->IsInEditor())
@@ -260,15 +262,8 @@ void MainLayer::ensureGameplayWorkflowDuringPlay()
 
 void MainLayer::processPendingSceneActions()
 {
-    PendingSceneAction action = PendingSceneAction::None;
-    std::optional<std::filesystem::path> path;
-    {
-        std::lock_guard lock(mDialogMutex);
-        action        = mPendingAction;
-        path          = mPendingPath;
-        mPendingAction = PendingSceneAction::None;
-        mPendingPath.reset();
-    }
+    const auto action = std::exchange(mPendingAction, PendingSceneAction::None);
+    auto path         = std::exchange(mPendingPath, std::nullopt);
 
     if(action == PendingSceneAction::None)
     {
@@ -309,7 +304,6 @@ void MainLayer::processPendingSceneActions()
 
 void MainLayer::requestNewScene()
 {
-    std::lock_guard lock(mDialogMutex);
     mPendingAction = PendingSceneAction::New;
     mPendingPath.reset();
 }
@@ -337,81 +331,64 @@ void MainLayer::requestSaveSceneAs()
 
 void MainLayer::requestPublishGame()
 {
-    {
-        std::lock_guard lock(mDialogMutex);
-        mDialogDefaultLocation =
-            (mSession->GetProjectRoot().value_or(std::filesystem::current_path()) / "dist").string();
-    }
-    SDL_ShowOpenFolderDialog(onPublishGameDialog, this,
-                             static_cast<SDL_Window *>(mWindow->NativeWindow()),
-                             mDialogDefaultLocation.c_str(), false);
+    const auto location =
+        (mSession->GetProjectRoot().value_or(std::filesystem::current_path()) / "dist").string();
+    mFileDialog.Show(SDL_FILEDIALOG_OPENFOLDER, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     {}, location, mSession->ProjectGeneration(), onPublishGameDialog, this);
 }
 
-void MainLayer::onOpenSceneDialog(void *userdata, const char *const *filelist, int)
+void MainLayer::onOpenSceneDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<MainLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
         return;
     }
 
-    std::lock_guard lock(self->mDialogMutex);
     self->mPendingAction = PendingSceneAction::Open;
-    self->mPendingPath   = filelist[0];
+    self->mPendingPath   = path;
 }
 
-void MainLayer::onSaveSceneDialog(void *userdata, const char *const *filelist, int)
+void MainLayer::onSaveSceneDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<MainLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
         return;
     }
 
-    std::lock_guard lock(self->mDialogMutex);
     self->mPendingAction = PendingSceneAction::SaveAs;
-    self->mPendingPath   = filelist[0];
+    self->mPendingPath   = path;
 }
 
-void MainLayer::onPublishGameDialog(void *userdata, const char *const *filelist, int)
+void MainLayer::onPublishGameDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<MainLayer *>(userdata);
-    if(filelist == nullptr || filelist[0] == nullptr)
+    if(path.empty())
     {
         return;
     }
-    std::lock_guard lock(self->mDialogMutex);
+
     self->mPendingAction = PendingSceneAction::Publish;
-    self->mPendingPath   = filelist[0];
+    self->mPendingPath   = path;
 }
 
 void MainLayer::openSceneDialog()
 {
-    {
-        std::lock_guard lock(mDialogMutex);
-        mDialogDefaultLocation =
-            mScene->HasPath() ? mScene->GetPath().string() : std::string {};
-    }
-
-    const char *defaultLocation =
-        mDialogDefaultLocation.empty() ? nullptr : mDialogDefaultLocation.c_str();
-    SDL_ShowOpenFileDialog(onOpenSceneDialog, this,
-                           static_cast<SDL_Window *>(mWindow->NativeWindow()), kSceneFilters,
-                           static_cast<int>(std::size(kSceneFilters)), defaultLocation, false);
+    const auto defaultLocation = mScene->HasPath() ? mScene->GetPath().string() : std::string{};
+    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     kSceneFilters, defaultLocation, mSession->ProjectGeneration(),
+                     onOpenSceneDialog, this);
 }
 
 void MainLayer::saveSceneDialog()
 {
-    {
-        std::lock_guard lock(mDialogMutex);
-        mDialogDefaultLocation =
-            mScene->HasPath() ? mScene->GetPath().string() : std::string {"untitled.json"};
-    }
+    const auto location =
+        mScene->HasPath() ? mScene->GetPath().string() : std::string{"untitled.json"};
 
-    SDL_ShowSaveFileDialog(onSaveSceneDialog, this,
-                           static_cast<SDL_Window *>(mWindow->NativeWindow()), kSceneFilters,
-                           static_cast<int>(std::size(kSceneFilters)),
-                           mDialogDefaultLocation.c_str());
+    mFileDialog.Show(SDL_FILEDIALOG_SAVEFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                     kSceneFilters, location, mSession->ProjectGeneration(), onSaveSceneDialog,
+                     this);
 }
 
 void MainLayer::onGuiBegin()

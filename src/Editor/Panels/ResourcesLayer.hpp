@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Editor/App/EditorFileDialog.hpp"
+
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
@@ -10,7 +12,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -134,9 +135,9 @@ class ResourcesLayer: public fg::Layer
     void assignMaterialToSelection(std::uint32_t materialId);
     void assignAudioClipToSelection(const std::filesystem::path &relativePath);
 
-    static void onImportModelDialog(void *userdata, const char *const *filelist, int filter);
-    static void onImportTextureDialog(void *userdata, const char *const *filelist, int filter);
-    static void onImportAudioDialog(void *userdata, const char *const *filelist, int filter);
+    static void onImportModelDialog(void *userdata, const std::filesystem::path &path);
+    static void onImportTextureDialog(void *userdata, const std::filesystem::path &path);
+    static void onImportAudioDialog(void *userdata, const std::filesystem::path &path);
 
     skr::Arc<fg::PrimitiveMeshFactory> mPrimitives;
     skr::Arc<fg::AssetRegistry> mAssets;
@@ -156,7 +157,7 @@ class ResourcesLayer: public fg::Layer
     ViewMode mViewMode = ViewMode::List;
     std::string mStatus;
 
-    std::mutex mDialogMutex;
+    EditorFileDialog mFileDialog;
     PendingImport mPendingImport = PendingImport::None;
     std::optional<std::filesystem::path> mPendingPath;
 };

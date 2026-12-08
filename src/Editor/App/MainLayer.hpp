@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Editor/App/EditorFileDialog.hpp"
+
 #include <Frigga/Core/LayerStack.hpp>
 #include <Frigga/Scene/Scene.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
@@ -9,7 +11,6 @@
 
 #include <filesystem>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 
@@ -56,9 +57,9 @@ class MainLayer: public fg::Layer
     void activateWorkflowTab(const char *tabName);
     void applyPendingTabSwitch();
 
-    static void onOpenSceneDialog(void *userdata, const char *const *filelist, int filter);
-    static void onSaveSceneDialog(void *userdata, const char *const *filelist, int filter);
-    static void onPublishGameDialog(void *userdata, const char *const *filelist, int filter);
+    static void onOpenSceneDialog(void *userdata, const std::filesystem::path &path);
+    static void onSaveSceneDialog(void *userdata, const std::filesystem::path &path);
+    static void onPublishGameDialog(void *userdata, const std::filesystem::path &path);
 
     std::vector<std::pair<const char *, skr::Arc<Workflow>>> m_tabIds;
     skr::Arc<Workflow> m_activeTab;
@@ -77,8 +78,7 @@ class MainLayer: public fg::Layer
     skr::Arc<ProjectSession> mSession;
     std::unique_ptr<StatusBar> mStatusBar;
 
-    std::mutex mDialogMutex;
+    EditorFileDialog mFileDialog;
     PendingSceneAction mPendingAction = PendingSceneAction::None;
     std::optional<std::filesystem::path> mPendingPath;
-    std::string mDialogDefaultLocation;
 };

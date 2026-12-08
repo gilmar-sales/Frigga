@@ -40,24 +40,24 @@ namespace FRIGGA_NAMESPACE
 
         ~AnimationSystem() override = default;
 
-        /// Evaluates poses then drains clip events (Render pipeline, after HierarchyPropagation).
+        /// Evaluates poses before the Freyr Update barrier.
+        void Update(float deltaTime) override;
+        /// Packs the evaluated poses after physics writeback and hierarchy propagation.
         void PostUpdate(float deltaTime) override;
 
-        /// After Application closes bone/GPU-anim upload sessions for the frame.
+        /// Commits GPU playback and dispatches clip events after frame workers finish.
         void CommitGpuAnimationFrame();
 
       private:
-        void evaluate(float deltaTime);
-
         /// Must be nothrow move-constructible for rigtorp::UnboundedMPMCQueue.
         struct PendingAnimEvents
         {
-            fr::Entity                                entity = static_cast<fr::Entity>(-1);
+            fr::EntityHandle entity;
             std::vector<fra::FiredAnimationEvent> events;
 
             PendingAnimEvents() noexcept = default;
 
-            PendingAnimEvents(fr::Entity e,
+            PendingAnimEvents(fr::EntityHandle e,
                               std::vector<fra::FiredAnimationEvent> &&ev) noexcept
                 : entity(e), events(std::move(ev))
             {

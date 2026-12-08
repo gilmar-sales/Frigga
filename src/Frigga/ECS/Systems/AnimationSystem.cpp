@@ -4,6 +4,7 @@
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/Components/CameraComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
+#include "Frigga/ECS/Components/WorldTransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 
 #include <Freya/Advanced.hpp>
@@ -274,7 +275,7 @@ namespace FRIGGA_NAMESPACE
             return mScene->GetPreviewCamera().transform.position;
         }
 
-        glm::vec3 fallback = mScene->GetEditorCamera().transform.position;
+        glm::vec3 position = mScene->GetEditorCamera().transform.position;
         fr::Entity primary = fr::NullEntity;
         fr::Entity first   = fr::NullEntity;
 
@@ -291,12 +292,15 @@ namespace FRIGGA_NAMESPACE
             });
 
         const fr::Entity chosen = primary != fr::NullEntity ? primary : first;
-        if(chosen != fr::NullEntity)
+        if(chosen != fr::NullEntity && !mRegistry->TryGetComponents<WorldTransformComponent>(
+                                           chosen, [&](const WorldTransformComponent &world) {
+                                               position = glm::vec3(world.matrix[3]);
+                                           }))
         {
-            return glm::vec3(TransformUtil::GetWorldMatrix(*mRegistry, chosen)[3]);
+            position = glm::vec3(TransformUtil::GetWorldMatrix(*mRegistry, chosen)[3]);
         }
 
-        return fallback;
+        return position;
     }
 
     bool AnimationSystem::consumeAnimationTick(float deltaTime, AnimatorComponent &animator,
@@ -410,7 +414,7 @@ namespace FRIGGA_NAMESPACE
         {
             return;
         }
-        mPendingEvents.emplace(entity, std::move(events));
+        mPendingEvents.emplace(mRegistry->HandleOf(entity), std::move(events));
     }
 
     void AnimationSystem::drainEvents()
@@ -427,26 +431,24 @@ namespace FRIGGA_NAMESPACE
         PendingAnimEvents entry;
         while(mPendingEvents.try_pop(entry))
         {
-            if(entry.events.empty() || !mRegistry->HasComponent<AnimatorComponent>(entry.entity))
+            if(entry.events.empty() || !mRegistry->IsAlive(entry.entity))
             {
                 continue;
             }
             mRegistry->TryGetComponents<AnimatorComponent>(
-                entry.entity, [&](AnimatorComponent &animator) {
-                    mEventRouter->Dispatch(entry.entity, animator, entry.events);
+                entry.entity.entity, [&](AnimatorComponent &animator) {
+                    mEventRouter->Dispatch(entry.entity.entity, animator, entry.events);
                 });
         }
     }
 
-    void AnimationSystem::evaluate(float deltaTime)
+    void AnimationSystem::Update(float deltaTime)
     {
         const bool animLod     = mOptions && fra::HasFlag(mOptions->animFlags, fra::AnimFlags::Lod);
         const glm::vec3 camPos = animLod ? cameraPosition() : glm::vec3(0.0f);
 
         auto &gpu                        = fra::Advanced(*mRenderer).GpuAnimation();
-        const std::uint32_t gpuMaxJoints = gpu.GetJointsPerClipSlot();
         gpu.SetEnabled(false);
-        mAnyGpuInstance.store(false, std::memory_order_relaxed);
 
         if(mController)
         {
@@ -485,8 +487,16 @@ namespace FRIGGA_NAMESPACE
             const bool allowPreview = !mSimulation->IsPlaying() && animator.previewInEdit;
             const bool ticking = animator.playing && (allowPreview || mSimulation->IsRunning());
 
-            const glm::mat4 modelWorld = TransformUtil::GetWorldMatrix(*mRegistry, entity);
-            const glm::vec3 actorPos   = animLod ? glm::vec3(modelWorld[3]) : glm::vec3(0.0f);
+            // LOD uses the committed world transform. The render inputs use the
+            // current world transform after physics writeback and propagation.
+            glm::vec3 actorPos(0.0f);
+            if(animLod && !mRegistry->TryGetComponents<WorldTransformComponent>(
+                              entity, [&](const WorldTransformComponent &world) {
+                                  actorPos = glm::vec3(world.matrix[3]);
+                              }))
+            {
+                actorPos = glm::vec3(TransformUtil::GetWorldMatrix(*mRegistry, entity)[3]);
+            }
             float advanceDt            = 0.0f;
             const bool mustEval =
                 consumeAnimationTick(deltaTime, animator, actorPos, camPos, ticking, advanceDt);
@@ -633,9 +643,15 @@ namespace FRIGGA_NAMESPACE
 
             uploadCpuSkin(std::move(skin));
         });
+    }
 
+    void AnimationSystem::PostUpdate(float)
+    {
+        auto *gpuService        = &fra::Advanced(*mRenderer).GpuAnimation();
+        const auto gpuMaxJoints = gpuService->GetJointsPerClipSlot();
         mRegistry->CreateQuery()->ForEachChunkAsync<AnimatorComponent, TransformComponent>(
-            [&](const fr::ChunkView &chunk) {
+            [this, gpuService, gpuMaxJoints](const fr::ChunkView &chunk) {
+                auto &gpu               = *gpuService;
                 const auto animatorSpan = chunk.Column<AnimatorComponent>();
                 const auto entities     = chunk.Entities();
 
@@ -723,16 +739,11 @@ namespace FRIGGA_NAMESPACE
             });
     }
 
-    void AnimationSystem::PostUpdate(float deltaTime)
-    {
-        evaluate(deltaTime);
-        drainEvents();
-    }
-
     void AnimationSystem::CommitGpuAnimationFrame()
     {
         auto &gpu = fra::Advanced(*mRenderer).GpuAnimation();
-        gpu.SetEnabled(mAnyGpuInstance.load(std::memory_order_relaxed));
+        gpu.SetEnabled(mAnyGpuInstance.exchange(false, std::memory_order_relaxed));
         gpu.SetCopyPrevBones(true);
+        drainEvents();
     }
 } // namespace FRIGGA_NAMESPACE

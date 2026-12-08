@@ -163,6 +163,68 @@ TEST(PublishHelpers, Fnv1aIsStable)
     EXPECT_EQ(publish::Fnv1a64Hex("a"), "af63dc4c8601ec8c");
 }
 
+TEST(PublishProcessRunner, CancelsACommandWithAChildAfterStreamingOutput)
+{
+    std::stop_source stop;
+    publish::ProcessOptions options;
+    options.stop = stop.get_token();
+#if defined(_WIN32)
+    options.command =
+        "powershell.exe -NoProfile -Command \"Write-Output ready; Start-Sleep -Seconds 10\"";
+#else
+    options.command = "echo ready; sleep 10";
+#endif
+    int lines          = 0;
+    const auto begin   = std::chrono::steady_clock::now();
+    const auto result  = publish::SystemProcessRunner().Run(options, [&](std::string_view line) {
+        if(line.starts_with("ready"))
+        {
+            ++lines;
+            stop.request_stop();
+        }
+    });
+    const auto elapsed = std::chrono::steady_clock::now() - begin;
+    EXPECT_TRUE(result.started);
+    EXPECT_FALSE(result.ok());
+    EXPECT_EQ(lines, 1);
+    EXPECT_LT(elapsed, std::chrono::seconds(5));
+}
+
+TEST_F(PublishPipelineTest, ASecondPublicationCannotUseAnActiveBuildDirectory)
+{
+    std::optional<publish::Report> concurrent;
+    publish::Observer observer;
+    observer.onProgress = [&](publish::Stage stage, float, bool) {
+        if(stage == publish::Stage::Configure && !concurrent)
+        {
+            auto options        = Options();
+            options.destination = root / "other-game";
+            concurrent          = MakePipeline(std::move(options)).Run();
+        }
+    };
+
+    const auto report = MakePipeline(Options(), std::move(observer)).Run();
+    ASSERT_TRUE(report.ok) << report.error;
+    ASSERT_TRUE(concurrent);
+    EXPECT_FALSE(concurrent->ok);
+    EXPECT_EQ(concurrent->failedStage, publish::Stage::Configure);
+    EXPECT_FALSE(fs::exists(root / "other-game"));
+}
+
+TEST_F(PublishPipelineTest, PreservesADestinationPopulatedAfterValidation)
+{
+    publish::Observer observer;
+    observer.onProgress = [&](publish::Stage stage, float, bool) {
+        if(stage == publish::Stage::Finalize)
+            WriteFile(out / "other-release.txt", "another publication");
+    };
+    const auto report = MakePipeline(Options(), std::move(observer)).Run();
+    EXPECT_FALSE(report.ok);
+    EXPECT_EQ(report.failedStage, publish::Stage::Finalize);
+    EXPECT_EQ(publish::ReadTextFile(out / "other-release.txt"), "another publication");
+    EXPECT_FALSE(fs::exists(out / "Game.exe"));
+}
+
 TEST(PublishHelpers, VersionMustBeThreeNumericParts)
 {
     EXPECT_TRUE(publish::IsValidVersion("1.0.0"));

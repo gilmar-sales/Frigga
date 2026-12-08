@@ -48,13 +48,14 @@ namespace publish
         std::filesystem::path projectRoot;
         std::filesystem::path destination;
         Profile profile        = Profile::Shipping;
-        /// Replace a non-empty destination (swapped in atomically at the end).
+        /// Replace a non-empty destination under the destination lock.
         bool cleanDestination  = false;
         /// Descriptor with engine paths (friggaSdk / friggaBuild) already resolved.
         ProjectDescriptor descriptor;
         std::string cxxCompiler;
         /// Defaults to `<projectRoot>/build-release`.
         std::filesystem::path buildDir;
+        std::stop_token stop;
     };
 
     struct StageTiming
@@ -123,10 +124,12 @@ namespace publish
         Observer mObserver;
         Report mReport;
         std::filesystem::path mStaging;
+        std::filesystem::path mStagingRoot;
         std::filesystem::path mBuildDir;
         std::filesystem::path mSdk;
         std::string mSignature;
         Stage mCurrent = Stage::Validate;
+        bool mKeepBackup = false;
     };
 
     /// Skirnir-friendly factory: Options/Observer are per-run data and
