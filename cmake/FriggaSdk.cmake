@@ -20,7 +20,7 @@ endif()
 option(FRIGGA_MODULES_LINK_GAME
        "Link gameplay modules to the game executable instead of the Editor"
        OFF)
-set(FRIGGA_SDK_EXPECTED_ABI_VERSION "2" CACHE STRING
+set(FRIGGA_SDK_EXPECTED_ABI_VERSION "3" CACHE STRING
     "Expected Frigga gameplay SDK ABI version")
 if(DEFINED FRIGGA_SDK_ABI_VERSION AND
    NOT FRIGGA_SDK_ABI_VERSION STREQUAL FRIGGA_SDK_EXPECTED_ABI_VERSION)

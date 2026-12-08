@@ -244,7 +244,7 @@ void ResourcesLayer::refresh()
 {
     mRoot         = AssetFolder {.name = kResourcesRoot};
     mNeedsRefresh = false;
-    mScannedRoot  = fg::AssetRegistry::ResourcesRoot();
+    mScannedRoot  = mAssets->ResourcesRoot();
 
     AssetFolder primitivesFolder {.name = "Primitives"};
     for(std::uint8_t i = 0; i < static_cast<std::uint8_t>(fg::PrimitiveType::Count); ++i)
@@ -276,7 +276,7 @@ void ResourcesLayer::refresh()
     }
     mRoot.children.push_back(std::move(materialsFolder));
 
-    const auto rootPath = fg::AssetRegistry::ResourcesRoot();
+    const auto rootPath = mAssets->ResourcesRoot();
     if(std::filesystem::exists(rootPath) && std::filesystem::is_directory(rootPath))
     {
         scanDirectory(rootPath, {}, mRoot);
@@ -478,18 +478,18 @@ bool ResourcesLayer::CreatePrefabFromEntity(fr::Entity entity, std::filesystem::
     mRegistry->TryGetComponents<fg::NameComponent>(
         entity, [&](fg::NameComponent &component) { name = component.name; });
 
-    const auto directory = fg::AssetRegistry::ToAbsoluteResourcePath(destRelative);
+    const auto directory = mAssets->ToAbsoluteResourcePath(destRelative);
     std::error_code ec;
     std::filesystem::create_directories(directory, ec);
 
     const auto path = fg::Prefab::UniqueAssetPath(directory, name);
-    if(!fg::Prefab::Save(*mScene, entity, path))
+    if(!fg::Prefab::Save(*mAssets, *mScene, entity, path))
     {
         mStatus = std::format("Failed to create prefab '{}'", path.string());
         return false;
     }
 
-    auto relative = fg::AssetRegistry::MakeRelativeToResources(path);
+    auto relative = mAssets->MakeRelativeToResources(path);
     if(relative.empty())
     {
         relative = path.lexically_normal().generic_string();
@@ -1281,9 +1281,9 @@ bool ResourcesLayer::InstantiatePrefab(const std::filesystem::path &relativePath
         return false;
     }
 
-    const auto absolute = fg::AssetRegistry::ToAbsoluteResourcePath(relativePath);
+    const auto absolute = mAssets->ToAbsoluteResourcePath(relativePath);
     fr::Entity root     = fr::NullEntity;
-    if(!fg::Prefab::Load(*mScene, absolute, parent, root))
+    if(!fg::Prefab::Load(*mAssets, *mScene, absolute, parent, root))
     {
         mStatus = std::format("Failed to instantiate prefab '{}'", relativePath.string());
         return false;
@@ -1613,7 +1613,7 @@ void ResourcesLayer::drawInspector()
 void ResourcesLayer::onUpdate()
 {
     processPendingImports();
-    if(mScannedRoot != fg::AssetRegistry::ResourcesRoot())
+    if(mScannedRoot != mAssets->ResourcesRoot())
     {
         mNeedsRefresh = true;
     }

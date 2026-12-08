@@ -71,11 +71,11 @@ namespace
     {
         std::string source;
         registry.TryGetComponents<fg::MeshComponent>(entity, [&](fg::MeshComponent &mesh) {
-            fg::ModelAsset model{};
-            std::uint32_t submesh = 0;
-            if(assets.TryFindModelByMeshId(mesh.meshId, model, submesh) && model.skinned)
+            const fg::ModelAsset *model = nullptr;
+            std::uint32_t         submesh = 0;
+            if(assets.TryFindModelByMeshId(mesh.meshId, model, submesh) && model->skinned)
             {
-                source = model.relativePath;
+                source = model->relativePath;
             }
         });
         return source;
@@ -447,7 +447,7 @@ void HierarchyLayer::requestSavePrefabDialog(fr::Entity entity)
     mRegistry->TryGetComponents<fg::NameComponent>(
         entity, [&](fg::NameComponent &component) { name = component.name; });
     const auto stem = fg::Prefab::SanitizeFileStem(name);
-    const auto path = (fg::Prefab::DefaultDirectory() / stem).replace_extension(".prefab");
+    const auto path = (fg::Prefab::DefaultDirectory(*mAssets) / stem).replace_extension(".prefab");
 
     {
         std::lock_guard lock(mDialogMutex);
@@ -456,7 +456,7 @@ void HierarchyLayer::requestSavePrefabDialog(fr::Entity entity)
     }
 
     std::error_code ec;
-    std::filesystem::create_directories(fg::Prefab::DefaultDirectory(), ec);
+    std::filesystem::create_directories(fg::Prefab::DefaultDirectory(*mAssets), ec);
     SDL_ShowSaveFileDialog(onPrefabSaveDialog, this,
                            static_cast<SDL_Window *>(mWindow->NativeWindow()), kPrefabFilters,
                            static_cast<int>(std::size(kPrefabFilters)),
@@ -500,7 +500,7 @@ void HierarchyLayer::processPendingPrefabSave()
         path.replace_extension(".prefab");
     }
 
-    if(fg::Prefab::Save(*mScene, entity, path))
+    if(fg::Prefab::Save(*mAssets, *mScene, entity, path))
     {
         if(mResources)
         {
@@ -508,7 +508,7 @@ void HierarchyLayer::processPendingPrefabSave()
         }
         if(!mRegistry->HasComponent<fg::PrefabComponent>(entity))
         {
-            auto relative = fg::AssetRegistry::MakeRelativeToResources(path);
+            auto relative = mAssets->MakeRelativeToResources(path);
             if(relative.empty())
             {
                 relative = path.generic_string();
@@ -518,7 +518,7 @@ void HierarchyLayer::processPendingPrefabSave()
         }
         else
         {
-            auto relative = fg::AssetRegistry::MakeRelativeToResources(path);
+            auto relative = mAssets->MakeRelativeToResources(path);
             mRegistry->TryGetComponents<fg::PrefabComponent>(
                 entity, [&](fg::PrefabComponent &prefab) {
                     prefab.source =
@@ -2304,10 +2304,10 @@ void HierarchyLayer::drawComponents()
             fg::PrimitiveType currentPrimitive = fg::PrimitiveType::Cube;
             const bool isPrimitive = mPrimitives->TryFindPrimitive(mesh.meshId, currentPrimitive);
 
-            fg::ModelAsset currentModel{};
-            std::uint32_t currentSubmesh = 0;
-            const bool isImported        = !isPrimitive && mAssets->TryFindModelByMeshId(
-                                                               mesh.meshId, currentModel, currentSubmesh);
+            const fg::ModelAsset *currentModel = nullptr;
+            std::uint32_t         currentSubmesh = 0;
+            const bool isImported = !isPrimitive && mAssets->TryFindModelByMeshId(
+                                                        mesh.meshId, currentModel, currentSubmesh);
 
             std::string preview = "Unknown";
             if(isPrimitive)
@@ -2316,9 +2316,9 @@ void HierarchyLayer::drawComponents()
             }
             else if(isImported)
             {
-                preview = currentModel.submeshes.size() == 1
-                              ? currentModel.label
-                              : std::format("{} [{}]", currentModel.label, currentSubmesh);
+                preview = currentModel->submeshes.size() == 1
+                              ? currentModel->label
+                              : std::format("{} [{}]", currentModel->label, currentSubmesh);
             }
 
             if(ImGui::BeginCombo("Mesh", preview.c_str()))
@@ -2357,7 +2357,7 @@ void HierarchyLayer::drawComponents()
                                                       ? model.label
                                                       : std::format("{} [{}]", model.label, i);
                             const bool selected = isImported &&
-                                                  model.relativePath == currentModel.relativePath &&
+                                                  model.relativePath == currentModel->relativePath &&
                                                   static_cast<std::uint32_t>(i) == currentSubmesh;
                             if(ImGui::Selectable(label.c_str(), selected))
                             {
@@ -2387,7 +2387,7 @@ void HierarchyLayer::drawComponents()
                 ImGui::TextDisabled("Mesh ID: %u", mesh.meshId);
                 if(isImported)
                 {
-                    ImGui::TextWrapped("Source: Resources/%s", currentModel.relativePath.c_str());
+                    ImGui::TextWrapped("Source: Resources/%s", currentModel->relativePath.c_str());
                 }
             }
         }

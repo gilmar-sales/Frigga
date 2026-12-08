@@ -11,7 +11,6 @@
 #include <Frigga/ECS/TransformUtil.hpp>
 #include <Frigga/ECS/UserComponentRegistry.hpp>
 #include <Frigga/Scene/Prefab.hpp>
-#include <Frigga/Scene/PrefabCache.hpp>
 #include <Frigga/ECS/TransformPolicy.hpp>
 #include <Frigga/Scene/Scene.hpp>
 #include <Frigga/Scene/SceneSerializer.hpp>
@@ -142,10 +141,10 @@ TEST_F(PrefabSpec, SaveLoad_AttachesPrefabComponent)
 
     const auto path = std::filesystem::temp_directory_path() / "frigga_prefab_spec.prefab";
     std::filesystem::remove(path);
-    ASSERT_TRUE(fg::Prefab::Save(*mScene, entity, path));
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, entity, path));
 
     fr::Entity instance = fr::NullEntity;
-    ASSERT_TRUE(fg::Prefab::Load(*mScene, path, fr::NullEntity, instance));
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, instance));
     ASSERT_TRUE(mRegistry->HasComponent<fg::PrefabComponent>(instance));
     mRegistry->TryGetComponents<fg::PrefabComponent>(instance, [&](fg::PrefabComponent &prefab) {
         EXPECT_FALSE(prefab.source.empty());
@@ -170,23 +169,16 @@ TEST(PrefabHelpers, SanitizeFileStem)
 
 TEST(AssetRegistryResources, SetResourcesRoot_RetargetsLookups)
 {
-    struct ResetOnExit
-    {
-        ~ResetOnExit()
-        {
-            fg::AssetRegistry::ResetResourcesRoot();
-        }
-    } reset;
-
     const auto dir = std::filesystem::temp_directory_path() / "frigga_project_resources";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir / "Prefabs");
     std::filesystem::create_directories(dir / "Textures");
 
-    fg::AssetRegistry::SetResourcesRoot(dir);
-    EXPECT_EQ(fg::AssetRegistry::ResourcesRoot(), dir);
-    EXPECT_EQ(fg::Prefab::DefaultDirectory(), dir / "Prefabs");
-    EXPECT_EQ(fg::AssetRegistry::ToAbsoluteResourcePath(std::filesystem::path {"Models"} / "car.glb"),
+    auto assets = skr::MakeArc<fg::AssetRegistry>(fg::AssetRegistry::Catalog);
+    assets->SetResourcesRoot(dir);
+    EXPECT_EQ(assets->ResourcesRoot(), dir);
+    EXPECT_EQ(fg::Prefab::DefaultDirectory(*assets), dir / "Prefabs");
+    EXPECT_EQ(assets->ToAbsoluteResourcePath(std::filesystem::path {"Models"} / "car.glb"),
               dir / "Models" / "car.glb");
 
     const auto nested = dir / "Textures" / "albedo.png";
@@ -194,12 +186,23 @@ TEST(AssetRegistryResources, SetResourcesRoot_RetargetsLookups)
         std::ofstream file(nested);
         file << "x";
     }
-    EXPECT_EQ(fg::AssetRegistry::MakeRelativeToResources(nested).generic_string(),
-              "Textures/albedo.png");
+    EXPECT_EQ(assets->MakeRelativeToResources(nested).generic_string(), "Textures/albedo.png");
 
-    fg::AssetRegistry::ResetResourcesRoot();
-    EXPECT_EQ(fg::AssetRegistry::ResourcesRoot(), fg::AssetRegistry::EngineResourcesRoot());
+    assets->ResetResourcesRoot();
+    EXPECT_EQ(assets->ResourcesRoot(), fg::AssetRegistry::EngineResourcesRoot());
     std::filesystem::remove_all(dir);
+}
+
+TEST(AssetRegistryResources, ResourcesRootIsPerRegistry)
+{
+    // Each registry owns its root: retargeting one must not move the other.
+    const auto dir = std::filesystem::temp_directory_path() / "frigga_isolated_resources";
+    auto first  = skr::MakeArc<fg::AssetRegistry>(fg::AssetRegistry::Catalog);
+    auto second = skr::MakeArc<fg::AssetRegistry>(fg::AssetRegistry::Catalog);
+
+    first->SetResourcesRoot(dir);
+    EXPECT_EQ(first->ResourcesRoot(), dir);
+    EXPECT_EQ(second->ResourcesRoot(), fg::AssetRegistry::EngineResourcesRoot());
 }
 
 TEST(PrefabHelpers, UniqueAssetPathSkipsExisting)
@@ -231,18 +234,17 @@ TEST_F(PrefabSpec, PrefabCache_GetOrLoad_HitsDiskOnce)
         fg::MeshComponent {.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Cube)},
         fg::MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
     mRegistry->ExecuteTasks();
-    ASSERT_TRUE(fg::Prefab::Save(*mScene, entity, path));
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, entity, path));
 
-    auto &cache = fg::PrefabCache::Instance();
-    cache.InvalidatePath(path);
-    const auto loadsBefore = cache.DiskLoadCount();
+    mAssets->InvalidatePrefab(path);
+    const auto loadsBefore = mAssets->Prefabs().DiskLoadCount();
 
     fr::Entity first = fr::NullEntity;
     fr::Entity second = fr::NullEntity;
-    ASSERT_TRUE(fg::Prefab::Load(*mScene, path, fr::NullEntity, first));
-    ASSERT_TRUE(fg::Prefab::Load(*mScene, path, fr::NullEntity, second));
-    EXPECT_EQ(cache.DiskLoadCount(), loadsBefore + 1u);
-    EXPECT_TRUE(cache.Contains(fg::PrefabCache::MakeCacheKey(path)));
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, first));
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, second));
+    EXPECT_EQ(mAssets->Prefabs().DiskLoadCount(), loadsBefore + 1u);
+    EXPECT_TRUE(mAssets->Prefabs().Contains(mAssets->PrefabCacheKey(path)));
 
     std::filesystem::remove(path);
 }
@@ -259,13 +261,12 @@ TEST_F(PrefabSpec, PrefabCache_Invalidate_ReloadsFromDisk)
         fg::MeshComponent {.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Cube)},
         fg::MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
     mRegistry->ExecuteTasks();
-    ASSERT_TRUE(fg::Prefab::Save(*mScene, entity, path));
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, entity, path));
 
-    auto &cache = fg::PrefabCache::Instance();
-    cache.InvalidatePath(path);
+    mAssets->InvalidatePrefab(path);
 
     fr::Entity first = fr::NullEntity;
-    ASSERT_TRUE(fg::Prefab::Load(*mScene, path, fr::NullEntity, first));
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, first));
 
     {
         std::ofstream file(path, std::ios::binary | std::ios::trunc);
@@ -275,15 +276,15 @@ TEST_F(PrefabSpec, PrefabCache_Invalidate_ReloadsFromDisk)
 
     // Stale cache still serves the previous JSON until Invalidate.
     fr::Entity stale = fr::NullEntity;
-    ASSERT_TRUE(fg::Prefab::Load(*mScene, path, fr::NullEntity, stale));
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, stale));
     std::string staleName;
     mRegistry->TryGetComponents<fg::NameComponent>(
         stale, [&](fg::NameComponent &name) { staleName = name.name; });
     EXPECT_EQ(staleName, "Original");
 
-    cache.InvalidatePath(path);
+    mAssets->InvalidatePrefab(path);
     fr::Entity fresh = fr::NullEntity;
-    ASSERT_TRUE(fg::Prefab::Load(*mScene, path, fr::NullEntity, fresh));
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, fresh));
     std::string freshName;
     mRegistry->TryGetComponents<fg::NameComponent>(
         fresh, [&](fg::NameComponent &name) { freshName = name.name; });
@@ -303,17 +304,16 @@ TEST_F(PrefabSpec, PrefabCache_ClearCatalog_DropsEntries)
         fg::MeshComponent {.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Cube)},
         fg::MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
     mRegistry->ExecuteTasks();
-    ASSERT_TRUE(fg::Prefab::Save(*mScene, entity, path));
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, entity, path));
 
-    auto &cache = fg::PrefabCache::Instance();
-    cache.InvalidatePath(path);
+    mAssets->InvalidatePrefab(path);
     fr::Entity instance = fr::NullEntity;
-    ASSERT_TRUE(fg::Prefab::Load(*mScene, path, fr::NullEntity, instance));
-    ASSERT_TRUE(cache.Contains(fg::PrefabCache::MakeCacheKey(path)));
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, instance));
+    ASSERT_TRUE(mAssets->Prefabs().Contains(mAssets->PrefabCacheKey(path)));
 
     mAssets->ClearCatalog();
-    EXPECT_FALSE(cache.Contains(fg::PrefabCache::MakeCacheKey(path)));
-    EXPECT_EQ(cache.Size(), 0u);
+    EXPECT_FALSE(mAssets->Prefabs().Contains(mAssets->PrefabCacheKey(path)));
+    EXPECT_EQ(mAssets->Prefabs().Size(), 0u);
 
     std::filesystem::remove(path);
 }

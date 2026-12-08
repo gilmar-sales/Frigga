@@ -1,33 +1,14 @@
 #include <Frigga/Scene/PrefabCache.hpp>
 
-#include "Frigga/Asset/AssetRegistry.hpp"
-
 #include <fstream>
 #include <iterator>
 #include <utility>
 
 namespace FRIGGA_NAMESPACE
 {
-    PrefabCache &PrefabCache::Instance()
+    skr::Arc<const std::string> PrefabCache::GetOrLoad(const std::string &key,
+                                                       const std::filesystem::path &path)
     {
-        static PrefabCache cache;
-        return cache;
-    }
-
-    std::string PrefabCache::MakeCacheKey(const std::filesystem::path &path)
-    {
-        auto relative = AssetRegistry::MakeRelativeToResources(path);
-        if(relative.empty())
-        {
-            return path.lexically_normal().generic_string();
-        }
-        return relative.generic_string();
-    }
-
-    skr::Arc<const std::string> PrefabCache::GetOrLoad(const std::filesystem::path &path)
-    {
-        const auto key = MakeCacheKey(path);
-
         {
             std::lock_guard lock(mMutex);
             if(const auto it = mEntries.find(key); it != mEntries.end())
@@ -43,7 +24,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         auto loaded = skr::MakeArc<std::string>(std::istreambuf_iterator<char>(file),
-                                                    std::istreambuf_iterator<char>());
+                                                std::istreambuf_iterator<char>());
         if(!file.good() && !file.eof())
         {
             return nullptr;
@@ -62,15 +43,10 @@ namespace FRIGGA_NAMESPACE
         return stored;
     }
 
-    void PrefabCache::Invalidate(std::string_view cacheKey)
+    void PrefabCache::Invalidate(std::string_view key)
     {
         std::lock_guard lock(mMutex);
-        mEntries.erase(std::string(cacheKey));
-    }
-
-    void PrefabCache::InvalidatePath(const std::filesystem::path &path)
-    {
-        Invalidate(MakeCacheKey(path));
+        mEntries.erase(std::string(key));
     }
 
     void PrefabCache::Clear()
@@ -79,10 +55,10 @@ namespace FRIGGA_NAMESPACE
         mEntries.clear();
     }
 
-    bool PrefabCache::Contains(std::string_view cacheKey) const
+    bool PrefabCache::Contains(std::string_view key) const
     {
         std::lock_guard lock(mMutex);
-        return mEntries.contains(std::string(cacheKey));
+        return mEntries.contains(std::string(key));
     }
 
     std::size_t PrefabCache::Size() const

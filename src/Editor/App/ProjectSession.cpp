@@ -896,11 +896,11 @@ void ProjectSession::bindProjectResources(const std::filesystem::path &projectRo
     {
         mAssets->ClearCatalog();
     }
-    fg::AssetRegistry::SetResourcesRoot(projectRoot / ProjectDescriptor::ResourcesDirName);
     if(mAssets)
     {
+        mAssets->SetResourcesRoot(projectRoot / ProjectDescriptor::ResourcesDirName);
         mAssets->WarmFonts();
-        for(const auto &bankPath: fg::AssetRegistry::DiscoverBankFiles())
+        for(const auto &bankPath: mAssets->DiscoverBankFiles())
         {
             (void)mAssets->LoadBank(bankPath);
         }
@@ -913,9 +913,9 @@ void ProjectSession::unbindProjectResources()
     {
         mAssets->ClearCatalog();
     }
-    fg::AssetRegistry::ResetResourcesRoot();
     if(mAssets)
     {
+        mAssets->ResetResourcesRoot();
         mAssets->WarmFonts();
     }
 }

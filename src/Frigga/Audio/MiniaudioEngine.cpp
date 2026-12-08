@@ -1,6 +1,5 @@
 #include <Frigga/Audio/MiniaudioEngine.hpp>
 
-#include "Frigga/Asset/AssetRegistry.hpp"
 #include "Frigga/Audio/AudioBankIO.hpp"
 
 #define MINIAUDIO_IMPLEMENTATION
@@ -108,6 +107,11 @@ namespace FRIGGA_NAMESPACE
     {
     }
 
+    void MiniaudioEngine::SetClipRoot(std::filesystem::path root)
+    {
+        mClipRoot = std::move(root);
+    }
+
     void MiniaudioEngine::Shutdown()
     {
         for(auto &[id, entry] : mInstances)
@@ -212,7 +216,7 @@ namespace FRIGGA_NAMESPACE
                 continue;
             }
 
-            const auto clipAbsolute = AssetRegistry::ToAbsoluteResourcePath(eventDef.clip);
+            const auto clipAbsolute = mClipRoot / eventDef.clip;
             if(!std::filesystem::is_regular_file(clipAbsolute))
             {
                 if(mLogger)
@@ -295,7 +299,7 @@ namespace FRIGGA_NAMESPACE
             std::filesystem::path clipPath {eventPath};
             if(!clipPath.is_absolute())
             {
-                clipPath = AssetRegistry::ToAbsoluteResourcePath(clipPath);
+                clipPath = mClipRoot / clipPath;
             }
             if(std::filesystem::is_regular_file(clipPath))
             {

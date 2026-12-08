@@ -1,7 +1,6 @@
 #include <Frigga/Scene/Prefab.hpp>
 
 #include "Frigga/Asset/AssetRegistry.hpp"
-#include "Frigga/Scene/PrefabCache.hpp"
 #include "Frigga/Scene/SceneSerializer.hpp"
 
 #include <cctype>
@@ -16,9 +15,9 @@ namespace FRIGGA_NAMESPACE
         return AssetRegistry::IsPrefabExtension(extension);
     }
 
-    std::filesystem::path Prefab::DefaultDirectory()
+    std::filesystem::path Prefab::DefaultDirectory(const AssetRegistry &assets)
     {
-        return AssetRegistry::ResourcesRoot() / "Prefabs";
+        return assets.ResourcesRoot() / "Prefabs";
     }
 
     std::filesystem::path Prefab::SanitizeFileStem(std::string_view name)
@@ -74,7 +73,8 @@ namespace FRIGGA_NAMESPACE
         return SceneSerializer::InstantiatePrefab(scene, json, parent, outRoot);
     }
 
-    bool Prefab::Save(Scene &scene, fr::Entity root, const std::filesystem::path &path)
+    bool Prefab::Save(AssetRegistry &assets, Scene &scene, fr::Entity root,
+                      const std::filesystem::path &path)
     {
         std::string json;
         if(!Serialize(scene, root, json))
@@ -101,20 +101,20 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
 
-        PrefabCache::Instance().InvalidatePath(path);
+        assets.InvalidatePrefab(path);
         return true;
     }
 
-    bool Prefab::Load(Scene &scene, const std::filesystem::path &path, fr::Entity parent,
-                      fr::Entity &outRoot)
+    bool Prefab::Load(AssetRegistry &assets, Scene &scene, const std::filesystem::path &path,
+                      fr::Entity parent, fr::Entity &outRoot)
     {
-        const auto json = PrefabCache::Instance().GetOrLoad(path);
+        const auto json = assets.LoadPrefabJson(path);
         if(!json)
         {
             return false;
         }
 
-        const auto cacheKey = PrefabCache::MakeCacheKey(path);
+        const auto cacheKey = assets.PrefabCacheKey(path);
         return SceneSerializer::InstantiatePrefab(scene, *json, parent, outRoot, cacheKey);
     }
 

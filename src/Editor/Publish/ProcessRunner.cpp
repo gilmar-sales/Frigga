@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <string>
 
+#include "../Project/DecimalParse.hpp"
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -412,12 +414,8 @@ namespace publish
 
         int current = 0;
         int total   = 0;
-        try
-        {
-            current = std::stoi(std::string(line.substr(open + 1, slash - open - 1)));
-            total   = std::stoi(std::string(line.substr(slash + 1, close - slash - 1)));
-        }
-        catch(...)
+        if(!fg::parse::ParseDecimalInt(line.substr(open + 1, slash - open - 1), current) ||
+           !fg::parse::ParseDecimalInt(line.substr(slash + 1, close - slash - 1), total))
         {
             return false;
         }

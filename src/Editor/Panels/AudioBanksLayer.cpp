@@ -126,7 +126,7 @@ void AudioBanksLayer::onGui()
 
 void AudioBanksLayer::refreshBankList()
 {
-    mBankFiles = fg::AssetRegistry::DiscoverBankFiles();
+    mBankFiles = mAssets->DiscoverBankFiles();
 
     for(const auto &bank : mAssets->GetBanks())
     {
@@ -381,7 +381,7 @@ void AudioBanksLayer::drawEventEditor(bool playing)
             ImGui::EndDisabled();
             if(!event.clip.empty())
             {
-                const auto absolute = fg::AssetRegistry::ToAbsoluteResourcePath(event.clip);
+                const auto absolute = mAssets->ToAbsoluteResourcePath(event.clip);
                 if(!std::filesystem::is_regular_file(absolute))
                 {
                     ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1.0f), "missing clip");

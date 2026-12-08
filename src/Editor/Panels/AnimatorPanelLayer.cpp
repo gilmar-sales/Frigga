@@ -15,11 +15,11 @@ namespace
     {
         std::string source;
         registry.TryGetComponents<fg::MeshComponent>(entity, [&](fg::MeshComponent &mesh) {
-            fg::ModelAsset model {};
-            std::uint32_t  submesh = 0;
-            if(assets.TryFindModelByMeshId(mesh.meshId, model, submesh) && model.skinned)
+            const fg::ModelAsset *model = nullptr;
+            std::uint32_t         submesh = 0;
+            if(assets.TryFindModelByMeshId(mesh.meshId, model, submesh) && model->skinned)
             {
-                source = model.relativePath;
+                source = model->relativePath;
             }
         });
         return source;

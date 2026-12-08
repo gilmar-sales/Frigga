@@ -4,6 +4,7 @@
 #include "Frigga/Audio/AudioTypes.hpp"
 #include "Frigga/Animation/ClipEventSidecar.hpp"
 #include "Frigga/Asset/AssetManifest.hpp"
+#include "Frigga/Scene/PrefabCache.hpp"
 
 #include <Freya/Freya.hpp>
 #include <Freya/Asset/FontAtlas.hpp>
@@ -163,7 +164,7 @@ namespace FRIGGA_NAMESPACE
                                     std::string *error = nullptr);
         /// Bank files (`Audio/Banks/*.audiobank.json`) present on disk, sorted,
         /// relative to Resources/. Includes files not yet loaded in the catalog.
-        [[nodiscard]] static std::vector<std::filesystem::path> DiscoverBankFiles();
+        [[nodiscard]] std::vector<std::filesystem::path> DiscoverBankFiles() const;
         [[nodiscard]] std::optional<AudioClipAsset> ImportAudioClip(
             const std::filesystem::path &sourcePath);
         [[nodiscard]] std::optional<AudioClipAsset> LoadAudioClip(
@@ -241,12 +242,6 @@ namespace FRIGGA_NAMESPACE
                                                  const ModelAsset *&outModel,
                                                  std::uint32_t &outSubmeshIndex) const;
 
-        /// Deprecated: copies the whole asset. Use the const ModelAsset*
-        /// overload above.
-        [[deprecated("Use the const ModelAsset* TryFindModelByMeshId overload")]]
-        [[nodiscard]] bool TryFindModelByMeshId(std::uint32_t meshId, ModelAsset &outModel,
-                                                std::uint32_t &outSubmeshIndex) const;
-
         [[nodiscard]] bool TryGetMeshId(std::string_view relativePath, std::uint32_t submeshIndex,
                                         std::uint32_t &outMeshId);
 
@@ -268,20 +263,33 @@ namespace FRIGGA_NAMESPACE
         /// Shaders, UI fonts, bundled plugins, and engine default textures live here.
         [[nodiscard]] static std::filesystem::path EngineResourcesRoot();
 
-        /// Project `Resources/` while a project is open; otherwise `EngineResourcesRoot()`.
-        [[nodiscard]] static std::filesystem::path ResourcesRoot();
+        /// This registry's resources root: the project `Resources/` while a project is
+        /// open, otherwise `EngineResourcesRoot()`.
+        [[nodiscard]] std::filesystem::path ResourcesRoot() const;
 
-        /// Point gameplay asset lookup at @p root (typically `{project}/Resources`).
-        /// Empty @p root restores `EngineResourcesRoot()`.
-        static void SetResourcesRoot(std::filesystem::path root);
-        static void ResetResourcesRoot();
+        /// Point this registry's asset lookup at @p root (typically `{project}/Resources`).
+        /// Empty @p root restores `EngineResourcesRoot()`. Flushes the manifest and drops
+        /// cached prefabs, which were keyed against the previous root.
+        void SetResourcesRoot(std::filesystem::path root);
+        void ResetResourcesRoot();
 
-        [[nodiscard]] static std::filesystem::path ToAbsoluteResourcePath(
-            const std::filesystem::path &relativePath);
+        [[nodiscard]] std::filesystem::path ToAbsoluteResourcePath(
+            const std::filesystem::path &relativePath) const;
 
         /// Returns path relative to Resources/, or empty if outside the tree.
-        [[nodiscard]] static std::filesystem::path MakeRelativeToResources(
+        [[nodiscard]] std::filesystem::path MakeRelativeToResources(
+            const std::filesystem::path &path) const;
+
+        /// Prefab JSON for @p path, read from disk on the first request and cached.
+        /// Returns nullptr if the file cannot be read.
+        [[nodiscard]] skr::Arc<const std::string> LoadPrefabJson(
             const std::filesystem::path &path);
+        /// Drops the cached prefab JSON for @p path so the next load reads the disk.
+        void InvalidatePrefab(const std::filesystem::path &path);
+        /// Cache key for @p path: its resources-relative path, or a normalized path outside it.
+        [[nodiscard]] std::string PrefabCacheKey(const std::filesystem::path &path) const;
+        /// Read-only view of the prefab cache (diagnostics and tests).
+        [[nodiscard]] const PrefabCache &Prefabs() const { return mPrefabCache; }
 
         /// Drops loaded model/texture/material/font catalog entries (GPU pools are unchanged).
         void ClearCatalog();
@@ -315,14 +323,14 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] std::string assetIdFor(const std::filesystem::path &relativePath,
                                              std::string_view type);
         void forgetSharedMaterialLocked(std::uint32_t materialId);
-        static void TrackInstance(AssetRegistry *instance);
-        static void UntrackInstance(AssetRegistry *instance);
-
         skr::Arc<fra::MeshPool> mMeshPool;
         skr::Arc<fra::TexturePool> mTexturePool;
         skr::Arc<fra::MaterialPool> mMaterialPool;
         skr::Arc<skr::Logger<AssetRegistry>> mLogger;
         skr::Arc<IAudioEngine> mAudioEngine;
+
+        std::filesystem::path mResourcesRoot = EngineResourcesRoot();
+        PrefabCache           mPrefabCache;
 
         std::vector<ModelAsset> mModels;
         std::vector<TextureAsset> mTextures;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/Scene.hpp"
 
 #include <Freyr/Freyr.hpp>
@@ -22,12 +23,15 @@ namespace FRIGGA_NAMESPACE
         static bool Instantiate(Scene &scene, std::string_view json, fr::Entity parent,
                                 fr::Entity &outRoot);
 
-        static bool Save(Scene &scene, fr::Entity root, const std::filesystem::path &path);
-        static bool Load(Scene &scene, const std::filesystem::path &path, fr::Entity parent,
-                         fr::Entity &outRoot);
+        /// Writes `root` to `path` and drops that path's cached JSON from `assets`.
+        static bool Save(AssetRegistry &assets, Scene &scene, fr::Entity root,
+                         const std::filesystem::path &path);
+        /// Instantiates the prefab at `path`, reading it through `assets`' prefab cache.
+        static bool Load(AssetRegistry &assets, Scene &scene, const std::filesystem::path &path,
+                         fr::Entity parent, fr::Entity &outRoot);
 
         [[nodiscard]] static bool IsPrefabExtension(std::string_view extension);
-        [[nodiscard]] static std::filesystem::path DefaultDirectory();
+        [[nodiscard]] static std::filesystem::path DefaultDirectory(const AssetRegistry &assets);
         [[nodiscard]] static std::filesystem::path SanitizeFileStem(std::string_view name);
         /// `directory/stem.prefab`, or `stem_2.prefab` if that file already exists.
         [[nodiscard]] static std::filesystem::path UniqueAssetPath(

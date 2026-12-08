@@ -15,7 +15,9 @@
 #include <system_error>
 
 #if defined(_WIN32)
-#    define NOMINMAX
+#    ifndef NOMINMAX
+#        define NOMINMAX
+#    endif
 #    include <winsock2.h>
 #    include <ws2tcpip.h>
 #else
