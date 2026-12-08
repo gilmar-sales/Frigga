@@ -6,7 +6,7 @@
 #include "Frigga/Animation/AnimGraphDefinition.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 
-#include <Freya/Asset/AnimGraphDebug.hpp>
+#include <Freya/Debug/AnimGraphDebug.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -242,10 +242,10 @@ void AnimGraphEditorLayer::drawCanvas(fg::AnimatorComponent &animator, const fg:
     if(mController)
     {
         currentState = std::string {mController->GetState(mTrackedEntity)};
-        if(const auto *graph = mController->TryGetAnimGraph(mTrackedEntity))
+        if(const auto *animGraph = mController->TryGetAnimGraph(mTrackedEntity))
         {
             fra::AnimGraphDebugSnapshot snap {};
-            graph->CaptureDebugSnapshot(snap);
+            animGraph->CaptureDebugSnapshot(snap);
             nextState = snap.nextState;
         }
     }

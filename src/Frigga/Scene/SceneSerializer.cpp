@@ -934,10 +934,10 @@ namespace FRIGGA_NAMESPACE
             dto.clearcoatRoughness = info.clearcoatRoughness;
             dto.transmission       = info.transmission;
             dto.ior                = info.ior;
-            dto.unlit              = info.unlit;
-            dto.doubleSided        = info.doubleSided;
-            dto.receiveShadows     = info.receiveShadows;
-            dto.packedMetallicRoughness = info.packedMetallicRoughness;
+            dto.unlit          = fra::HasFlag(info.flags, fra::MaterialFlags::Unlit);
+            dto.doubleSided    = fra::HasFlag(info.flags, fra::MaterialFlags::DoubleSided);
+            dto.receiveShadows = fra::HasFlag(info.flags, fra::MaterialFlags::ReceiveShadow);
+            dto.packedMetallicRoughness = fra::HasFlag(info.flags, fra::MaterialFlags::PackedMR);
             dto.techniqueId             = info.techniqueId;
             switch(info.alphaMode)
             {
@@ -1059,19 +1059,19 @@ namespace FRIGGA_NAMESPACE
             }
             if(dto.unlit)
             {
-                info.unlit = *dto.unlit;
+                fra::SetFlag(info.flags, fra::MaterialFlags::Unlit, *dto.unlit);
             }
             if(dto.doubleSided)
             {
-                info.doubleSided = *dto.doubleSided;
+                fra::SetFlag(info.flags, fra::MaterialFlags::DoubleSided, *dto.doubleSided);
             }
             if(dto.receiveShadows)
             {
-                info.receiveShadows = *dto.receiveShadows;
+                fra::SetFlag(info.flags, fra::MaterialFlags::ReceiveShadow, *dto.receiveShadows);
             }
             if(dto.packedMetallicRoughness)
             {
-                info.packedMetallicRoughness = *dto.packedMetallicRoughness;
+                fra::SetFlag(info.flags, fra::MaterialFlags::PackedMR, *dto.packedMetallicRoughness);
             }
             if(dto.techniqueId)
             {

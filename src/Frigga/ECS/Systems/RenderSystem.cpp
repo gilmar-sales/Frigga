@@ -67,7 +67,7 @@ namespace FRIGGA_NAMESPACE
             }
             }
 
-            gpuLight.castShadows = light.castShadows;
+            fra::SetFlag(gpuLight.flags, fra::LightFlags::CastShadows, light.castShadows);
             return gpuLight;
         }
     } // namespace
@@ -340,8 +340,10 @@ namespace FRIGGA_NAMESPACE
                                 });
                         }
 
-                        upload.flags =
-                            fra::MakeSceneInstanceFlags(mesh.castShadows, false, skinned);
+                        upload.flags = fra::SceneInstanceFlags::None;
+                        fra::SetFlag(upload.flags, fra::SceneInstanceFlags::CastShadows,
+                                     mesh.castShadows);
+                        fra::SetFlag(upload.flags, fra::SceneInstanceFlags::Skinned, skinned);
                         batch.push_back(upload);
                     }
 
@@ -396,8 +398,9 @@ namespace FRIGGA_NAMESPACE
                 quad.align        = billboard.align;
                 quad.blend        = billboard.blend;
                 quad.layer        = billboard.layer;
-                quad.depthTest    = billboard.depthTest;
-                quad.sdf          = billboard.sdf;
+                quad.flags        = fra::BillboardFlags::None;
+                fra::SetFlag(quad.flags, fra::BillboardFlags::DepthTest, billboard.depthTest);
+                fra::SetFlag(quad.flags, fra::BillboardFlags::Sdf, billboard.sdf);
                 quad.clipMax      = billboard.clipMax;
                 quad.localOffset  = billboard.localOffset;
                 mRenderer->GetBillboardDraw().Quad(quad);
@@ -521,7 +524,8 @@ namespace FRIGGA_NAMESPACE
 
             const PostProcessPushState pushState {
                 .timeSec   = comp.timeSec,
-                .reverseZ  = mFreyaOptions && mFreyaOptions->ReverseZ,
+                .reverseZ  = mFreyaOptions &&
+                             fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::ReverseZ),
                 .component = &comp,
             };
             ApplyPostProcessPushConstants(*comp.runtimeEffect, pushState);

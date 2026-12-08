@@ -4,9 +4,6 @@
 
 #include <vulkan/vulkan.hpp>
 
-#include "Freya/Core/Device.hpp"
-#include "Freya/Core/IBLService.hpp"
-
 namespace editor
 {
     namespace
@@ -43,13 +40,9 @@ namespace editor
             return result;
         }
 
+        // Freya v0.66 made IBLService private and exposes no reload API, so the new map is
+        // only picked up when IBL is rebuilt (next launch). rebuiltIbl stays false.
         options->environmentMapPath = std::move(environmentMapPath);
-
-        if(services->Remove<fra::IBLService>())
-        {
-            services->AddScoped<fra::IBLService>();
-            result.rebuiltIbl = true;
-        }
 
         result.rebuiltSwapChain = FinishReload(renderer).rebuiltSwapChain;
         return result;
@@ -64,7 +57,7 @@ namespace editor
             return {};
         }
 
-        options->ReverseZ = reverseZ;
+        fra::SetFlag(options->renderFlags, fra::RenderFlags::ReverseZ, reverseZ);
         return FinishReload(renderer);
     }
 

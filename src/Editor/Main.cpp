@@ -42,7 +42,6 @@ namespace
         const auto shadowQuality =
             static_cast<fra::ShadowQuality>(clampQuality(viewport.shadowQuality));
         const auto ssaoQuality = static_cast<fra::SsaoQuality>(clampQuality(viewport.ssaoQuality));
-        const auto taaQuality  = static_cast<fra::TaaQuality>(clampQuality(viewport.taaQuality));
         const auto bloomQuality =
             static_cast<fra::BloomQuality>(clampQuality(viewport.bloomQuality));
         const auto deferredDebugView =
@@ -69,7 +68,6 @@ namespace
             .SetShaderRoot(graphics.shaderRoot)
             .SetShadowQuality(shadowQuality)
             .SetSsaoQuality(ssaoQuality)
-            .SetTaaQuality(taaQuality)
             .SetBloomQuality(bloomQuality)
             .SetSsaoRadius(static_cast<float>(graphics.ssaoRadius))
             .SetSsaoBias(static_cast<float>(graphics.ssaoBias))
@@ -129,7 +127,7 @@ int main(int argc, char *argv[])
             })
             .WithExtension<fr::FreyrExtension>([&](fr::FreyrExtension &freyr) {
                 freyr.WithOptions([&](fr::FreyrOptionsBuilder &builder) {
-                    builder.WithMaxEntities(startupPreferences->ecs.maxEntities)
+                    builder
                         .WithArchetypeChunkCapacity(startupPreferences->ecs.archetypeChunkCapacity)
                         .WithThreadCount(startupPreferences->ecs.threadCount);
                 });

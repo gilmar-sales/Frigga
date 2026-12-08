@@ -63,14 +63,6 @@ namespace EditorViewport
             changed = true;
         }
 
-        const auto taa =
-            static_cast<fra::TaaQuality>(ClampQualityIndex(quality.taaQuality));
-        if(renderer.GetTaaQuality() != taa)
-        {
-            renderer.SetTaaQuality(taa);
-            changed = true;
-        }
-
         const auto bloom =
             static_cast<fra::BloomQuality>(ClampQualityIndex(quality.bloomQuality));
         if(renderer.GetBloomQuality() != bloom)

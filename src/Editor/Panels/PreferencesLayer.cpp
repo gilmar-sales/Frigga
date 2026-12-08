@@ -116,13 +116,6 @@ void PreferencesLayer::drawViewportQuality(const char *label, ViewportQualityPre
         persist();
     }
 
-    int taaQuality = ClampQuality(quality.taaQuality);
-    if(ImGui::Combo("TAA", &taaQuality, kQualityLabels))
-    {
-        quality.taaQuality = ClampQuality(taaQuality);
-        persist();
-    }
-
     int bloomQuality = ClampQuality(quality.bloomQuality);
     if(ImGui::Combo("Bloom", &bloomQuality, kQualityLabels))
     {
@@ -351,7 +344,7 @@ void PreferencesLayer::drawGraphicsTab()
         mPendingGraphics.environmentMapPath = prefs.environmentMapPath;
         persist();
     }
-    ImGui::TextDisabled("Applied on next frame (rebuilds IBL + swapchain).");
+    ImGui::TextDisabled("Applied on next launch (IBL is built at startup).");
     ActivePath("environment", mFreyaOptions->environmentMapPath);
 
     char shaderRoot[512] {};
@@ -373,7 +366,7 @@ void PreferencesLayer::drawGraphicsTab()
         persist();
     }
     ImGui::TextDisabled("Applied on next frame (rebuilds swapchain).");
-    ActiveBool("Reverse Z", mFreyaOptions->ReverseZ);
+    ActiveBool("Reverse Z", fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::ReverseZ));
 }
 
 void PreferencesLayer::drawAppearanceTab()
@@ -409,14 +402,6 @@ void PreferencesLayer::drawEcsTab()
 
     ImGui::SeparatorText("Preferred (next launch)");
 
-    int maxEntities = static_cast<int>(prefs.maxEntities);
-    if(ImGui::InputInt("Max Entities", &maxEntities))
-    {
-        prefs.maxEntities = static_cast<std::uint64_t>(std::max(1, maxEntities));
-        persist();
-    }
-    RestartHint();
-
     int chunkCapacity = static_cast<int>(prefs.archetypeChunkCapacity);
     if(ImGui::InputInt("Archetype Chunk Capacity", &chunkCapacity))
     {
@@ -435,15 +420,12 @@ void PreferencesLayer::drawEcsTab()
     RestartHint();
 
     ImGui::SeparatorText("Active");
-    ImGui::Text("Max Entities: %llu",
-                static_cast<unsigned long long>(mFreyrOptions->MaxEntities));
     ImGui::Text("Chunk Capacity: %llu",
                 static_cast<unsigned long long>(mFreyrOptions->ArchetypeChunkCapacity));
     ImGui::Text("Thread Count: %llu",
                 static_cast<unsigned long long>(mFreyrOptions->ThreadCount));
 
     const bool pendingRestart =
-        prefs.maxEntities != mFreyrOptions->MaxEntities ||
         prefs.archetypeChunkCapacity != mFreyrOptions->ArchetypeChunkCapacity ||
         prefs.threadCount != mFreyrOptions->ThreadCount;
 

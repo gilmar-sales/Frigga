@@ -100,8 +100,8 @@ if(_FRIGGA_ENGINE_FILE)
             INTERFACE_INCLUDE_DIRECTORIES "${_FRIGGA_INTERFACE_INCLUDES}"
             INTERFACE_COMPILE_FEATURES cxx_std_26)
     # Stems match packaged filenames; target aliases are always lowercase.
-    # meshoptimizer/assimp are Freya transitive deps required when linking games.
-    foreach(_dependency IN ITEMS Freya meshoptimizer glm assimp freyr imgui skirnir simdjson Jolt SDL3 perfetto)
+    # meshoptimizer/assimp/shaderc_combined are Freya transitive deps required when linking games.
+    foreach(_dependency IN ITEMS Freya shaderc_combined meshoptimizer glm assimp freyr imgui skirnir simdjson Jolt SDL3 perfetto)
         string(TOLOWER "${_dependency}" _dependency_lower)
         _frigga_resolve_sdk_library(_dependency_file "${_dependency}")
         if(_dependency_file)
@@ -117,7 +117,7 @@ if(_FRIGGA_ENGINE_FILE)
                 advapi32 setupapi shell32 dinput8 cfgmgr32)
     endif()
     set(_FRIGGA_ENGINE_LIBS)
-    foreach(_dependency IN ITEMS freya meshoptimizer glm assimp freyr perfetto imgui skirnir simdjson jolt sdl3)
+    foreach(_dependency IN ITEMS freya shaderc_combined meshoptimizer glm assimp freyr perfetto imgui skirnir simdjson jolt sdl3)
         if(TARGET "Frigga::${_dependency}")
             list(APPEND _FRIGGA_ENGINE_LIBS "Frigga::${_dependency}")
         endif()
@@ -215,6 +215,8 @@ function(frigga_add_game TARGET)
     # MinGW GCC 16+: avoid strong stdexcept copy ctors vs libstdc++.a (PR 125151).
     if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_definitions(${TARGET} PRIVATE __cpp_lib_constexpr_exceptions=0)
+        # Win64 stack is only 16-byte aligned; avoid aligned AVX moves faulting (GCC PR 54412).
+        target_compile_options(${TARGET} PRIVATE -Wa,-muse-unaligned-vector-move)
     endif()
     if(MSVC)
         target_compile_options(${TARGET} PRIVATE /std:c++latest /experimental:reflection)
@@ -420,6 +422,8 @@ function(frigga_add_module TARGET)
     # MinGW GCC 16+: avoid strong stdexcept copy ctors vs libstdc++.a (PR 125151).
     if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_definitions(${TARGET} PRIVATE __cpp_lib_constexpr_exceptions=0)
+        # Win64 stack is only 16-byte aligned; avoid aligned AVX moves faulting (GCC PR 54412).
+        target_compile_options(${TARGET} PRIVATE -Wa,-muse-unaligned-vector-move)
     endif()
 
     if(MSVC)

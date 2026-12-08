@@ -6,7 +6,7 @@ TEST(RuntimeSmoke, PackagedGraphicsShadersArePresent)
 {
     const auto resources = std::filesystem::current_path() / "Resources";
     EXPECT_TRUE(std::filesystem::is_regular_file(
-        resources / "Shaders/Shadow/depth.vert.spv"));
+        resources / "Shaders/Shadow/vsm_raster.vert.spv"));
     EXPECT_TRUE(std::filesystem::is_regular_file(
         resources / "Shaders/DeferredCompressed/gbuffer.frag.spv"));
 }

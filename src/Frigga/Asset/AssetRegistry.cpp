@@ -110,10 +110,7 @@ namespace FRIGGA_NAMESPACE
             HashFloat(seed, info.transmission);
             HashFloat(seed, info.ior);
             HashCombine(seed, static_cast<std::uint64_t>(info.alphaMode));
-            HashCombine(seed, info.unlit ? 1u : 0u);
-            HashCombine(seed, info.doubleSided ? 1u : 0u);
-            HashCombine(seed, info.receiveShadows ? 1u : 0u);
-            HashCombine(seed, info.packedMetallicRoughness ? 1u : 0u);
+            HashCombine(seed, static_cast<std::uint64_t>(fra::ToUnderlying(info.flags)));
             HashCombine(seed, info.techniqueId);
             return seed;
         }

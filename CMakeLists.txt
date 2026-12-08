@@ -28,6 +28,11 @@ set(CMAKE_CXX_STANDARD 26)
 if (WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     add_compile_definitions(
             $<$<COMPILE_LANGUAGE:CXX>:__cpp_lib_constexpr_exceptions=0>)
+    # MinGW GCC does not realign the stack for 32-byte AVX spills/locals (Win64 only guarantees
+    # 16), yet still emits aligned vmovdqa/vmovaps on them (GCC PR 54412). With -mavx2 (Jolt)
+    # that faults at random depending on frame alignment. Have the assembler emit the
+    # unaligned forms instead; set before FetchContent so dependencies get it too.
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Wa,-muse-unaligned-vector-move>)
 endif ()
 
 option(FRIGGA_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
@@ -64,11 +69,11 @@ set(ASSIMP_INJECT_DEBUG_POSTFIX OFF CACHE BOOL "" FORCE)
 
 find_package(Vulkan REQUIRED)
 
-set(FRIGGA_SKIRNIR_TAG "v0.24.0")
-set(FRIGGA_FREYR_TAG "v0.41.0")
-set(FRIGGA_FREYA_TAG "v0.63.0")
+set(FRIGGA_SKIRNIR_TAG "v0.25.0")
+set(FRIGGA_FREYR_TAG "v0.42.0")
+set(FRIGGA_FREYA_TAG "v0.66.0")
 set(FRIGGA_SDK_DEPS
-        "Skirnir=${FRIGGA_SKIRNIR_TAG};Freyr=${FRIGGA_FREYR_TAG};Freya=${FRIGGA_FREYA_TAG}")
+    "Skirnir=${FRIGGA_SKIRNIR_TAG};Freyr=${FRIGGA_FREYR_TAG};Freya=${FRIGGA_FREYA_TAG}")
 
 FetchContent_Declare(
         skirnir
@@ -239,7 +244,8 @@ set(_FRIGGA_SDK_BINARY_TARGETS
         SDL3::SDL3)
 # Freya transitive deps (and optional profiling) — pack when available.
 # zlibstatic comes from Assimp's contrib zlib (ASSIMP_BUILD_ZLIB).
-foreach (_optional IN ITEMS assimp meshoptimizer perfetto zlibstatic)
+# shaderc_combined bundles shaderc + glslang + SPIRV-Tools (Freya's runtime ShaderCompiler).
+foreach (_optional IN ITEMS assimp meshoptimizer perfetto zlibstatic shaderc_combined)
     if (TARGET ${_optional})
         list(APPEND _FRIGGA_SDK_BINARY_TARGETS ${_optional})
     endif ()

@@ -569,7 +569,6 @@ namespace FRIGGA_NAMESPACE
             .SetShaderRoot(config.shaderRoot)
             .SetShadowQuality(QualityFromName<fra::ShadowQuality>(config.shadowQuality))
             .SetSsaoQuality(QualityFromName<fra::SsaoQuality>(config.ssaoQuality))
-            .SetTaaQuality(QualityFromName<fra::TaaQuality>(config.taaQuality))
             .SetBloomQuality(QualityFromName<fra::BloomQuality>(config.bloomQuality))
             .SetSsaoRadius(static_cast<float>(config.ssaoRadius))
             .SetSsaoBias(static_cast<float>(config.ssaoBias))

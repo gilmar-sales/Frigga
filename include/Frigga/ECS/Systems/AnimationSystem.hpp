@@ -10,7 +10,7 @@
 #include <Freya/Asset/BakedAnimation.hpp>
 #include <Freya/Asset/GpuAnimation.hpp>
 #include <Freya/Asset/AnimationClip.hpp>
-#include <Freyr/Containers/UnboundedMPMCQueue.hpp>
+#include <Freyr/Concurrency/UnboundedMPMCQueue.hpp>
 #include <Freyr/Freyr.hpp>
 #include <glm/glm.hpp>
 

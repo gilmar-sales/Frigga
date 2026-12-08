@@ -104,7 +104,8 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] bool TryPackClipGpu(fra::GpuAnimInstance &instance, const ModelAsset &model,
                                           const fra::AnimationClip &clip, float timeSec, bool loop,
-                                          std::uint32_t boneOffset, std::uint32_t jointCount,
+                                          std::uint32_t boneOffset,
+                                          std::uint32_t jointCount,
                                           std::uint32_t skeletonSlot, const glm::mat4 &modelWorld,
                                           fra::GpuAnimationSystem &gpu)
         {
@@ -121,7 +122,7 @@ namespace FRIGGA_NAMESPACE
             instance.clipA        = slot;
             instance.timeA        = timeSec;
             instance.wA           = 1.0f;
-            instance.flags        = loop ? fra::GpuAnimFlags::Loop : 0u;
+            instance.flags        = loop ? fra::GpuAnimFlags::Loop : fra::GpuAnimFlags::None;
             instance.modelWorld   = modelWorld;
             return true;
         }
@@ -160,7 +161,7 @@ namespace FRIGGA_NAMESPACE
             instance.wA           = loco.wA;
             instance.wB           = loco.wB;
             instance.wC           = loco.wC;
-            instance.flags        = loop ? fra::GpuAnimFlags::Loop : 0u;
+            instance.flags        = loop ? fra::GpuAnimFlags::Loop : fra::GpuAnimFlags::None;
             instance.modelWorld   = modelWorld;
 
             fra::AnimLayerGpuSlots layers{};
@@ -308,7 +309,7 @@ namespace FRIGGA_NAMESPACE
         {
             return false;
         }
-        if(!mOptions || !mOptions->enableAnimLod)
+        if(!mOptions || !fra::HasFlag(mOptions->animFlags, fra::AnimFlags::Lod))
         {
             outAdvanceDt = deltaTime;
             return true;
@@ -439,7 +440,7 @@ namespace FRIGGA_NAMESPACE
 
     void AnimationSystem::evaluate(float deltaTime)
     {
-        const bool animLod     = mOptions && mOptions->enableAnimLod;
+        const bool animLod     = mOptions && fra::HasFlag(mOptions->animFlags, fra::AnimFlags::Lod);
         const glm::vec3 camPos = animLod ? cameraPosition() : glm::vec3(0.0f);
 
         auto &gpu                        = fra::Advanced(*mRenderer).GpuAnimation();

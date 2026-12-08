@@ -111,10 +111,19 @@ namespace EditorMaterialUi
             ImGui::DragFloat("Clearcoat Roughness", &info.clearcoatRoughness, 0.01f, 0.0f, 1.0f);
         changed |= ImGui::DragFloat("Transmission", &info.transmission, 0.01f, 0.0f, 1.0f);
         changed |= ImGui::DragFloat("IOR", &info.ior, 0.01f, 1.0f, 2.5f);
-        changed |= ImGui::Checkbox("Unlit", &info.unlit);
-        changed |= ImGui::Checkbox("Double Sided", &info.doubleSided);
-        changed |= ImGui::Checkbox("Receive Shadows", &info.receiveShadows);
-        changed |= ImGui::Checkbox("Packed MR", &info.packedMetallicRoughness);
+        const auto flagCheckbox = [&info](const char *label, fra::MaterialFlags flag) {
+            bool enabled = fra::HasFlag(info.flags, flag);
+            if(!ImGui::Checkbox(label, &enabled))
+            {
+                return false;
+            }
+            fra::SetFlag(info.flags, flag, enabled);
+            return true;
+        };
+        changed |= flagCheckbox("Unlit", fra::MaterialFlags::Unlit);
+        changed |= flagCheckbox("Double Sided", fra::MaterialFlags::DoubleSided);
+        changed |= flagCheckbox("Receive Shadows", fra::MaterialFlags::ReceiveShadow);
+        changed |= flagCheckbox("Packed MR", fra::MaterialFlags::PackedMR);
         ImGui::BeginDisabled(true);
         ImGui::InputScalar("Technique ID", ImGuiDataType_U32, &info.techniqueId);
         ImGui::EndDisabled();
