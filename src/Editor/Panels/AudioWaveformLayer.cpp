@@ -45,11 +45,6 @@ void AudioWaveformLayer::onGui()
         return;
     }
 
-    if(!mAudioEngine->IsInitialized())
-    {
-        (void)mAudioEngine->Initialize();
-    }
-
     const auto &clips = mAssets->GetAudioClips();
     if(clips.empty())
     {

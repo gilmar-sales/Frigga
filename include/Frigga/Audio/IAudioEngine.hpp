@@ -21,6 +21,9 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] virtual bool IsInitialized() const = 0;
 
+        /// Starts the backend. Optional: the engine starts itself on first use
+        /// (LoadBank, CreateEventInstance). Callers must not guard other calls with
+        /// IsInitialized() + Initialize(); that duplicates the engine's own ownership.
         virtual bool Initialize() = 0;
         virtual void Update(float deltaTime) = 0;
         virtual void Shutdown() = 0;

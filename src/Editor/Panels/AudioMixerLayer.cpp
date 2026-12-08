@@ -19,11 +19,6 @@ void AudioMixerLayer::onGui()
         return;
     }
 
-    if(!mAudioEngine->IsInitialized())
-    {
-        (void)mAudioEngine->Initialize();
-    }
-
     ImGui::SeparatorText("Buses");
     for(const auto &bus : mAudioEngine->GetMixerBuses())
     {

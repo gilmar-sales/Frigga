@@ -7,10 +7,6 @@ namespace FRIGGA_NAMESPACE
                                      const skr::Arc<IAudioEngine> &audioEngine)
         : mRegistry(registry), mAudioEngine(audioEngine)
     {
-        if(!mAudioEngine->IsInitialized())
-        {
-            (void)mAudioEngine->Initialize();
-        }
     }
 
     bool AudioController::Play(fr::Entity entity, std::string_view eventPath, bool oneShot)
