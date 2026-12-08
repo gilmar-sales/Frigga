@@ -4,7 +4,6 @@
 
 #include "Frigga/Audio/AudioBankIO.hpp"
 #include "Frigga/Audio/IAudioEngine.hpp"
-#include "Frigga/Scene/PrefabCache.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -161,82 +160,37 @@ namespace FRIGGA_NAMESPACE
         : mMeshPool(meshPool), mTexturePool(texturePool), mMaterialPool(materialPool),
           mLogger(logger)
     {
-        TrackInstance(this);
         WarmFonts();
     }
 
-    AssetRegistry::AssetRegistry(CatalogTag)
-    {
-        TrackInstance(this);
-    }
+    AssetRegistry::AssetRegistry(CatalogTag) {}
 
     AssetRegistry::~AssetRegistry()
     {
         FlushManifest();
-        UntrackInstance(this);
     }
-
-    namespace
-    {
-        std::mutex &RegistryListMutex()
-        {
-            static std::mutex mutex;
-            return mutex;
-        }
-
-        std::vector<AssetRegistry *> &RegistryList()
-        {
-            static std::vector<AssetRegistry *> instances;
-            return instances;
-        }
-    } // namespace
-
-    void AssetRegistry::TrackInstance(AssetRegistry *instance)
-    {
-        std::lock_guard lock(RegistryListMutex());
-        RegistryList().push_back(instance);
-    }
-
-    void AssetRegistry::UntrackInstance(AssetRegistry *instance)
-    {
-        std::lock_guard lock(RegistryListMutex());
-        auto &instances = RegistryList();
-        std::erase(instances, instance);
-    }
-
-    namespace
-    {
-        std::filesystem::path &MutableResourcesRoot()
-        {
-            static std::filesystem::path root = AssetRegistry::EngineResourcesRoot();
-            return root;
-        }
-    } // namespace
 
     std::filesystem::path AssetRegistry::EngineResourcesRoot()
     {
         return {"Resources"};
     }
 
-    std::filesystem::path AssetRegistry::ResourcesRoot()
+    std::filesystem::path AssetRegistry::ResourcesRoot() const
     {
-        return MutableResourcesRoot();
+        return mResourcesRoot;
     }
 
     void AssetRegistry::SetResourcesRoot(std::filesystem::path root)
     {
-        std::filesystem::path next = root.empty() ? EngineResourcesRoot() : std::move(root);
+        // Persist pending manifest imports against the previous root before
+        // retargeting lookups.
+        FlushManifest();
+        mResourcesRoot = root.empty() ? EngineResourcesRoot() : std::move(root);
+        if(mAudioEngine)
         {
-            // Persist pending manifest imports against the previous root
-            // before retargeting lookups.
-            std::lock_guard lock(RegistryListMutex());
-            for(auto *instance: RegistryList())
-            {
-                instance->FlushManifest();
-            }
+            mAudioEngine->SetClipRoot(mResourcesRoot);
         }
-        MutableResourcesRoot() = std::move(next);
-        PrefabCache::Instance().Clear();
+        mPrefabCache.Clear();
     }
 
     void AssetRegistry::ResetResourcesRoot()
@@ -268,7 +222,27 @@ namespace FRIGGA_NAMESPACE
             mSharedMaterialByHash.clear();
             mSharedMaterialIds.clear();
         }
-        PrefabCache::Instance().Clear();
+        mPrefabCache.Clear();
+    }
+
+    std::string AssetRegistry::PrefabCacheKey(const std::filesystem::path &path) const
+    {
+        auto relative = MakeRelativeToResources(path);
+        if(relative.empty())
+        {
+            return path.lexically_normal().generic_string();
+        }
+        return relative.generic_string();
+    }
+
+    skr::Arc<const std::string> AssetRegistry::LoadPrefabJson(const std::filesystem::path &path)
+    {
+        return mPrefabCache.GetOrLoad(PrefabCacheKey(path), path);
+    }
+
+    void AssetRegistry::InvalidatePrefab(const std::filesystem::path &path)
+    {
+        mPrefabCache.Invalidate(PrefabCacheKey(path));
     }
 
     std::string AssetRegistry::assetIdFor(const std::filesystem::path &relativePath,
@@ -316,6 +290,7 @@ namespace FRIGGA_NAMESPACE
         {
             return;
         }
+        mAudioEngine->SetClipRoot(mResourcesRoot);
 
         for(auto &bank: mBanks)
         {
@@ -331,12 +306,13 @@ namespace FRIGGA_NAMESPACE
     }
 
     std::filesystem::path AssetRegistry::ToAbsoluteResourcePath(
-        const std::filesystem::path &relativePath)
+        const std::filesystem::path &relativePath) const
     {
         return ResourcesRoot() / relativePath;
     }
 
-    std::filesystem::path AssetRegistry::MakeRelativeToResources(const std::filesystem::path &path)
+    std::filesystem::path AssetRegistry::MakeRelativeToResources(
+        const std::filesystem::path &path) const
     {
         // The canonical root only changes via SetResourcesRoot: cache it per
         // thread instead of re-canonicalizing on every call.
@@ -1137,7 +1113,7 @@ namespace FRIGGA_NAMESPACE
         return true;
     }
 
-    std::vector<std::filesystem::path> AssetRegistry::DiscoverBankFiles()
+    std::vector<std::filesystem::path> AssetRegistry::DiscoverBankFiles() const
     {
         std::vector<std::filesystem::path> banks;
         const auto bankDir = ResourcesRoot() / "Audio" / "Banks";
@@ -1371,18 +1347,6 @@ namespace FRIGGA_NAMESPACE
         }
         outModel = nullptr;
         return false;
-    }
-
-    bool AssetRegistry::TryFindModelByMeshId(std::uint32_t meshId, ModelAsset &outModel,
-                                             std::uint32_t &outSubmeshIndex) const
-    {
-        const ModelAsset *found = nullptr;
-        if(!TryFindModelByMeshId(meshId, found, outSubmeshIndex))
-        {
-            return false;
-        }
-        outModel = *found;
-        return true;
     }
 
     bool AssetRegistry::TryGetMeshId(std::string_view relativePath, std::uint32_t submeshIndex,

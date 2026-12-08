@@ -57,7 +57,7 @@ está preparado na interface de transporte, mas ainda não é exposto. Consulte
 
 Project files use a versioned `frigga.project` format (currently v5). Scene/prefab data
 uses a versioned JSON format (currently v5). The gameplay SDK exposes an explicit ABI
-version (currently 1) and rejects projects configured with an incompatible SDK ABI.
+version (currently 3) and rejects projects configured with an incompatible SDK ABI.
 Imported models, textures and audio resources receive persistent IDs in
 `Resources/.frigga-assets.json`.
 Projects from older formats are migrated by **File → Migrate Project Files** when the

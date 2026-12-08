@@ -7,6 +7,8 @@
 #include <fstream>
 #include <sstream>
 
+#include "DecimalParse.hpp"
+
 namespace
 {
     std::string EscapeJson(std::string_view value)
@@ -120,15 +122,7 @@ namespace
         {
             ++i;
         }
-        try
-        {
-            out = std::stoi(std::string(text.substr(begin, i - begin)));
-            return true;
-        }
-        catch(...)
-        {
-            return false;
-        }
+        return fg::parse::ParseDecimalInt(text.substr(begin, i - begin), out);
     }
 
     bool ExtractJsonBoolField(std::string_view text, std::string_view key, bool &out)

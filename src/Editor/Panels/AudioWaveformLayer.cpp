@@ -27,7 +27,7 @@ void AudioWaveformLayer::ensureWaveformLoaded()
         return;
     }
 
-    const auto absolute = fg::AssetRegistry::ToAbsoluteResourcePath(mSelectedClip);
+    const auto absolute = mAssets->ToAbsoluteResourcePath(mSelectedClip);
     if(const auto decoded = mAudioEngine->DecodeWaveform(absolute))
     {
         mWaveform       = *decoded;

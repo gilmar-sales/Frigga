@@ -1,6 +1,7 @@
 #include "PreferencesStore.hpp"
 
 #include "../Paths/EditorPaths.hpp"
+#include "../Project/DecimalParse.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -148,11 +149,8 @@ namespace
         }
 
         int legacy = 0;
-        try
-        {
-            legacy = std::stoi(text.substr(valueStart, valueEnd - valueStart));
-        }
-        catch(...)
+        if(!fg::parse::ParseDecimalInt(
+               std::string_view(text).substr(valueStart, valueEnd - valueStart), legacy))
         {
             return;
         }

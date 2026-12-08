@@ -28,6 +28,7 @@ namespace FRIGGA_NAMESPACE
         bool Initialize() override;
         void Update(float deltaTime) override;
         void Shutdown() override;
+        void SetClipRoot(std::filesystem::path root) override;
 
         bool LoadBank(const std::filesystem::path &absolutePath,
                       std::vector<std::string> &outEventPaths) override;
@@ -89,6 +90,8 @@ namespace FRIGGA_NAMESPACE
 
         skr::Arc<skr::Logger<MiniaudioEngine>> mLogger;
         bool mInitialized = false;
+        // Matches AssetRegistry::EngineResourcesRoot() until the registry pushes its root.
+        std::filesystem::path mClipRoot {"Resources"};
 
         void *mEngine = nullptr;
 

@@ -27,6 +27,9 @@ namespace FRIGGA_NAMESPACE
         virtual bool Initialize() = 0;
         virtual void Update(float deltaTime) = 0;
         virtual void Shutdown() = 0;
+        /// Directory that relative clip paths (bank events, direct clip names) resolve
+        /// against. The owning AssetRegistry pushes its resources root here.
+        virtual void SetClipRoot(std::filesystem::path root) = 0;
 
         virtual bool LoadBank(const std::filesystem::path &absolutePath,
                               std::vector<std::string> &outEventPaths) = 0;
