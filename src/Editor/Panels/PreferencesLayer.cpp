@@ -1,9 +1,9 @@
 #include "PreferencesLayer.hpp"
 
-#include "../EditorTheme.hpp"
-#include "../FreyaGraphicsRuntime.hpp"
+#include "Editor/Theme/EditorTheme.hpp"
+#include "Editor/Viewport/FreyaGraphicsRuntime.hpp"
 #include "../Preferences/PreferencesStore.hpp"
-#include "../UiScale.hpp"
+#include "Editor/Theme/UiScale.hpp"
 
 #include <Frigga/Gui/GuiLayer.hpp>
 #include <imgui.h>

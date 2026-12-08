@@ -1,6 +1,6 @@
 #include "AudioMixerLayer.hpp"
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 
 #include <cstdio>
 #include <cstring>

@@ -8,7 +8,7 @@ When touching Editor UI, also read `src/Editor/AGENTS.md` (font/DPI scale rules)
 - CMake ≥ 3.29, C++26 **with reflection** (GCC 16+ or Clang 22+), Vulkan SDK with `glslc` on PATH.
 - `build/` is already configured on this machine: MinGW `C:/mingw64/bin/g++.exe`, Ninja, Debug.
   Reuse it — first configure is slow (FetchContent pulls Freyr/Freya/ImGui/Jolt/… + shader compile).
-- All deps come from FetchContent; pinned tags live in root `CMakeLists.txt`.
+- All deps come from FetchContent; pinned tags live in `cmake/FriggaDependencies.cmake`.
   README's dep/format version lists lag — trust CMake and
   `include/Frigga/Serialization/FormatVersions.hpp`.
 
@@ -35,9 +35,10 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
   during `--regenerate-during-build`. Never retry in a tight loop and never kill CLion's
   processes.
 - Tests run with the build dir as CWD; fixtures come from `test/fixtures` (`FRIGGA_TEST_FIXTURES_DIR`).
-- New tests: `test/*Spec.cpp` files are picked up automatically via `file(GLOB_RECURSE ...
-  CONFIGURE_DEPENDS)` in `test/CMakeLists.txt` — just add the file, no list to update
-  (`PrefabModuleProbe.cpp` is excluded from the glob: it builds as its own shared lib).
+- New tests: `*Spec.cpp` files are picked up automatically via `file(GLOB_RECURSE ...
+  CONFIGURE_DEPENDS)` in `test/CMakeLists.txt` — put them under `test/Engine/<Module>/`,
+  `test/Editor/` or `test/Runtime/`; shared helpers go in `test/Support/`
+  (`Support/PrefabModuleProbe.cpp` is not a spec: it builds as its own shared lib).
 - Format with `clang-format` (`.clang-format`: Microsoft base, 4-space, 100 cols,
   `SpaceBeforeParens: Never`, namespace contents indented). `.clang-tidy` exists, but CI runs neither
   formatter nor tidy — keep changes formatted yourself.
@@ -49,15 +50,16 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 
 ## CMake gotchas
 
-- The `src/Editor` source glob has **no** `CONFIGURE_DEPENDS`: after adding
-  or deleting Editor `.cpp/.hpp` files, re-run `cmake -S . -B build` or the build won't see them.
+- Source globs use `CONFIGURE_DEPENDS`, so new `.cpp/.hpp` files are picked up by the next build.
+  Code under `src/Editor/{Project,Publish,Paths,Preferences}` goes into `FriggaEditorServices`
+  (headless, no ImGui); everything else in `src/Editor` into the `Editor` executable.
 - `src/Editor/Resources` is copied into `build/Resources` at **configure** time (`file(COPY)`), so new
   resource files also need a re-configure. Run `Editor` from the build directory so
   `./Resources` resolves.
 - Gameplay modules resolve symbols from the host exe (`ENABLE_EXPORTS`). On Windows the export table
   is a generated `.def` (`cmake/GenerateModuleExports.cmake`): frigga/freyr/skirnir/simdjson export
-  unfiltered, but Freya is filtered by a mangled-name allowlist (`_freya_module_filter` in root
-  `CMakeLists.txt`) — new Freya APIs called from modules must be added there or linking fails on Windows.
+  unfiltered, but Freya is filtered by a mangled-name allowlist (`_freya_module_filter` in
+  `src/Editor/CMakeLists.txt`) — new Freya APIs called from modules must be added there or linking fails on Windows.
 - The gameplay-SDK ABI is checked at configure time and recorded in **three** places — bump all on an
   ABI break: `FRIGGA_SDK_ABI_VERSION` (root `CMakeLists.txt`), `_FRIGGA_SDK_EXPECTED_ABI_VERSION`
   (`cmake/FriggaSdk.cmake`), `FormatVersion::SdkAbi` (`FormatVersions.hpp`).
@@ -67,7 +69,8 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 ## Architecture (short)
 
 - Targets: `frigga` static engine lib (`src/Frigga` impl + `include/Frigga` public headers, PCH
-  `src/Frigga/pch.hpp`) and `Editor` (`src/Editor`). `src/Runtime` is retained as the game-host
+  `src/Frigga/pch.hpp`), `FriggaEditorServices` (headless editor code) and `Editor` (`src/Editor`).
+  The root `CMakeLists.txt` only wires `cmake/Frigga*.cmake` and the per-target `CMakeLists.txt`. `src/Runtime` is retained as the game-host
   source template and packaged into `Sdk/Runtime`; it is not built as a separate engine executable.
   Namespaces: `fg` (Frigga), `fr` (Freyr/ECS), `fra` (Freya/render), `skr` (Skirnir/DI).
 - Bootstrap: `FriggaExtension` (`src/Frigga/Frigga.cpp`) registers components, pipelines, and DI

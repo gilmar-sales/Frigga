@@ -12,7 +12,7 @@
 #include "Panels/PreferencesLayer.hpp"
 #include "Panels/ResourcesLayer.hpp"
 #include "Mcp/EditorMcpService.hpp"
-#include "Project/ProjectSession.hpp"
+#include "ProjectSession.hpp"
 
 class EditorApplication final: public fg::AbstractApplication
 {

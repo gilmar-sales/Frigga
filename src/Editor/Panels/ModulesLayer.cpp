@@ -1,9 +1,9 @@
 #include "ModulesLayer.hpp"
 
-#include "Editor/BoostrapIconsFont.hpp"
-#include "Editor/DockLayout.hpp"
+#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/App/DockLayout.hpp"
 #include "Editor/Paths/EditorPaths.hpp"
-#include "Editor/UiScale.hpp"
+#include "Editor/Theme/UiScale.hpp"
 
 #include <imgui.h>
 

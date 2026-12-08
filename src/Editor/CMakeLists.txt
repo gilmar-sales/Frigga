@@ -3,7 +3,9 @@
 #   FriggaEditorServices  headless editor services (project files, scaffolding,
 #                         migration, publish pipeline, paths, preferences).
 #                         No ImGui; unit tests link it directly.
-#   Editor                ImGui application (layers, panels, workflows, MCP).
+#                         Must not include anything from the UI directories.
+#   Editor                ImGui application: App/ (entry point, layers, session),
+#                         Panels/, Ui/, Workflows/, Viewport/, Theme/, Selection/, Mcp/.
 
 # NOTE: globs use CONFIGURE_DEPENDS so `cmake --build` picks up new files
 # (Ninja re-globs automatically on the next build).
@@ -16,8 +18,6 @@ foreach (_dir IN LISTS _editor_service_dirs)
             "${CMAKE_CURRENT_SOURCE_DIR}/${_dir}/*.hpp")
     list(APPEND _editor_service_src ${_found})
 endforeach ()
-# Session/CLI glue depends on the UI layer; it belongs to the application.
-list(FILTER _editor_service_src EXCLUDE REGEX "/(ProjectSession|PublishCli)\\.(c|h)pp$")
 
 add_library(FriggaEditorServices STATIC ${_editor_service_src})
 add_library(Frigga::EditorServices ALIAS FriggaEditorServices)

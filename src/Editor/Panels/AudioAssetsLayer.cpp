@@ -1,7 +1,7 @@
 #include "AudioAssetsLayer.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 #include "Frigga/ECS/Components/AudioSourceComponent.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"

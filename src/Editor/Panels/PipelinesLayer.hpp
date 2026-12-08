@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Editor/Project/ProjectSession.hpp"
+#include "Editor/App/ProjectSession.hpp"
 
 #include <Frigga/Frigga.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>

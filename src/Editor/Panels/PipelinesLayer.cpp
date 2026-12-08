@@ -2,8 +2,8 @@
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 
-#include "Editor/DockLayout.hpp"
-#include "Editor/UiScale.hpp"
+#include "Editor/App/DockLayout.hpp"
+#include "Editor/Theme/UiScale.hpp"
 #include "Frigga/ECS/EcsLayout.hpp"
 #include "Frigga/ECS/Systems/AnimationSystem.hpp"
 #include "Frigga/ECS/Systems/PhysicsSystem.hpp"

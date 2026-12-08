@@ -2,7 +2,7 @@
 
 #include "McpTransport.hpp"
 
-#include "../Project/ProjectSession.hpp"
+#include "Editor/App/ProjectSession.hpp"
 
 #include <Frigga/Input/Input.hpp>
 #include <Frigga/Scene/Scene.hpp>

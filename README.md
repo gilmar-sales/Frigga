@@ -231,18 +231,26 @@ Default environment map path in preferences may point at a missing HDR under `Re
 ## Layout
 
 ```plain
+CMakeLists.txt     Top level: wires cmake/ modules and target subdirectories
+cmake/             Options, toolchain, dependencies (pinned tags), SDK packing, install
+include/
+  Frigga/          Public engine headers (also the gameplay SDK API)
 src/
   Frigga/          Engine implementations (ECS, scene I/O, physics, modules, GUI, render systems)
-  Editor/          Editor app (home, projects, workflows, panels, preferences)
+  Editor/          Editor app
+    App/           Entry point, EditorApplication, layers, ProjectSession, publish CLI
+    Panels/ Ui/ Workflows/ Viewport/ Theme/ Selection/ Mcp/
+    Project/ Publish/ Paths/ Preferences/   Headless services (FriggaEditorServices)
     Resources/     Engine pack: UI fonts, default textures, bundled modules, ProjectTemplate/
-include/
-  Frigga/          Public engine headers
-CMakeLists.txt
+  Runtime/         Game-host template packed into the SDK
+test/              Engine/<Module>/, Editor/, Runtime/, Support/, fixtures/
+bench/             Benchmarks (FRIGGA_BUILD_BENCHMARKS)
+tools/             MCP bridges (frigga-mcp, docs-mcp), VS Code extension
 ```
 
 Gameplay assets (models, textures, prefabs, fonts) live in each project's `Resources/`, not in the engine tree.
 
-Pinned FetchContent tags (see root `CMakeLists.txt`): Freyr `v0.40.0-hierarchy`, Freya `v0.55.0`, Jolt `v5.5.0`, ImGui `docking` fork.
+Pinned FetchContent tags (see `cmake/FriggaDependencies.cmake`): Freyr `v0.40.0-hierarchy`, Freya `v0.55.0`, Jolt `v5.5.0`, ImGui `docking` fork.
 
 ## License
 

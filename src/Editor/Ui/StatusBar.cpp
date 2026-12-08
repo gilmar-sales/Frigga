@@ -1,8 +1,8 @@
 #include "StatusBar.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "../BoostrapIconsFont.hpp"
-#include "../UiScale.hpp"
+#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/UiScale.hpp"
 
 #include <algorithm>
 #include <cstdio>

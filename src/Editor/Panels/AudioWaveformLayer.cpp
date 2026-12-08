@@ -1,7 +1,7 @@
 #include "AudioWaveformLayer.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 
 #include <algorithm>
 #include <cmath>

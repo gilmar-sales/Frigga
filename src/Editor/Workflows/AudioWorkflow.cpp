@@ -1,6 +1,6 @@
 #include "AudioWorkflow.hpp"
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/AudioAssetsLayer.hpp"
 #include "Editor/Panels/AudioBanksLayer.hpp"
 #include "Editor/Panels/AudioInspectorLayer.hpp"

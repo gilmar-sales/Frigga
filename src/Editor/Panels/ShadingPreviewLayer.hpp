@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Editor/MaterialSelectionContext.hpp"
+#include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
-#include "Editor/ViewportTarget.hpp"
+#include "Editor/Viewport/ViewportTarget.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
 #include "Frigga/Scene/Scene.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"

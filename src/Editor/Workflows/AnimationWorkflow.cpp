@@ -1,6 +1,6 @@
 #include "AnimationWorkflow.hpp"
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/AnimationClipsLayer.hpp"
 #include "Editor/Panels/AnimationPreviewLayer.hpp"
 #include "Editor/Panels/AnimationTimelineLayer.hpp"

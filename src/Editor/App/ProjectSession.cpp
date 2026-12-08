@@ -1,12 +1,12 @@
 #include "ProjectSession.hpp"
 
-#include "../EditorWindowLayout.hpp"
+#include "EditorWindowLayout.hpp"
 #include "../Preferences/PreferencesStore.hpp"
-#include "ModuleCatalog.hpp"
-#include "ProjectEnginePaths.hpp"
-#include "ProjectFile.hpp"
-#include "ProjectMigrator.hpp"
-#include "ProjectScaffold.hpp"
+#include "Editor/Project/ModuleCatalog.hpp"
+#include "Editor/Project/ProjectEnginePaths.hpp"
+#include "Editor/Project/ProjectFile.hpp"
+#include "Editor/Project/ProjectMigrator.hpp"
+#include "Editor/Project/ProjectScaffold.hpp"
 #include "../Publish/ProcessRunner.hpp"
 #include "../Publish/PublishPipeline.hpp"
 

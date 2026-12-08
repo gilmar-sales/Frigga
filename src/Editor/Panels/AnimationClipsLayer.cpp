@@ -1,7 +1,7 @@
 #include "AnimationClipsLayer.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/Components/MeshComponent.hpp"
 

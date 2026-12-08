@@ -18,7 +18,7 @@ file(GLOB_RECURSE FRIGGA_TEST_SRC CONFIGURE_DEPENDS
 
 add_executable(FriggaTests
         ${FRIGGA_TEST_SRC}
-        EmptyApp.hpp
+        Support/EmptyApp.hpp
         # Runtime sources are an SDK template (no in-tree target); compile the
         # pieces under test directly.
         ${PROJECT_SOURCE_DIR}/src/Runtime/RuntimeProject.cpp
@@ -32,7 +32,7 @@ target_compile_definitions(FriggaTests PRIVATE
 )
 
 target_include_directories(FriggaTests PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/Support
         ${PROJECT_SOURCE_DIR}/src/Runtime
 )
 
@@ -46,7 +46,7 @@ if(UNIX AND NOT APPLE)
     # Gameplay modules leave Frigga symbols UND; host must export them for dlopen.
     target_link_options(FriggaTests PRIVATE -Wl,--export-dynamic)
 
-    add_library(prefab_module_probe SHARED PrefabModuleProbe.cpp)
+    add_library(prefab_module_probe SHARED Support/PrefabModuleProbe.cpp)
     target_compile_features(prefab_module_probe PRIVATE cxx_std_26)
     target_compile_options(prefab_module_probe PRIVATE -std=gnu++26)
     target_link_options(prefab_module_probe PRIVATE -Wl,--allow-shlib-undefined)

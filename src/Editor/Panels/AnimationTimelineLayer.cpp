@@ -1,8 +1,8 @@
 #include "AnimationTimelineLayer.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/DockLayout.hpp"
-#include "Editor/UiScale.hpp"
+#include "Editor/App/DockLayout.hpp"
+#include "Editor/Theme/UiScale.hpp"
 
 #include <algorithm>
 #include <cmath>

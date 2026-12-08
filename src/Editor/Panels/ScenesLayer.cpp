@@ -1,7 +1,7 @@
 #include "ScenesLayer.hpp"
 
-#include "Editor/DockLayout.hpp"
-#include "Editor/UiScale.hpp"
+#include "Editor/App/DockLayout.hpp"
+#include "Editor/Theme/UiScale.hpp"
 
 #include <cstdio>
 #include <imgui.h>
