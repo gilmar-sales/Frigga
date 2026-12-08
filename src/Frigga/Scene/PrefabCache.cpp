@@ -24,7 +24,7 @@ namespace FRIGGA_NAMESPACE
         return relative.generic_string();
     }
 
-    std::shared_ptr<const std::string> PrefabCache::GetOrLoad(const std::filesystem::path &path)
+    skr::Arc<const std::string> PrefabCache::GetOrLoad(const std::filesystem::path &path)
     {
         const auto key = MakeCacheKey(path);
 
@@ -42,14 +42,14 @@ namespace FRIGGA_NAMESPACE
             return nullptr;
         }
 
-        auto loaded = std::make_shared<std::string>(std::istreambuf_iterator<char>(file),
+        auto loaded = skr::MakeArc<std::string>(std::istreambuf_iterator<char>(file),
                                                     std::istreambuf_iterator<char>());
         if(!file.good() && !file.eof())
         {
             return nullptr;
         }
 
-        std::shared_ptr<const std::string> stored = std::move(loaded);
+        skr::Arc<const std::string> stored = std::move(loaded);
 
         std::lock_guard lock(mMutex);
         if(const auto it = mEntries.find(key); it != mEntries.end())

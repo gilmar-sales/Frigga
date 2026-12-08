@@ -9,7 +9,6 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <memory>
 #include <vector>
 
 #include <Freya/Advanced.hpp>
@@ -185,7 +184,7 @@ namespace FRIGGA_NAMESPACE
 
         if(mPendingSdlEvents == nullptr)
         {
-            mPendingSdlEvents = std::make_shared<PendingImGuiSdlEvents>();
+            mPendingSdlEvents = skr::MakeArc<PendingImGuiSdlEvents>();
             SDL_AddEventWatch(CaptureDroppedSdlEvents, mPendingSdlEvents.get());
         }
 
@@ -193,7 +192,7 @@ namespace FRIGGA_NAMESPACE
         {
             if(auto events = mServiceProvider->GetService<fra::EventManager>())
             {
-                auto mods = std::make_shared<KeyModState>();
+                auto mods = skr::MakeArc<KeyModState>();
                 events->Subscribe<fra::KeyPressedEvent>(
                     [windowId, mods](const fra::KeyPressedEvent &event) {
                         DispatchImGuiKey(event.key, true, windowId, *mods);

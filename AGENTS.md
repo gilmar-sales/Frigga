@@ -84,6 +84,14 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 - Editor UI: layer stack (`HomeLayer` → `MainLayer`); Workflows (`src/Editor/Workflows`) own dock
   layouts and panels (`src/Editor/Panels`). UI/DPI scale rules: `src/Editor/AGENTS.md`.
 
+## Ownership and pointers
+
+- Shared ownership: use `skr::Arc<T>` and create it with `skr::MakeArc<T>(...)`. Do not use
+  `std::shared_ptr`, `std::make_shared` or `std::enable_shared_from_this`. For a non-owning
+  back-reference use `skr::WeakArc<T>` (Skirnir), not a raw pointer that can dangle.
+- Exclusive ownership: `std::unique_ptr` / `std::make_unique`, or a plain value.
+- Check before finishing: `grep -rn "shared_ptr\|make_shared" src include test` should return nothing.
+
 ## MCP (controlling the Editor)
 
 - `.mcp.json` (Cursor / Claude Code) and `opencode.json` (OpenCode, `"mcp"` key with

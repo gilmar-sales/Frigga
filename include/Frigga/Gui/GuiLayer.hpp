@@ -6,7 +6,6 @@
 
 #include "Frigga/Core/Layer.hpp"
 
-#include <memory>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -53,7 +52,7 @@ namespace FRIGGA_NAMESPACE
         float m_time                   = 0.9f;
         skr::Arc<skr::ServiceProvider>                  mServiceProvider;
         skr::Arc<fra::Renderer>                         mRenderer;
-        std::shared_ptr<PendingImGuiSdlEvents>          mPendingSdlEvents;
+        skr::Arc<PendingImGuiSdlEvents>                mPendingSdlEvents;
     };
 
 } // namespace FRIGGA_NAMESPACE
