@@ -16,3 +16,8 @@ out
 build
 cmake-build-*
 .pnpm-store/
+
+# IDE / runtime logs and crash dumps
+.openidea/
+*.log
+*.dmp
