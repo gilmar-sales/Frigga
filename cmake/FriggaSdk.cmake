@@ -262,7 +262,7 @@ function(frigga_add_game TARGET)
             _frigga_resolve_sdk_library(_lib_freyr freyr)
             _frigga_resolve_sdk_library(_lib_skirnir skirnir)
             _frigga_resolve_sdk_library(_lib_simdjson simdjson)
-            # Same Freya screen-UI filter as the Editor host (CMakeLists.txt).
+            # Same Freya screen-UI filter as the Editor host (src/Editor/CMakeLists.txt).
             # Without it, publish modules that call fra::UiContext fail to link.
             _frigga_resolve_sdk_library(_lib_freya Freya)
             set(_freya_module_filter
