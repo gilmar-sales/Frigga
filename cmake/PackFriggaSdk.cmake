@@ -160,6 +160,9 @@ file(GLOB _FRIGGA_ENGINE_LIBRARIES
         "${CMAKE_BINARY_DIR}/_deps/*-build/*.a"
         "${CMAKE_BINARY_DIR}/_deps/*-build/lib/*.lib"
         "${CMAKE_BINARY_DIR}/_deps/*-build/lib/*.a"
+        # Shaderc places its combined archive in a nested libshaderc directory.
+        "${CMAKE_BINARY_DIR}/_deps/*-build/libshaderc/*shaderc_combined.lib"
+        "${CMAKE_BINARY_DIR}/_deps/*-build/libshaderc/libshaderc_combined.a"
         "${CMAKE_BINARY_DIR}/_deps/*-build/contrib/*/*.lib"
         "${CMAKE_BINARY_DIR}/_deps/*-build/contrib/*/*.a"
         "${CMAKE_BINARY_DIR}/_deps/*-build/vendor/*/*.lib"
