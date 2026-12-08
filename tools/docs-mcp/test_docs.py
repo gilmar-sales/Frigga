@@ -259,6 +259,18 @@ class RefResolutionTests(DocsFixture):
         )
         self.assertEqual(self.make_docs().ref("freyr"), ("v0.39.6", "cmake"))
 
+    def test_cmake_tag_in_dependencies_module(self) -> None:
+        (self.root / "cmake").mkdir()
+        (self.root / "CMakeLists.txt").write_text(
+            "include(FriggaDependencies)\n", encoding="utf-8"
+        )
+        (self.root / "cmake" / "FriggaDependencies.cmake").write_text(
+            "set(FRIGGA_FREYA_TAG \"v0.66.0\")\n"
+            "FetchContent_Declare(freya GIT_TAG \"${FRIGGA_FREYA_TAG}\")\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(self.make_docs().ref("freya"), ("v0.66.0", "cmake"))
+
     def test_unresolvable_tag_variable_falls_back(self) -> None:
         (self.root / "CMakeLists.txt").write_text(
             "FetchContent_Declare(freyr GIT_TAG \"${MISSING_TAG}\")\n",

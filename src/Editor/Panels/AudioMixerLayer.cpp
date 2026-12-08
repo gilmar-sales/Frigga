@@ -1,6 +1,6 @@
 #include "AudioMixerLayer.hpp"
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -17,11 +17,6 @@ void AudioMixerLayer::onGui()
     {
         ImGui::End();
         return;
-    }
-
-    if(!mAudioEngine->IsInitialized())
-    {
-        (void)mAudioEngine->Initialize();
     }
 
     ImGui::SeparatorText("Buses");

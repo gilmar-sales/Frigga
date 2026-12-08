@@ -8,7 +8,7 @@ Frigga is a personal C++26 game engine + ImGui editor built on the author's own 
 **Freyr** (ECS, namespace `fr`), **Freya** (Vulkan renderer/windowing/UI, namespace `fra`),
 **Skirnir** (DI / application builder, namespace `skr`), plus Jolt Physics and miniaudio.
 Frigga's own namespace is `fg` (via the `FRIGGA_NAMESPACE` macro in `include/Frigga/Macro.hpp`).
-All deps come from FetchContent; pinned tags live in the root `CMakeLists.txt` (the README's
+All deps come from FetchContent; pinned tags live in `cmake/FriggaDependencies.cmake` (the README's
 version list can lag behind it — trust CMake).
 
 ## Build & test
@@ -26,9 +26,11 @@ ctest --test-dir build -R SceneSerializer --output-on-failure   # single test / 
 build/FriggaTests --gtest_filter='PrefabSpec.*'                # or run the binary directly
 ```
 
-- Tests are GoogleTest `*Spec.cpp` files in `test/`, **listed explicitly** in
-  `test/CMakeLists.txt` — add new specs there. Fixtures: `test/fixtures` (`FRIGGA_TEST_FIXTURES_DIR`).
-  Tests run with the build dir as working directory.
+- Tests are GoogleTest `*Spec.cpp` files globbed from `test/`, laid out like the sources:
+  `test/Engine/<Module>/`, `test/Editor/`, `test/Runtime/`; helpers in `test/Support/`.
+  Editor specs link `Frigga::EditorServices` instead of compiling Editor sources.
+  Fixtures: `test/fixtures` (`FRIGGA_TEST_FIXTURES_DIR`). Tests run with the build dir as working
+  directory.
 - Options: `FRIGGA_BUILD_TESTS` (default ON), `FRIGGA_ENABLE_SANITIZERS`, `FRIGGA_ENABLE_COVERAGE`,
   `FRIGGA_BUILD_BENCHMARKS` (target `FriggaBenchmarks`, source in `bench/`).
 - Run `Editor` **from the build directory**: CMake copies `src/Editor/Resources` to
@@ -44,9 +46,17 @@ build/FriggaTests --gtest_filter='PrefabSpec.*'                # or run the bina
 
 ## Architecture
 
+**CMake layout.** The root `CMakeLists.txt` only wires things together: options
+(`cmake/FriggaOptions.cmake`), toolchain flags (`FriggaToolchain`), FetchContent pins + the
+`Frigga::Deps` interface (`FriggaDependencies`), SDK packing (`PackFriggaSdk`, `FriggaSdkBinaries`)
+and install/CPack (`FriggaPackaging`). Each target lives in its own `CMakeLists.txt`:
+`src/Frigga`, `src/Editor`, `test`, `bench`.
+
 **Build targets.** `Frigga` (static engine lib from `src/Frigga` + `include/Frigga`;
-alias `Frigga::Frigga`, legacy `frigga::frigga`, archive still `libfrigga.a`) and `Editor`
-(`src/Editor`). The Editor sets `ENABLE_EXPORTS` so dynamically loaded gameplay modules can resolve
+alias `Frigga::Frigga`, legacy `frigga::frigga`, archive still `libfrigga.a`),
+`FriggaEditorServices` (alias `Frigga::EditorServices`: the headless editor code in
+`src/Editor/{Project,Publish,Paths,Preferences}` — no ImGui, unit-tested) and `Editor`
+(the rest of `src/Editor`). The Editor sets `ENABLE_EXPORTS` so dynamically loaded gameplay modules can resolve
 Frigga symbols from the host (`cmake/GenerateModuleExports.cmake` produces the `.def`).
 
 **Engine modules.** `cmake/FriggaModules.cmake` splits `Frigga` into PascalCase `OBJECT` libraries
@@ -55,7 +65,7 @@ Frigga symbols from the host (`cmake/GenerateModuleExports.cmake` produces the `
 archived into the single `libfrigga.a` the SDK expects. They are deliberately not linked to each
 other: ECS/Scene/Asset/Animation/Audio are mutually dependent, so a static-library graph between
 them would be cyclic. New source files go in the matching `src/Frigga/<Dir>` (globbed per module);
-a new directory needs a `frigga_add_module(...)` line in the root `CMakeLists.txt`.
+a new directory needs a `frigga_add_module(...)` line in `src/Frigga/CMakeLists.txt`.
 
 **Build-time hygiene.** Header fan-out, not linking, dominates incremental builds. The engine PCH
 (`src/Frigga/pch.hpp`, `PRIVATE`) is std-only; ImGui lives only in `src/Editor/pch.hpp`. Consumers
@@ -100,13 +110,17 @@ Build → Install → Cook → Stage → Finalize) behind an injectable `IProces
 the destination and is swapped in atomically, and a `frigga-release.json` (file sizes + hashes,
 stage timings) is written. `ProjectSession::PublishGame` is a thin async adapter; headless:
 `Editor --publish <project> --out <dir> [--profile development|shipping] [--clean]`. Tests:
-`test/PublishPipelineSpec.cpp`.
+`test/Editor/PublishPipelineSpec.cpp`.
 
 **Versioned formats.** `frigga.project` and scene/prefab JSON versions are in
 `include/Frigga/Serialization/FormatVersions.hpp`; format changes need a version bump plus a
 migration path (Editor "File → Migrate Project Files") and serializer tests.
 
-**Editor.** `EditorApplication` → layer stack (`HomeLayer` for project selection, `MainLayer`
+**Editor.** Layout of `src/Editor`: `App/` (entry point, `EditorApplication`, layers, window/dock
+layout, `ProjectSession`, publish CLI), `Viewport/`, `Theme/` (theme, `UiScale`, icon font),
+`Selection/`, `Panels/`, `Ui/` (shared widgets), `Workflows/`, `Mcp/`, plus the headless
+`FriggaEditorServices` directories. Headless directories must not include UI code.
+`EditorApplication` → layer stack (`HomeLayer` for project selection, `MainLayer`
 once a project is open). UI is organized into **Workflows** (`src/Editor/Workflows`: Gameplay,
 ECS, Animation, Audio, Shading), each with its own dock layout and panels (`src/Editor/Panels`).
 Edit vs Play: entering Play snapshots transforms and enables Simulation/Main; Stop restores.
@@ -124,6 +138,6 @@ each hit carrying a `lib@ref:path:line` citation. See `docs/mcp-docs.md`.
 ### Editor UI scale rule (from `src/Editor/AGENTS.md`)
 
 Never set `ImGuiIO::FontGlobalScale` directly — use `EditorUiScale::Sync(window->GetScale())`
-from `src/Editor/UiScale.hpp` (called every frame in `EditorApplication::Update`). Use
+from `src/Editor/Theme/UiScale.hpp` (called every frame in `EditorApplication::Update`). Use
 `EditorUiScale::S` / `V` for layout spacing in Home/dialogs. Viewport render-target pixel
 scaling is separate (`ViewportDpi.hpp`) and must not be mixed with font scale.

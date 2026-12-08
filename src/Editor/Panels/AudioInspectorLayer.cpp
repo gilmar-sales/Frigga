@@ -1,6 +1,6 @@
 #include "AudioInspectorLayer.hpp"
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 #include "Editor/Ui/AudioComponentInspector.hpp"
 #include "Frigga/ECS/Components/AudioSourceComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Editor/SelectionContext.hpp"
+#include "Editor/Selection/SelectionContext.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
 #include "Frigga/ECS/Components/EntityRef.hpp"

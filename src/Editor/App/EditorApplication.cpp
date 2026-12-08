@@ -1,9 +1,9 @@
 #include "EditorApplication.hpp"
 
-#include "EditorViewportHost.hpp"
-#include "UiScale.hpp"
-#include "BoostrapIconsFont.hpp"
-#include "EditorTheme.hpp"
+#include "Editor/Viewport/EditorViewportHost.hpp"
+#include "Editor/Theme/UiScale.hpp"
+#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/EditorTheme.hpp"
 
 EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &serviceProvider)
     : AbstractApplication(serviceProvider), mRegistry(serviceProvider->GetService<fr::Registry>()),

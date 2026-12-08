@@ -9,7 +9,7 @@ the CDN and do not count against the 60/h unauthenticated API quota.
 
 Version pins are resolved per library from, in order: an explicit ``--ref``,
 ``FRIGGA_SDK_DEPS`` in the published SDK config, the ``GIT_TAG`` declared in
-the engine ``CMakeLists.txt``, and finally ``main``.
+the engine CMake (``CMAKE_PIN_FILES``), and finally ``main``.
 """
 
 from __future__ import annotations
@@ -91,6 +91,10 @@ CMAKE_TAG_RE = re.compile(
 CMAKE_SET_RE = re.compile(r"set\(\s*([A-Za-z0-9_]+)\s+\"([^\"]*)\"\s*\)")
 CMAKE_VARIABLE_RE = re.compile(r"^\$\{([A-Za-z0-9_]+)\}$")
 SDK_DEPS_RE = re.compile(r"set\(\s*FRIGGA_SDK_DEPS\s+\"([^\"]*)\"\s*\)")
+# Engine files that may hold FetchContent pins, relative to --root. The engine
+# keeps them in cmake/FriggaDependencies.cmake; the root CMakeLists.txt is still
+# read for older checkouts.
+CMAKE_PIN_FILES = ("CMakeLists.txt", "cmake/FriggaDependencies.cmake")
 
 
 def expand_cmake_value(value: str, variables: dict[str, str]) -> str | None:
@@ -231,8 +235,10 @@ class GitDocs:
     def _cmake_ref(self, name: str) -> tuple[str, str] | None:
         if self.root is None:
             return None
-        content = self._read(self.root / "CMakeLists.txt")
-        if not content:
+        content = "\n".join(
+            self._read(self.root / rel) or "" for rel in CMAKE_PIN_FILES
+        )
+        if not content.strip():
             return None
         variables = {
             match.group(1): match.group(2)
@@ -882,7 +888,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir", type=Path, default=default_cache_dir())
     parser.add_argument("--root", type=Path, default=Path.cwd(),
-                        help="Directory holding CMakeLists.txt and Sdk/ used to "
+                        help="Engine root (CMakeLists.txt, cmake/, Sdk/) used to "
                              "resolve version pins.")
     parser.add_argument("--ref", action="append", default=[],
                         help="Force a ref per library, e.g. --ref freyr=v0.39.6")

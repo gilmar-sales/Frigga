@@ -1,11 +1,11 @@
 #include "GameplayLayer.hpp"
 
-#include "Editor/BoostrapIconsFont.hpp"
-#include "Editor/DockLayout.hpp"
-#include "Editor/EditorViewportHost.hpp"
-#include "Editor/UiScale.hpp"
-#include "Editor/ViewportDpi.hpp"
-#include "Editor/ViewportQuality.hpp"
+#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/App/DockLayout.hpp"
+#include "Editor/Viewport/EditorViewportHost.hpp"
+#include "Editor/Theme/UiScale.hpp"
+#include "Editor/Viewport/ViewportDpi.hpp"
+#include "Editor/Viewport/ViewportQuality.hpp"
 
 #include <Frigga/Editor/CameraDebugDraw.hpp>
 #include <Frigga/Editor/AudioDebugDraw.hpp>

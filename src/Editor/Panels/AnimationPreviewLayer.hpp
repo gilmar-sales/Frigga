@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Editor/SelectionContext.hpp"
+#include "Editor/Selection/SelectionContext.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
-#include "Editor/ViewportTarget.hpp"
+#include "Editor/Viewport/ViewportTarget.hpp"
 #include "Frigga/Scene/Scene.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
 

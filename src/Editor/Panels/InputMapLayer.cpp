@@ -1,7 +1,7 @@
 #include "InputMapLayer.hpp"
 
-#include "Editor/BoostrapIconsFont.hpp"
-#include "Editor/UiScale.hpp"
+#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/UiScale.hpp"
 
 #include <Frigga/Input/InputMapIO.hpp>
 

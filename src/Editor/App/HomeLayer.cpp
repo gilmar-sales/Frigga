@@ -1,8 +1,8 @@
 #include "HomeLayer.hpp"
 
-#include "BoostrapIconsFont.hpp"
+#include "Editor/Theme/BootstrapIconsFont.hpp"
 #include "Paths/EditorPaths.hpp"
-#include "UiScale.hpp"
+#include "Editor/Theme/UiScale.hpp"
 
 #include <SDL3/SDL_dialog.h>
 

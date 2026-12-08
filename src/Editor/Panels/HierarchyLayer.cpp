@@ -1,14 +1,14 @@
 #include "HierarchyLayer.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/BoostrapIconsFont.hpp"
-#include "Editor/DockLayout.hpp"
+#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/ResourcesLayer.hpp"
 #include "Editor/Ui/AudioComponentInspector.hpp"
 #include "Editor/Ui/ComponentClipboard.hpp"
 #include "Editor/Ui/FontPicker.hpp"
 #include "Editor/Ui/MaterialInspector.hpp"
-#include "Editor/UiScale.hpp"
+#include "Editor/Theme/UiScale.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/Components/AudioSourceComponent.hpp"

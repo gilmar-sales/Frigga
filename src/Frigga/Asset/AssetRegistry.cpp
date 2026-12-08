@@ -317,11 +317,6 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        if(!mAudioEngine->IsInitialized())
-        {
-            (void)mAudioEngine->Initialize();
-        }
-
         for(auto &bank: mBanks)
         {
             std::vector<std::string> events;
@@ -951,10 +946,6 @@ namespace FRIGGA_NAMESPACE
 
         if(mAudioEngine != nullptr)
         {
-            if(!mAudioEngine->IsInitialized())
-            {
-                (void)mAudioEngine->Initialize();
-            }
             std::vector<std::string> events;
             if(!mAudioEngine->LoadBank(absolutePath, events))
             {
@@ -995,10 +986,6 @@ namespace FRIGGA_NAMESPACE
 
         if(mAudioEngine != nullptr)
         {
-            if(!mAudioEngine->IsInitialized())
-            {
-                (void)mAudioEngine->Initialize();
-            }
             if(const auto waveform = mAudioEngine->DecodeWaveform(absolutePath))
             {
                 asset.durationSec = waveform->durationSec;
@@ -1089,10 +1076,6 @@ namespace FRIGGA_NAMESPACE
         {
             // Force a re-parse: LoadBank short-circuits on an already-loaded key.
             (void)mAudioEngine->UnloadBank(absolute);
-            if(!mAudioEngine->IsInitialized())
-            {
-                (void)mAudioEngine->Initialize();
-            }
             std::vector<std::string> events;
             if(!mAudioEngine->LoadBank(absolute, events))
             {

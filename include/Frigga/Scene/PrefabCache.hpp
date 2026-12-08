@@ -2,7 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <memory>
+#include <Skirnir/Common/Arc.hpp>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -19,7 +19,7 @@ namespace FRIGGA_NAMESPACE
         static PrefabCache &Instance();
 
         /// Load from disk on miss. Returns nullptr if the file cannot be read.
-        [[nodiscard]] std::shared_ptr<const std::string> GetOrLoad(
+        [[nodiscard]] skr::Arc<const std::string> GetOrLoad(
             const std::filesystem::path &path);
 
         void Invalidate(std::string_view cacheKey);
@@ -37,7 +37,7 @@ namespace FRIGGA_NAMESPACE
         PrefabCache() = default;
 
         mutable std::mutex mMutex;
-        std::unordered_map<std::string, std::shared_ptr<const std::string>> mEntries;
+        std::unordered_map<std::string, skr::Arc<const std::string>> mEntries;
         std::uint64_t mDiskLoadCount = 0;
     };
 

@@ -4,7 +4,7 @@
 #include <Frigga/Scene/Scene.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
 
-#include "Project/ProjectSession.hpp"
+#include "ProjectSession.hpp"
 #include "Ui/StatusBar.hpp"
 
 #include <filesystem>

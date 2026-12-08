@@ -1,9 +1,9 @@
 #include "AnimationPreviewLayer.hpp"
 
-#include "Editor/DockLayout.hpp"
-#include "Editor/EditorViewportHost.hpp"
-#include "Editor/ViewportDpi.hpp"
-#include "Editor/ViewportQuality.hpp"
+#include "Editor/App/DockLayout.hpp"
+#include "Editor/Viewport/EditorViewportHost.hpp"
+#include "Editor/Viewport/ViewportDpi.hpp"
+#include "Editor/Viewport/ViewportQuality.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
 #include "Frigga/ECS/Components/MeshComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"

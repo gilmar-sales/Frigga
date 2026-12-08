@@ -21,13 +21,13 @@ function(frigga_add_module NAME)
     set(_sources)
     foreach (_dir IN LISTS MOD_DIRS)
         file(GLOB_RECURSE _found CONFIGURE_DEPENDS
-                "${CMAKE_SOURCE_DIR}/src/Frigga/${_dir}/*.cpp"
-                "${CMAKE_SOURCE_DIR}/include/Frigga/${_dir}/*.hpp"
-                "${CMAKE_SOURCE_DIR}/include/Frigga/${_dir}/*.h")
+                "${PROJECT_SOURCE_DIR}/src/Frigga/${_dir}/*.cpp"
+                "${PROJECT_SOURCE_DIR}/include/Frigga/${_dir}/*.hpp"
+                "${PROJECT_SOURCE_DIR}/include/Frigga/${_dir}/*.h")
         list(APPEND _sources ${_found})
     endforeach ()
     foreach (_file IN LISTS MOD_FILES)
-        list(APPEND _sources "${CMAKE_SOURCE_DIR}/src/Frigga/${_file}")
+        list(APPEND _sources "${PROJECT_SOURCE_DIR}/src/Frigga/${_file}")
     endforeach ()
 
     add_library(${NAME} OBJECT ${_sources})
@@ -37,12 +37,12 @@ function(frigga_add_module NAME)
 
     target_link_libraries(${NAME} PRIVATE Frigga::Deps)
     target_include_directories(${NAME} PRIVATE
-            ${CMAKE_SOURCE_DIR}/src
-            ${CMAKE_SOURCE_DIR}/include/Frigga)
+            ${PROJECT_SOURCE_DIR}/src
+            ${PROJECT_SOURCE_DIR}/include/Frigga)
 
     # One std-only PCH, built by the first module and shared by the rest.
     if (NOT FRIGGA_PCH_OWNER)
-        target_precompile_headers(${NAME} PRIVATE "${CMAKE_SOURCE_DIR}/src/Frigga/pch.hpp")
+        target_precompile_headers(${NAME} PRIVATE "${PROJECT_SOURCE_DIR}/src/Frigga/pch.hpp")
         set(FRIGGA_PCH_OWNER ${NAME} PARENT_SCOPE)
     else ()
         target_precompile_headers(${NAME} REUSE_FROM ${FRIGGA_PCH_OWNER})

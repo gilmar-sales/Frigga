@@ -1,7 +1,7 @@
 #include "ArchetypesLayer.hpp"
 
-#include "Editor/DockLayout.hpp"
-#include "Editor/UiScale.hpp"
+#include "Editor/App/DockLayout.hpp"
+#include "Editor/Theme/UiScale.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/EcsLayout.hpp"
 

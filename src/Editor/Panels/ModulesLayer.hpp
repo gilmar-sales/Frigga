@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Project/ProjectSession.hpp"
+#include "Editor/App/ProjectSession.hpp"
 #include "../Project/ModuleCatalog.hpp"
 
 #include <Frigga/Core/Layer.hpp>

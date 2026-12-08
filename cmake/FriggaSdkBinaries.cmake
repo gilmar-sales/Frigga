@@ -1,0 +1,38 @@
+# Copy the engine + dependency archives into ${FRIGGA_SDK_DIR}/lib so gameplay
+# modules can link against them (headers are packed by PackFriggaSdk.cmake).
+# Include after the Frigga target exists.
+
+set(_FRIGGA_SDK_BINARY_STAMP "${FRIGGA_SDK_DIR}/.engine-libraries.stamp")
+set(_FRIGGA_SDK_BINARY_TARGETS
+        Frigga
+        Freya::Freya
+        freyr::freyr
+        skirnir::skirnir
+        simdjson
+        imgui::imgui
+        Jolt
+        SDL3::SDL3)
+# Freya transitive deps (and optional profiling) — pack when available.
+# zlibstatic comes from Assimp's contrib zlib (ASSIMP_BUILD_ZLIB).
+# shaderc_combined bundles shaderc + glslang + SPIRV-Tools (Freya's runtime ShaderCompiler).
+foreach (_optional IN ITEMS assimp meshoptimizer perfetto zlibstatic shaderc_combined)
+    if (TARGET ${_optional})
+        list(APPEND _FRIGGA_SDK_BINARY_TARGETS ${_optional})
+    endif ()
+endforeach ()
+# copy_if_different keeps the SDK stamp cheap: unchanged archives are not
+# re-copied, so FriggaSdkLibraries stays a no-op ALL target on Debug rebuilds.
+set(_FRIGGA_SDK_COPY_COMMANDS
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${FRIGGA_SDK_DIR}/lib")
+foreach (_target IN LISTS _FRIGGA_SDK_BINARY_TARGETS)
+    list(APPEND _FRIGGA_SDK_COPY_COMMANDS
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:${_target}>"
+            "${FRIGGA_SDK_DIR}/lib/$<TARGET_FILE_NAME:${_target}>")
+endforeach ()
+add_custom_command(
+        OUTPUT "${_FRIGGA_SDK_BINARY_STAMP}"
+        ${_FRIGGA_SDK_COPY_COMMANDS}
+        COMMAND ${CMAKE_COMMAND} -E touch "${_FRIGGA_SDK_BINARY_STAMP}"
+        DEPENDS ${_FRIGGA_SDK_BINARY_TARGETS})
+add_custom_target(FriggaSdkLibraries ALL DEPENDS "${_FRIGGA_SDK_BINARY_STAMP}")

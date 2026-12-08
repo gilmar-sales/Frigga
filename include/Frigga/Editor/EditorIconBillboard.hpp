@@ -12,7 +12,7 @@ namespace FRIGGA_NAMESPACE
     /// Screen-space icon "billboards" using the Bootstrap Icons glyph font merged into ImGui.
     namespace EditorIconBillboard
     {
-        // Same codepoints as Editor/BoostrapIconsFont.hpp (ImGui merge font).
+        // Same codepoints as src/Editor/Theme/BootstrapIconsFont.hpp (ImGui merge font).
         inline constexpr const char *kCameraVideo = "\uea3f";
         inline constexpr const char *kVolumeUp    = "\uef55";
         inline constexpr const char *kMic         = "\ued5c";

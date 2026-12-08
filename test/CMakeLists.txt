@@ -1,9 +1,4 @@
-﻿# Frigga unit tests (GoogleTest)
-option(FRIGGA_BUILD_TESTS "Build Frigga unit tests" ON)
-
-if(NOT FRIGGA_BUILD_TESTS)
-    return()
-endif()
+# Frigga unit tests (GoogleTest). Enabled by FRIGGA_BUILD_TESTS (cmake/FriggaOptions.cmake).
 
 set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
@@ -23,31 +18,27 @@ file(GLOB_RECURSE FRIGGA_TEST_SRC CONFIGURE_DEPENDS
 
 add_executable(FriggaTests
         ${FRIGGA_TEST_SRC}
-        EmptyApp.hpp
-        ${CMAKE_SOURCE_DIR}/src/Editor/Project/ProjectFile.cpp
-        ${CMAKE_SOURCE_DIR}/src/Editor/Project/OpenCodeMcp.cpp
-        ${CMAKE_SOURCE_DIR}/src/Editor/Publish/AssetService.cpp
-        ${CMAKE_SOURCE_DIR}/src/Editor/Publish/ProcessRunner.cpp
-        ${CMAKE_SOURCE_DIR}/src/Editor/Publish/PublishPipeline.cpp
-        ${CMAKE_SOURCE_DIR}/src/Runtime/RuntimeProject.cpp
+        Support/EmptyApp.hpp
+        # Runtime sources are an SDK template (no in-tree target); compile the
+        # pieces under test directly.
+        ${PROJECT_SOURCE_DIR}/src/Runtime/RuntimeProject.cpp
 )
 
 target_compile_features(FriggaTests PRIVATE cxx_std_26)
-target_precompile_headers(FriggaTests PRIVATE "${CMAKE_SOURCE_DIR}/src/Frigga/pch.hpp")
+target_precompile_headers(FriggaTests PRIVATE "${PROJECT_SOURCE_DIR}/src/Frigga/pch.hpp")
 target_compile_definitions(FriggaTests PRIVATE
         FRIGGA_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
-        FRIGGA_SOURCE_ROOT="${CMAKE_SOURCE_DIR}"
+        FRIGGA_SOURCE_ROOT="${PROJECT_SOURCE_DIR}"
 )
 
 target_include_directories(FriggaTests PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}
-        ${CMAKE_SOURCE_DIR}/src
-        ${CMAKE_SOURCE_DIR}/src/Editor
-        ${CMAKE_SOURCE_DIR}/src/Runtime
+        ${CMAKE_CURRENT_SOURCE_DIR}/Support
+        ${PROJECT_SOURCE_DIR}/src/Runtime
 )
 
 target_link_libraries(FriggaTests PRIVATE
-        frigga::frigga
+        Frigga::Frigga
+        Frigga::EditorServices
         GTest::gtest_main
 )
 
@@ -55,7 +46,7 @@ if(UNIX AND NOT APPLE)
     # Gameplay modules leave Frigga symbols UND; host must export them for dlopen.
     target_link_options(FriggaTests PRIVATE -Wl,--export-dynamic)
 
-    add_library(prefab_module_probe SHARED PrefabModuleProbe.cpp)
+    add_library(prefab_module_probe SHARED Support/PrefabModuleProbe.cpp)
     target_compile_features(prefab_module_probe PRIVATE cxx_std_26)
     target_compile_options(prefab_module_probe PRIVATE -std=gnu++26)
     target_link_options(prefab_module_probe PRIVATE -Wl,--allow-shlib-undefined)

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Project/ProjectSession.hpp"
+#include "Editor/App/ProjectSession.hpp"
 
 #include <Frigga/Asset/AssetFwd.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>

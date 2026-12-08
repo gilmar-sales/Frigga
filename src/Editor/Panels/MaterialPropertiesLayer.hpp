@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Editor/MaterialSelectionContext.hpp"
+#include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Editor/Ui/MaterialInspector.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"

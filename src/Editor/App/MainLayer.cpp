@@ -1,11 +1,11 @@
 #include "MainLayer.hpp"
 
-#include "BoostrapIconsFont.hpp"
+#include "Editor/Theme/BootstrapIconsFont.hpp"
 #include "DockLayout.hpp"
 #include "Panels/HierarchyLayer.hpp"
 #include "Panels/InputMapLayer.hpp"
 #include "Panels/PreferencesLayer.hpp"
-#include "SelectionContext.hpp"
+#include "Editor/Selection/SelectionContext.hpp"
 #include "Workflows/AnimationWorkflow.hpp"
 #include "Workflows/AudioWorkflow.hpp"
 #include "Workflows/EcsWorkflow.hpp"
@@ -13,7 +13,7 @@
 #include "Workflows/ShadingWorkflow.hpp"
 
 #include "Ui/StatusBar.hpp"
-#include "UiScale.hpp"
+#include "Editor/Theme/UiScale.hpp"
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/PrimitiveMeshFactory.hpp>

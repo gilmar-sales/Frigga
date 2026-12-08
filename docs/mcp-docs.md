@@ -14,7 +14,7 @@ cliente. Não exige o Editor em execução.
 
 - `build/_deps/*-src` só existe em quem configurou o build do engine, e some
   num reconfigure limpo.
-- `main` no GitHub nem sempre é o que está compilado (pin no `CMakeLists.txt`).
+- `main` no GitHub nem sempre é o que está compilado (pin em `cmake/FriggaDependencies.cmake`).
 - Git entrega as duas coisas: ref explícita e reprodutível (`Freyr@v0.39.6`
   devolve sempre o mesmo conteúdo) e alcance para usuário final.
 
@@ -31,11 +31,11 @@ A ref de cada biblioteca é resolvida nesta ordem, e a origem é reportada em
 | --- | --- | --- |
 | 1 | `--ref freyr=<ref>` na linha de comando | `argument` |
 | 2 | `FRIGGA_SDK_DEPS` em `Sdk/FriggaSdkConfig.cmake` (ou `build/Sdk/…`) | `sdk` |
-| 3 | `GIT_TAG` do `FetchContent_Declare` no `CMakeLists.txt` | `cmake` |
+| 3 | `GIT_TAG` do `FetchContent_Declare` em `cmake/FriggaDependencies.cmake` (ou no `CMakeLists.txt` raiz, em checkouts antigos) | `cmake` |
 | 4 | `main` | `default` |
 
 `FRIGGA_SDK_DEPS` é gravado por `cmake/PackFriggaSdk.cmake` a partir das
-variáveis `FRIGGA_{SKIRNIR,FREYR,FREYA}_TAG` do `CMakeLists.txt` — ou seja, a
+variáveis `FRIGGA_{SKIRNIR,FREYR,FREYA}_TAG` de `cmake/FriggaDependencies.cmake` — ou seja, a
 mesma linha que pinia o FetchContent alimenta a documentação. Referências
 `${VAR}` de tag são expandidas pelo servidor; se não resolverem, ele cai para a
 próxima fonte em vez de usar lixo.

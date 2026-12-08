@@ -2,8 +2,8 @@
 
 #include "../Project/ProjectEnginePaths.hpp"
 #include "../Project/ProjectFile.hpp"
-#include "../Project/ProjectSession.hpp"
-#include "PublishPipeline.hpp"
+#include "ProjectSession.hpp"
+#include "Editor/Publish/PublishPipeline.hpp"
 
 #include <Skirnir/Skirnir.hpp>
 

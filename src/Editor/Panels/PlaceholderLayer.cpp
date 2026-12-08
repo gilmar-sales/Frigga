@@ -1,6 +1,6 @@
 #include "PlaceholderLayer.hpp"
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 
 #include <imgui.h>
 

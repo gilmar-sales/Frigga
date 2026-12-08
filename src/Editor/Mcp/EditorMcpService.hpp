@@ -2,11 +2,12 @@
 
 #include "McpTransport.hpp"
 
-#include "../Project/ProjectSession.hpp"
+#include "Editor/App/ProjectSession.hpp"
 
 #include <Frigga/Input/Input.hpp>
 #include <Frigga/Scene/Scene.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
+#include <Skirnir/Common/Arc.hpp>
 #include <Skirnir/Logging/Logger.hpp>
 
 #include <atomic>
@@ -14,7 +15,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <future>
-#include <memory>
 #include <mutex>
 #include <queue>
 #include <string>
@@ -81,7 +81,7 @@ class EditorMcpService
     std::atomic<bool> mRunning {false};
     std::thread mNetworkThread;
     std::mutex mQueueMutex;
-    std::queue<std::shared_ptr<Request>> mRequests;
+    std::queue<skr::Arc<Request>> mRequests;
     std::filesystem::path mEndpointFile;
     std::string mToken;
     std::atomic<std::intptr_t> mServerSocket {-1};

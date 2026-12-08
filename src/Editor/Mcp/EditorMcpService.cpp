@@ -484,7 +484,7 @@ void EditorMcpService::NetworkLoop()
             {
                 break;
             }
-            auto request      = std::make_shared<Request>();
+            auto request      = skr::MakeArc<Request>();
             request->id       = IdField(line);
             request->method   = Field(line, "method");
             request->params   = line;
@@ -513,7 +513,7 @@ void EditorMcpService::NetworkLoop()
 
 void EditorMcpService::Poll()
 {
-    std::queue<std::shared_ptr<Request>> requests;
+    std::queue<skr::Arc<Request>> requests;
     {
         std::lock_guard lock(mQueueMutex);
         requests.swap(mRequests);
@@ -528,7 +528,7 @@ void EditorMcpService::Poll()
 
 void EditorMcpService::FailPending(std::string_view message)
 {
-    std::queue<std::shared_ptr<Request>> requests;
+    std::queue<skr::Arc<Request>> requests;
     {
         std::lock_guard lock(mQueueMutex);
         requests.swap(mRequests);

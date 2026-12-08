@@ -2,7 +2,7 @@
 
 #include "Editor/Panels/HierarchyLayer.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
-#include "Editor/SelectionContext.hpp"
+#include "Editor/Selection/SelectionContext.hpp"
 #include "Frigga/Animation/AnimationController.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/Scene.hpp"

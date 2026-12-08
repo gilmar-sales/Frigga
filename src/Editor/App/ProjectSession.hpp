@@ -1,7 +1,7 @@
 #pragma once
 
-#include "ProjectDescriptor.hpp"
-#include "ModuleCatalog.hpp"
+#include "Editor/Project/ProjectDescriptor.hpp"
+#include "Editor/Project/ModuleCatalog.hpp"
 #include "../Preferences/EditorPreferences.hpp"
 #include "../Paths/EditorPaths.hpp"
 #include "../Publish/PublishPipeline.hpp"

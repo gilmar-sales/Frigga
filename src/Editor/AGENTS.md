@@ -2,7 +2,7 @@
 
 ## UI scale / multi-monitor DPI
 
-Central helper: `UiScale.hpp` (`EditorUiScale`).
+Central helper: `Theme/UiScale.hpp` (`EditorUiScale`).
 
 - **Never** set `ImGuiIO::FontGlobalScale` ad hoc. Call `EditorUiScale::Sync(window->GetScale())`.
 - Sync runs every frame in `EditorApplication::Update` because `SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED` alone often does **not** fire when dragging between monitors; scale only updated after resize otherwise.
@@ -15,4 +15,4 @@ Central helper: `UiScale.hpp` (`EditorUiScale`).
 
 - [ ] Moved window 4K@200% ↔ FHD@100% without resizing → fonts/layout update immediately
 - [ ] New Home/dialog spacing goes through `EditorUiScale::S`/`V`
-- [ ] No second copy of display-scale → `FontGlobalScale` logic outside `UiScale.hpp`
+- [ ] No second copy of display-scale → `FontGlobalScale` logic outside `Theme/UiScale.hpp`

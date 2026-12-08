@@ -1,0 +1,120 @@
+# Third-party dependencies (FetchContent) and the FriggaDeps interface target
+# shared by every engine module.
+#
+# Pinned tags live here; the README's version list can lag behind it.
+
+include(FetchContent)
+
+set(CMAKE_DEBUG_POSTFIX "" CACHE STRING "Frigga SDK uses unprefixed library names" FORCE)
+set(ASSIMP_INJECT_DEBUG_POSTFIX OFF CACHE BOOL "" FORCE)
+
+find_package(Vulkan REQUIRED)
+
+set(FRIGGA_SKIRNIR_TAG "v0.25.0")
+set(FRIGGA_FREYR_TAG "v0.42.0")
+set(FRIGGA_FREYA_TAG "v0.66.0")
+set(FRIGGA_SDK_DEPS
+    "Skirnir=${FRIGGA_SKIRNIR_TAG};Freyr=${FRIGGA_FREYR_TAG};Freya=${FRIGGA_FREYA_TAG}")
+
+FetchContent_Declare(
+        skirnir
+        GIT_REPOSITORY "https://github.com/gilmar-sales/Skirnir.git"
+        GIT_TAG "${FRIGGA_SKIRNIR_TAG}"
+        GIT_SHALLOW TRUE
+        OVERRIDE_FIND_PACKAGE TRUE
+)
+FetchContent_MakeAvailable(skirnir)
+
+FetchContent_Declare(
+        freyr
+        GIT_REPOSITORY "https://github.com/gilmar-sales/Freyr.git"
+        GIT_TAG "${FRIGGA_FREYR_TAG}"
+        GIT_SHALLOW TRUE
+)
+set(FREYR_PROFILING ON CACHE BOOL "Enables Freyr Perfetto profiling" FORCE)
+FetchContent_MakeAvailable(freyr)
+
+FetchContent_Declare(
+        freya
+        GIT_REPOSITORY "https://github.com/gilmar-sales/Freya.git"
+        GIT_TAG "${FRIGGA_FREYA_TAG}"
+        GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(freya)
+
+FetchContent_Declare(
+        imgui
+        GIT_REPOSITORY "https://github.com/gilmar-sales/imgui.git"
+        GIT_TAG "docking"
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(imgui)
+
+set(IMGUIZMO_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
+# NOTE: ImGuizmo has no version tags upstream; pinned to rolling master on purpose.
+# Re-evaluate a commit pin if master ever breaks the Editor build.
+FetchContent_Declare(
+        imguizmo
+        GIT_REPOSITORY "https://github.com/CedricGuillemet/ImGuizmo.git"
+        GIT_TAG "master"
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(imguizmo)
+target_link_libraries(imguizmo PUBLIC imgui::imgui)
+
+# Jolt must keep exceptions/RTTI on so it matches Frigga's toolchain.
+set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "" FORCE)
+set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
+set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+        JoltPhysics
+        GIT_REPOSITORY "https://github.com/jrouwe/JoltPhysics.git"
+        GIT_TAG "v5.5.0"
+        SOURCE_SUBDIR "Build"
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(JoltPhysics)
+
+FetchContent_Declare(
+        miniaudio
+        GIT_REPOSITORY "https://github.com/mackron/miniaudio.git"
+        GIT_TAG "0.11.22"
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(miniaudio)
+
+# --- FriggaDeps: shared external dependencies + build settings ---------------
+add_library(FriggaDeps INTERFACE)
+add_library(Frigga::Deps ALIAS FriggaDeps)
+
+target_compile_features(FriggaDeps INTERFACE cxx_std_26)
+
+if (MSVC)
+    # /Zi (not /ZI): Edit-and-Continue PDBs serialize linking and bloat rebuilds.
+    target_compile_options(FriggaDeps INTERFACE "/Zi")
+    target_link_options(FriggaDeps INTERFACE "/INCREMENTAL")
+endif ()
+
+target_include_directories(FriggaDeps INTERFACE
+        $<INSTALL_INTERFACE:include>
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+        ${Vulkan_INCLUDE_DIRS})
+
+target_link_libraries(FriggaDeps INTERFACE
+        Freya::Freya
+        freyr::freyr
+        imgui::imgui
+        skirnir::skirnir
+        Jolt
+        Vulkan::Vulkan
+        SDL3::SDL3
+        ${CMAKE_DL_LIBS}
+)
+if (WIN32)
+    target_link_libraries(FriggaDeps INTERFACE dbghelp)
+endif ()
+target_compile_definitions(FriggaDeps INTERFACE FRIGGA_VERSION_STRING="${FRIGGA_VERSION}")

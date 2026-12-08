@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Editor/SelectionContext.hpp"
+#include "Editor/Selection/SelectionContext.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Audio/AudioController.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"

@@ -15,10 +15,6 @@ namespace FRIGGA_NAMESPACE
         : System(registry), mAudioEngine(audioEngine), mSimulation(simulation), mScene(scene),
           mController(controller)
     {
-        if(!mAudioEngine->IsInitialized())
-        {
-            (void)mAudioEngine->Initialize();
-        }
     }
 
     void AudioSystem::releaseSource(fr::Entity entity, AudioSourceComponent &source)

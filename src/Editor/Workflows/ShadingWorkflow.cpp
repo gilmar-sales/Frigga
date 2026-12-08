@@ -1,6 +1,6 @@
 #include "ShadingWorkflow.hpp"
 
-#include "Editor/DockLayout.hpp"
+#include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/MaterialPropertiesLayer.hpp"
 #include "Editor/Panels/MaterialsLayer.hpp"
 #include "Editor/Panels/PlaceholderLayer.hpp"

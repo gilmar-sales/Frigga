@@ -1,8 +1,8 @@
 #include "LogsLayer.hpp"
 
-#include "Editor/DockLayout.hpp"
-#include "Editor/Project/ProjectSession.hpp"
-#include "Editor/UiScale.hpp"
+#include "Editor/App/DockLayout.hpp"
+#include "Editor/App/ProjectSession.hpp"
+#include "Editor/Theme/UiScale.hpp"
 
 #include <algorithm>
 #include <chrono>
