@@ -61,7 +61,7 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
   unfiltered, but Freya is filtered by a mangled-name allowlist (`_freya_module_filter` in
   `src/Editor/CMakeLists.txt`) — new Freya APIs called from modules must be added there or linking fails on Windows.
 - The gameplay-SDK ABI is checked at configure time and recorded in **three** places — bump all on an
-  ABI break: `FRIGGA_SDK_ABI_VERSION` (root `CMakeLists.txt`), `_FRIGGA_SDK_EXPECTED_ABI_VERSION`
+  ABI break: `FRIGGA_SDK_ABI_VERSION` (root `CMakeLists.txt`), `FRIGGA_SDK_EXPECTED_ABI_VERSION`
   (`cmake/FriggaSdk.cmake`), `FormatVersion::SdkAbi` (`FormatVersions.hpp`).
 - README's `cmake --preset publish` is stale: no `CMakePresets.json` exists in the repo. Publish via
   the Editor's **Project → Publish Game...** (it configures `build-release/` itself).
