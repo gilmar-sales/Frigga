@@ -1,0 +1,148 @@
+#pragma once
+
+// Declarations of the helpers shared by the SceneSerializer*.cpp translation units
+// (migrations, enum/vector parsing, DTO conversion, entity/hierarchy handling). The definitions
+// live in SceneSerializer<Topic>.cpp so that including this header stays cheap.
+
+#include <Frigga/Asset/AssetFwd.hpp>
+#include <Frigga/Scene/SceneSerializer.hpp>
+#include <Frigga/Serialization/FormatVersions.hpp>
+
+#include "Frigga/ECS/Components/BillboardComponent.hpp"
+#include "Frigga/ECS/Components/LightComponent.hpp"
+#include "Frigga/ECS/Components/MaterialComponent.hpp"
+#include "Frigga/ECS/Components/TransformComponent.hpp"
+#include "Frigga/ECS/Components/UserDataComponent.hpp"
+#include "Frigga/Physics/PhysicsTypes.hpp"
+
+#include "SceneSerializationData.hpp"
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace FRIGGA_NAMESPACE::SceneSerializationDetail
+{
+    constexpr int64_t kSceneVersion = fg::FormatVersion::Scene;
+
+    // ---- Migrations
+    [[nodiscard]] std::string MigrateRigidBodyCenterOffset(std::string json);
+
+    [[nodiscard]] std::string MigrateBillboardTextFontSource(std::string json);
+
+    [[nodiscard]] std::string MigrateParentToChildOf(std::string json);
+
+    [[nodiscard]] std::string MigrateSceneJson(std::string json);
+
+    // ---- Math
+    bool ReadVec3(const std::vector<float> &values, glm::vec3 &out);
+
+    bool ReadQuat(const std::vector<float> &values, glm::quat &out);
+
+    bool ReadVec4(const std::vector<float> &values, glm::vec4 &out);
+
+    bool ReadVec2(const std::vector<float> &values, glm::vec2 &out);
+
+    // ---- Enums
+    const char *PropertyKindToString(PropertyKind kind);
+
+    bool TryParsePropertyKind(std::string_view name, PropertyKind &out);
+
+    const char *LightTypeToString(fra::LightType type);
+
+    bool TryParseLightType(std::string_view name, fra::LightType &outType);
+
+    const char *MotionToString(BodyMotionType motion);
+
+    bool TryParseMotion(std::string_view name, BodyMotionType &out);
+
+    const char *BillboardAlignToString(fra::BillboardAlign align);
+
+    bool TryParseBillboardAlign(std::string_view name, fra::BillboardAlign &out);
+
+    const char *BillboardBlendToString(fra::BillboardBlend blend);
+
+    bool TryParseBillboardBlend(std::string_view name, fra::BillboardBlend &out);
+
+    const char *BillboardLayerToString(fra::BillboardLayer layer);
+
+    bool TryParseBillboardLayer(std::string_view name, fra::BillboardLayer &out);
+
+    const char *ShapeToString(ColliderShape shape);
+
+    bool TryParseShape(std::string_view name, ColliderShape &out);
+
+    // ---- Dto
+    ScenePropertyDto PropertyToDto(const NamedProperty &property);
+
+    bool PropertyFromDto(const ScenePropertyDto &dto, NamedProperty &out);
+
+    SceneTransformDto ToDto(const TransformComponent &transform);
+
+    bool FromDto(const SceneTransformDto &dto, TransformComponent &out);
+
+    // ---- Material
+    std::optional<std::string> TexturePathOrNull(const skr::Arc<AssetRegistry> &assets,
+                                                 std::optional<std::uint32_t> textureId);
+
+    std::string ResolveBillboardFontId(const skr::Arc<AssetRegistry> &assets,
+                                       const SceneBillboardTextDto &textDto,
+                                       const std::string &fallbackFont);
+
+    SceneMaterialDto MaterialToDto(const skr::Arc<PrimitiveMeshFactory> &primitives,
+                                   const skr::Arc<AssetRegistry> &assets,
+                                   std::uint32_t materialId);
+
+    bool MaterialFromDto(const skr::Arc<PrimitiveMeshFactory> &primitives,
+                         const skr::Arc<AssetRegistry> &assets,
+                         const skr::Arc<skr::Logger<Scene>> &logger,
+                         const SceneMaterialDto &dto, MaterialComponent &outMaterial);
+
+    // ---- EntityFill
+    SceneEntityDto FillEntityDto(fr::Registry &registry,
+                                 const skr::Arc<PrimitiveMeshFactory> &primitives,
+                                 const skr::Arc<AssetRegistry> &assets,
+                                 const skr::Arc<skr::Logger<Scene>> &logger,
+                                 const skr::Arc<UserComponentRegistry> &userComponents,
+                                 fr::Entity entity, std::string_view name);
+
+    // ---- Hierarchy
+    void AssignChildOfIndices(fr::Registry &registry, const std::vector<fr::Entity> &entities,
+                             std::vector<SceneEntityDto> &dtos);
+
+    void AssignEntityRefIndices(const std::vector<fr::Entity> &entities,
+                                std::vector<SceneEntityDto> &dtos);
+
+    void RemapEntityPropertiesToEntities(UserComponentInstance &instance,
+                                         const std::vector<fr::Entity> &createdEntities);
+
+    void HoistSharedChildAnimators(fr::Registry &registry,
+                                   const std::function<void()> &flush,
+                                   const std::function<void(std::string_view, std::size_t)>
+                                       &logHoist);
+
+    [[nodiscard]] bool TryParseUserKind(std::string_view kind, std::string_view &typeIdOut);
+
+    void StripCharacterController(const skr::Arc<UserComponentRegistry> &userComponents,
+                                  fr::Registry &registry, fr::Entity entity);
+
+    void StripRigidBody(fr::Registry &registry, fr::Entity entity);
+
+    // ---- Shared template
+    template<typename T>
+    void UpsertComponent(fr::Registry &registry, fr::Entity entity, T component)
+    {
+        if(registry.HasComponent<T>(entity))
+        {
+            registry.TryGetComponents<T>(entity,
+                                         [&](T &existing) { existing = std::move(component); });
+        }
+        else
+        {
+            registry.AddComponents(entity, std::move(component));
+        }
+    }
+
+} // namespace FRIGGA_NAMESPACE::SceneSerializationDetail

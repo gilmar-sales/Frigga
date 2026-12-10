@@ -84,6 +84,20 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 - Editor UI: layer stack (`HomeLayer` → `MainLayer`); Workflows (`src/Editor/Workflows`) own dock
   layouts and panels (`src/Editor/Panels`). UI/DPI scale rules: `src/Editor/AGENTS.md`.
 
+## Serialization and build cost
+
+- Keep serialization implementations in separate `.cpp` files, including for simple structs, so
+  their template instantiations do not inflate unrelated translation units.
+- Structs with nested user-defined types or collections of nested structs, such as scene and prefab
+  documents, must use explicit field-by-field serialization and deserialization instead of
+  automatic reflection over the nested object graph. Use the existing simdjson reader and builder
+  APIs when appropriate; preserve validation, optional-field defaults, and migration behavior.
+- Simple, flat structs may use automatic reflection for serialization in their separate `.cpp`
+  files. Standard strings, scalar optionals, and collections of scalar values alone do not make a
+  struct a nested object graph.
+- Preserve existing file formats and compatibility when changing serialization implementations;
+  follow the format-version and migration rules above if the persisted format changes.
+
 ## Ownership and pointers
 
 - Shared ownership: use `skr::Arc<T>` and create it with `skr::MakeArc<T>(...)`. Do not use
