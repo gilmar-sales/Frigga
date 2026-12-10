@@ -1,0 +1,303 @@
+#pragma once
+
+#include <Frigga/Animation/AnimGraphDefinition.hpp>
+#include <Frigga/Macro.hpp>
+#include <Frigga/Serialization/FormatVersions.hpp>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#define SIMDJSON_STATIC_REFLECTION 1
+#include <simdjson.h>
+
+namespace FRIGGA_NAMESPACE::SceneSerializationDetail
+{
+    constexpr int64_t kComponentClipboardVersion = 1;
+
+    struct SceneTransformDto
+    {
+        // Keep empty: simdjson static reflection appends into existing std::vector
+        // values (seeded defaults + JSON => size 6/8 and breaks strict readers).
+        std::vector<float> position;
+        std::vector<float> scale;
+        std::vector<float> rotation; // wxyz
+    };
+
+    struct SceneMeshDto
+    {
+        std::optional<std::string> primitive;
+        std::optional<std::string> source;
+        std::optional<int64_t>     index;
+        std::optional<bool>        castShadows;
+    };
+
+    struct SceneMaterialDto
+    {
+        [[= simdjson::rename<"default">]] bool isDefault = true;
+        std::optional<std::string>             albedo;
+        std::optional<std::string>             normal;
+        std::optional<std::string>             roughness;
+        std::optional<std::string>             emissive;
+        std::optional<std::string>             metalness;
+        std::optional<std::string>             occlusion;
+        std::optional<std::vector<float>>      albedoFactor;
+        std::optional<float>                   roughnessFactor;
+        std::optional<float>                   metalnessFactor;
+        std::optional<std::vector<float>>      emissiveFactor;
+        std::optional<float>                   aoFactor;
+        std::optional<float>                   alphaCutoff;
+        std::optional<std::string>             alphaMode;
+        std::optional<float>                   clearcoat;
+        std::optional<float>                   clearcoatRoughness;
+        std::optional<float>                   transmission;
+        std::optional<float>                   ior;
+        std::optional<bool>                    unlit;
+        std::optional<bool>                    doubleSided;
+        std::optional<bool>                    receiveShadows;
+        std::optional<bool>                    packedMetallicRoughness;
+        std::optional<std::uint32_t>           techniqueId;
+    };
+
+    struct SceneCameraDto
+    {
+        float fovDegrees = 60.0f;
+        float nearPlane  = 0.1f;
+        float farPlane   = 1000.0f;
+        bool  primary    = false;
+        bool  locked     = false;
+    };
+
+    struct SceneLightDto
+    {
+        std::string        type {"Point"};
+        std::vector<float> color;
+        float              radius            = 40.0f;
+        float              intensity         = 30.0f;
+        float              innerAngleDegrees = 25.0f;
+        float              outerAngleDegrees = 35.0f;
+        // Optional for forward-compat with fixtures that predate these fields.
+        std::optional<float> halfWidth;
+        std::optional<float> halfHeight;
+        std::optional<bool>  castShadows;
+    };
+
+    struct SceneRigidBodyDto
+    {
+        std::string        motion {"Dynamic"};
+        std::string        shape {"Box"};
+        std::vector<float> halfExtents;
+        float              radius           = 0.5f;
+        float              height            = 1.0f;
+        float              mass              = 1.0f;
+        float              friction          = 0.5f;
+        float              restitution       = 0.0f;
+        int64_t            collisionLayer    = 1;
+        int64_t            collideWithLayers = 0xffff;
+        std::optional<bool> isSensor;
+        /// Injected by MigrateRigidBodyCenterOffset for pre-v6 scenes.
+        std::vector<float> centerOffset;
+    };
+
+    struct SceneBillboardDto
+    {
+        std::vector<float> size;
+        std::vector<float> color;
+        std::vector<float> uvRect;
+        std::optional<std::string> texture;
+        std::string        align {"Screen"};
+        std::string        blend {"Alpha"};
+        std::string        layer {"Vfx"};
+        bool               depthTest = true;
+        bool               sdf       = false;
+        float              clipMax   = 1.0f;
+        std::vector<float> localOffset;
+    };
+
+    struct SceneParticleEmitterDto
+    {
+        std::vector<float> velocity;
+        std::vector<float> velocityJitter;
+        float              spawnRate = 24.0f;
+        float              lifetime  = 0.7f;
+        float              size0     = 0.12f;
+        float              size1     = 0.02f;
+        std::vector<float> color0;
+        std::vector<float> color1;
+        std::string        blend {"Additive"};
+        std::optional<std::string> texture;
+        int64_t            maxParticles = 256;
+        bool               playing      = true;
+    };
+
+    struct SceneHealthBarDto
+    {
+        float              fill   = 1.0f;
+        float              width  = 0.85f;
+        float              height = 0.08f;
+        std::vector<float> offset;
+        std::vector<float> background;
+        std::vector<float> foreground;
+        std::string        align {"Cylindrical"};
+    };
+
+    struct SceneBillboardTextDto
+    {
+        std::string                text;
+        /// Stable FontAsset.assetId. Resolved to the catalog font on load.
+        std::optional<std::string> fontId;
+        float                      heightMeters = 0.16f;
+        std::vector<float>         color;
+        float                      borderWidth = 0.0f;
+        std::vector<float>         borderColor;
+        std::vector<float>         offset;
+        std::string                align {"Cylindrical"};
+        std::string                layer {"Ui"};
+    };
+
+    struct ScenePostProcessDto
+    {
+        std::optional<std::uint32_t> kind;
+        std::string                  name {"Cell"};
+        std::string                  fragment {"Cell/cell.frag.spv"};
+        bool                         enabled = true;
+        std::vector<std::uint32_t>   materialMaskIds;
+        float                        bands           = 4.0f;
+        float                        edgeDepthScale  = 80.0f;
+        float                        edgeNormalScale = 2.0f;
+        float                        strength        = 1.0f;
+        std::vector<float>           edgeColor;
+        float                        shadowLift = 0.22f;
+        float                        edgeWidth  = 1.0f;
+        std::optional<float>         contrast;
+        std::optional<float>         saturation;
+        std::optional<float>         exposure;
+        std::optional<float>         vignette;
+        std::optional<float>         glowIntensity;
+        std::optional<float>         glowRadius;
+        std::optional<float>         muGlowLevel;
+    };
+
+    struct SceneAnimatorDto
+    {
+        std::string                modelSource;
+        std::optional<std::string> clipName;
+        std::optional<float>       timeSec;
+        std::optional<float>       speed;
+        std::optional<bool>        playing;
+        std::optional<bool>        loop;
+        std::optional<bool>        useGpu;
+        std::optional<bool>        previewInEdit;
+        std::optional<bool>        useAnimGraph;
+        std::optional<std::string> footstepEventPath;
+        std::optional<bool>        routeClipEvents;
+        std::optional<AnimGraphDefinition> animGraph;
+    };
+
+    struct SceneAudioSourceDto
+    {
+        std::string eventPath;
+        float       volume       = 1.0f;
+        float       pitch        = 1.0f;
+        bool        playOnAwake  = false;
+        bool        loop         = false;
+        bool        is3D         = true;
+        float       minDistance  = 1.0f;
+        float       maxDistance  = 50.0f;
+    };
+
+    struct SceneAudioListenerDto
+    {
+        bool active = true;
+    };
+
+    struct ScenePropertyDto
+    {
+        std::string                name;
+        std::string                kind {"Float"};
+        std::optional<bool>        boolValue;
+        std::optional<int64_t>     intValue;
+        std::optional<float>       floatValue;
+        std::optional<std::string> stringValue;
+        std::optional<std::vector<float>> vec;
+    };
+
+    struct SceneUserComponentDto
+    {
+        std::string                  typeId;
+        std::vector<ScenePropertyDto> properties;
+    };
+
+    struct SceneEntityDto
+    {
+        std::string                        name;
+        std::optional<SceneTransformDto>   transform;
+        std::optional<SceneMeshDto>        mesh;
+        std::optional<SceneMaterialDto>    material;
+        std::optional<SceneCameraDto>      camera;
+        std::optional<SceneLightDto>       light;
+        std::optional<SceneRigidBodyDto>   rigidBody;
+        std::optional<SceneAnimatorDto>    animator;
+        std::optional<SceneAudioSourceDto> audioSource;
+        std::optional<SceneAudioListenerDto> audioListener;
+        std::optional<SceneBillboardDto>   billboard;
+        std::optional<SceneParticleEmitterDto> particles;
+        std::optional<SceneHealthBarDto>   healthBar;
+        std::optional<SceneBillboardTextDto> billboardText;
+        std::optional<ScenePostProcessDto> postProcess;
+        std::optional<std::vector<SceneUserComponentDto>> userComponents;
+        std::optional<std::string>             prefabSource;
+        /// Index of the fr::ChildOf parent in `entities` (v8+; was `parent`).
+        std::optional<int64_t>                 childOf;
+    };
+
+    struct SceneEditorCameraDto
+    {
+        SceneTransformDto transform {};
+        float             fovDegrees = 50.0f;
+        float             nearPlane  = 0.1f;
+        float             farPlane   = 1000.0f;
+    };
+
+    struct SceneDocument
+    {
+        int64_t                     version = fg::FormatVersion::Scene;
+        SceneEditorCameraDto        editorCamera {};
+        std::vector<SceneEntityDto> entities {};
+    };
+
+    struct PrefabDocument
+    {
+        int64_t                     version = fg::FormatVersion::Scene;
+        std::vector<SceneEntityDto> entities {};
+    };
+
+    struct ComponentClipboardDocument
+    {
+        int64_t                            version = kComponentClipboardVersion;
+        std::string                        kind;
+        std::optional<std::string>         userTypeId;
+        std::optional<SceneTransformDto>   transform;
+        std::optional<SceneCameraDto>      camera;
+        std::optional<SceneLightDto>       light;
+        std::optional<SceneMeshDto>        mesh;
+        std::optional<SceneMaterialDto>    material;
+        std::optional<SceneRigidBodyDto>   rigidBody;
+        std::optional<SceneAnimatorDto>    animator;
+        std::optional<SceneAudioSourceDto> audioSource;
+        std::optional<SceneAudioListenerDto> audioListener;
+        std::optional<SceneBillboardDto>   billboard;
+        std::optional<SceneParticleEmitterDto> particles;
+        std::optional<SceneHealthBarDto>   healthBar;
+        std::optional<SceneBillboardTextDto> billboardText;
+        std::optional<ScenePostProcessDto> postProcess;
+        std::optional<SceneUserComponentDto> userComponent;
+    };
+
+    simdjson::error_code ReadJson(const simdjson::padded_string &json, SceneDocument &document);
+    simdjson::error_code ReadJson(const simdjson::padded_string &json, PrefabDocument &document);
+    simdjson::error_code ReadJson(const simdjson::padded_string &json, ComponentClipboardDocument &document);
+    simdjson::error_code WriteJson(const SceneDocument &document, std::string &json);
+    simdjson::error_code WriteJson(const PrefabDocument &document, std::string &json);
+    simdjson::error_code WriteJson(const ComponentClipboardDocument &document, std::string &json);
+}

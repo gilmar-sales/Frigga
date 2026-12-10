@@ -42,6 +42,14 @@ if (UNIX AND NOT APPLE)
 endif ()
 
 # --- Per-file settings (source properties are directory-scoped: keep them here)
+# Static-reflection JSON codecs instantiate large templates. Keep optimized builds
+# practical without changing the optimization level of the scene/ECS logic.
+set_source_files_properties(
+        Scene/SceneSerializationClipboardJson.cpp
+        Scene/SceneSerializationPrefabJson.cpp
+        Scene/SceneSerializationSceneJson.cpp
+        PROPERTIES COMPILE_OPTIONS "$<$<AND:$<CXX_COMPILER_ID:GNU,Clang>,$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>>:-O1>"
+)
 target_include_directories(FriggaAudio PRIVATE ${miniaudio_SOURCE_DIR})
 set_source_files_properties(
         Audio/MiniaudioEngine.cpp

@@ -4,6 +4,10 @@
 #include "Editor/Theme/UiScale.hpp"
 
 #include <Frigga/Input/InputMapIO.hpp>
+#include <Freya/Events/EventManager.hpp>
+#include <Freya/Events/Keyboard.hpp>
+#include <Freya/Events/Mouse.hpp>
+#include <Freya/Events/Gamepad.hpp>
 
 #include <algorithm>
 #include <cstdio>
@@ -37,15 +41,105 @@ namespace
 } // namespace
 
 InputMapLayer::InputMapLayer(skr::Arc<ProjectSession> session, skr::Arc<fg::Input> input,
-                             skr::Arc<fg::SceneSimulationState> simulation)
+                             skr::Arc<fg::SceneSimulationState> simulation,
+                             skr::Arc<fra::EventManager> events)
     : fg::Layer("Input Map"), mSession(std::move(session)), mInput(std::move(input)),
-      mSimulation(std::move(simulation))
+      mSimulation(std::move(simulation)), mEvents(std::move(events))
 {
+    mKeySubscription =
+        mEvents->Subscribe<fra::KeyPressedEvent>([this](const fra::KeyPressedEvent &event) {
+            if(!IsOpen || fg::KeyName(event.key).empty()) return;
+            if((mCapture == Capture::Mouse || mCapture == Capture::Gamepad) &&
+               fg::KeyName(event.key) == "Escape")
+            {
+                mCapture = Capture::None;
+                return;
+            }
+            std::vector<fra::KeyCode> *values = nullptr;
+            if(mCapture == Capture::Keys && mKind == SelectionKind::Action)
+            {
+                if(auto it = mDraft.actions.find(mSelected); it != mDraft.actions.end())
+                    values = &it->second.keys;
+            }
+            else if(mKind == SelectionKind::Axis)
+            {
+                if(auto it = mDraft.axes.find(mSelected); it != mDraft.axes.end())
+                {
+                    if(mCapture == Capture::NegativeKey) values = &it->second.negativeKeys;
+                    if(mCapture == Capture::PositiveKey) values = &it->second.positiveKeys;
+                }
+            }
+            if(values)
+            {
+                if(!Contains(*values, event.key))
+                {
+                    values->push_back(event.key);
+                    markDirty();
+                }
+                mCapture = Capture::None;
+            }
+        });
+    mMouseSubscription = mEvents->Subscribe<fra::MouseButtonPressedEvent>(
+        [this](const fra::MouseButtonPressedEvent &event) {
+            if(!IsOpen || mCapture != Capture::Mouse || mKind != SelectionKind::Action ||
+               fg::MouseButtonName(event.button).empty())
+                return;
+            if(auto it = mDraft.actions.find(mSelected); it != mDraft.actions.end())
+            {
+                auto &values = it->second.mouseButtons;
+                if(!Contains(values, event.button))
+                {
+                    values.push_back(event.button);
+                    markDirty();
+                }
+            }
+            mCapture = Capture::None;
+        });
+    mGamepadSubscription = mEvents->Subscribe<fra::GamepadButtonPressedEvent>(
+        [this](const fra::GamepadButtonPressedEvent &event) {
+            if(!IsOpen || mCapture != Capture::Gamepad || mKind != SelectionKind::Action ||
+               fg::GamepadButtonName(event.button).empty())
+                return;
+            if(auto it = mDraft.actions.find(mSelected); it != mDraft.actions.end())
+            {
+                auto &values = it->second.gamepadButtons;
+                if(!Contains(values, event.button))
+                {
+                    values.push_back(event.button);
+                    markDirty();
+                }
+            }
+            mCapture = Capture::None;
+        });
 }
 
-void InputMapLayer::onUpdate()
+InputMapLayer::~InputMapLayer()
 {
+    mEvents->Unsubscribe<fra::KeyPressedEvent>(mKeySubscription);
+    mEvents->Unsubscribe<fra::MouseButtonPressedEvent>(mMouseSubscription);
+    mEvents->Unsubscribe<fra::GamepadButtonPressedEvent>(mGamepadSubscription);
 }
+
+void InputMapLayer::drawCaptureButton(Capture capture)
+{
+    ImGui::SameLine();
+    if(mCapture == Capture::Mouse && capture == Capture::Mouse)
+    {
+        ImGui::TextDisabled("Press mouse button (Esc to cancel)");
+        return;
+    }
+    if(ImGui::Button(mCapture == capture ? "Cancel##capture" : "Listen##capture"))
+    {
+        mCapture = mCapture == capture ? Capture::None : capture;
+    }
+    if(mCapture == capture)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("Press input...");
+    }
+}
+
+void InputMapLayer::onUpdate() {}
 
 void InputMapLayer::markDirty()
 {
@@ -83,6 +177,7 @@ void InputMapLayer::saveToDisk()
 
 void InputMapLayer::reloadFromDisk()
 {
+    mCapture = Capture::None;
     if(!mSession->HasProject())
     {
         mDraft = mInput->GetBindings();
@@ -124,6 +219,7 @@ void InputMapLayer::reloadFromDisk()
 
 void InputMapLayer::resetDefaults()
 {
+    mCapture = Capture::None;
     mDraft = fg::MakeDefaultInputMap();
     applyToHost();
     markDirty();
@@ -143,6 +239,7 @@ void InputMapLayer::syncFromHostIfNeeded()
     const bool opened = IsOpen && !mWasOpen;
     if(opened || rootKey != mProjectRootKey)
     {
+        mCapture = Capture::None;
         mProjectRootKey = rootKey;
         mDraft          = mInput->GetBindings();
         mDirty          = false;
@@ -319,6 +416,7 @@ void InputMapLayer::drawKeyAddRow(const char *id, std::vector<fra::KeyCode> &val
             }
         }
     }
+    drawCaptureButton(Capture::Keys);
     ImGui::PopID();
 }
 
@@ -356,6 +454,7 @@ void InputMapLayer::drawMouseAddRow(const char *id, std::vector<fra::MouseButton
             }
         }
     }
+    drawCaptureButton(Capture::Mouse);
     ImGui::PopID();
 }
 
@@ -393,6 +492,7 @@ void InputMapLayer::drawGamepadAddRow(const char *id, std::vector<fra::GamepadBu
             }
         }
     }
+    drawCaptureButton(Capture::Gamepad);
     ImGui::PopID();
 }
 
@@ -437,7 +537,7 @@ void InputMapLayer::drawToolbar()
 
 void InputMapLayer::drawActionList()
 {
-    ImGui::BeginChild("##ActionList", ImVec2(0, EditorUiScale::S(180.0f)),
+    ImGui::BeginChild("##ActionList", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()),
                       ImGuiChildFlags_Borders);
 
     for(const auto &name : sortedActionNames())
@@ -445,6 +545,7 @@ void InputMapLayer::drawActionList()
         const bool selected = mKind == SelectionKind::Action && mSelected == name;
         if(ImGui::Selectable(name.c_str(), selected))
         {
+            mCapture = Capture::None;
             mKind     = SelectionKind::Action;
             mSelected = name;
             std::snprintf(mRenameBuf, sizeof(mRenameBuf), "%s", name.c_str());
@@ -481,13 +582,14 @@ void InputMapLayer::drawActionList()
 
 void InputMapLayer::drawAxisList()
 {
-    ImGui::BeginChild("##AxisList", ImVec2(0, EditorUiScale::S(180.0f)), ImGuiChildFlags_Borders);
+    ImGui::BeginChild("##AxisList", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()), ImGuiChildFlags_Borders);
 
     for(const auto &name : sortedAxisNames())
     {
         const bool selected = mKind == SelectionKind::Axis && mSelected == name;
         if(ImGui::Selectable(name.c_str(), selected))
         {
+            mCapture = Capture::None;
             mKind     = SelectionKind::Axis;
             mSelected = name;
             std::snprintf(mRenameBuf, sizeof(mRenameBuf), "%s", name.c_str());
@@ -667,6 +769,10 @@ void InputMapLayer::drawAxisEditor()
         }
     }
 
+    ImGui::PushID("negative_capture");
+    drawCaptureButton(Capture::NegativeKey);
+    ImGui::PopID();
+
     ImGui::Spacing();
     ImGui::TextUnformatted("Positive keys");
     ImGui::Indent();
@@ -726,6 +832,10 @@ void InputMapLayer::drawAxisEditor()
             }
         }
     }
+
+    ImGui::PushID("positive_capture");
+    drawCaptureButton(Capture::PositiveKey);
+    ImGui::PopID();
 
     ImGui::Spacing();
     const auto axisNames = fg::KnownGamepadAxisNames();
@@ -855,6 +965,7 @@ void InputMapLayer::onGui()
     if(!IsOpen)
     {
         mWasOpen = false;
+        mCapture = Capture::None;
         return;
     }
 
@@ -862,6 +973,7 @@ void InputMapLayer::onGui()
     {
         IsOpen   = false;
         mWasOpen = false;
+        mCapture = Capture::None;
         return;
     }
 
@@ -885,6 +997,9 @@ void InputMapLayer::onGui()
     drawToolbar();
     ImGui::Separator();
 
+    const float statusHeight = (!mStatus.empty() || !mError.empty())
+                                   ? 2.0f * ImGui::GetTextLineHeightWithSpacing() : 0.0f;
+    ImGui::BeginChild("##InputMapContent", ImVec2(0, -statusHeight));
     if(ImGui::BeginTable("##InputMapSplit", 2,
                          ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
     {
@@ -910,6 +1025,7 @@ void InputMapLayer::onGui()
         }
 
         ImGui::TableSetColumnIndex(1);
+        ImGui::BeginChild("##BindingEditor", ImVec2(0, 0));
         if(mKind == SelectionKind::Action)
         {
             drawActionEditor();
@@ -926,9 +1042,12 @@ void InputMapLayer::onGui()
         ImGui::Spacing();
         ImGui::Separator();
         drawLivePreview();
+        ImGui::EndChild();
 
         ImGui::EndTable();
     }
+
+    ImGui::EndChild();
 
     if(!mStatus.empty())
     {

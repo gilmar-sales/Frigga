@@ -16,6 +16,7 @@
 #include <Freyr/Freyr.hpp>
 #include <Skirnir/Logging/Logger.hpp>
 #include <gtest/gtest.h>
+#include <algorithm>
 
 namespace
 {
@@ -87,6 +88,31 @@ TEST(InputMap, SerializeRoundTripPreservesDefaults)
     EXPECT_TRUE(parsed.axes["LookY"].invertMouse);
     EXPECT_TRUE(parsed.axes["LookY"].invertGamepad);
     EXPECT_NEAR(parsed.axes["LookX"].mouseScale, 0.15f, 0.0001f);
+}
+
+TEST(InputMap, NumberAndFunctionKeysRoundTrip)
+{
+    const std::vector<fra::KeyCode> keys = {
+        fra::KeyCode::Num0, fra::KeyCode::Num1, fra::KeyCode::Num2, fra::KeyCode::Num3,
+        fra::KeyCode::Num4, fra::KeyCode::Num5, fra::KeyCode::Num6, fra::KeyCode::Num7,
+        fra::KeyCode::Num8, fra::KeyCode::Num9, fra::KeyCode::F1, fra::KeyCode::F2,
+        fra::KeyCode::F3, fra::KeyCode::F4, fra::KeyCode::F5, fra::KeyCode::F6,
+        fra::KeyCode::F7, fra::KeyCode::F8, fra::KeyCode::F9, fra::KeyCode::F10,
+        fra::KeyCode::F11, fra::KeyCode::F12,
+    };
+    fg::InputMap map;
+    map.actions["Keys"].keys = keys;
+    fg::InputMap parsed;
+    std::string error;
+    ASSERT_TRUE(fg::ParseInputMap(fg::SerializeInputMap(map), parsed, &error)) << error;
+    ASSERT_TRUE(parsed.actions.contains("Keys"));
+    EXPECT_EQ(parsed.actions.at("Keys").keys, keys);
+    for(const auto key : keys)
+    {
+        const auto name = fg::KeyName(key);
+        EXPECT_NE(std::find(fg::KnownKeyNames().begin(), fg::KnownKeyNames().end(), name),
+                  fg::KnownKeyNames().end());
+    }
 }
 
 TEST(Input, EdgesAndAxes)

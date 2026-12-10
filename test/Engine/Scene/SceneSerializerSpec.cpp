@@ -340,6 +340,22 @@ TEST_F(SceneSerializerSpec, PhysicsPublishesParentAndChildPosesFromTheSameStep)
     EXPECT_EQ(fg::TransformUtil::GetWorldPose(*mRegistry, parent).position, parentPosition);
 }
 
+TEST_F(SceneSerializerSpec, ComponentClipboardRoundTrip)
+{
+    const auto source = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Source"}, fg::CameraComponent {.fovDegrees = 73.0f});
+    const auto target = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Target"}, fg::CameraComponent {.fovDegrees = 40.0f});
+    mRegistry->ExecuteTasks();
+
+    std::string json;
+    ASSERT_TRUE(fg::SceneSerializer::CopyComponent(*mScene, source, "camera", json));
+    ASSERT_TRUE(fg::SceneSerializer::PasteComponent(*mScene, target, json));
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::CameraComponent>(
+        target, [](const fg::CameraComponent &camera) { EXPECT_FLOAT_EQ(camera.fovDegrees, 73.0f); }));
+    EXPECT_FALSE(fg::SceneSerializer::PasteComponent(*mScene, target, "{"));
+}
+
 TEST_F(SceneSerializerSpec, RoundTrip_DefaultScenePreservesEntities)
 {
     const auto before = CaptureEntities(mRegistry, mPrimitives);

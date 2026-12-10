@@ -7,6 +7,7 @@
 #include <Frigga/Input/InputMap.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -14,8 +15,9 @@ class InputMapLayer: public fg::Layer
 {
   public:
     InputMapLayer(skr::Arc<ProjectSession> session, skr::Arc<fg::Input> input,
-                  skr::Arc<fg::SceneSimulationState> simulation);
-    ~InputMapLayer() override = default;
+                  skr::Arc<fg::SceneSimulationState> simulation,
+                  skr::Arc<fra::EventManager> events);
+    ~InputMapLayer() override;
 
     void onUpdate() override;
     void onGui() override;
@@ -30,6 +32,16 @@ class InputMapLayer: public fg::Layer
         Axis,
     };
 
+    enum class Capture
+    {
+        None,
+        Keys,
+        Mouse,
+        Gamepad,
+        NegativeKey,
+        PositiveKey
+    };
+    void drawCaptureButton(Capture capture);
     void syncFromHostIfNeeded();
     void markDirty();
     void applyToHost();
@@ -58,11 +70,17 @@ class InputMapLayer: public fg::Layer
     skr::Arc<fg::Input> mInput;
     skr::Arc<fg::SceneSimulationState> mSimulation;
 
-    fg::InputMap mDraft {};
+    skr::Arc<fra::EventManager> mEvents;
+    std::uint64_t mKeySubscription     = 0;
+    std::uint64_t mMouseSubscription   = 0;
+    std::uint64_t mGamepadSubscription = 0;
+    Capture mCapture                   = Capture::None;
+
+    fg::InputMap mDraft{};
     std::string mProjectRootKey;
-    bool mDirty           = false;
-    bool mWasOpen         = false;
-    SelectionKind mKind   = SelectionKind::None;
+    bool mDirty         = false;
+    bool mWasOpen       = false;
+    SelectionKind mKind = SelectionKind::None;
     std::string mSelected;
 
     char mNewActionName[64] = {};
