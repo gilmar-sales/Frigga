@@ -20,10 +20,10 @@ namespace FRIGGA_NAMESPACE
      *
      * Prefer one Animator on a hierarchy root (Unity-like). Child Mesh entities
      * without their own Animator inherit that root's bone palette via parent walk
-     * in RenderSystem. Same-entity Mesh+Animator remains supported for single meshes.
+     * in SceneRenderer. Same-entity Mesh+Animator remains supported for single meshes.
      *
      * Runtime fields `boneOffset` / `boneCount` are allocated once per model
-     * (stable palette) by AnimationSystem for RenderSystem instance uploads.
+     * (stable palette) by AnimationSystem for SceneRenderer instance uploads.
      * LOD / clipTimePrev live on the component so EachAsync never touches
      * shared system maps.
      */

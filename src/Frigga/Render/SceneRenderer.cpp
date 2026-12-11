@@ -1,4 +1,4 @@
-#include <Frigga/ECS/Systems/RenderSystem.hpp>
+#include <Frigga/Render/SceneRenderer.hpp>
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
@@ -72,7 +72,7 @@ namespace FRIGGA_NAMESPACE
         }
     } // namespace
 
-    RenderSystem::RenderSystem(const skr::Arc<fr::Registry> &registry,
+    SceneRenderer::SceneRenderer(const skr::Arc<fr::Registry> &registry,
                                const skr::Arc<fra::Renderer> &renderer,
                                const skr::Arc<fra::Window> &window,
                                const skr::Arc<fra::LightService> &lightService,
@@ -80,14 +80,24 @@ namespace FRIGGA_NAMESPACE
                                const skr::Arc<fra::FreyaOptions> &freyaOptions,
                                const skr::Arc<fra::TexturePool> &textures,
                                const skr::Arc<fra::PostProcessBuilder> &effectBuilder)
-        : System(registry), mRenderer(renderer), mWindow(window), mLightService(lightService),
+        : mRegistry(registry), mRenderer(renderer), mWindow(window), mLightService(lightService),
           mScene(scene), mAssets(assets), mFreyaOptions(freyaOptions), mTextures(textures),
           mEffectBuilder(effectBuilder)
     {
     }
 
-    void RenderSystem::PostUpdate(float deltaTime)
+    void SceneRenderer::Draw(float deltaTime)
     {
+        // Pipeline systems get their tasks run and awaited by Registry::Update. This runs
+        // outside any pipeline, so the async passes below (light uploads, instance uploads,
+        // billboards) must be drained here: otherwise they run after Freya closes the upload
+        // windows ("Upload outside staging window").
+        struct DrainOnExit
+        {
+            fr::Registry &registry;
+            ~DrainOnExit() { registry.ExecuteTasks(); }
+        } drain {*mRegistry};
+
         syncLights();
         updateCamera();
         drawMeshes();
@@ -95,7 +105,7 @@ namespace FRIGGA_NAMESPACE
         syncPostProcessComponents();
     }
 
-    void RenderSystem::applyCameraPose(const glm::vec3 &position, const glm::quat &rotation,
+    void SceneRenderer::applyCameraPose(const glm::vec3 &position, const glm::quat &rotation,
                                        float fovDegrees, float nearPlane, float farPlane)
     {
         // Freya/OpenGL convention: camera looks along local -Z.
@@ -120,7 +130,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void RenderSystem::updateCamera()
+    void SceneRenderer::updateCamera()
     {
         if(mScene->IsUsingPreviewCamera())
         {
@@ -186,7 +196,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void RenderSystem::syncLights()
+    void SceneRenderer::syncLights()
     {
         const bool isolate = mScene->IsUsingPreviewCamera() && mScene->HasRenderIsolation();
         const fr::Entity isolatedEntity =
@@ -272,7 +282,7 @@ namespace FRIGGA_NAMESPACE
             });
     }
 
-    void RenderSystem::drawMeshes()
+    void SceneRenderer::drawMeshes()
     {
         const bool isolate = mScene->IsUsingPreviewCamera() && mScene->HasRenderIsolation();
         const fr::Entity isolatedEntity =
@@ -325,7 +335,12 @@ namespace FRIGGA_NAMESPACE
                         };
 
                         bool       skinned    = false;
-                        fr::Entity skinEntity = mRegistry->FindAncestorWith<AnimatorComponent>(entity);
+                        // Rigid submeshes of a skinned import keep their node placement and
+                        // must not be deformed by the animator's palette.
+                        const bool rigid = mAssets && mAssets->IsRigidMesh(mesh.meshId);
+                        fr::Entity skinEntity =
+                            rigid ? fr::NullEntity
+                                  : mRegistry->FindAncestorWith<AnimatorComponent>(entity);
                         if(skinEntity != fr::NullEntity)
                         {
                             mRegistry->TryGetComponents<AnimatorComponent>(
@@ -354,13 +369,13 @@ namespace FRIGGA_NAMESPACE
                 });
     }
 
-    std::uint32_t RenderSystem::textureHeapIndex(std::optional<std::uint32_t> textureId) const
+    std::uint32_t SceneRenderer::textureHeapIndex(std::optional<std::uint32_t> textureId) const
     {
         return fra::TexturePool::BindlessIndex(textureId ? AsTextureHandle(*textureId)
                                                          : fra::TextureHandle{});
     }
 
-    void RenderSystem::drawBillboards(float deltaTime)
+    void SceneRenderer::drawBillboards(float deltaTime)
     {
         if(!mRenderer)
         {
@@ -460,7 +475,7 @@ namespace FRIGGA_NAMESPACE
             });
     }
 
-    void RenderSystem::syncPostProcessComponents()
+    void SceneRenderer::syncPostProcessComponents()
     {
         if(!mRenderer || !mEffectBuilder)
         {

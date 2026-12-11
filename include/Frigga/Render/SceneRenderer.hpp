@@ -19,21 +19,28 @@ namespace FRIGGA_NAMESPACE
     class Scene;
     class AssetRegistry;
 
-    class RenderSystem: public fr::System
+    /// Builds the frame's draw submissions from the ECS world. Not an ECS system: the application
+    /// calls Draw once per frame after the pipelines (Simulation, Main, HierarchyPropagation,
+    /// Render) have finished, so draws always read the world's transforms, lights and cameras in
+    /// their final state for the frame, never one a pipeline is still writing.
+    class SceneRenderer
     {
       public:
-        RenderSystem(const skr::Arc<fr::Registry> &registry,
-                     const skr::Arc<fra::Renderer> &renderer, const skr::Arc<fra::Window> &window,
-                     const skr::Arc<fra::LightService> &lightService, const skr::Arc<Scene> &scene,
-                     const skr::Arc<AssetRegistry> &assets,
-                     const skr::Arc<fra::FreyaOptions> &freyaOptions,
-                     const skr::Arc<fra::TexturePool> &textures,
-                     const skr::Arc<fra::PostProcessBuilder> &effectBuilder);
+        SceneRenderer(const skr::Arc<fr::Registry> &registry,
+                      const skr::Arc<fra::Renderer> &renderer, const skr::Arc<fra::Window> &window,
+                      const skr::Arc<fra::LightService> &lightService, const skr::Arc<Scene> &scene,
+                      const skr::Arc<AssetRegistry> &assets,
+                      const skr::Arc<fra::FreyaOptions> &freyaOptions,
+                      const skr::Arc<fra::TexturePool> &textures,
+                      const skr::Arc<fra::PostProcessBuilder> &effectBuilder);
 
-        ~RenderSystem() override = default;
+        ~SceneRenderer() = default;
 
-        /// PostUpdate: runs after HierarchyPropagation so draws use this frame's world matrices.
-        void PostUpdate(float deltaTime) override;
+        SceneRenderer(const SceneRenderer &)            = delete;
+        SceneRenderer &operator=(const SceneRenderer &) = delete;
+
+        /// Call between Freya BeginSceneInstances and EndSceneInstances, after the ECS update.
+        void Draw(float deltaTime);
 
       private:
         void updateCamera();
@@ -46,6 +53,7 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] std::uint32_t textureHeapIndex(std::optional<std::uint32_t> textureId) const;
 
+        skr::Arc<fr::Registry> mRegistry;
         skr::Arc<fra::Renderer> mRenderer;
         skr::Arc<fra::Window> mWindow;
         skr::Arc<fra::LightService> mLightService;

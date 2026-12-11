@@ -27,11 +27,11 @@
 #include <Frigga/ECS/Systems/AnimationSystem.hpp>
 #include <Frigga/ECS/Systems/AudioSystem.hpp>
 #include <Frigga/ECS/Systems/PhysicsSystem.hpp>
-#include <Frigga/ECS/Systems/RenderSystem.hpp>
 #include <Frigga/ECS/TransformPolicy.hpp>
 #include <Frigga/ECS/UserComponentRegistry.hpp>
 #include <Frigga/Input/Input.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
+#include <Frigga/Render/SceneRenderer.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 #include <Frigga/Physics/JoltPhysicsWorld.hpp>
 #include <Frigga/Physics/Physics.hpp>
@@ -67,9 +67,7 @@ namespace FRIGGA_NAMESPACE
                     })
                     .WithHierarchyPropagation<TransformPolicy>()
                     .WithPipeline([](fr::PipelineBuilder &pipeline) {
-                        pipeline.WithName("Render")
-                            .WithSystem<AnimationSystem>()
-                            .WithSystem<RenderSystem>();
+                        pipeline.WithName("Render").WithSystem<AnimationSystem>();
                     });
             })
             .WithExtension<fra::FreyaExtension>([](fra::FreyaExtension &freya) {
@@ -98,6 +96,7 @@ namespace FRIGGA_NAMESPACE
         services.AddSingleton<fg::Input>();
         services.AddSingleton<fg::UserComponentRegistry>();
         services.AddSingleton<fg::GameplayModuleHost>();
+        services.AddSingleton<fg::SceneRenderer>();
         services.AddScoped<fg::LayerStack>();
         services.AddSingleton<fg::GuiLayer>();
     }

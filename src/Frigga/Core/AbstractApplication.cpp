@@ -1,7 +1,7 @@
 #include <Frigga/Core/AbstractApplication.hpp>
 
 #include <Frigga/ECS/Systems/AnimationSystem.hpp>
-#include <Frigga/ECS/Systems/RenderSystem.hpp>
+#include <Frigga/Render/SceneRenderer.hpp>
 #include <Frigga/Input/Input.hpp>
 #include <Frigga/Scene/Scene.hpp>
 
@@ -46,8 +46,8 @@ namespace FRIGGA_NAMESPACE
 
         (void)sp->GetService<Scene>();
         (void)sp->GetService<Input>();
-        (void)sp->GetService<RenderSystem>();
-        mAnimation = sp->GetService<AnimationSystem>();
+        mAnimation     = sp->GetService<AnimationSystem>();
+        mSceneRenderer = sp->GetService<SceneRenderer>();
         mLights    = sp->GetService<fra::LightService>();
     }
 
@@ -108,6 +108,12 @@ namespace FRIGGA_NAMESPACE
         mRenderer->BeginSceneInstances();
 
         RenderScene();
+
+        // Draw after the ECS update has finished, outside any pipeline.
+        if(mSceneRenderer)
+        {
+            mSceneRenderer->Draw(mWindow ? mWindow->GetDeltaTime() : 0.0f);
+        }
 
         mRenderer->EndSceneInstances();
         if(mLights)

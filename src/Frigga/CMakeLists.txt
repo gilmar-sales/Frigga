@@ -15,7 +15,7 @@ frigga_add_module(FriggaAudio DIRS Audio)
 frigga_add_module(FriggaInput DIRS Input)
 frigga_add_module(FriggaModule DIRS Module)
 frigga_add_module(FriggaGui DIRS Gui Editor)
-frigga_add_module(FriggaCore DIRS Core FILES Frigga.cpp)
+frigga_add_module(FriggaCore DIRS Core Render FILES Frigga.cpp)
 
 # libfrigga.a: every module's objects in one archive (SDK contract).
 set(_frigga_objects)

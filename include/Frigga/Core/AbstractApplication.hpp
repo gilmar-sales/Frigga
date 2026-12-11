@@ -13,6 +13,7 @@ namespace FRIGGA_NAMESPACE
 #define BIND_EVENT_FN(x) std::bind(&Application::x, this, std::placeholders::_1)
 
     class AnimationSystem;
+    class SceneRenderer;
 
     class AbstractApplication: public fra::AbstractApplication
     {
@@ -55,6 +56,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<GuiLayer>          mGuiLayer;
         skr::Arc<fra::LightService> mLights;
         skr::Arc<AnimationSystem>   mAnimation;
+        skr::Arc<SceneRenderer>     mSceneRenderer;
     };
 
 } // namespace FRIGGA_NAMESPACE

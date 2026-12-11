@@ -76,7 +76,7 @@ namespace FRIGGA_NAMESPACE
 
     bool IsEngineSystemLabel(std::string_view label)
     {
-        return LabelEndsWith(label, "AnimationSystem") || LabelEndsWith(label, "RenderSystem") ||
+        return LabelEndsWith(label, "AnimationSystem") ||
                LabelEndsWith(label, "PhysicsSystem") || LabelEndsWith(label, "AudioSystem") ||
                IsHierarchySystemLabel(label);
     }
@@ -87,7 +87,7 @@ namespace FRIGGA_NAMESPACE
         {
             return kHierarchyPipelineName.data();
         }
-        if(LabelEndsWith(label, "RenderSystem") || LabelEndsWith(label, "AnimationSystem"))
+        if(LabelEndsWith(label, "AnimationSystem"))
         {
             return kRenderPipelineName.data();
         }
