@@ -57,6 +57,13 @@ namespace FRIGGA_NAMESPACE
         /// Allocation-free view over cached hull points (same content as
         /// GetColliderHullPoints). Prefer this on hot paths; the span stays valid
         /// for the process lifetime.
+        /// Resource paths (relative to Resources/) of the textures on the default material.
+        /// The factory creates them outside the asset registry, so scene I/O uses these to
+        /// persist a duplicated default material's textures.
+        static constexpr std::string_view DefaultAlbedoTexturePath = "Textures/default_gray.png";
+        static constexpr std::string_view DefaultRoughnessTexturePath =
+            "Textures/default_roughness.png";
+
         [[nodiscard]] static std::span<const glm::vec3> GetColliderHullPointsRef(
             PrimitiveType type);
 
@@ -75,7 +82,6 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<fra::MaterialPool> mMaterialPool;
         skr::Arc<fra::TexturePool> mTexturePool;
         std::uint32_t mDefaultMaterial       = 0;
-        std::uint32_t mCatalogMaterialSeq    = 1;
         std::array<std::uint32_t, static_cast<std::size_t>(PrimitiveType::Count)> mMeshes {};
         std::array<bool, static_cast<std::size_t>(PrimitiveType::Count)> mCreated {};
     };

@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cstring>
 #include <format>
+#include <random>
 #include <map>
 #include <mutex>
 #include <system_error>
@@ -18,6 +19,15 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
+        /// Random 128-bit identity as 32 hex digits. Generated once per listed material and
+        /// persisted from then on.
+        std::string NewMaterialGuid()
+        {
+            static thread_local std::mt19937_64 rng {std::random_device {}()};
+            std::uniform_int_distribution<std::uint64_t> dist;
+            return std::format("{:016x}{:016x}", dist(rng), dist(rng));
+        }
+
         [[nodiscard]] bool EqualsInsensitive(std::string_view value, std::string_view expected)
         {
             if(value.size() != expected.size())
@@ -81,7 +91,16 @@ namespace FRIGGA_NAMESPACE
 
         void HashTextureSlot(std::uint64_t &seed, const std::optional<fra::TextureHandle> &slot)
         {
-            HashCombine(seed, slot && slot->IsValid() ? slot->Id() : 0u);
+            // Hash the full handle: a reused slot has a new generation and must not dedupe.
+            if(slot && slot->IsValid())
+            {
+                HashCombine(seed, slot->Index());
+                HashCombine(seed, slot->Generation());
+            }
+            else
+            {
+                HashCombine(seed, 0u);
+            }
         }
 
         std::uint64_t HashMaterialCreateInfo(const fra::MaterialCreateInfo &info)
@@ -203,6 +222,13 @@ namespace FRIGGA_NAMESPACE
     {
         ++mCatalogGeneration;
         FlushManifest();
+        if(mAudioEngine)
+        {
+            for(const auto &bank : mBanks)
+            {
+                (void)mAudioEngine->UnloadBank(ToAbsoluteResourcePath(bank.relativePath));
+            }
+        }
         mModels.clear();
         mTextures.clear();
         mMaterials.clear();
@@ -210,6 +236,7 @@ namespace FRIGGA_NAMESPACE
         mBanks.clear();
         mAudioClips.clear();
         mModelIndexByPath.clear();
+        mRigidMeshIds.clear();
         mTextureIndexByPath.clear();
         mFontIndexByPath.clear();
         mFontIndexById.clear();
@@ -217,6 +244,8 @@ namespace FRIGGA_NAMESPACE
         mAudioClipIndexByPath.clear();
         mTexturePathById.clear();
         mMaterialIds.clear();
+        mMaterialIdByGuid.clear();
+        mMaterialGuidById.clear();
         mEventPathsDirty = true;
         mSkinnedDirty    = true;
         {
@@ -489,21 +518,31 @@ namespace FRIGGA_NAMESPACE
                          .relativePath = key,
                          .label        = relativePath.filename().string()};
 
-        const auto appendSubmeshes = [&](const std::vector<fra::ModelSubmesh> &parts) {
+        const auto appendSubmeshes = [&](const std::vector<fra::ModelSubmesh> &parts,
+                                         bool fromSkinnedImport) {
             for(std::size_t i = 0; i < parts.size(); ++i)
             {
                 const auto meshId     = FromHandle(parts[i].mesh);
                 const auto materialId = FromHandle(parts[i].material);
+                const bool rigid      = fromSkinnedImport && !parts[i].skinned;
                 asset.submeshes.push_back(ModelSubmeshAsset{
                     .meshId     = meshId,
                     .materialId = materialId,
+                    .rigid      = rigid,
                 });
+                if(rigid)
+                {
+                    mRigidMeshIds.insert(meshId);
+                }
                 if(materialId != 0)
                 {
                     const auto matName = parts.size() == 1
                                              ? std::format("{} Material", baseLabel)
                                              : std::format("{} Material {}", baseLabel, i);
                     catalogMaterialIfNew(materialId, matName);
+                    // Model-owned: the guid is derived from the model file, so a scene can
+                    // re-resolve this material once the model is loaded again.
+                    SetMaterialGuid(materialId, std::format("model:{}#{}", key, i));
                 }
             }
         };
@@ -515,12 +554,15 @@ namespace FRIGGA_NAMESPACE
         }
         else
         {
-            // Prefer the skinned loader when the file contains a skeleton.
-            auto skinned = mMeshPool->CreateSkinnedModelFromFile(absolutePath.string());
-            if(skinned.skeleton.JointCount() > 0 && !skinned.submeshes.empty())
+            // Probe on the CPU first. Committing a static file through the skinned path would
+            // create GPU meshes and materials that are then thrown away.
+            auto prepared = fra::PrepareSkinnedModelFromFile(absolutePath.string());
+            if(prepared.IsValid() && prepared.Description().skeleton.JointCount() > 0 &&
+               !prepared.Description().submeshes.empty())
             {
+                auto skinned = mMeshPool->CommitSkinnedModel(std::move(prepared));
                 asset.skinned = true;
-                appendSubmeshes(skinned.submeshes);
+                appendSubmeshes(skinned.submeshes, true);
                 asset.skeleton = std::move(skinned.skeleton);
                 asset.clips    = std::move(skinned.clips);
                 // Authored clip events survive model reimports via sidecar.
@@ -547,7 +589,7 @@ namespace FRIGGA_NAMESPACE
             }
             else
             {
-                appendSubmeshes(mMeshPool->CreateModelFromFile(absolutePath.string()));
+                appendSubmeshes(mMeshPool->CreateModelFromFile(absolutePath.string()), false);
             }
 
             if(asset.submeshes.empty())
@@ -598,7 +640,7 @@ namespace FRIGGA_NAMESPACE
 
         if(mTexturePool == nullptr)
         {
-            asset.textureId = ++mCatalogTextureSeq;
+            asset.textureId = FromHandle(fra::TextureHandle(++mCatalogTextureSeq, 1));
         }
         else
         {
@@ -1236,7 +1278,7 @@ namespace FRIGGA_NAMESPACE
         std::uint32_t materialId = 0;
         if(mMaterialPool == nullptr)
         {
-            materialId = ++mCatalogMaterialSeq;
+            materialId = CatalogCreateMaterial(createInfo);
         }
         else
         {
@@ -1251,6 +1293,7 @@ namespace FRIGGA_NAMESPACE
             }
             mMaterials.push_back(MaterialAsset{.name = std::move(name), .materialId = materialId});
             mMaterialIds.insert(materialId);
+            SetMaterialGuid(materialId, NewMaterialGuid());
         }
         return materialId;
     }
@@ -1309,16 +1352,50 @@ namespace FRIGGA_NAMESPACE
 
         if(mMaterialPool == nullptr)
         {
+            CatalogUpdateMaterial(materialId, createInfo);
             return;
         }
         mMaterialPool->Update(AsMaterialHandle(materialId), createInfo);
+    }
+
+    std::string AssetRegistry::GetMaterialGuid(std::uint32_t materialId) const
+    {
+        const auto it = mMaterialGuidById.find(materialId);
+        return it == mMaterialGuidById.end() ? std::string {} : it->second;
+    }
+
+    std::uint32_t AssetRegistry::FindMaterialByGuid(std::string_view guid) const
+    {
+        const auto it = mMaterialIdByGuid.find(std::string(guid));
+        return it == mMaterialIdByGuid.end() ? 0u : it->second;
+    }
+
+    void AssetRegistry::SetMaterialGuid(std::uint32_t materialId, std::string guid)
+    {
+        if(const auto old = mMaterialGuidById.find(materialId); old != mMaterialGuidById.end())
+        {
+            mMaterialIdByGuid.erase(old->second);
+            mMaterialGuidById.erase(old);
+        }
+        if(guid.empty())
+        {
+            return;
+        }
+        if(const auto other = mMaterialIdByGuid.find(guid); other != mMaterialIdByGuid.end())
+        {
+            mMaterialGuidById.erase(other->second);
+        }
+        mMaterialIdByGuid[guid]     = materialId;
+        mMaterialGuidById[materialId] = std::move(guid);
     }
 
     fra::MaterialCreateInfo AssetRegistry::GetMaterialCreateInfo(std::uint32_t materialId) const
     {
         if(mMaterialPool == nullptr)
         {
-            return {};
+            fra::MaterialCreateInfo info {};
+            (void)CatalogTryGetMaterial(materialId, info);
+            return info;
         }
         return mMaterialPool->GetCreateInfo(AsMaterialHandle(materialId));
     }
@@ -1330,6 +1407,11 @@ namespace FRIGGA_NAMESPACE
             return;
         }
         mMaterials.push_back(MaterialAsset{.name = std::move(name), .materialId = materialId});
+    }
+
+    bool AssetRegistry::IsRigidMesh(std::uint32_t meshId) const
+    {
+        return mRigidMeshIds.contains(meshId);
     }
 
     bool AssetRegistry::TryFindModelByMeshId(std::uint32_t meshId, const ModelAsset *&outModel,

@@ -52,6 +52,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     FG_DECLARE_DTO_JSON(SceneDocument);
     FG_DECLARE_DTO_JSON(PrefabDocument);
     FG_DECLARE_DTO_JSON(ComponentClipboardDocument);
+    FG_DECLARE_DTO_JSON(SceneMaterialLibraryEntryDto);
+    FG_DECLARE_DTO_JSON(SceneMaterialLibraryDto);
 #undef FG_DECLARE_DTO_JSON
 
     // ---- Generic value helpers ---------------------------------------------------------------

@@ -176,7 +176,9 @@ namespace FRIGGA_NAMESPACE
         imguiSdl3VulkanInitInfo.QueueFamily       = native.graphicsQueueFamily;
         imguiSdl3VulkanInitInfo.ImageCount         = imageCount;
         imguiSdl3VulkanInitInfo.MinImageCount      = native.minImageCount;
-        imguiSdl3VulkanInitInfo.DescriptorPoolSize = 64;
+        // Each ImGui_ImplVulkan_AddTexture (viewport, material thumbnails) takes one set from this
+        // pool. Exhausting it makes the backend update a null set and crash, so leave generous room.
+        imguiSdl3VulkanInitInfo.DescriptorPoolSize = 1024;
         imguiSdl3VulkanInitInfo.PipelineInfoMain.RenderPass =
             static_cast<VkRenderPass>(native.renderPass);
 

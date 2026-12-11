@@ -12,7 +12,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                                  const skr::Arc<AssetRegistry> &assets,
                                  const skr::Arc<skr::Logger<Scene>> &logger,
                                  const skr::Arc<UserComponentRegistry> &userComponents,
-                                 fr::Entity entity, std::string_view name)
+                                 fr::Entity entity, std::string_view name,
+                                 bool keepRuntimeMaterialIds)
     {
         SceneEntityDto dto {.name = std::string(name)};
 
@@ -52,6 +53,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 
         registry.TryGetComponents<MaterialComponent>(entity, [&](MaterialComponent &material) {
             dto.material = MaterialToDto(primitives, assets, material.materialId);
+            if(keepRuntimeMaterialIds)
+            {
+                dto.material->runtimeMaterialId = material.materialId;
+            }
         });
 
         registry.TryGetComponents<CameraComponent>(entity, [&](CameraComponent &camera) {

@@ -210,7 +210,7 @@ namespace FRIGGA_NAMESPACE
     void SceneSimulationState::snapshotScene()
     {
         mEditSceneSnapshot.clear();
-        if(!mScene->CaptureSnapshot(mEditSceneSnapshot))
+        if(!mScene->CaptureSimulationSnapshot(mEditSceneSnapshot))
         {
             mLogger->LogError("Failed to snapshot scene before Play; Stop may not restore cleanly");
             mEditSceneSnapshot.clear();

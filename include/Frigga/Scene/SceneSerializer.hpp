@@ -14,11 +14,23 @@ namespace FRIGGA_NAMESPACE
     class SceneSerializer
     {
       public:
-        static bool Serialize(Scene &scene, std::string &outJson);
+        /// @p keepRuntimeMaterialIds adds each material's live id to the JSON so a restore in
+        /// the same session (Play/Stop) reuses it. Those ids are only valid in this process:
+        /// never persist or expose such a document.
+        static bool Serialize(Scene &scene, std::string &outJson,
+                              bool keepRuntimeMaterialIds = false);
         static bool Deserialize(Scene &scene, std::string_view json);
 
         static bool Save(Scene &scene, const std::filesystem::path &path);
         static bool Load(Scene &scene, const std::filesystem::path &path);
+
+        /// Project material library: the named, listed materials of the asset registry, with
+        /// values and texture paths. Materials whose textures have no path (glTF submesh
+        /// materials, which come back with their model) are skipped. Save overwrites the file.
+        static bool SaveMaterialLibrary(Scene &scene, const std::filesystem::path &path);
+        /// Adds the library's materials as unshared, listed materials. A missing file loads as
+        /// an empty library. Call after the catalog is cleared, or entries are duplicated.
+        static bool LoadMaterialLibrary(Scene &scene, const std::filesystem::path &path);
 
         /// Serialize one component from @p entity. @p kind is a built-in field name
         /// (transform, camera, light, mesh, material, rigidBody, animator, billboard,

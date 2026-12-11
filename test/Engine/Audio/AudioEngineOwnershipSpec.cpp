@@ -6,10 +6,13 @@
 
 #include <Frigga/Audio/AudioController.hpp>
 #include <Frigga/Audio/MiniaudioEngine.hpp>
+#include <Frigga/Asset/AssetRegistry.hpp>
 
 #include <Freyr/Freyr.hpp>
 #include <Skirnir/Skirnir.hpp>
 #include <gtest/gtest.h>
+#include <chrono>
+#include <fstream>
 
 namespace
 {
@@ -54,4 +57,30 @@ TEST(AudioEngineOwnership, LoadBankStartsTheEngineOnFirstUse)
         GTEST_SKIP() << "No audio device available on this machine";
     }
     EXPECT_TRUE(engine->IsInitialized());
+}
+
+TEST(AudioEngineOwnership, ClearingProjectCatalogUnloadsItsBanks)
+{
+    const auto root = std::filesystem::temp_directory_path() /
+                      ("frigga-audio-catalog-" + std::to_string(
+                           std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(root);
+    {
+        std::ofstream bank(root / "test.audiobank.json");
+        bank << R"({"events":[]})";
+    }
+    auto engine = skr::MakeArc<fg::MiniaudioEngine>(NullEngineLogger());
+    auto assets = skr::MakeArc<fg::AssetRegistry>(fg::AssetRegistry::Catalog);
+    assets->SetResourcesRoot(root);
+    assets->SetAudioEngine(engine);
+    if(!engine->Initialize())
+    {
+        std::filesystem::remove_all(root);
+        GTEST_SKIP() << "No audio device available on this machine";
+    }
+    ASSERT_TRUE(assets->LoadBank("test.audiobank.json"));
+    ASSERT_EQ(engine->GetLoadedBanks().size(), 1u);
+    assets->ClearCatalog();
+    EXPECT_TRUE(engine->GetLoadedBanks().empty());
+    std::filesystem::remove_all(root);
 }

@@ -177,6 +177,10 @@ class ProjectSession
     /// Load/apply ecs.json after module attach (creates the file on first use).
     void SyncEcsLayout();
 
+    /// Writes the material library to `{project}/Resources/Materials/library.json`. Skipped
+    /// until the project's library has loaded, so a failed load cannot overwrite it.
+    bool SaveMaterialLibrary();
+
     /// Migrates the open project to the current format (or force-rewrites managed files).
     bool MigrateOpenProject(bool force = false);
 
@@ -231,6 +235,7 @@ class ProjectSession
     EditorSessionMode mMode = EditorSessionMode::Home;
     std::optional<std::filesystem::path> mProjectFile;
     std::uint64_t mProjectGeneration = 0;
+    bool mMaterialLibraryLoaded = false;
     std::optional<std::filesystem::path> mPendingStartupScene;
     ProjectDescriptor mDescriptor {};
 

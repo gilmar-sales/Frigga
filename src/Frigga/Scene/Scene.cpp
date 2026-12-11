@@ -268,6 +268,12 @@ namespace FRIGGA_NAMESPACE
         return SceneSerializer::Serialize(*this, outJson);
     }
 
+    bool Scene::CaptureSimulationSnapshot(std::string &outJson)
+    {
+        FlushEcs();
+        return SceneSerializer::Serialize(*this, outJson, true);
+    }
+
     bool Scene::RestoreSnapshot(std::string_view json)
     {
         // Clear only after a successful deserialize would lose the live edit scene on

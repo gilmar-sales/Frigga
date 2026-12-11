@@ -1,6 +1,7 @@
 #include "EditorApplication.hpp"
 
 #include "Editor/Viewport/EditorViewportHost.hpp"
+#include "Editor/Ui/MaterialPicker.hpp"
 #include "Editor/Theme/UiScale.hpp"
 #include "Editor/Theme/BootstrapIconsFont.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
@@ -16,6 +17,7 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
 {
     PushLayer(mScope->GetServiceProvider()->GetService<HomeLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MainLayer>());
+    PushLayer(mScope->GetServiceProvider()->GetService<MaterialPicker>());
     PushLayer(mScope->GetServiceProvider()->GetService<PreferencesLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<InputMapLayer>());
 

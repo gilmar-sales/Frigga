@@ -3,6 +3,7 @@
 #include "Editor/App/EditorFileDialog.hpp"
 
 #include "Editor/Selection/SelectionContext.hpp"
+#include "Editor/Ui/MaterialPicker.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
 #include "Frigga/ECS/Components/EntityRef.hpp"
@@ -35,7 +36,8 @@ class HierarchyLayer: public fg::Layer
                    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window,
                    skr::Arc<fg::UserComponentRegistry> userComponents,
                    skr::Arc<ResourcesLayer> resources,
-                   skr::Arc<fg::AudioController> audioController);
+                   skr::Arc<fg::AudioController> audioController,
+                   skr::Arc<MaterialPicker> materialPicker);
     ~HierarchyLayer() override = default;
 
     void createEmptyEntity();
@@ -133,6 +135,7 @@ class HierarchyLayer: public fg::Layer
     skr::Arc<fg::UserComponentRegistry> mUserComponents;
     skr::Arc<ResourcesLayer> mResources;
     skr::Arc<fg::AudioController> mAudioController;
+    skr::Arc<MaterialPicker> mMaterialPicker;
     fr::Entity nodeToRename;
     std::string mActiveComponentKind;
     /// True while an entity Hierarchy drag is active (skip select-on-release).

@@ -100,13 +100,19 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                          const skr::Arc<skr::Logger<Scene>> &logger,
                          const SceneMaterialDto &dto, MaterialComponent &outMaterial);
 
+    /// Builds the create-info (values and texture handles) for @p dto without creating a material.
+    bool MaterialInfoFromDto(const skr::Arc<AssetRegistry> &assets,
+                             const skr::Arc<skr::Logger<Scene>> &logger,
+                             const SceneMaterialDto &dto, fra::MaterialCreateInfo &info);
+
     // ---- EntityFill
     SceneEntityDto FillEntityDto(fr::Registry &registry,
                                  const skr::Arc<PrimitiveMeshFactory> &primitives,
                                  const skr::Arc<AssetRegistry> &assets,
                                  const skr::Arc<skr::Logger<Scene>> &logger,
                                  const skr::Arc<UserComponentRegistry> &userComponents,
-                                 fr::Entity entity, std::string_view name);
+                                 fr::Entity entity, std::string_view name,
+                                 bool keepRuntimeMaterialIds = false);
 
     // ---- Hierarchy
     void AssignChildOfIndices(fr::Registry &registry, const std::vector<fr::Entity> &entities,

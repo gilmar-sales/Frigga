@@ -1,6 +1,9 @@
 #include "EmptyApp.hpp"
 
+#include <fstream>
+
 #include <Frigga/Asset/AssetRegistry.hpp>
+#include <Frigga/Asset/FreyaHandles.hpp>
 #include <Frigga/Asset/PrimitiveMeshFactory.hpp>
 #include <Frigga/ECS/Components/AnimatorComponent.hpp>
 #include <Frigga/ECS/Components/BillboardComponent.hpp>
@@ -995,3 +998,221 @@ TEST_F(SceneSerializerSpec, Deserialize_DoesNotHoistSingleChildAnimator)
     EXPECT_TRUE(mRegistry->HasComponent<fg::AnimatorComponent>(restoredFox));
 }
 
+
+TEST_F(SceneSerializerSpec, MaterialLibrary_RoundTripsListedMaterialsAcrossCatalogClear)
+{
+    fra::MaterialCreateInfo gold {};
+    gold.roughnessFactor = 0.25f;
+    const auto goldId    = mAssets->CreateMaterial(gold, "Gold");
+    const auto copperId  = mAssets->CreateMaterial({}, "Copper");
+    ASSERT_NE(goldId, 0u);
+    ASSERT_NE(copperId, 0u);
+
+    const auto path =
+        std::filesystem::temp_directory_path() / "frigga_material_library_roundtrip.json";
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+
+    ASSERT_TRUE(fg::SceneSerializer::SaveMaterialLibrary(*mScene, path));
+    ASSERT_TRUE(std::filesystem::exists(path));
+
+    // Simulates closing and reopening the project: the catalog (and its list) is dropped.
+    mAssets->ClearCatalog();
+    EXPECT_TRUE(mAssets->GetMaterials().empty());
+
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    const auto &materials = mAssets->GetMaterials();
+    ASSERT_EQ(materials.size(), 2u);
+    EXPECT_EQ(materials[0].name, "Gold");
+    EXPECT_EQ(materials[1].name, "Copper");
+    // Listed materials are unshared, so they stay editable.
+    EXPECT_FALSE(mAssets->IsSharedMaterial(materials[0].materialId));
+
+    std::filesystem::remove(path, ec);
+}
+
+TEST_F(SceneSerializerSpec, MaterialLibrary_MissingFileLoadsEmpty)
+{
+    const auto path =
+        std::filesystem::temp_directory_path() / "frigga_material_library_missing.json";
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+
+    EXPECT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    EXPECT_TRUE(mAssets->GetMaterials().empty());
+}
+
+namespace
+{
+    /// A Resources/ root with one texture file. The headless catalog never decodes pixels, so
+    /// the file only has to exist for LoadTexture to register its path.
+    std::filesystem::path MakeTexturedResourcesRoot(const std::string &name)
+    {
+        const auto root = std::filesystem::temp_directory_path() / name / "Resources";
+        std::error_code ec;
+        std::filesystem::create_directories(root / "Textures", ec);
+        std::ofstream(root / "Textures" / "albedo.png", std::ios::binary) << "not-a-real-png";
+        return root;
+    }
+
+    struct MaterialProbe
+    {
+        std::string albedoPath;
+        float       roughness = 0.0f;
+    };
+
+    MaterialProbe ProbeMaterial(const skr::Arc<fg::PrimitiveMeshFactory> &primitives,
+                                const skr::Arc<fg::AssetRegistry> &assets, std::uint32_t id)
+    {
+        MaterialProbe probe {};
+        const auto info = primitives->GetMaterialCreateInfo(id);
+        probe.roughness = info.roughnessFactor;
+        if(const auto texId = fg::FromTextureSlot(info.albedo))
+        {
+            std::string path;
+            if(assets->TryGetTexturePath(*texId, path))
+            {
+                probe.albedoPath = path;
+            }
+        }
+        return probe;
+    }
+
+    /// Spawns one textured, non-default material on a named entity and returns its id.
+    std::uint32_t SpawnTexturedEntity(const skr::Arc<fr::Registry> &registry,
+                                      const skr::Arc<fg::AssetRegistry> &assets,
+                                      const skr::Arc<fg::PrimitiveMeshFactory> &primitives,
+                                      const std::filesystem::path &root, const std::string &name)
+    {
+        const auto texture = assets->ImportTexture(root / "Textures" / "albedo.png");
+        fra::MaterialCreateInfo info {};
+        info.albedo          = fg::AsTextureHandle(texture->textureId);
+        info.roughnessFactor = 0.3f;
+        const auto materialId = assets->CreateMaterial(info, "Textured");
+        registry->CreateEntity(fg::NameComponent {.name = name}, fg::TransformComponent {},
+                               fg::MeshComponent {.meshId = primitives->GetMesh(fg::PrimitiveType::Cube)},
+                               fg::MaterialComponent {.materialId = materialId});
+        return materialId;
+    }
+
+    /// Finds the material id on the entity named @p name, or 0.
+    std::uint32_t MaterialOf(const skr::Arc<fr::Registry> &registry, const std::string &name)
+    {
+        std::uint32_t found = 0;
+        registry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &component) {
+            if(component.name == name)
+            {
+                registry->TryGetComponents<fg::MaterialComponent>(
+                    entity, [&](fg::MaterialComponent &material) { found = material.materialId; });
+            }
+        });
+        return found;
+    }
+} // namespace
+
+TEST_F(SceneSerializerSpec, Material_TextureAndFactorsSurviveSaveAndLoad)
+{
+    const auto root = MakeTexturedResourcesRoot("frigga_tex_save_load");
+    mAssets->SetResourcesRoot(root);
+    SpawnTexturedEntity(mRegistry, mAssets, mPrimitives, root, "Brick");
+    mRegistry->ExecuteTasks();
+
+    const auto path = root.parent_path() / "scene.json";
+    ASSERT_TRUE(mScene->SaveScene(path));
+
+    mScene->NewScene();
+    ASSERT_TRUE(mScene->LoadScene(path));
+
+    const auto probe = ProbeMaterial(mPrimitives, mAssets, MaterialOf(mRegistry, "Brick"));
+    EXPECT_EQ(probe.albedoPath, "Textures/albedo.png");
+    EXPECT_NEAR(probe.roughness, 0.3f, kEpsilon);
+}
+
+TEST_F(SceneSerializerSpec, Material_TextureSurvivesPlayStopRestore)
+{
+    const auto root = MakeTexturedResourcesRoot("frigga_tex_play_stop");
+    mAssets->SetResourcesRoot(root);
+    SpawnTexturedEntity(mRegistry, mAssets, mPrimitives, root, "Brick");
+    mRegistry->ExecuteTasks();
+
+    std::string snapshot;
+    ASSERT_TRUE(mScene->CaptureSimulationSnapshot(snapshot));
+    mScene->NewScene();
+    ASSERT_TRUE(mScene->RestoreSnapshot(snapshot));
+
+    const auto probe = ProbeMaterial(mPrimitives, mAssets, MaterialOf(mRegistry, "Brick"));
+    EXPECT_EQ(probe.albedoPath, "Textures/albedo.png");
+    EXPECT_NEAR(probe.roughness, 0.3f, kEpsilon);
+}
+
+TEST_F(SceneSerializerSpec, MaterialLibrary_TextureSurvivesCatalogReload)
+{
+    const auto root = MakeTexturedResourcesRoot("frigga_tex_library");
+    mAssets->SetResourcesRoot(root);
+    SpawnTexturedEntity(mRegistry, mAssets, mPrimitives, root, "Brick");
+    mRegistry->ExecuteTasks();
+
+    const auto path = root.parent_path() / "library.json";
+    ASSERT_TRUE(fg::SceneSerializer::SaveMaterialLibrary(*mScene, path));
+
+    mAssets->ClearCatalog();
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+
+    ASSERT_EQ(mAssets->GetMaterials().size(), 1u);
+    const auto probe =
+        ProbeMaterial(mPrimitives, mAssets, mAssets->GetMaterials().front().materialId);
+    EXPECT_EQ(probe.albedoPath, "Textures/albedo.png");
+    EXPECT_NEAR(probe.roughness, 0.3f, kEpsilon);
+}
+
+TEST_F(SceneSerializerSpec, MaterialGuid_LibraryItemKeepsIdentityAcrossReopen)
+{
+    const auto root = MakeTexturedResourcesRoot("frigga_guid_library_identity");
+    mAssets->SetResourcesRoot(root);
+    SpawnTexturedEntity(mRegistry, mAssets, mPrimitives, root, "Brick");
+    mRegistry->ExecuteTasks();
+
+    const auto guid = mAssets->GetMaterialGuid(MaterialOf(mRegistry, "Brick"));
+    ASSERT_FALSE(guid.empty());
+
+    const auto scenePath   = root.parent_path() / "guid_scene.json";
+    const auto libraryPath = root.parent_path() / "guid_library.json";
+    ASSERT_TRUE(mScene->SaveScene(scenePath));
+    ASSERT_TRUE(fg::SceneSerializer::SaveMaterialLibrary(*mScene, libraryPath));
+
+    // Reopen the project: the catalog is dropped, the library reloads, then the scene.
+    mAssets->ClearCatalog();
+    mScene->NewScene();
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, libraryPath));
+    const auto reloaded = mAssets->FindMaterialByGuid(guid);
+    ASSERT_NE(reloaded, 0u);
+
+    ASSERT_TRUE(mScene->LoadScene(scenePath));
+    // The entity resolves to the library item itself, not a copy built from its values.
+    EXPECT_EQ(MaterialOf(mRegistry, "Brick"), reloaded);
+    EXPECT_FALSE(mAssets->IsSharedMaterial(reloaded));
+}
+
+TEST_F(SceneSerializerSpec, MaterialGuid_ModelOwnedMaterialResolvesOnLoad)
+{
+    const auto root = MakeTexturedResourcesRoot("frigga_guid_model_owned");
+    mAssets->SetResourcesRoot(root);
+
+    // Unlisted, like a model submesh: no random guid until the model binds one.
+    fra::MaterialCreateInfo info {};
+    info.roughnessFactor = 0.6f;
+    const auto materialId = mAssets->CreateMaterial(info, "Submesh", false);
+    mAssets->SetMaterialGuid(materialId, "model:Models/Hero.glb#0");
+    mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Hero"}, fg::TransformComponent {},
+        fg::MeshComponent {.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Cube)},
+        fg::MaterialComponent {.materialId = materialId});
+    mRegistry->ExecuteTasks();
+
+    const auto scenePath = root.parent_path() / "guid_model_scene.json";
+    ASSERT_TRUE(mScene->SaveScene(scenePath));
+    mScene->NewScene();
+    ASSERT_TRUE(mScene->LoadScene(scenePath));
+
+    EXPECT_EQ(MaterialOf(mRegistry, "Hero"), materialId);
+}

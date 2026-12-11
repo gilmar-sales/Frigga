@@ -49,6 +49,9 @@ namespace FRIGGA_NAMESPACE
 
         /// Serialize the current edit scene without changing path / disk files.
         bool CaptureSnapshot(std::string &outJson);
+        /// Like CaptureSnapshot, but for an in-session Play/Stop round trip: materials keep their
+        /// live ids so RestoreSnapshot does not rebuild textures/materials from paths.
+        bool CaptureSimulationSnapshot(std::string &outJson);
         /// Replace entities from a previous CaptureSnapshot; preserves the scene path.
         bool RestoreSnapshot(std::string_view json);
 

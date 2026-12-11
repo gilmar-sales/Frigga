@@ -29,6 +29,9 @@ namespace FRIGGA_NAMESPACE
     {
         std::uint32_t meshId     = 0;
         std::uint32_t materialId = 0;
+        /// Skinned models only. A rigid submesh (Freya `skinned == false`) is placed by its
+        /// node and must not go through the skeleton palette.
+        bool rigid = false;
     };
 
     struct ModelAsset
@@ -205,6 +208,15 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] fra::MaterialCreateInfo GetMaterialCreateInfo(std::uint32_t materialId) const;
 
+        /// Stable identity of a listed or model-owned material. Scenes and the material library
+        /// store the guid, so a reload resolves back to the same material. Empty when none.
+        [[nodiscard]] std::string GetMaterialGuid(std::uint32_t materialId) const;
+        /// Id of the material with @p guid, or 0 when no live material has it.
+        [[nodiscard]] std::uint32_t FindMaterialByGuid(std::string_view guid) const;
+        /// Binds @p guid to @p materialId (replacing any previous binding of either side).
+        /// An empty guid removes the binding.
+        void SetMaterialGuid(std::uint32_t materialId, std::string guid);
+
         [[nodiscard]] const std::vector<ModelAsset> &GetModels() const
         {
             return mModels;
@@ -241,6 +253,10 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] bool TryFindModelByMeshId(std::uint32_t meshId,
                                                  const ModelAsset *&outModel,
                                                  std::uint32_t &outSubmeshIndex) const;
+
+        /// True when `meshId` is a rigid submesh of a skinned model. Such a mesh must not be
+        /// deformed by the animator's skin palette. O(1), safe for per-entity render paths.
+        [[nodiscard]] bool IsRigidMesh(std::uint32_t meshId) const;
 
         [[nodiscard]] bool TryGetMeshId(std::string_view relativePath, std::uint32_t submeshIndex,
                                         std::uint32_t &outMeshId);
@@ -345,6 +361,7 @@ namespace FRIGGA_NAMESPACE
         std::vector<AudioClipAsset> mAudioClips;
 
         std::unordered_map<std::string, std::size_t> mModelIndexByPath;
+        std::unordered_set<std::uint32_t> mRigidMeshIds;
         std::unordered_map<std::string, std::size_t> mTextureIndexByPath;
         std::unordered_map<std::string, std::size_t> mFontIndexByPath;
         std::unordered_map<std::string, std::size_t> mFontIndexById;
@@ -358,12 +375,13 @@ namespace FRIGGA_NAMESPACE
 
         std::uint32_t mCatalogMeshSeq     = 1000;
         std::uint32_t mCatalogTextureSeq  = 1000;
-        std::uint32_t mCatalogMaterialSeq = 1000;
         AssetManifest mManifest;
         bool mManifestLoaded = false;
         bool mManifestDirty  = false;
 
         std::unordered_set<std::uint32_t> mMaterialIds;
+        std::unordered_map<std::string, std::uint32_t> mMaterialIdByGuid;
+        std::unordered_map<std::uint32_t, std::string> mMaterialGuidById;
 
         mutable std::vector<std::string> mEventPathsCache;
         mutable bool mEventPathsDirty = true;

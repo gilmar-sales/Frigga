@@ -6,7 +6,7 @@ namespace FRIGGA_NAMESPACE
 {
     using namespace SceneSerializationDetail;
 
-    bool SceneSerializer::Serialize(Scene &scene, std::string &outJson)
+    bool SceneSerializer::Serialize(Scene &scene, std::string &outJson, bool keepRuntimeMaterialIds)
     {
         SceneDocument document {};
         document.version = kSceneVersion;
@@ -44,10 +44,9 @@ namespace FRIGGA_NAMESPACE
         for(const auto entity : serializedEntities)
         {
             registry->TryGetComponents<NameComponent>(entity, [&](NameComponent &name) {
-                document.entities.push_back(FillEntityDto(*registry, scene.mPrimitives,
-                                                           scene.mAssets, scene.mLogger,
-                                                           scene.mUserComponents, entity,
-                                                           name.name));
+                document.entities.push_back(FillEntityDto(
+                    *registry, scene.mPrimitives, scene.mAssets, scene.mLogger,
+                    scene.mUserComponents, entity, name.name, keepRuntimeMaterialIds));
             });
         }
 

@@ -57,6 +57,25 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<bool>                    receiveShadows;
         std::optional<bool>                    packedMetallicRoughness;
         std::optional<std::uint32_t>           techniqueId;
+        /// Live material id, written only by simulation (Play/Stop) snapshots. Never set in
+        /// files; see SceneSerializer::Serialize.
+        std::optional<std::uint32_t>           runtimeMaterialId;
+        /// Stable identity (AssetRegistry::GetMaterialGuid). Resolved on load before the values.
+        std::optional<std::string>             guid;
+    };
+
+    /// One named entry of the project material library (Resources/Materials/library.json).
+    struct SceneMaterialLibraryEntryDto
+    {
+        std::string      name;
+        std::string      guid;
+        SceneMaterialDto material;
+    };
+
+    struct SceneMaterialLibraryDto
+    {
+        std::uint32_t                             version = 0;
+        std::vector<SceneMaterialLibraryEntryDto> materials;
     };
 
     struct SceneCameraDto
@@ -300,4 +319,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     simdjson::error_code WriteJson(const SceneDocument &document, std::string &json);
     simdjson::error_code WriteJson(const PrefabDocument &document, std::string &json);
     simdjson::error_code WriteJson(const ComponentClipboardDocument &document, std::string &json);
+    simdjson::error_code ReadJson(const simdjson::padded_string &json,
+                                  SceneMaterialLibraryDto &document);
+    simdjson::error_code WriteJson(const SceneMaterialLibraryDto &document, std::string &json);
 }

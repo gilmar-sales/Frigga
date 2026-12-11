@@ -59,6 +59,25 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         return raw;
     }
 
+    /// Path for a material texture slot. The default material's textures are created by
+    /// PrimitiveMeshFactory and never registered by path, so a duplicate of the default
+    /// material would otherwise lose them: fall back to the known default resource path.
+    std::optional<std::string> MaterialSlotPathOrNull(
+        const skr::Arc<AssetRegistry> &assets, std::optional<fra::TextureHandle> slot,
+        std::optional<fra::TextureHandle> defaultSlot, std::string_view defaultPath)
+    {
+        const auto id = FromTextureSlot(slot);
+        if(auto path = TexturePathOrNull(assets, id))
+        {
+            return path;
+        }
+        if(id && id == FromTextureSlot(defaultSlot))
+        {
+            return std::string(defaultPath);
+        }
+        return std::nullopt;
+    }
+
     SceneMaterialDto MaterialToDto(const skr::Arc<PrimitiveMeshFactory> &primitives,
                                    const skr::Arc<AssetRegistry> &assets,
                                    std::uint32_t materialId)
@@ -68,11 +87,22 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             return SceneMaterialDto {.isDefault = true};
         }
 
-        const auto info = primitives->GetMaterialCreateInfo(materialId);
+        const auto info     = primitives->GetMaterialCreateInfo(materialId);
+        const auto defaults = primitives->GetMaterialCreateInfo(primitives->GetDefaultMaterial());
         SceneMaterialDto dto {.isDefault = false};
-        dto.albedo    = TexturePathOrNull(assets, FromTextureSlot(info.albedo));
+        if(assets)
+        {
+            if(auto guid = assets->GetMaterialGuid(materialId); !guid.empty())
+            {
+                dto.guid = std::move(guid);
+            }
+        }
+        dto.albedo = MaterialSlotPathOrNull(assets, info.albedo, defaults.albedo,
+                                            PrimitiveMeshFactory::DefaultAlbedoTexturePath);
         dto.normal    = TexturePathOrNull(assets, FromTextureSlot(info.normal));
-        dto.roughness = TexturePathOrNull(assets, FromTextureSlot(info.roughness));
+        dto.roughness =
+            MaterialSlotPathOrNull(assets, info.roughness, defaults.roughness,
+                                   PrimitiveMeshFactory::DefaultRoughnessTexturePath);
         dto.emissive  = TexturePathOrNull(assets, FromTextureSlot(info.emissive));
         dto.metalness = TexturePathOrNull(assets, FromTextureSlot(info.metalness));
         dto.occlusion = TexturePathOrNull(assets, FromTextureSlot(info.occlusion));
@@ -110,18 +140,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         return dto;
     }
 
-    bool MaterialFromDto(const skr::Arc<PrimitiveMeshFactory> &primitives,
-                         const skr::Arc<AssetRegistry> &assets,
-                         const skr::Arc<skr::Logger<Scene>> &logger,
-                         const SceneMaterialDto &dto, MaterialComponent &outMaterial)
+    bool MaterialInfoFromDto(const skr::Arc<AssetRegistry> &assets,
+                             const skr::Arc<skr::Logger<Scene>> &logger,
+                             const SceneMaterialDto &dto, fra::MaterialCreateInfo &info)
     {
-        if(dto.isDefault)
-        {
-            outMaterial.materialId = primitives->GetDefaultMaterial();
-            return true;
-        }
-
-        fra::MaterialCreateInfo info {};
         auto loadSlot = [&](const std::optional<std::string> &path,
                             std::optional<fra::TextureHandle> &slot) {
             if(!path || path->empty())
@@ -131,8 +153,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             std::uint32_t textureId = 0;
             if(!assets || !assets->TryGetTextureId(*path, textureId))
             {
-                logger->LogError("Failed to load material texture '{}'", *path);
-                return false;
+                // A missing texture must not fail the whole scene: keep the material, without
+                // this slot, and say so.
+                logger->LogWarning("Material texture '{}' is missing; slot left empty", *path);
+                return true;
             }
             slot = AsTextureHandle(textureId);
             return true;
@@ -231,6 +255,45 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         if(dto.techniqueId)
         {
             info.techniqueId = *dto.techniqueId;
+        }
+        return true;
+    }
+
+    bool MaterialFromDto(const skr::Arc<PrimitiveMeshFactory> &primitives,
+                         const skr::Arc<AssetRegistry> &assets,
+                         const skr::Arc<skr::Logger<Scene>> &logger,
+                         const SceneMaterialDto &dto, MaterialComponent &outMaterial)
+    {
+        if(dto.isDefault)
+        {
+            outMaterial.materialId = primitives->GetDefaultMaterial();
+            return true;
+        }
+
+        // Play/Stop: the material was never destroyed, so its live id still holds every
+        // texture and factor, including ones that have no registered path (glTF submesh
+        // textures, duplicated default textures). Rebuilding from paths would drop them.
+        if(dto.runtimeMaterialId && AsMaterialHandle(*dto.runtimeMaterialId).IsValid())
+        {
+            outMaterial.materialId = *dto.runtimeMaterialId;
+            return true;
+        }
+
+        // A guid names a listed or model-owned material. Resolving to it keeps the entity on
+        // that material (library item or model submesh) instead of a copy built from values.
+        if(dto.guid && assets)
+        {
+            if(const auto id = assets->FindMaterialByGuid(*dto.guid); id != 0)
+            {
+                outMaterial.materialId = id;
+                return true;
+            }
+        }
+
+        fra::MaterialCreateInfo info {};
+        if(!MaterialInfoFromDto(assets, logger, dto, info))
+        {
+            return false;
         }
 
         if(assets)

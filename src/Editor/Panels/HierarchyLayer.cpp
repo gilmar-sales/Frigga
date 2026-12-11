@@ -164,12 +164,14 @@ HierarchyLayer::HierarchyLayer(
     skr::Arc<fg::PrimitiveMeshFactory> primitives, skr::Arc<fg::AssetRegistry> assets,
     skr::Arc<SelectionContext> selection, skr::Arc<fg::SceneSimulationState> simulation,
     skr::Arc<fra::Window> window, skr::Arc<fg::UserComponentRegistry> userComponents,
-    skr::Arc<ResourcesLayer> resources, skr::Arc<fg::AudioController> audioController)
+    skr::Arc<ResourcesLayer> resources, skr::Arc<fg::AudioController> audioController,
+    skr::Arc<MaterialPicker> materialPicker)
     : mRegistry(std::move(registry)), mScene(std::move(scene)), mPrimitives(std::move(primitives)),
       mAssets(std::move(assets)), mSelection(std::move(selection)),
       mSimulation(std::move(simulation)), mWindow(std::move(window)),
       mUserComponents(std::move(userComponents)), mResources(std::move(resources)),
-      mAudioController(std::move(audioController)), nodeToRename(SelectionContext::Invalid)
+      mAudioController(std::move(audioController)), mMaterialPicker(std::move(materialPicker)),
+      nodeToRename(SelectionContext::Invalid)
 {
 }
 
@@ -2404,17 +2406,18 @@ void HierarchyLayer::drawComponents()
                         mAssets->DuplicateMaterial(material.materialId, "Unique Material");
                 }
 
-                if(!mAssets->GetMaterials().empty() && ImGui::BeginCombo("Library", "Assign..."))
+                if(ImGui::Button("Choose Material..."))
                 {
-                    for(const auto &asset: mAssets->GetMaterials())
-                    {
-                        const bool selected = asset.materialId == material.materialId;
-                        if(ImGui::Selectable(asset.name.c_str(), selected))
-                        {
-                            material.materialId = asset.materialId;
-                        }
-                    }
-                    ImGui::EndCombo();
+                    // The picker outlives this frame, so the callback re-finds the component
+                    // through the entity instead of holding a reference into the registry.
+                    mMaterialPicker->Open(
+                        "Choose Material", material.materialId,
+                        [registry = mRegistry, selection](std::uint32_t materialId) {
+                            registry->TryGetComponents<fg::MaterialComponent>(
+                                selection, [materialId](fg::MaterialComponent &component) {
+                                    component.materialId = materialId;
+                                });
+                        });
                 }
 
                 ImGui::BeginDisabled(isShared);

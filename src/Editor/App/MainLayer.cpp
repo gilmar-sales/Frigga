@@ -289,6 +289,7 @@ void MainLayer::processPendingSceneActions()
         {
             mScene->SaveScene(EnsureSceneExtension(*path));
             mSession->SaveEcsLayout();
+            mSession->SaveMaterialLibrary();
         }
         break;
     case PendingSceneAction::Publish:
@@ -319,6 +320,7 @@ void MainLayer::requestSaveScene()
     {
         mScene->SaveScene();
         mSession->SaveEcsLayout();
+        mSession->SaveMaterialLibrary();
         return;
     }
     requestSaveSceneAs();

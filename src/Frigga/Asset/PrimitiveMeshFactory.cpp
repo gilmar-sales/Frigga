@@ -71,16 +71,16 @@ namespace FRIGGA_NAMESPACE
             mMeshes[i]  = static_cast<std::uint32_t>(i + 1);
             mCreated[i] = true;
         }
-        mDefaultMaterial    = 1;
-        mCatalogMaterialSeq = 1;
+        mDefaultMaterial = 1;
+        CatalogRegisterMaterial(1, {});
     }
 
     void PrimitiveMeshFactory::createDefaultMaterial()
     {
-        const auto albedo =
-            mTexturePool->CreateTextureFromFile("./Resources/Textures/default_gray.png");
-        const auto roughness =
-            mTexturePool->CreateTextureFromFile("./Resources/Textures/default_roughness.png");
+        const auto albedo = mTexturePool->CreateTextureFromFile(
+            std::string("./Resources/") + std::string(DefaultAlbedoTexturePath));
+        const auto roughness = mTexturePool->CreateTextureFromFile(
+            std::string("./Resources/") + std::string(DefaultRoughnessTexturePath));
 
         mDefaultMaterial = FromHandle(mMaterialPool->Create({
             .albedo    = albedo,
@@ -97,7 +97,7 @@ namespace FRIGGA_NAMESPACE
     {
         if(mMaterialPool == nullptr)
         {
-            return ++mCatalogMaterialSeq;
+            return CatalogCreateMaterial(createInfo);
         }
         return FromHandle(mMaterialPool->Create(createInfo));
     }
@@ -112,6 +112,7 @@ namespace FRIGGA_NAMESPACE
     {
         if(mMaterialPool == nullptr)
         {
+            CatalogUpdateMaterial(materialId, createInfo);
             return;
         }
         mMaterialPool->Update(AsMaterialHandle(materialId), createInfo);
@@ -122,7 +123,9 @@ namespace FRIGGA_NAMESPACE
     {
         if(mMaterialPool == nullptr)
         {
-            return {};
+            fra::MaterialCreateInfo info {};
+            (void)CatalogTryGetMaterial(materialId, info);
+            return info;
         }
         return mMaterialPool->GetCreateInfo(AsMaterialHandle(materialId));
     }

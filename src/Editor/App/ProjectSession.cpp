@@ -15,6 +15,7 @@
 #include <Frigga/ECS/EcsLayout.hpp>
 #include <Frigga/Graphics/GraphicsConfigIO.hpp>
 #include <Frigga/Input/InputMapIO.hpp>
+#include <Frigga/Scene/SceneSerializer.hpp>
 
 #include <algorithm>
 #include <array>
@@ -115,6 +116,14 @@ ProjectSession::~ProjectSession()
     unbindProjectResources();
     clearEditorSessionMarker();
 }
+
+namespace
+{
+    std::filesystem::path materialLibraryFile(const std::filesystem::path &projectRoot)
+    {
+        return projectRoot / ProjectDescriptor::ResourcesDirName / "Materials" / "library.json";
+    }
+} // namespace
 
 std::filesystem::path ProjectSession::ExecutablePath()
 {
@@ -852,6 +861,23 @@ std::optional<std::filesystem::path> ProjectSession::GetProjectRoot() const
     return mProjectFile->parent_path();
 }
 
+bool ProjectSession::SaveMaterialLibrary()
+{
+    const auto root = GetProjectRoot();
+    if(!root || !mScene || !mMaterialLibraryLoaded)
+    {
+        return true;
+    }
+
+    if(!fg::SceneSerializer::SaveMaterialLibrary(*mScene, materialLibraryFile(*root)))
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = "Failed to save the material library";
+        return false;
+    }
+    return true;
+}
+
 bool ProjectSession::SaveEcsLayout()
 {
     const auto root = GetProjectRoot();
@@ -937,10 +963,17 @@ void ProjectSession::bindProjectResources(const std::filesystem::path &projectRo
             (void)mAssets->LoadBank(bankPath);
         }
     }
+    if(mScene)
+    {
+        mMaterialLibraryLoaded =
+            fg::SceneSerializer::LoadMaterialLibrary(*mScene, materialLibraryFile(projectRoot));
+    }
 }
 
 void ProjectSession::unbindProjectResources()
 {
+    SaveMaterialLibrary();
+    mMaterialLibraryLoaded = false;
     ++mProjectGeneration;
     if(mAssets)
     {
