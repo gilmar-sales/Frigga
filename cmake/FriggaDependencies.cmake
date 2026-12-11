@@ -70,10 +70,15 @@ set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
 set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+# Jolt compute backends (v5.6+): keep CPU fallback and Vulkan, drop DirectX 12 and Metal.
+set(JPH_USE_CPU_COMPUTE ON CACHE BOOL "" FORCE)
+set(JPH_USE_VK ON CACHE BOOL "" FORCE)
+set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)
+set(JPH_USE_MTL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
         JoltPhysics
         GIT_REPOSITORY "https://github.com/jrouwe/JoltPhysics.git"
-        GIT_TAG "v5.5.0"
+        GIT_TAG "v5.7.0"
         SOURCE_SUBDIR "Build"
         GIT_SHALLOW TRUE
 )
