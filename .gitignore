@@ -13,7 +13,9 @@ out
 .vs
 .vscode
 .idea
+.openidea
 build
+build-*/
 cmake-build-*
 .pnpm-store/
 
