@@ -921,6 +921,16 @@ namespace FRIGGA_NAMESPACE
             id, JPH::RVec3(position.x, position.y, position.z),
             JPH::Quat(rotation.x, rotation.y, rotation.z, rotation.w), JPH::EActivation::Activate);
 
+        // A teleport is not motion: both samples must match, or presentation would blend the
+        // body from its old place across the jump.
+        if(auto sample = mImpl->bodyPoses.find(handle.id); sample != mImpl->bodyPoses.end())
+        {
+            sample->second.prevPosition = position;
+            sample->second.currPosition = position;
+            sample->second.prevRotation = rotation;
+            sample->second.currRotation = rotation;
+        }
+
         auto it = mImpl->bodyPoses.find(handle.id);
         if(it != mImpl->bodyPoses.end())
         {

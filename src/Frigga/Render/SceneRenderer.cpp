@@ -12,10 +12,17 @@
 #include <Frigga/ECS/Components/MaterialComponent.hpp>
 #include <Frigga/ECS/Components/MeshComponent.hpp>
 #include <Frigga/ECS/Components/ParticleEmitterComponent.hpp>
+#include <Frigga/ECS/Components/RigidBodyComponent.hpp>
 #include <Frigga/ECS/Components/WorldTransformComponent.hpp>
 #include <Frigga/ECS/TransformUtil.hpp>
+#include <Frigga/Physics/IPhysicsWorld.hpp>
+#include <Frigga/Render/PresentationMath.hpp>
 #include <Frigga/Rendering/PostProcessCatalog.hpp>
 #include <Frigga/Scene/Scene.hpp>
+#include <Frigga/Scene/SceneSimulationState.hpp>
+#include <Frigga/ECS/EcsLayout.hpp>
+
+#include <unordered_map>
 
 #include <algorithm>
 #include <cmath>
@@ -79,10 +86,12 @@ namespace FRIGGA_NAMESPACE
                                const skr::Arc<Scene> &scene, const skr::Arc<AssetRegistry> &assets,
                                const skr::Arc<fra::FreyaOptions> &freyaOptions,
                                const skr::Arc<fra::TexturePool> &textures,
-                               const skr::Arc<fra::PostProcessBuilder> &effectBuilder)
+                               const skr::Arc<fra::PostProcessBuilder> &effectBuilder,
+                               const skr::Arc<IPhysicsWorld> &physicsWorld,
+                               const skr::Arc<SceneSimulationState> &simulation)
         : mRegistry(registry), mRenderer(renderer), mWindow(window), mLightService(lightService),
           mScene(scene), mAssets(assets), mFreyaOptions(freyaOptions), mTextures(textures),
-          mEffectBuilder(effectBuilder)
+          mEffectBuilder(effectBuilder), mPhysicsWorld(physicsWorld), mSimulation(simulation)
     {
     }
 
@@ -92,6 +101,15 @@ namespace FRIGGA_NAMESPACE
         // outside any pipeline, so the async passes below (light uploads, instance uploads,
         // billboards) must be drained here: otherwise they run after Freya closes the upload
         // windows ("Upload outside staging window").
+        // Declared before the drain so it is restored after the drain runs the async passes,
+        // which read the presented world matrices.
+        beginPresentation();
+        struct EndPresentationOnExit
+        {
+            SceneRenderer &renderer;
+            ~EndPresentationOnExit() { renderer.endPresentation(); }
+        } endPresentation {*this};
+
         struct DrainOnExit
         {
             fr::Registry &registry;
@@ -103,6 +121,105 @@ namespace FRIGGA_NAMESPACE
         drawMeshes();
         drawBillboards(deltaTime);
         syncPostProcessComponents();
+    }
+
+    void SceneRenderer::beginPresentation()
+    {
+        mPresentedWorlds.clear();
+        if(!mPhysicsWorld || !mSimulation || !mSimulation->IsRunning())
+        {
+            return;
+        }
+
+        // While paused the simulation's samples do not move, so the ECS pose is shown as is.
+        const auto simulationId = mRegistry->FindPipelineId(kDefaultEcsPipelineName);
+        if(!simulationId)
+        {
+            return;
+        }
+        const float step  = mRegistry->GetPipeline(*simulationId).Rate;
+        const float alpha = ComputePresentationAlpha(
+            mRegistry->GetPipelineAccumulator(*simulationId), step);
+
+        struct Body
+        {
+            fr::Entity entity;
+            glm::mat4  simulationWorld;
+            glm::mat4  presentedWorld;
+        };
+        std::vector<Body>                      bodies;
+        std::unordered_map<fr::Entity, bool>   isBody;
+
+        mRegistry->CreateMutation()->Each(
+            [&](fr::Entity entity, WorldTransformComponent &world, RigidBodyComponent &rigidBody) {
+                if(!rigidBody.body.IsValid() || rigidBody.motion != BodyMotionType::Dynamic)
+                {
+                    return;
+                }
+                glm::vec3 position;
+                glm::quat rotation;
+                if(!mPhysicsWorld->GetInterpolatedBodyPose(rigidBody.body, alpha, position,
+                                                           rotation))
+                {
+                    return;
+                }
+                bodies.push_back(Body {entity, world.matrix,
+                                       PresentedWorldMatrix(position, rotation, world.matrix)});
+                isBody[entity] = true;
+            });
+
+        auto write = [this](fr::Entity entity, const glm::mat4 &matrix) {
+            mRegistry->TryGetComponents<WorldTransformComponent>(
+                entity, [&](WorldTransformComponent &world) {
+                    mPresentedWorlds.emplace_back(entity, world.matrix);
+                    world.matrix = matrix;
+                });
+        };
+
+        // Children are moved by their nearest dynamic ancestor's visual delta, so the hierarchy
+        // is composed once: each non-body entity is written exactly once. Subtrees of other
+        // bodies are left to those bodies.
+        auto presentChildren = [&](auto &&self, fr::Entity parent, const glm::mat4 &delta) -> void {
+            mRegistry->ForEachChild(parent, [&](fr::Entity child) {
+                if(isBody.contains(child))
+                {
+                    return;
+                }
+                glm::mat4 current(1.0f);
+                if(!mRegistry->TryGetComponents<WorldTransformComponent>(
+                       child, [&](const WorldTransformComponent &world) { current = world.matrix; }))
+                {
+                    return;
+                }
+                write(child, delta * current);
+                self(self, child, delta);
+            });
+        };
+
+        for(const auto &body : bodies)
+        {
+            glm::mat4 delta;
+            if(!TryComputeVisualDelta(body.presentedWorld, body.simulationWorld, delta))
+            {
+                continue;
+            }
+            presentChildren(presentChildren, body.entity, delta);
+        }
+        for(const auto &body : bodies)
+        {
+            write(body.entity, body.presentedWorld);
+        }
+    }
+
+    void SceneRenderer::endPresentation()
+    {
+        for(auto it = mPresentedWorlds.rbegin(); it != mPresentedWorlds.rend(); ++it)
+        {
+            const auto matrix = it->second;
+            mRegistry->TryGetComponents<WorldTransformComponent>(
+                it->first, [&](WorldTransformComponent &world) { world.matrix = matrix; });
+        }
+        mPresentedWorlds.clear();
     }
 
     void SceneRenderer::applyCameraPose(const glm::vec3 &position, const glm::quat &rotation,

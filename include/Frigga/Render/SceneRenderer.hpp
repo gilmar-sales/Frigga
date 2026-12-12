@@ -2,6 +2,7 @@
 
 #include "Frigga/ECS/Components/PostProcessComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
+#include "Frigga/Physics/PhysicsFwd.hpp"
 
 #include <Freya/Advanced.hpp>
 #include <Freyr/Freyr.hpp>
@@ -18,6 +19,7 @@ namespace FRIGGA_NAMESPACE
 
     class Scene;
     class AssetRegistry;
+    class SceneSimulationState;
 
     /// Builds the frame's draw submissions from the ECS world. Not an ECS system: the application
     /// calls Draw once per frame after the pipelines (Simulation, Main, HierarchyPropagation,
@@ -32,7 +34,9 @@ namespace FRIGGA_NAMESPACE
                       const skr::Arc<AssetRegistry> &assets,
                       const skr::Arc<fra::FreyaOptions> &freyaOptions,
                       const skr::Arc<fra::TexturePool> &textures,
-                      const skr::Arc<fra::PostProcessBuilder> &effectBuilder);
+                      const skr::Arc<fra::PostProcessBuilder> &effectBuilder,
+                      const skr::Arc<IPhysicsWorld> &physicsWorld,
+                      const skr::Arc<SceneSimulationState> &simulation);
 
         ~SceneRenderer() = default;
 
@@ -51,6 +55,11 @@ namespace FRIGGA_NAMESPACE
         void drawBillboards(float deltaTime);
         void syncPostProcessComponents();
 
+        /// Shows dynamic bodies between their last two fixed ticks while the simulation runs.
+        /// Overwrites WorldTransformComponent for this draw only; endPresentation restores it.
+        void beginPresentation();
+        void endPresentation();
+
         [[nodiscard]] std::uint32_t textureHeapIndex(std::optional<std::uint32_t> textureId) const;
 
         skr::Arc<fr::Registry> mRegistry;
@@ -62,6 +71,11 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<fra::FreyaOptions> mFreyaOptions;
         skr::Arc<fra::TexturePool> mTextures;
         skr::Arc<fra::PostProcessBuilder> mEffectBuilder;
+        skr::Arc<IPhysicsWorld> mPhysicsWorld;
+        skr::Arc<SceneSimulationState> mSimulation;
+
+        /// Original world matrices overwritten by the current presentation, in write order.
+        std::vector<std::pair<fr::Entity, glm::mat4>> mPresentedWorlds;
         /// Tracks active PostProcess effects by entity so removal can disable orphaned stages.
         std::unordered_map<fr::Entity, skr::Arc<fra::PostProcess>> mPostProcessEffects;
     };
