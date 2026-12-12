@@ -45,8 +45,8 @@ namespace
         const auto ssaoQuality = static_cast<fra::SsaoQuality>(clampQuality(viewport.ssaoQuality));
         const auto bloomQuality =
             static_cast<fra::BloomQuality>(clampQuality(viewport.bloomQuality));
-        const auto deferredDebugView =
-            static_cast<fra::DeferredDebugView>(std::clamp(graphics.deferredDebugView, 0, 11));
+        const auto deferredDebugView = static_cast<fra::DeferredDebugView>(
+            std::clamp(graphics.deferredDebugView, 0, kDeferredDebugViewMax));
 
         builder.SetTitle(graphics.title)
             .SetWidth(graphics.width)
@@ -77,7 +77,29 @@ namespace
             .SetDeferredDebugView(deferredDebugView)
             .WithReverseZ(graphics.reverseZ)
             .SetAnimationQuality(
-                static_cast<fra::AnimationQuality>(clampQuality(graphics.animationQuality)));
+                static_cast<fra::AnimationQuality>(clampQuality(graphics.animationQuality)))
+            .SetEnableFxaa(graphics.fxaa)
+            .SetUpscaler(static_cast<fra::UpscalerKind>(std::clamp(graphics.upscaler, 0, 2)))
+            .SetUpscalerQuality(
+                static_cast<fra::UpscalerQuality>(std::clamp(graphics.upscalerQuality, 0, 6)))
+            .SetSharpness(static_cast<float>(graphics.sharpness))
+            .SetSsaoResolutionDivisor(static_cast<std::uint32_t>(graphics.ssaoResolutionDivisor))
+            .SetBloomResolutionDivisor(
+                static_cast<std::uint32_t>(graphics.bloomResolutionDivisor))
+            .SetBloomThreshold(static_cast<float>(graphics.bloomThreshold))
+            .SetBloomStrength(static_cast<float>(graphics.bloomStrength))
+            .SetBloomExtractScale(static_cast<float>(graphics.bloomExtractScale))
+            .SetEnableMotionBlur(graphics.motionBlur)
+            .SetMotionBlurShutter(static_cast<float>(graphics.motionBlurShutter))
+            .SetMotionBlurMaxPixels(static_cast<float>(graphics.motionBlurMaxPixels))
+            .SetShadowMinVisibility(static_cast<float>(graphics.shadowMinVisibility))
+            .SetDepthPrecision(
+                static_cast<fra::DepthPrecision>(std::clamp(graphics.depthPrecision, 0, 2)))
+            .SetMeshLodPixelRef(static_cast<float>(graphics.meshLodPixelRef))
+            .SetMeshLodStep(static_cast<float>(graphics.meshLodStep))
+            .SetAnimBakeHz(static_cast<float>(graphics.animBakeHz))
+            .SetShaderHotReload(graphics.shaderHotReload)
+            .SetShaderSourceRoot(graphics.shaderSourceRoot);
     }
 } // namespace
 

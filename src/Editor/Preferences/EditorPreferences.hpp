@@ -24,6 +24,9 @@ struct ViewportQualityPreferences
     int bloomQuality  = 2;
 };
 
+/// Highest fra::DeferredDebugView ordinal (12 = Emissive).
+inline constexpr int kDeferredDebugViewMax = 12;
+
 struct GraphicsPreferences
 {
     /// Window
@@ -83,6 +86,35 @@ struct GraphicsPreferences
 
     /// 0=Low … 3=Ultra, 4=Off (fra::AnimationQuality)
     int animationQuality = 2;
+
+    /// Anti-aliasing / upscaling. Upscaler: 0=None, 1=Fsr3, 2=Xess.
+    /// Upscaler quality: 0=NativeAA … 6=UltraPerformance (fra::UpscalerQuality).
+    bool   fxaa            = false;
+    int    upscaler        = 0;
+    int    upscalerQuality = 3;
+    double sharpness       = 0.0;
+
+    /// Effect knobs. Resolution divisors are 1, 2 or 4.
+    int    ssaoResolutionDivisor  = 2;
+    int    bloomResolutionDivisor = 2;
+    double bloomThreshold         = 0.75;
+    double bloomStrength          = 0.8;
+    double bloomExtractScale      = 1.0;
+    bool   motionBlur             = false;
+    double motionBlurShutter      = 0.5;
+    double motionBlurMaxPixels    = 24.0;
+
+    /// Startup-only renderer options.
+    double shadowMinVisibility = 0.0;
+    /// fra::DepthPrecision: 0=Low (16-bit), 1=Standard (24-bit), 2=High (32-bit float).
+    int    depthPrecision = 1;
+    double meshLodPixelRef = 128.0;
+    double meshLodStep     = 1.75;
+    double animBakeHz      = 30.0;
+
+    /// Shader development (startup-only).
+    bool        shaderHotReload  = false;
+    std::string shaderSourceRoot;
 };
 
 struct EcsPreferences

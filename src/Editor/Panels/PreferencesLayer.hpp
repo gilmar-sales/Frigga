@@ -49,8 +49,13 @@ class PreferencesLayer: public fg::Layer
 
     void drawAppearanceTab();
     void drawGraphicsTab();
+    void drawWindowTab();
+    void drawLightingTab();
+    void drawQualityTab();
+    void drawEffectsTab();
+    void drawAdvancedTab();
+    void drawViewportQualities(GraphicsPreferences &graphics);
     void drawEcsTab();
-    void drawViewportQuality(const char *label, ViewportQualityPreferences &quality);
     void persist();
     void applyTheme(int themeIndex) const;
     void applyPendingGraphics();
