@@ -6,6 +6,29 @@
 
 namespace FRIGGA_NAMESPACE
 {
+    void ApplyMaterialCreateInfo(fra::MaterialBuilder &builder, const MaterialCreateInfo &info)
+    {
+        builder.SetAlbedo(info.albedo)
+            .SetNormal(info.normal)
+            .SetRoughness(info.roughness)
+            .SetEmissive(info.emissive)
+            .SetMetalness(info.metalness)
+            .SetOcclusion(info.occlusion)
+            .SetAlbedoFactor(info.albedoFactor)
+            .SetRoughnessFactor(info.roughnessFactor)
+            .SetMetalnessFactor(info.metalnessFactor)
+            .SetEmissiveFactor(info.emissiveFactor)
+            .SetAoFactor(info.aoFactor)
+            .SetAlphaCutoff(info.alphaCutoff)
+            .SetAlphaMode(info.alphaMode)
+            .SetClearcoat(info.clearcoat)
+            .SetClearcoatRoughness(info.clearcoatRoughness)
+            .SetTransmission(info.transmission)
+            .SetIor(info.ior)
+            .SetFlags(info.flags)
+            .SetTechniqueId(info.techniqueId);
+    }
+
     namespace
     {
         /// Two-way map between Freya handles and monotonic catalog ids. Lives in
@@ -104,7 +127,7 @@ namespace FRIGGA_NAMESPACE
         {
             std::mutex                                         mMutex;
             std::uint32_t                                      mNext = 1;
-            std::unordered_map<std::uint32_t, fra::MaterialCreateInfo> mInfos;
+            std::unordered_map<std::uint32_t, fg::MaterialCreateInfo> mInfos;
         };
 
         CatalogMaterialStore &CatalogMaterials()
@@ -114,7 +137,7 @@ namespace FRIGGA_NAMESPACE
         }
     } // namespace
 
-    std::uint32_t CatalogCreateMaterial(const fra::MaterialCreateInfo &info)
+    std::uint32_t CatalogCreateMaterial(const fg::MaterialCreateInfo &info)
     {
         auto &store = CatalogMaterials();
         std::lock_guard lock(store.mMutex);
@@ -123,7 +146,7 @@ namespace FRIGGA_NAMESPACE
         return id;
     }
 
-    void CatalogRegisterMaterial(std::uint32_t id, const fra::MaterialCreateInfo &info)
+    void CatalogRegisterMaterial(std::uint32_t id, const fg::MaterialCreateInfo &info)
     {
         auto &store      = CatalogMaterials();
         std::lock_guard lock(store.mMutex);
@@ -131,7 +154,7 @@ namespace FRIGGA_NAMESPACE
         store.mInfos[id] = info;
     }
 
-    void CatalogUpdateMaterial(std::uint32_t id, const fra::MaterialCreateInfo &info)
+    void CatalogUpdateMaterial(std::uint32_t id, const fg::MaterialCreateInfo &info)
     {
         auto &store = CatalogMaterials();
         std::lock_guard lock(store.mMutex);
@@ -141,7 +164,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    bool CatalogTryGetMaterial(std::uint32_t id, fra::MaterialCreateInfo &out)
+    bool CatalogTryGetMaterial(std::uint32_t id, fg::MaterialCreateInfo &out)
     {
         auto &store = CatalogMaterials();
         std::lock_guard lock(store.mMutex);

@@ -1001,7 +1001,7 @@ TEST_F(SceneSerializerSpec, Deserialize_DoesNotHoistSingleChildAnimator)
 
 TEST_F(SceneSerializerSpec, MaterialLibrary_RoundTripsListedMaterialsAcrossCatalogClear)
 {
-    fra::MaterialCreateInfo gold {};
+    fg::MaterialCreateInfo gold {};
     gold.roughnessFactor = 0.25f;
     const auto goldId    = mAssets->CreateMaterial(gold, "Gold");
     const auto copperId  = mAssets->CreateMaterial({}, "Copper");
@@ -1085,7 +1085,7 @@ namespace
                                       const std::filesystem::path &root, const std::string &name)
     {
         const auto texture = assets->ImportTexture(root / "Textures" / "albedo.png");
-        fra::MaterialCreateInfo info {};
+        fg::MaterialCreateInfo info {};
         info.albedo          = fg::AsTextureHandle(texture->textureId);
         info.roughnessFactor = 0.3f;
         const auto materialId = assets->CreateMaterial(info, "Textured");
@@ -1199,7 +1199,7 @@ TEST_F(SceneSerializerSpec, MaterialGuid_ModelOwnedMaterialResolvesOnLoad)
     mAssets->SetResourcesRoot(root);
 
     // Unlisted, like a model submesh: no random guid until the model binds one.
-    fra::MaterialCreateInfo info {};
+    fg::MaterialCreateInfo info {};
     info.roughnessFactor = 0.6f;
     const auto materialId = mAssets->CreateMaterial(info, "Submesh", false);
     mAssets->SetMaterialGuid(materialId, "model:Models/Hero.glb#0");

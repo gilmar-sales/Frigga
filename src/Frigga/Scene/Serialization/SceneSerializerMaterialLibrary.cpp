@@ -19,7 +19,7 @@ namespace FRIGGA_NAMESPACE
             return FromTextureSlot(slot).has_value() && !path.has_value();
         }
 
-        bool HasUnresolvedTexture(const fra::MaterialCreateInfo &info,
+        bool HasUnresolvedTexture(const fg::MaterialCreateInfo &info,
                                   const SceneMaterialDto &dto)
         {
             return SlotUnresolved(info.albedo, dto.albedo) ||
@@ -124,7 +124,7 @@ namespace FRIGGA_NAMESPACE
 
         for(const auto &entry: library.materials)
         {
-            fra::MaterialCreateInfo info {};
+            fg::MaterialCreateInfo info {};
             if(!MaterialInfoFromDto(scene.mAssets, scene.mLogger, entry.material, info))
             {
                 scene.mLogger->LogWarning("Material library: skipping '{}' (texture missing)",

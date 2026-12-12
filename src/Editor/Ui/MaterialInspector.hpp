@@ -32,9 +32,9 @@ namespace EditorMaterialUi
                          std::optional<fra::TextureHandle> &textureSlot, bool &changed,
                          const TextureSlotContext &ctx);
 
-    bool DrawMaterialCreateInfo(fra::MaterialCreateInfo &info, bool editingLocked,
+    bool DrawMaterialCreateInfo(fg::MaterialCreateInfo &info, bool editingLocked,
                                 const TextureSlotContext &ctx);
 
-    bool DrawMaterialAdvancedFields(fra::MaterialCreateInfo &info, bool editingLocked);
+    bool DrawMaterialAdvancedFields(fg::MaterialCreateInfo &info, bool editingLocked);
 
 } // namespace EditorMaterialUi

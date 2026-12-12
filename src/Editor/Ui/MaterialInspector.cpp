@@ -63,7 +63,7 @@ namespace EditorMaterialUi
         ImGui::PopID();
     }
 
-    bool DrawMaterialCreateInfo(fra::MaterialCreateInfo &info, bool editingLocked,
+    bool DrawMaterialCreateInfo(fg::MaterialCreateInfo &info, bool editingLocked,
                                 const TextureSlotContext &ctx)
     {
         bool changed = false;
@@ -100,7 +100,7 @@ namespace EditorMaterialUi
         return changed;
     }
 
-    bool DrawMaterialAdvancedFields(fra::MaterialCreateInfo &info, bool editingLocked)
+    bool DrawMaterialAdvancedFields(fg::MaterialCreateInfo &info, bool editingLocked)
     {
         bool changed = false;
 

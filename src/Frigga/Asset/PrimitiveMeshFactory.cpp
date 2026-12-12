@@ -82,10 +82,10 @@ namespace FRIGGA_NAMESPACE
         const auto roughness = mTexturePool->CreateTextureFromFile(
             std::string("./Resources/") + std::string(DefaultRoughnessTexturePath));
 
-        mDefaultMaterial = FromHandle(mMaterialPool->Create({
-            .albedo    = albedo,
-            .roughness = roughness,
-        }));
+        fg::MaterialCreateInfo info {};
+        info.albedo    = albedo;
+        info.roughness = roughness;
+        mDefaultMaterial = CreateMaterial(info);
     }
 
     std::uint32_t PrimitiveMeshFactory::GetDefaultMaterial() const
@@ -93,13 +93,17 @@ namespace FRIGGA_NAMESPACE
         return mDefaultMaterial;
     }
 
-    std::uint32_t PrimitiveMeshFactory::CreateMaterial(const fra::MaterialCreateInfo &createInfo)
+    std::uint32_t PrimitiveMeshFactory::CreateMaterial(const fg::MaterialCreateInfo &createInfo)
     {
         if(mMaterialPool == nullptr)
         {
             return CatalogCreateMaterial(createInfo);
         }
-        return FromHandle(mMaterialPool->Create(createInfo));
+        auto builder = fra::MaterialBuilder(mMaterialPool);
+        ApplyMaterialCreateInfo(builder, createInfo);
+        const auto materialId = FromHandle(builder.Build());
+        CatalogRegisterMaterial(materialId, createInfo);
+        return materialId;
     }
 
     std::uint32_t PrimitiveMeshFactory::DuplicateMaterial(std::uint32_t materialId)
@@ -108,26 +112,25 @@ namespace FRIGGA_NAMESPACE
     }
 
     void PrimitiveMeshFactory::UpdateMaterial(std::uint32_t materialId,
-                                              const fra::MaterialCreateInfo &createInfo)
+                                              const fg::MaterialCreateInfo &createInfo)
     {
+        CatalogRegisterMaterial(materialId, createInfo);
         if(mMaterialPool == nullptr)
         {
-            CatalogUpdateMaterial(materialId, createInfo);
             return;
         }
-        mMaterialPool->Update(AsMaterialHandle(materialId), createInfo);
+        auto builder = fra::MaterialBuilder::Edit(mMaterialPool, AsMaterialHandle(materialId));
+        ApplyMaterialCreateInfo(builder, createInfo);
+        (void)builder.Apply();
     }
 
-    fra::MaterialCreateInfo PrimitiveMeshFactory::GetMaterialCreateInfo(
+    fg::MaterialCreateInfo PrimitiveMeshFactory::GetMaterialCreateInfo(
         std::uint32_t materialId) const
     {
-        if(mMaterialPool == nullptr)
-        {
-            fra::MaterialCreateInfo info {};
-            (void)CatalogTryGetMaterial(materialId, info);
-            return info;
-        }
-        return mMaterialPool->GetCreateInfo(AsMaterialHandle(materialId));
+        // Freya's MaterialBuilder is write-only, so the catalog mirror is the source of truth.
+        fg::MaterialCreateInfo info {};
+        (void)CatalogTryGetMaterial(materialId, info);
+        return info;
     }
 
     std::uint32_t PrimitiveMeshFactory::GetMesh(PrimitiveType type)

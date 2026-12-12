@@ -320,7 +320,7 @@ TEST_F(PrefabSpec, PrefabCache_ClearCatalog_DropsEntries)
 
 TEST_F(PrefabSpec, SharedMaterial_DedupsIdenticalCreateInfo)
 {
-    fra::MaterialCreateInfo info {};
+    fg::MaterialCreateInfo info {};
     info.albedoFactor    = {0.8f, 0.2f, 0.1f, 1.0f};
     info.roughnessFactor = 0.35f;
 

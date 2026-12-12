@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Frigga/Asset/MaterialCreateInfo.hpp"
 #include <Freya/Freya.hpp>
 
 #include <array>
@@ -45,10 +46,10 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] std::uint32_t GetMesh(PrimitiveType type);
         [[nodiscard]] std::uint32_t GetDefaultMaterial() const;
         [[nodiscard]] std::uint32_t CreateMaterial(
-            const fra::MaterialCreateInfo &createInfo = {});
+            const fg::MaterialCreateInfo &createInfo = {});
         [[nodiscard]] std::uint32_t DuplicateMaterial(std::uint32_t materialId);
-        void UpdateMaterial(std::uint32_t materialId, const fra::MaterialCreateInfo &createInfo);
-        [[nodiscard]] fra::MaterialCreateInfo GetMaterialCreateInfo(
+        void UpdateMaterial(std::uint32_t materialId, const fg::MaterialCreateInfo &createInfo);
+        [[nodiscard]] fg::MaterialCreateInfo GetMaterialCreateInfo(
             std::uint32_t materialId) const;
         [[nodiscard]] bool TryFindPrimitive(std::uint32_t meshId, PrimitiveType &outType) const;
         [[nodiscard]] static const char *GetDisplayName(PrimitiveType type);

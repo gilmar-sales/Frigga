@@ -4,6 +4,7 @@
 #include "Frigga/Audio/AudioTypes.hpp"
 #include "Frigga/Animation/ClipEventSidecar.hpp"
 #include "Frigga/Asset/AssetManifest.hpp"
+#include "Frigga/Asset/MaterialCreateInfo.hpp"
 #include "Frigga/Scene/PrefabCache.hpp"
 
 #include <Freya/Freya.hpp>
@@ -190,23 +191,23 @@ namespace FRIGGA_NAMESPACE
 
         void SetAudioEngine(const skr::Arc<IAudioEngine> &audioEngine);
 
-        [[nodiscard]] std::uint32_t CreateMaterial(const fra::MaterialCreateInfo &createInfo,
+        [[nodiscard]] std::uint32_t CreateMaterial(const fg::MaterialCreateInfo &createInfo,
                                                    std::string name = "Material",
                                                    bool listInBrowser = true);
 
         /// Reuses an existing GPU material when create-info content matches a prior
         /// GetOrCreateSharedMaterial call. Thread-safe.
         [[nodiscard]] std::uint32_t GetOrCreateSharedMaterial(
-            const fra::MaterialCreateInfo &createInfo);
+            const fg::MaterialCreateInfo &createInfo);
 
         [[nodiscard]] bool IsSharedMaterial(std::uint32_t materialId) const;
 
         [[nodiscard]] std::uint32_t DuplicateMaterial(std::uint32_t materialId,
                                                       std::string name = "Material");
 
-        void UpdateMaterial(std::uint32_t materialId, const fra::MaterialCreateInfo &createInfo);
+        void UpdateMaterial(std::uint32_t materialId, const fg::MaterialCreateInfo &createInfo);
 
-        [[nodiscard]] fra::MaterialCreateInfo GetMaterialCreateInfo(std::uint32_t materialId) const;
+        [[nodiscard]] fg::MaterialCreateInfo GetMaterialCreateInfo(std::uint32_t materialId) const;
 
         /// Stable identity of a listed or model-owned material. Scenes and the material library
         /// store the guid, so a reload resolves back to the same material. Empty when none.

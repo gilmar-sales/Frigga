@@ -103,7 +103,7 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
-        std::uint64_t HashMaterialCreateInfo(const fra::MaterialCreateInfo &info)
+        std::uint64_t HashMaterialCreateInfo(const fg::MaterialCreateInfo &info)
         {
             std::uint64_t seed = 0xcbf29ce484222325ull;
             HashTextureSlot(seed, info.albedo);
@@ -1272,7 +1272,7 @@ namespace FRIGGA_NAMESPACE
         return mEventPathsCache;
     }
 
-    std::uint32_t AssetRegistry::CreateMaterial(const fra::MaterialCreateInfo &createInfo,
+    std::uint32_t AssetRegistry::CreateMaterial(const fg::MaterialCreateInfo &createInfo,
                                                 std::string name, bool listInBrowser)
     {
         std::uint32_t materialId = 0;
@@ -1282,7 +1282,10 @@ namespace FRIGGA_NAMESPACE
         }
         else
         {
-            materialId = FromHandle(mMaterialPool->Create(createInfo));
+            auto builder = fra::MaterialBuilder(mMaterialPool);
+            ApplyMaterialCreateInfo(builder, createInfo);
+            materialId = FromHandle(builder.Build());
+            CatalogRegisterMaterial(materialId, createInfo);
         }
 
         if(listInBrowser)
@@ -1315,7 +1318,7 @@ namespace FRIGGA_NAMESPACE
     }
 
     std::uint32_t AssetRegistry::GetOrCreateSharedMaterial(
-        const fra::MaterialCreateInfo &createInfo)
+        const fg::MaterialCreateInfo &createInfo)
     {
         const auto hash = HashMaterialCreateInfo(createInfo);
 
@@ -1343,19 +1346,21 @@ namespace FRIGGA_NAMESPACE
     }
 
     void AssetRegistry::UpdateMaterial(std::uint32_t materialId,
-                                       const fra::MaterialCreateInfo &createInfo)
+                                       const fg::MaterialCreateInfo &createInfo)
     {
         {
             std::lock_guard lock(mMaterialCacheMutex);
             forgetSharedMaterialLocked(materialId);
         }
 
+        CatalogRegisterMaterial(materialId, createInfo);
         if(mMaterialPool == nullptr)
         {
-            CatalogUpdateMaterial(materialId, createInfo);
             return;
         }
-        mMaterialPool->Update(AsMaterialHandle(materialId), createInfo);
+        auto builder = fra::MaterialBuilder::Edit(mMaterialPool, AsMaterialHandle(materialId));
+        ApplyMaterialCreateInfo(builder, createInfo);
+        (void)builder.Apply();
     }
 
     std::string AssetRegistry::GetMaterialGuid(std::uint32_t materialId) const
@@ -1389,15 +1394,12 @@ namespace FRIGGA_NAMESPACE
         mMaterialGuidById[materialId] = std::move(guid);
     }
 
-    fra::MaterialCreateInfo AssetRegistry::GetMaterialCreateInfo(std::uint32_t materialId) const
+    fg::MaterialCreateInfo AssetRegistry::GetMaterialCreateInfo(std::uint32_t materialId) const
     {
-        if(mMaterialPool == nullptr)
-        {
-            fra::MaterialCreateInfo info {};
-            (void)CatalogTryGetMaterial(materialId, info);
-            return info;
-        }
-        return mMaterialPool->GetCreateInfo(AsMaterialHandle(materialId));
+        // Freya's MaterialBuilder is write-only, so the catalog mirror is the source of truth.
+        fg::MaterialCreateInfo info {};
+        (void)CatalogTryGetMaterial(materialId, info);
+        return info;
     }
 
     void AssetRegistry::catalogMaterialIfNew(std::uint32_t materialId, std::string name)

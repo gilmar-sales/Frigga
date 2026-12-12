@@ -5,6 +5,7 @@
 // live in SceneSerializer<Topic>.cpp so that including this header stays cheap.
 
 #include <Frigga/Asset/AssetFwd.hpp>
+#include <Frigga/Asset/MaterialCreateInfo.hpp>
 #include <Frigga/Scene/SceneSerializer.hpp>
 #include <Frigga/Serialization/FormatVersions.hpp>
 
@@ -103,7 +104,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     /// Builds the create-info (values and texture handles) for @p dto without creating a material.
     bool MaterialInfoFromDto(const skr::Arc<AssetRegistry> &assets,
                              const skr::Arc<skr::Logger<Scene>> &logger,
-                             const SceneMaterialDto &dto, fra::MaterialCreateInfo &info);
+                             const SceneMaterialDto &dto, fg::MaterialCreateInfo &info);
 
     // ---- EntityFill
     SceneEntityDto FillEntityDto(fr::Registry &registry,

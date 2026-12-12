@@ -142,7 +142,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 
     bool MaterialInfoFromDto(const skr::Arc<AssetRegistry> &assets,
                              const skr::Arc<skr::Logger<Scene>> &logger,
-                             const SceneMaterialDto &dto, fra::MaterialCreateInfo &info)
+                             const SceneMaterialDto &dto, fg::MaterialCreateInfo &info)
     {
         auto loadSlot = [&](const std::optional<std::string> &path,
                             std::optional<fra::TextureHandle> &slot) {
@@ -290,7 +290,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             }
         }
 
-        fra::MaterialCreateInfo info {};
+        fg::MaterialCreateInfo info {};
         if(!MaterialInfoFromDto(assets, logger, dto, info))
         {
             return false;
