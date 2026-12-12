@@ -76,6 +76,13 @@ namespace FRIGGA_NAMESPACE
     bool Prefab::Save(AssetRegistry &assets, Scene &scene, fr::Entity root,
                       const std::filesystem::path &path)
     {
+        const auto address = assets.ResolvePrefabAddress(path);
+        if(!address.Valid())
+        {
+            assets.ReportPrefabFailure("Prefab::Save", path, "endereco", "caminho invalido");
+            return false;
+        }
+
         std::string json;
         if(!Serialize(scene, root, json))
         {
@@ -83,11 +90,13 @@ namespace FRIGGA_NAMESPACE
         }
 
         std::error_code ec;
-        std::filesystem::create_directories(path.parent_path(), ec);
+        std::filesystem::create_directories(address.file.parent_path(), ec);
 
-        std::ofstream file(path, std::ios::binary | std::ios::trunc);
+        std::ofstream file(address.file, std::ios::binary | std::ios::trunc);
         if(!file)
         {
+            assets.ReportPrefabFailure("Prefab::Save", path, "escrita",
+                                       "nao foi possivel abrir o arquivo");
             return false;
         }
 
@@ -98,6 +107,8 @@ namespace FRIGGA_NAMESPACE
         }
         if(!file)
         {
+            assets.ReportPrefabFailure("Prefab::Save", path, "escrita",
+                                       "falha ao gravar o arquivo");
             return false;
         }
 
@@ -108,14 +119,34 @@ namespace FRIGGA_NAMESPACE
     bool Prefab::Load(AssetRegistry &assets, Scene &scene, const std::filesystem::path &path,
                       fr::Entity parent, fr::Entity &outRoot)
     {
-        const auto json = assets.LoadPrefabJson(path);
+        outRoot = fr::NullEntity;
+
+        const auto address = assets.ResolvePrefabAddress(path);
+        std::string error;
+        const auto json = assets.TryLoadPrefabJson(address, error);
         if(!json)
         {
+            const char *stage = "leitura";
+            if(!address.Valid())
+            {
+                stage = "endereco";
+            }
+            else if(error == "arquivo ausente")
+            {
+                stage = "arquivo";
+            }
+            assets.ReportPrefabFailure("Prefab::Load", path, stage, error);
             return false;
         }
 
-        const auto cacheKey = assets.PrefabCacheKey(path);
-        return SceneSerializer::InstantiatePrefab(scene, *json, parent, outRoot, cacheKey);
+        if(!SceneSerializer::InstantiatePrefab(scene, *json, parent, outRoot, address.key))
+        {
+            outRoot = fr::NullEntity;
+            assets.ReportPrefabFailure("Prefab::Load", path, "criacao",
+                                       "instanciacao recusada (detalhes no log da cena)");
+            return false;
+        }
+        return true;
     }
 
     void FriKeepPrefabSymbols()

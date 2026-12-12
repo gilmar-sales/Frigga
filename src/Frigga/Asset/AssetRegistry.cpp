@@ -256,24 +256,114 @@ namespace FRIGGA_NAMESPACE
         mPrefabCache.Clear();
     }
 
+    AssetRegistry::PrefabAddress AssetRegistry::ResolvePrefabAddress(
+        const std::filesystem::path &path) const
+    {
+        const auto escapes = [](const std::string &text) {
+            return text == ".." || text.starts_with("../");
+        };
+
+        if(path.empty())
+        {
+            return {};
+        }
+
+        if(path.is_absolute())
+        {
+            auto relative = MakeRelativeToResources(path);
+            if(!relative.empty())
+            {
+                return {relative.generic_string(), path};
+            }
+            // External absolute path: keep its own key, distinct from any resources key.
+            return {path.lexically_normal().generic_string(), path};
+        }
+
+        auto normalized   = path.lexically_normal();
+        const auto root   = ResourcesRoot().lexically_normal();
+        // The default root is relative ("Resources"). Editor helpers hand back
+        // ToAbsoluteResourcePath() results that already carry that prefix: strip it
+        // instead of resolving "Resources/Resources/...".
+        if(!root.empty() && !root.is_absolute())
+        {
+            const auto underRoot = normalized.lexically_relative(root);
+            const auto text      = underRoot.generic_string();
+            if(!text.empty() && text != "." && !escapes(text))
+            {
+                normalized = underRoot;
+            }
+        }
+
+        const auto key = normalized.generic_string();
+        if(key.empty() || key == "." || escapes(key))
+        {
+            return {};
+        }
+        // Relative input is always taken from the resources root, never from the CWD.
+        return {key, ResourcesRoot() / normalized};
+    }
+
     std::string AssetRegistry::PrefabCacheKey(const std::filesystem::path &path) const
     {
-        auto relative = MakeRelativeToResources(path);
-        if(relative.empty())
+        const auto address = ResolvePrefabAddress(path);
+        if(address.Valid())
         {
-            return path.lexically_normal().generic_string();
+            return address.key;
         }
-        return relative.generic_string();
+        return path.lexically_normal().generic_string();
     }
 
     skr::Arc<const std::string> AssetRegistry::LoadPrefabJson(const std::filesystem::path &path)
     {
-        return mPrefabCache.GetOrLoad(PrefabCacheKey(path), path);
+        std::string ignored;
+        return TryLoadPrefabJson(ResolvePrefabAddress(path), ignored);
+    }
+
+    skr::Arc<const std::string> AssetRegistry::TryLoadPrefabJson(const PrefabAddress &address,
+                                                                 std::string &error)
+    {
+        if(!address.Valid())
+        {
+            error = "caminho vazio ou fora da raiz de recursos";
+            return nullptr;
+        }
+        return mPrefabCache.GetOrLoad(address.key, address.file, error);
     }
 
     void AssetRegistry::InvalidatePrefab(const std::filesystem::path &path)
     {
+        // Same resolution as reads: an absolute and a relative spelling of one file
+        // share a key, so both invalidate the same entry.
         mPrefabCache.Invalidate(PrefabCacheKey(path));
+    }
+
+    void AssetRegistry::ReportPrefabFailure(std::string_view operation,
+                                            const std::filesystem::path &path,
+                                            std::string_view stage, std::string_view detail)
+    {
+        const auto address = ResolvePrefabAddress(path);
+        const auto subject = address.Valid() ? address.key : path.generic_string();
+        const auto signature =
+            std::format("{}|{}|{}", mCatalogGeneration, stage, subject);
+        {
+            std::lock_guard lock(mPrefabLogMutex);
+            if(mPrefabLogSeen.size() >= 512)
+            {
+                mPrefabLogSeen.clear();
+            }
+            if(!mPrefabLogSeen.insert(signature).second)
+            {
+                return;
+            }
+        }
+        if(!mLogger)
+        {
+            return;
+        }
+        mLogger->LogWarning(
+            "{} falhou (etapa: {}, detalhe: {}): entrada='{}' raiz='{}' arquivo='{}' chave='{}'",
+            operation, stage, detail, path.generic_string(), ResourcesRoot().generic_string(),
+            address.file.generic_string(), subject);
     }
 
     std::string AssetRegistry::assetIdFor(const std::filesystem::path &relativePath,

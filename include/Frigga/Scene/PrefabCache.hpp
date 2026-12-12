@@ -26,6 +26,12 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] skr::Arc<const std::string> GetOrLoad(const std::string &key,
                                                             const std::filesystem::path &path);
 
+        /// Same as GetOrLoad, but on failure writes a human-readable reason to @p error
+        /// (missing file or read error). @p path must already be the physical file.
+        [[nodiscard]] skr::Arc<const std::string> GetOrLoad(const std::string &key,
+                                                            const std::filesystem::path &path,
+                                                            std::string &error);
+
         void Invalidate(std::string_view key);
         void Clear();
 

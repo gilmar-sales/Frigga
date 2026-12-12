@@ -301,14 +301,37 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] std::filesystem::path MakeRelativeToResources(
             const std::filesystem::path &path) const;
 
+        /// A prefab address: the logical cache key plus the physical file it names.
+        /// Both are derived together so reads, writes and invalidation can't disagree.
+        struct PrefabAddress
+        {
+            std::string key;            ///< Resources-relative (or normalized external) key.
+            std::filesystem::path file; ///< Physical file to read or write.
+            [[nodiscard]] bool Valid() const { return !key.empty(); }
+        };
+
+        /// Resolves @p path against this registry's resources root. Relative paths are
+        /// taken from ResourcesRoot() only (never the process CWD). Absolute paths inside
+        /// the root converge to the same relative key. Returns an invalid address for
+        /// empty input or relative paths that escape the root.
+        [[nodiscard]] PrefabAddress ResolvePrefabAddress(const std::filesystem::path &path) const;
+
         /// Prefab JSON for @p path, read from disk on the first request and cached.
         /// Returns nullptr if the file cannot be read.
         [[nodiscard]] skr::Arc<const std::string> LoadPrefabJson(
             const std::filesystem::path &path);
+        /// As LoadPrefabJson for an already-resolved address; on failure @p error names the
+        /// reason (invalid address, missing file, or read error).
+        [[nodiscard]] skr::Arc<const std::string> TryLoadPrefabJson(const PrefabAddress &address,
+                                                                    std::string &error);
         /// Drops the cached prefab JSON for @p path so the next load reads the disk.
         void InvalidatePrefab(const std::filesystem::path &path);
         /// Cache key for @p path: its resources-relative path, or a normalized path outside it.
         [[nodiscard]] std::string PrefabCacheKey(const std::filesystem::path &path) const;
+        /// Logs a prefab failure with operation context (root, input, resolved file, key,
+        /// stage). Repeats for the same key, stage and catalog generation are suppressed.
+        void ReportPrefabFailure(std::string_view operation, const std::filesystem::path &path,
+                                 std::string_view stage, std::string_view detail);
         /// Read-only view of the prefab cache (diagnostics and tests).
         [[nodiscard]] const PrefabCache &Prefabs() const { return mPrefabCache; }
 
@@ -353,6 +376,8 @@ namespace FRIGGA_NAMESPACE
         std::filesystem::path mResourcesRoot = EngineResourcesRoot();
         std::uint64_t mCatalogGeneration     = 0;
         PrefabCache           mPrefabCache;
+        std::mutex mPrefabLogMutex;
+        std::unordered_set<std::string> mPrefabLogSeen;
 
         std::vector<ModelAsset> mModels;
         std::vector<TextureAsset> mTextures;

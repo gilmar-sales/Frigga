@@ -374,3 +374,228 @@ TEST_F(PrefabSpec, Instantiate_SharesNonDefaultMaterials)
     EXPECT_TRUE(mAssets->IsSharedMaterial(materialA));
     EXPECT_NE(materialA, mPrimitives->GetDefaultMaterial());
 }
+
+namespace
+{
+    constexpr std::string_view kProjectPrefab = R"({
+        "version": 9,
+        "entities": [
+            {
+                "name": "Prop",
+                "transform": {"position": [0.0, 1.0, 0.0], "scale": [1.0, 1.0, 1.0], "rotation": [1.0, 0.0, 0.0, 0.0]},
+                "mesh": {"primitive": "Cube"},
+                "material": {"default": true}
+            },
+            {
+                "name": "Weapon",
+                "childOf": 0,
+                "transform": {"position": [1.0, 2.0, 3.0], "scale": [1.0, 1.0, 1.0], "rotation": [1.0, 0.0, 0.0, 0.0]},
+                "mesh": {"primitive": "Cube"},
+                "material": {"default": true}
+            }
+        ]
+    })";
+
+    constexpr std::string_view kDecoyPrefab = R"({
+        "version": 9,
+        "entities": [
+            {
+                "name": "Decoy",
+                "transform": {"position": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0], "rotation": [1.0, 0.0, 0.0, 0.0]},
+                "mesh": {"primitive": "Cube"},
+                "material": {"default": true}
+            }
+        ]
+    })";
+
+    std::filesystem::path MakeProjectRoot(const std::string &name)
+    {
+        const auto root = std::filesystem::temp_directory_path() / name;
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root / "Prefabs");
+        return root;
+    }
+
+    void WriteText(const std::filesystem::path &file, std::string_view text)
+    {
+        std::filesystem::create_directories(file.parent_path());
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << text << '\n';
+    }
+
+    std::string NameOf(fr::Registry &registry, fr::Entity entity)
+    {
+        std::string name;
+        registry.TryGetComponents<fg::NameComponent>(
+            entity, [&](fg::NameComponent &component) { name = component.name; });
+        return name;
+    }
+} // namespace
+
+TEST_F(PrefabSpec, PrefabLoad_ColdRelativePathResolvesFromResourcesRoot)
+{
+    // Regression: a relative prefab path used to be read from the process CWD, so a cold
+    // cache failed while an earlier absolute load masked the bug by caching the JSON.
+    const auto root = MakeProjectRoot("frigga_prefab_cold_relative");
+    WriteText(root / "Prefabs" / "Prop.prefab", kProjectPrefab);
+    mAssets->SetResourcesRoot(root);
+
+    fr::Entity instance = fr::NullEntity;
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, "Prefabs/Prop.prefab", fr::NullEntity, instance));
+    ASSERT_NE(instance, fr::NullEntity);
+    EXPECT_EQ(NameOf(*mRegistry, instance), "Prop");
+    EXPECT_EQ(mRegistry->Children(instance).size(), 1u);
+
+    std::string source;
+    mRegistry->TryGetComponents<fg::PrefabComponent>(
+        instance, [&](fg::PrefabComponent &prefab) { source = prefab.source; });
+    EXPECT_EQ(source, "Prefabs/Prop.prefab");
+
+    std::filesystem::remove_all(root);
+}
+
+TEST_F(PrefabSpec, PrefabLoad_AbsoluteAndRelativeConvergeOnOneEntry)
+{
+    const auto root = MakeProjectRoot("frigga_prefab_converge");
+    const auto absolute = root / "Prefabs" / "Prop.prefab";
+    WriteText(absolute, kProjectPrefab);
+    mAssets->SetResourcesRoot(root);
+
+    fr::Entity first  = fr::NullEntity;
+    fr::Entity second = fr::NullEntity;
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, absolute, fr::NullEntity, first));
+    const auto loadsAfterFirst = mAssets->Prefabs().DiskLoadCount();
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, "Prefabs/Prop.prefab", fr::NullEntity, second));
+
+    EXPECT_EQ(mAssets->PrefabCacheKey(absolute), "Prefabs/Prop.prefab");
+    EXPECT_EQ(mAssets->Prefabs().DiskLoadCount(), loadsAfterFirst);
+    EXPECT_NE(first, second);
+
+    std::filesystem::remove_all(root);
+}
+
+TEST_F(PrefabSpec, PrefabLoad_RelativeNeverReadsProcessDirectory)
+{
+    // A same-named file in the process CWD must not be used for a root-relative path.
+    const std::filesystem::path decoyDir = "frigga_test_decoy_cwd";
+    WriteText(decoyDir / "Prop.prefab", kDecoyPrefab);
+    const auto root = MakeProjectRoot("frigga_prefab_decoy_root");
+    WriteText(root / decoyDir / "Prop.prefab", kProjectPrefab);
+    mAssets->SetResourcesRoot(root);
+
+    fr::Entity instance = fr::NullEntity;
+    const bool loaded = fg::Prefab::Load(*mAssets, *mScene, decoyDir / "Prop.prefab",
+                                         fr::NullEntity, instance);
+    std::filesystem::remove_all(decoyDir);
+    ASSERT_TRUE(loaded);
+    EXPECT_EQ(NameOf(*mRegistry, instance), "Prop");
+
+    std::filesystem::remove_all(root);
+}
+
+TEST_F(PrefabSpec, PrefabLoad_RejectsEscapeAndMissingAndResetsRoot)
+{
+    const auto root = MakeProjectRoot("frigga_prefab_reject");
+    mAssets->SetResourcesRoot(root);
+
+    fr::Entity out = mRegistry->CreateEntity(fg::NameComponent {.name = "Stale"},
+                                             fg::TransformComponent {});
+    mRegistry->ExecuteTasks();
+
+    EXPECT_FALSE(fg::Prefab::Load(*mAssets, *mScene, "../outside.prefab", fr::NullEntity, out));
+    EXPECT_EQ(out, fr::NullEntity);
+
+    out = mRegistry->CreateEntity(fg::NameComponent {.name = "Stale"}, fg::TransformComponent {});
+    mRegistry->ExecuteTasks();
+    EXPECT_FALSE(fg::Prefab::Load(*mAssets, *mScene, "Prefabs/Missing.prefab", fr::NullEntity, out));
+    EXPECT_EQ(out, fr::NullEntity);
+
+    out = mRegistry->CreateEntity(fg::NameComponent {.name = "Stale"}, fg::TransformComponent {});
+    mRegistry->ExecuteTasks();
+    EXPECT_FALSE(fg::Prefab::Load(*mAssets, *mScene, root / "Prefabs" / "Missing.prefab",
+                                  fr::NullEntity, out));
+    EXPECT_EQ(out, fr::NullEntity);
+
+    std::filesystem::remove_all(root);
+}
+
+TEST_F(PrefabSpec, PrefabLoad_MissingFileIsRetriedAfterCreation)
+{
+    const auto root = MakeProjectRoot("frigga_prefab_retry");
+    mAssets->SetResourcesRoot(root);
+
+    fr::Entity instance = fr::NullEntity;
+    EXPECT_FALSE(fg::Prefab::Load(*mAssets, *mScene, "Prefabs/Late.prefab", fr::NullEntity, instance));
+
+    WriteText(root / "Prefabs" / "Late.prefab", kProjectPrefab);
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, "Prefabs/Late.prefab", fr::NullEntity, instance));
+    EXPECT_EQ(NameOf(*mRegistry, instance), "Prop");
+
+    std::filesystem::remove_all(root);
+}
+
+TEST_F(PrefabSpec, PrefabSave_InvalidatesBothAddressForms)
+{
+    const auto root = MakeProjectRoot("frigga_prefab_save_invalidate");
+    mAssets->SetResourcesRoot(root);
+    const auto absolute = root / "Prefabs" / "Saved.prefab";
+
+    const auto first = mRegistry->CreateEntity(fg::NameComponent {.name = "Saved"},
+                                               fg::TransformComponent {});
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, first, absolute));
+
+    fr::Entity instance = fr::NullEntity;
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, "Prefabs/Saved.prefab", fr::NullEntity, instance));
+    EXPECT_EQ(NameOf(*mRegistry, instance), "Saved");
+
+    // Rewrite through the relative address; the absolute read must see the new JSON.
+    const auto second = mRegistry->CreateEntity(fg::NameComponent {.name = "Renamed"},
+                                                fg::TransformComponent {});
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, second, "Prefabs/Saved.prefab"));
+
+    fr::Entity reloaded = fr::NullEntity;
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, absolute, fr::NullEntity, reloaded));
+    EXPECT_EQ(NameOf(*mRegistry, reloaded), "Renamed");
+
+    std::filesystem::remove_all(root);
+}
+
+TEST_F(PrefabSpec, PrefabLoad_RootSwapKeepsSameKeyDistinctContent)
+{
+    const auto rootA = MakeProjectRoot("frigga_prefab_swap_a");
+    const auto rootB = MakeProjectRoot("frigga_prefab_swap_b");
+    WriteText(rootA / "Prefabs" / "Shared.prefab", kProjectPrefab);
+    WriteText(rootB / "Prefabs" / "Shared.prefab", kDecoyPrefab);
+
+    fr::Entity instance = fr::NullEntity;
+    mAssets->SetResourcesRoot(rootA);
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, "Prefabs/Shared.prefab", fr::NullEntity, instance));
+    EXPECT_EQ(NameOf(*mRegistry, instance), "Prop");
+
+    mAssets->SetResourcesRoot(rootB);
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, "Prefabs/Shared.prefab", fr::NullEntity, instance));
+    EXPECT_EQ(NameOf(*mRegistry, instance), "Decoy");
+
+    std::filesystem::remove_all(rootA);
+    std::filesystem::remove_all(rootB);
+}
+
+TEST(AssetRegistryResources, ResolvePrefabAddress_SplitsKeyAndFile)
+{
+    const auto root = std::filesystem::temp_directory_path() / "frigga_resolve_address";
+    auto assets     = skr::MakeArc<fg::AssetRegistry>(fg::AssetRegistry::Catalog);
+    assets->SetResourcesRoot(root);
+
+    const auto relative = assets->ResolvePrefabAddress("Prefabs/Prop.prefab");
+    EXPECT_TRUE(relative.Valid());
+    EXPECT_EQ(relative.key, "Prefabs/Prop.prefab");
+    EXPECT_EQ(relative.file, root / "Prefabs" / "Prop.prefab");
+
+    const auto absolute = assets->ResolvePrefabAddress(root / "Prefabs" / "Prop.prefab");
+    EXPECT_EQ(absolute.key, relative.key);
+
+    EXPECT_FALSE(assets->ResolvePrefabAddress("../escape.prefab").Valid());
+    EXPECT_FALSE(assets->ResolvePrefabAddress("").Valid());
+}

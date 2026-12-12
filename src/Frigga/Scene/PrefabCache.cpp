@@ -2,12 +2,21 @@
 
 #include <fstream>
 #include <iterator>
+#include <system_error>
 #include <utility>
 
 namespace FRIGGA_NAMESPACE
 {
     skr::Arc<const std::string> PrefabCache::GetOrLoad(const std::string &key,
                                                        const std::filesystem::path &path)
+    {
+        std::string ignored;
+        return GetOrLoad(key, path, ignored);
+    }
+
+    skr::Arc<const std::string> PrefabCache::GetOrLoad(const std::string &key,
+                                                       const std::filesystem::path &path,
+                                                       std::string &error)
     {
         {
             std::lock_guard lock(mMutex);
@@ -17,9 +26,17 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
+        std::error_code ec;
+        if(!std::filesystem::exists(path, ec))
+        {
+            error = "arquivo ausente";
+            return nullptr;
+        }
+
         std::ifstream file(path, std::ios::binary);
         if(!file)
         {
+            error = "erro de leitura ao abrir o arquivo";
             return nullptr;
         }
 
@@ -27,6 +44,7 @@ namespace FRIGGA_NAMESPACE
                                                 std::istreambuf_iterator<char>());
         if(!file.good() && !file.eof())
         {
+            error = "erro de leitura durante o carregamento";
             return nullptr;
         }
 
