@@ -6,6 +6,8 @@
 #include <Freyr/Core/SystemManager.hpp>
 
 #include <chrono>
+#include <cstdint>
+#include <string>
 #include <system_error>
 
 #ifdef _WIN32
@@ -321,6 +323,30 @@ namespace FRIGGA_NAMESPACE
         {
             mLastError = LastDlError();
             mLogger->LogError("Failed to load module {}: {}", staged.string(), mLastError);
+            removeStaged();
+            return false;
+        }
+
+        // Checked before any Freyr/Frigga type is touched: a module built against another SDK
+        // has different offsets, so running it would corrupt memory instead of failing cleanly.
+        using AbiFn   = std::uint32_t (*)();
+        auto *abiFn   = LookupSymbol(slot.handle, "fri_module_abi_version");
+        if(!abiFn)
+        {
+            mLastError = "Module has no ABI revision (built before ABI " +
+                         std::to_string(FRIGGA_MODULE_ABI_VERSION) + "); rebuild it against the current SDK";
+            mLogger->LogError("{} ({})", mLastError, absolute.string());
+            CloseLibrary(slot.handle);
+            removeStaged();
+            return false;
+        }
+        const auto moduleAbi = reinterpret_cast<AbiFn>(abiFn)();
+        if(moduleAbi != FRIGGA_MODULE_ABI_VERSION)
+        {
+            mLastError = "Module ABI " + std::to_string(moduleAbi) + " does not match the Editor ABI " +
+                         std::to_string(FRIGGA_MODULE_ABI_VERSION) + "; rebuild it against the current SDK";
+            mLogger->LogError("{} ({})", mLastError, absolute.string());
+            CloseLibrary(slot.handle);
             removeStaged();
             return false;
         }

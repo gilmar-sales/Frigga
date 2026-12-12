@@ -248,7 +248,7 @@ namespace FRIGGA_NAMESPACE
     {                                                                                              \
     }                                                                                              \
                                                                                                    \
-    extern "C" FRI_MODULE_API const FriModuleApi *fri_module_api(void)                             \
+    extern "C" FRI_MODULE_API uint32_t fri_module_abi_version(void)                                    {                                                                                                      return FRIGGA_MODULE_ABI_VERSION;                                                              }                                                                                                                                                                                                     extern "C" FRI_MODULE_API const FriModuleApi *fri_module_api(void)                             \
     {                                                                                              \
         static const FriModuleApi api {                                                            \
             .create    = fri_module_create,                                                        \
