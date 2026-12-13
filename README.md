@@ -1,5 +1,9 @@
 # Frigga
 
+<p align="center">
+  <img src="docs/branding/Frigga.svg" width="160" alt="Frigga logo">
+</p>
+
 Personal C++ game engine and ImGui editor built on [Freyr](https://github.com/gilmar-sales/Freyr) (ECS), [Freya](https://github.com/gilmar-sales/Freya) (Vulkan renderer / windowing), and [Jolt Physics](https://github.com/jrouwe/JoltPhysics).
 
 ![Frigga Editor — Gameplay workflow](docs/editor-gameplay.jpg)

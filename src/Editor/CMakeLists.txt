@@ -41,6 +41,12 @@ set_target_properties(Editor PROPERTIES
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 if (WIN32)
     set_target_properties(Editor PROPERTIES WIN32_EXECUTABLE "$<CONFIG:Release>")
+    # Executable icon (Explorer / taskbar). Generated rc uses an absolute path,
+    # same approach as cmake/FriggaSdk.cmake's version resource.
+    set(_editor_icon_rc "${CMAKE_CURRENT_BINARY_DIR}/EditorIcon.rc")
+    file(WRITE "${_editor_icon_rc}"
+            "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/Resources/Branding/Frigga.ico\"\n")
+    target_sources(Editor PRIVATE "${_editor_icon_rc}")
 endif ()
 
 target_compile_features(Editor PUBLIC cxx_std_26)
