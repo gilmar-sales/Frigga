@@ -508,6 +508,55 @@ TEST_F(SceneSerializerSpec, Deserialize_RejectsInvalidJson)
     ASSERT_FALSE(fg::SceneSerializer::Deserialize(*mScene, "{ not json"));
 }
 
+TEST_F(SceneSerializerSpec, Deserialize_SkipsStaleMeshSourceAndKeepsRestOfScene)
+{
+    // A stale model reference (submesh index that no longer exists) must drop only that mesh,
+    // not fail the whole scene.
+    constexpr std::string_view json = R"({
+  "version": 1,
+  "editorCamera": {"transform": {"position": [0,0,0], "scale": [1,1,1], "rotation": [1,0,0,0]},
+                   "fovDegrees": 55.0, "nearPlane": 0.05, "farPlane": 2000.0},
+  "entities": [
+    {"name": "Broken Body",
+     "transform": {"position": [0,0,0], "scale": [1,1,1], "rotation": [1,0,0,0]},
+     "mesh": {"source": "Models/Stale.glb", "index": 59},
+     "material": {"default": true}},
+    {"name": "Survivor",
+     "transform": {"position": [1,2,3], "scale": [1,1,1], "rotation": [1,0,0,0]},
+     "mesh": {"primitive": "Cube"},
+     "material": {"default": true}}
+  ]
+})";
+
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+
+    bool survivorHasMesh = false;
+    bool brokenHasMesh   = true;
+    bool brokenHasMat    = false;
+    bool foundSurvivor   = false;
+    mRegistry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &name) {
+        if(name.name == "Survivor")
+        {
+            foundSurvivor = true;
+            mRegistry->TryGetComponents<fg::MeshComponent>(
+                entity, [&](fg::MeshComponent &) { survivorHasMesh = true; });
+        }
+        else if(name.name == "Broken Body")
+        {
+            brokenHasMesh = false;
+            mRegistry->TryGetComponents<fg::MeshComponent>(
+                entity, [&](fg::MeshComponent &) { brokenHasMesh = true; });
+            mRegistry->TryGetComponents<fg::MaterialComponent>(
+                entity, [&](fg::MaterialComponent &) { brokenHasMat = true; });
+        }
+    });
+
+    EXPECT_TRUE(foundSurvivor);
+    EXPECT_TRUE(survivorHasMesh);
+    EXPECT_FALSE(brokenHasMesh);
+    EXPECT_TRUE(brokenHasMat);
+}
+
 TEST_F(SceneSerializerSpec, CaptureRestore_KeepsDisplayPathIntact)
 {
     const auto path =

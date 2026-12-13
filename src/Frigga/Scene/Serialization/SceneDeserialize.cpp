@@ -112,66 +112,62 @@ namespace FRIGGA_NAMESPACE
                 if(meshDto.source && !meshDto.source->empty())
                 {
                     const auto submesh = static_cast<std::uint32_t>(meshDto.index.value_or(0));
-                    if(!scene.mAssets ||
-                       !scene.mAssets->TryGetMeshId(*meshDto.source, submesh, meshId))
+                    if(scene.mAssets &&
+                       scene.mAssets->TryGetMeshId(*meshDto.source, submesh, meshId))
                     {
-                        scene.mLogger->LogError(
-                            "Failed to load mesh source '{}' (index {}) on entity '{}'",
-                            *meshDto.source, submesh, entityDto.name);
-                        return false;
+                        resolved = true;
                     }
-                    resolved = true;
+                    else
+                    {
+                        // Stale reference (e.g. model re-imported with fewer submeshes). Drop only
+                        // this mesh so the entity and the rest of the scene still load.
+                        scene.mLogger->LogWarning(
+                            "Skipping mesh '{}' (index {}) on entity '{}': not found in model",
+                            *meshDto.source, submesh, entityDto.name);
+                    }
                 }
                 else
                 {
                     const std::string primitiveName =
                         meshDto.primitive.value_or(std::string {"Cube"});
                     PrimitiveType primitive = PrimitiveType::Cube;
-                    if(!PrimitiveMeshFactory::TryParsePrimitive(primitiveName, primitive))
+                    if(PrimitiveMeshFactory::TryParsePrimitive(primitiveName, primitive))
                     {
-                        scene.mLogger->LogError("Unknown primitive '{}' on entity '{}'",
-                                                primitiveName, entityDto.name);
-                        return false;
+                        meshId   = primitives->GetMesh(primitive);
+                        resolved = true;
                     }
-                    meshId   = primitives->GetMesh(primitive);
-                    resolved = true;
+                    else
+                    {
+                        scene.mLogger->LogWarning(
+                            "Skipping mesh on entity '{}': unknown primitive '{}'", entityDto.name,
+                            primitiveName);
+                    }
                 }
 
-                if(!resolved)
+                if(resolved)
                 {
-                    scene.mLogger->LogError("Mesh on entity '{}' has neither primitive nor source",
-                                            entityDto.name);
-                    return false;
+                    mesh = MeshComponent {.meshId = meshId,
+                                          .castShadows = meshDto.castShadows.value_or(true)};
                 }
+            }
 
-                mesh = MeshComponent {.meshId = meshId,
-                                      .castShadows = meshDto.castShadows.value_or(true)};
-
-                if(entityDto.material)
+            // Material is independent of the mesh, so a dropped mesh keeps its material.
+            if(entityDto.material)
+            {
+                MaterialComponent parsed {};
+                if(MaterialFromDto(primitives, scene.mAssets, scene.mLogger, *entityDto.material,
+                                   parsed))
                 {
-                    MaterialComponent parsed {};
-                    if(!MaterialFromDto(primitives, scene.mAssets, scene.mLogger,
-                                        *entityDto.material, parsed))
-                    {
-                        return false;
-                    }
                     material = parsed;
                 }
                 else
                 {
-                    material =
-                        MaterialComponent {.materialId = primitives->GetDefaultMaterial()};
+                    scene.mLogger->LogWarning("Skipping material on entity '{}'", entityDto.name);
                 }
             }
-            else if(entityDto.material)
+            if(mesh && !material)
             {
-                MaterialComponent parsed {};
-                if(!MaterialFromDto(primitives, scene.mAssets, scene.mLogger, *entityDto.material,
-                                    parsed))
-                {
-                    return false;
-                }
-                material = parsed;
+                material = MaterialComponent {.materialId = primitives->GetDefaultMaterial()};
             }
 
             std::optional<CameraComponent> camera;

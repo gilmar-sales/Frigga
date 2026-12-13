@@ -111,6 +111,15 @@ namespace
         return name == "Modules" || name == "Shaders" || name == "ProjectTemplate";
     }
 
+    // Root folders built from the registry (not from disk). A same-named directory under
+    // Resources/ would otherwise add a second folder with the same name: duplicate ImGui IDs
+    // and only one of them reachable by name. Materials' library.json lives in that directory
+    // and is managed by the registry, so it is hidden along with it.
+    bool IsVirtualRootFolder(std::string_view name)
+    {
+        return name == "Primitives" || name == "Materials";
+    }
+
     bool IsStandardProjectFolder(std::string_view name)
     {
         return name == "Models" || name == "Textures" || name == "Prefabs" || name == "Fonts" ||
@@ -321,7 +330,7 @@ void ResourcesLayer::scanDirectory(const std::filesystem::path &absoluteDir,
         {
             continue;
         }
-        if(relativeDir.empty() && IsEngineOnlyFolder(name))
+        if(relativeDir.empty() && (IsEngineOnlyFolder(name) || IsVirtualRootFolder(name)))
         {
             continue;
         }
