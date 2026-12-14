@@ -9,7 +9,8 @@
 # libstdc++ / Itanium std instantiations stay in the module's own CRT.
 #
 # Expected -D: NM, OUT, LIB0..LIB7 (optional missing ok), FILTER0..FILTER7
-# (optional mangled-name regex; empty = include all symbols from that lib)
+# (optional mangled-name regex; empty = include all symbols from that lib),
+# EXCLUDE0..EXCLUDE7 (optional mangled-name regex removed after FILTER).
 
 if(NOT NM)
     set(NM nm)
@@ -20,6 +21,7 @@ endif()
 
 set(_libs "")
 set(_filters "")
+set(_excludes "")
 foreach(_i RANGE 0 7)
     if(DEFINED LIB${_i} AND EXISTS "${LIB${_i}}")
         list(APPEND _libs "${LIB${_i}}")
@@ -28,6 +30,11 @@ foreach(_i RANGE 0 7)
             list(APPEND _filters "${FILTER${_i}}")
         else()
             list(APPEND _filters "__ALL__")
+        endif()
+        if(DEFINED EXCLUDE${_i} AND NOT "${EXCLUDE${_i}}" STREQUAL "")
+            list(APPEND _excludes "${EXCLUDE${_i}}")
+        else()
+            list(APPEND _excludes "__NONE__")
         endif()
     endif()
 endforeach()
@@ -45,6 +52,7 @@ math(EXPR _lib_last "${_lib_count} - 1")
 foreach(_i RANGE 0 ${_lib_last})
     list(GET _libs ${_i} _lib)
     list(GET _filters ${_i} _filter)
+    list(GET _excludes ${_i} _exclude)
     execute_process(
         COMMAND "${NM}" -g --defined-only "${_lib}"
         OUTPUT_VARIABLE _nm
@@ -63,6 +71,9 @@ foreach(_i RANGE 0 ${_lib_last})
             continue()
         endif()
         if(NOT _filter STREQUAL "__ALL__" AND NOT _sym MATCHES "${_filter}")
+            continue()
+        endif()
+        if(NOT _exclude STREQUAL "__NONE__" AND _sym MATCHES "${_exclude}")
             continue()
         endif()
         if(_kind STREQUAL "T")
