@@ -413,6 +413,12 @@ function(frigga_add_module TARGET)
     add_library(${TARGET} SHARED ${ARGN})
     target_compile_features(${TARGET} PRIVATE cxx_std_26)
     target_compile_definitions(${TARGET} PRIVATE FRI_MODULE_EXPORTS)
+    if(MINGW)
+        # Same runtime linkage as the Editor host. Without it the module imports
+        # libstdc++-6.dll, which the Windows loader finds on PATH: a copy that lacks
+        # __cxa_thread_atexit (e.g. Git's ucrt64 runtime) makes LoadLibrary fail with 127.
+        target_link_options(${TARGET} PRIVATE -static-libgcc -static-libstdc++)
+    endif()
     # Modules do not link Frigga::frigga (Editor import lib only), so Freyr's
     # INTERFACE FREYR_PROFILING never reaches them — propagate explicitly or
     # FREYR_TRACE / WithLabel child scopes compile out as no-ops.

@@ -44,7 +44,33 @@ namespace FRIGGA_NAMESPACE
 
         std::string LastDlError()
         {
-            return "LoadLibrary/GetProcAddress failed";
+            // Read the code first: nothing below may call Win32 APIs that overwrite it.
+            const DWORD code = GetLastError();
+            if(code == 0)
+            {
+                return "LoadLibrary/GetProcAddress failed (no error code)";
+            }
+            char *text = nullptr;
+            const DWORD len =
+                FormatMessageA(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
+                                   FORMAT_MESSAGE_IGNORE_INSERTS,
+                               nullptr, code, 0, reinterpret_cast<LPSTR>(&text), 0, nullptr);
+            std::string message = "Win32 error " + std::to_string(code);
+            if(len != 0 && text != nullptr)
+            {
+                std::string system(text, len);
+                while(!system.empty() && (system.back() == '\n' || system.back() == '\r' ||
+                                          system.back() == ' ' || system.back() == '.'))
+                {
+                    system.pop_back();
+                }
+                message += ": " + system;
+            }
+            if(text != nullptr)
+            {
+                LocalFree(text);
+            }
+            return message;
         }
 #else
         void *OpenLibrary(const char *path)
