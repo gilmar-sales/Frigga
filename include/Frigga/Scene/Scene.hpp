@@ -151,7 +151,7 @@ namespace FRIGGA_NAMESPACE
 
         /// Main-window Freya renderer (seeded when Scene is warmed from the window scope).
         /// Safe for gameplay modules: Freyr constructs systems from a fresh scope each
-        /// Update, so injecting Scoped `fra::Renderer` / `FreyaOptions` / `Window` crashes.
+        /// Update, so injecting Scoped `fra::Renderer` / `WindowOptions` / `Window` crashes.
         [[nodiscard]] const skr::Arc<fra::Renderer> &GetRenderer() const
         {
             return mRenderer;
@@ -161,6 +161,20 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] const skr::Arc<fra::Window> &GetWindow() const
         {
             return mWindow;
+        }
+
+        /// Service scope of the main window (set when the application warms Scene). Use it for
+        /// Freya objects that record GPU work on the window's frame command pool, e.g.
+        /// fra::UiModelPreview. A Freyr system's own provider resolves Scoped Freya services
+        /// (CommandPool, WindowOptions) from a fresh scope whose command buffers are never begun.
+        [[nodiscard]] const skr::Arc<skr::ServiceProvider> &GetWindowServices() const
+        {
+            return mWindowServices;
+        }
+
+        void SetWindowServices(const skr::Arc<skr::ServiceProvider> &services)
+        {
+            mWindowServices = services;
         }
 
       private:
@@ -182,6 +196,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<fr::Registry> mEcsRegistry;
         skr::Arc<fra::Renderer> mRenderer;
         skr::Arc<fra::Window> mWindow;
+        skr::Arc<skr::ServiceProvider> mWindowServices;
         skr::Arc<skr::Logger<Scene>> mLogger;
         skr::Arc<PrimitiveMeshFactory> mPrimitives;
         skr::Arc<AssetRegistry> mAssets;

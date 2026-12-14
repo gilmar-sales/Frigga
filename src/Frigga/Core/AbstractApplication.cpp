@@ -28,7 +28,7 @@ namespace FRIGGA_NAMESPACE
 
     void AbstractApplication::createScope()
     {
-        // Freya 0.44+: Window / Renderer / EventManager / FreyaOptions are scoped
+        // Freya 0.44+: Window / Renderer / EventManager / WindowOptions are scoped
         // to the main window. Nested Frigga services must share that scope.
         mScope = GetMainScope();
 
@@ -44,7 +44,9 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        (void)sp->GetService<Scene>();
+        // Scene hands out the main-window scope so gameplay modules can build Freya objects
+        // that record on the frame's command pool (see Scene::GetWindowServices).
+        sp->GetService<Scene>()->SetWindowServices(sp);
         (void)sp->GetService<Input>();
         mAnimation     = sp->GetService<AnimationSystem>();
         mSceneRenderer = sp->GetService<SceneRenderer>();
