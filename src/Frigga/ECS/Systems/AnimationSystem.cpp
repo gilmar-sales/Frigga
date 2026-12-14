@@ -13,7 +13,7 @@
 #include <Freya/Asset/Pose.hpp>
 #include <Freya/Asset/Rig.hpp>
 #include <Freya/Core/Limits.hpp>
-#include <Freya/FreyaOptions.hpp>
+#include <Freya/WindowOptions.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -254,7 +254,7 @@ namespace FRIGGA_NAMESPACE
                                      const skr::Arc<AssetRegistry> &assets,
                                      const skr::Arc<Scene> &scene,
                                      const skr::Arc<SceneSimulationState> &simulation,
-                                     const skr::Arc<fra::FreyaOptions> &options,
+                                     const skr::Arc<fra::WindowOptions> &options,
                                      const skr::Arc<AnimationController> &controller,
                                      const skr::Arc<AnimationEventRouter> &eventRouter,
                                      const skr::Arc<skr::Logger<AnimationSystem>> &logger)

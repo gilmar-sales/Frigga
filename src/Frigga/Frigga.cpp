@@ -72,7 +72,7 @@ namespace FRIGGA_NAMESPACE
                     });
             })
             .WithExtension<fra::FreyaExtension>([](fra::FreyaExtension &freya) {
-                freya.WithOptions([](fra::FreyaOptionsBuilder &freyaOptionsBuilder) {
+                freya.WithOptions([](fra::EngineOptionsBuilder &freyaOptionsBuilder) {
                     freyaOptionsBuilder.SetTitle("Frigga Application")
                         .SetVSync(true)
                         .SetWidth(1280)

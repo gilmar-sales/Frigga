@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Freya/FreyaOptions.hpp>
+#include <Freya/WindowOptions.hpp>
 #include <Freya/Core/Renderer.hpp>
 
 #include "Editor/Preferences/EditorPreferences.hpp"

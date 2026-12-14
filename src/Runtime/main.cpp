@@ -158,7 +158,7 @@ int main(int argc, char **argv)
             })
             .WithExtension<fg::FriggaExtension>()
             .WithExtension<fra::FreyaExtension>([&](fra::FreyaExtension &freya) {
-                freya.WithOptions([&](fra::FreyaOptionsBuilder &builder) {
+                freya.WithOptions([&](fra::EngineOptionsBuilder &builder) {
                     fg::ApplyGraphicsConfig(builder, graphics);
                 });
             });

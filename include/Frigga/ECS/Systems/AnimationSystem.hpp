@@ -37,7 +37,7 @@ namespace FRIGGA_NAMESPACE
                         const skr::Arc<AssetRegistry> &assets,
                         const skr::Arc<Scene> &scene,
                         const skr::Arc<SceneSimulationState> &simulation,
-                        const skr::Arc<fra::FreyaOptions> &options,
+                        const skr::Arc<fra::WindowOptions> &options,
                         const skr::Arc<AnimationController> &controller,
                         const skr::Arc<AnimationEventRouter> &eventRouter,
                         const skr::Arc<skr::Logger<AnimationSystem>> &logger);
@@ -112,7 +112,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<AssetRegistry> mAssets;
         skr::Arc<Scene> mScene;
         skr::Arc<SceneSimulationState> mSimulation;
-        skr::Arc<fra::FreyaOptions> mOptions;
+        skr::Arc<fra::WindowOptions> mOptions;
         skr::Arc<AnimationController> mController;
         skr::Arc<AnimationEventRouter> mEventRouter;
 

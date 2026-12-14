@@ -543,12 +543,15 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void ApplyGraphicsConfig(fra::FreyaOptionsBuilder &builder, const GraphicsConfig &config)
+    void ApplyGraphicsConfig(fra::EngineOptionsBuilder &builder, const GraphicsConfig &config)
     {
         const auto deferredDebugView = static_cast<fra::DeferredDebugView>(
             std::clamp(config.deferredDebugView, 0, 11));
 
-        builder.SetWidth(config.width)
+        // Engine settings first: window setters return WindowOptionsBuilder&, which has no
+        // SetShaderRoot.
+        builder.SetShaderRoot(config.shaderRoot)
+            .SetWidth(config.width)
             .SetHeight(config.height)
             .SetFullscreen(config.fullscreen)
             .SetVSync(config.vSync)
@@ -566,7 +569,6 @@ namespace FRIGGA_NAMESPACE
                                   static_cast<float>(config.ambientColorB)),
                         static_cast<float>(config.ambientIntensity))
             .SetEnvironmentMapPath(config.environmentMapPath)
-            .SetShaderRoot(config.shaderRoot)
             .SetShadowQuality(QualityFromName<fra::ShadowQuality>(config.shadowQuality))
             .SetSsaoQuality(QualityFromName<fra::SsaoQuality>(config.ssaoQuality))
             .SetBloomQuality(QualityFromName<fra::BloomQuality>(config.bloomQuality))

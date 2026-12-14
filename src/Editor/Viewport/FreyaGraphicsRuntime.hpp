@@ -14,16 +14,17 @@ namespace editor
         bool rebuiltIbl       = false;
     };
 
+    /// shaderRoot is process-wide, so it lives in EngineOptions (not per window).
     GraphicsReloadResult ApplyShaderRoot(const skr::Arc<fra::Renderer> &renderer,
-                                         const skr::Arc<fra::FreyaOptions> &options,
+                                         const skr::Arc<fra::EngineOptions> &engineOptions,
                                          std::string shaderRoot);
 
     GraphicsReloadResult ApplyEnvironmentMap(const skr::Arc<skr::ServiceProvider> &services,
                                              const skr::Arc<fra::Renderer> &renderer,
-                                             const skr::Arc<fra::FreyaOptions> &options,
+                                             const skr::Arc<fra::WindowOptions> &options,
                                              std::string environmentMapPath);
 
     GraphicsReloadResult ApplyReverseZ(const skr::Arc<fra::Renderer> &renderer,
-                                       const skr::Arc<fra::FreyaOptions> &options, bool reverseZ);
+                                       const skr::Arc<fra::WindowOptions> &options, bool reverseZ);
 
 } // namespace editor

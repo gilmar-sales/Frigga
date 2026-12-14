@@ -2,7 +2,7 @@
 
 #include "Frigga/Graphics/GraphicsConfig.hpp"
 
-#include <Freya/Builders/FreyaOptionsBuilder.hpp>
+#include <Freya/Builders/EngineOptionsBuilder.hpp>
 
 #include <filesystem>
 #include <string>
@@ -29,6 +29,6 @@ namespace FRIGGA_NAMESPACE
     [[nodiscard]] std::string_view GraphicsQualityLabel(int quality);
 
     /// Applies project graphics settings to Freya before the device/window are built.
-    void ApplyGraphicsConfig(fra::FreyaOptionsBuilder &builder, const GraphicsConfig &config);
+    void ApplyGraphicsConfig(fra::EngineOptionsBuilder &builder, const GraphicsConfig &config);
 
 } // namespace FRIGGA_NAMESPACE

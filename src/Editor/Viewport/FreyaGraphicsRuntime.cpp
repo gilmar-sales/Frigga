@@ -17,21 +17,21 @@ namespace editor
     } // namespace
 
     GraphicsReloadResult ApplyShaderRoot(const skr::Arc<fra::Renderer> &renderer,
-                                         const skr::Arc<fra::FreyaOptions> &options,
+                                         const skr::Arc<fra::EngineOptions> &engineOptions,
                                          std::string shaderRoot)
     {
-        if(!renderer || !options)
+        if(!renderer || !engineOptions)
         {
             return {};
         }
 
-        options->shaderRoot = std::move(shaderRoot);
+        engineOptions->shaderRoot = std::move(shaderRoot);
         return FinishReload(renderer);
     }
 
     GraphicsReloadResult ApplyEnvironmentMap(const skr::Arc<skr::ServiceProvider> &services,
                                              const skr::Arc<fra::Renderer> &renderer,
-                                             const skr::Arc<fra::FreyaOptions> &options,
+                                             const skr::Arc<fra::WindowOptions> &options,
                                              std::string environmentMapPath)
     {
         GraphicsReloadResult result {};
@@ -49,7 +49,7 @@ namespace editor
     }
 
     GraphicsReloadResult ApplyReverseZ(const skr::Arc<fra::Renderer> &renderer,
-                                       const skr::Arc<fra::FreyaOptions> &options,
+                                       const skr::Arc<fra::WindowOptions> &options,
                                        const bool reverseZ)
     {
         if(!renderer || !options)

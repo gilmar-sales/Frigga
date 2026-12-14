@@ -179,7 +179,7 @@ void PreferencesLayer::applyPendingGraphics()
 
     if(mPendingGraphics.shaderRoot.has_value())
     {
-        (void)editor::ApplyShaderRoot(mRenderer, mFreyaOptions, std::move(*mPendingGraphics.shaderRoot));
+        (void)editor::ApplyShaderRoot(mRenderer, mEngineOptions, std::move(*mPendingGraphics.shaderRoot));
         mPendingGraphics.shaderRoot.reset();
     }
 
@@ -723,7 +723,7 @@ void PreferencesLayer::drawAdvancedTab()
 
         Row("Shader Root", Apply::Live,
             "Directory of compiled shaders. Changing it rebuilds the swapchain.",
-            ActivePath(pathNote, prefs.shaderRoot, mFreyaOptions->shaderRoot));
+            ActivePath(pathNote, prefs.shaderRoot, mEngineOptions->shaderRoot));
         char shaderRoot[512] {};
         std::strncpy(shaderRoot, prefs.shaderRoot.c_str(), sizeof(shaderRoot) - 1);
         if(ImGui::InputText("##ShaderRoot", shaderRoot, sizeof(shaderRoot)))

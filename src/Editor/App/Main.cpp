@@ -35,7 +35,7 @@
 
 namespace
 {
-    void ApplyGraphicsPreferences(fra::FreyaOptionsBuilder &builder,
+    void ApplyGraphicsPreferences(fra::EngineOptionsBuilder &builder,
                                   const GraphicsPreferences &graphics)
     {
         const auto clampQuality = [](int value) { return std::clamp(value, 0, 4); };
@@ -49,7 +49,12 @@ namespace
         const auto deferredDebugView = static_cast<fra::DeferredDebugView>(
             std::clamp(graphics.deferredDebugView, 0, kDeferredDebugViewMax));
 
-        builder.SetTitle(graphics.title)
+        // Engine settings first: window setters return WindowOptionsBuilder&, which has no
+        // SetShaderRoot.
+        builder.SetShaderRoot(graphics.shaderRoot)
+            .SetShaderSourceRoot(graphics.shaderSourceRoot)
+            .SetShaderHotReload(graphics.shaderHotReload)
+            .SetTitle(graphics.title)
             .SetWidth(graphics.width)
             .SetHeight(graphics.height)
             .SetFullscreen(graphics.fullscreen)
@@ -67,7 +72,6 @@ namespace
                                   static_cast<float>(graphics.ambientColorB)),
                         static_cast<float>(graphics.ambientIntensity))
             .SetEnvironmentMapPath(graphics.environmentMapPath)
-            .SetShaderRoot(graphics.shaderRoot)
             .SetShadowQuality(shadowQuality)
             .SetSsaoQuality(ssaoQuality)
             .SetBloomQuality(bloomQuality)
@@ -100,9 +104,7 @@ namespace
             .SetMeshLodStep(static_cast<float>(graphics.meshLodStep))
             .SetAnimBakeHz(static_cast<float>(graphics.animBakeHz))
             .SetGpuAnimClipCapacity(fg::kDefaultGpuAnimClipCapacity)
-            .SetGpuAnimBakeBytes(fg::kDefaultGpuAnimBakeBytes)
-            .SetShaderHotReload(graphics.shaderHotReload)
-            .SetShaderSourceRoot(graphics.shaderSourceRoot);
+            .SetGpuAnimBakeBytes(fg::kDefaultGpuAnimBakeBytes);
     }
 } // namespace
 
@@ -147,7 +149,7 @@ int main(int argc, char *argv[])
             })
             .WithExtension<fg::FriggaExtension>()
             .WithExtension<fra::FreyaExtension>([&](fra::FreyaExtension &freya) {
-                freya.WithOptions([&](fra::FreyaOptionsBuilder &builder) {
+                freya.WithOptions([&](fra::EngineOptionsBuilder &builder) {
                     ApplyGraphicsPreferences(builder, startupPreferences->graphics);
                 });
             })

@@ -84,7 +84,7 @@ namespace FRIGGA_NAMESPACE
                                const skr::Arc<fra::Window> &window,
                                const skr::Arc<fra::LightService> &lightService,
                                const skr::Arc<Scene> &scene, const skr::Arc<AssetRegistry> &assets,
-                               const skr::Arc<fra::FreyaOptions> &freyaOptions,
+                               const skr::Arc<fra::WindowOptions> &freyaOptions,
                                const skr::Arc<fra::TexturePool> &textures,
                                const skr::Arc<fra::PostProcessBuilder> &effectBuilder,
                                const skr::Arc<IPhysicsWorld> &physicsWorld,

@@ -17,7 +17,7 @@
 #include <Freya/Events/Keyboard.hpp>
 #include <Freya/Events/Mouse.hpp>
 #include <Freya/Events/Window.hpp>
-#include <Freya/FreyaOptions.hpp>
+#include <Freya/WindowOptions.hpp>
 
 #include <vulkan/vulkan.h>
 
@@ -158,7 +158,7 @@ namespace FRIGGA_NAMESPACE
         ImGui_ImplSDL3_InitForVulkan(sdlWindow);
 
         std::uint32_t imageCount = native.minImageCount;
-        if(const auto options = mServiceProvider->GetService<fra::FreyaOptions>())
+        if(const auto options = mServiceProvider->GetService<fra::WindowOptions>())
         {
             imageCount = std::max(imageCount, options->frameCount);
         }
