@@ -36,7 +36,9 @@ namespace FRIGGA_NAMESPACE
         /// Cache misses placed per frame between frames. Each may upload a whole clip.
         constexpr std::size_t kMaxGpuStreamsPerFrame = 4;
         constexpr auto kGpuPinRetryInterval          = std::chrono::seconds(1);
-        constexpr auto kGpuCacheReportInterval       = std::chrono::seconds(1);
+        // Counters are deltas, so a longer window loses no events; it only cuts log volume.
+        constexpr auto kGpuCacheReportInterval       = std::chrono::seconds(10);
+        constexpr auto kCacheWindowSeconds           = kGpuCacheReportInterval.count();
 
         [[nodiscard]] std::uint64_t ClipGpuKey(const std::string &modelSource,
                                                std::string_view clipName)
@@ -591,16 +593,27 @@ namespace FRIGGA_NAMESPACE
 
         // rejectedBusy and rejectedEvictionClosed are expected while frames are in
         // flight or staging is open, so they do not warn.
-        if(evicted + noHeader + pinned + noSpace + fragment + tooLarge + invalid == 0)
+        // Only evictions/pressure rejections are actionable: a steady noHeader rate is
+        // routine (clips still waiting for their header) and goes to Debug.
+        const auto actionable = evicted + pinned + noSpace + fragment + tooLarge + invalid;
+        if(actionable != 0)
         {
-            return;
+            mLogger->LogWarning("GPU anim cache (last {} s): evicted {}, rejected pinned {} "
+                                "noSpace {} fragmented {} tooLarge {} invalid {} noHeader {}; "
+                                "resident {}/{} clips, pool free {}/{} samples, largest run {}, "
+                                "queued misses {}",
+                                kCacheWindowSeconds, evicted, pinned, noSpace, fragment, tooLarge,
+                                invalid, noHeader, snap.residentClips, snap.maxClips,
+                                snap.sampleFree, snap.sampleCapacity, snap.largestFreeRun,
+                                mGpuMisses.Size());
         }
-        mLogger->LogWarning("GPU anim cache (last 1 s): evicted {}, rejected noHeader {} pinned {} "
-                            "noSpace {} fragmented {} tooLarge {} invalid {}; resident {}/{} clips, "
-                            "pool free {}/{} samples, largest run {}, queued misses {}",
-                            evicted, noHeader, pinned, noSpace, fragment, tooLarge, invalid,
-                            snap.residentClips, snap.maxClips, snap.sampleFree,
-                            snap.sampleCapacity, snap.largestFreeRun, mGpuMisses.Size());
+        else if(noHeader != 0)
+        {
+            mLogger->LogDebug("GPU anim cache (last {} s): rejected noHeader {}; resident {}/{} "
+                              "clips, queued misses {}",
+                              kCacheWindowSeconds, noHeader, snap.residentClips, snap.maxClips,
+                              mGpuMisses.Size());
+        }
     }
 
     void AnimationSystem::ServiceGpuStreaming()
