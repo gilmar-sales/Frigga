@@ -5,6 +5,37 @@
 
 include(FetchContent)
 
+# In a Debug build, CPU-heavy dependencies (physics, ECS, renderer, UI) run at -O0 and become
+# unusable for the editor. When this is ON, those dependencies are compiled with optimization
+# plus debug info (RelWithDebInfo-style flags) while Frigga itself stays at -O0 for debugging.
+# Assertions and debug CRT are unchanged. Single-config generators only (Ninja, Makefiles, MinGW).
+option(FRIGGA_OPTIMIZE_DEPS_IN_DEBUG "Build heavy dependencies with -O2 -g in Debug builds" ON)
+
+# Fetches a dependency; in Debug (when FRIGGA_OPTIMIZE_DEPS_IN_DEBUG is ON) the Debug flags are
+# overridden for the duration of the call only, so the dependency's subdirectory inherits them
+# and nothing after the call (Frigga, Editor, tests) is affected.
+macro(frigga_fetch_optimized name)
+    if (FRIGGA_OPTIMIZE_DEPS_IN_DEBUG AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set(_frigga_saved_cxx_debug "${CMAKE_CXX_FLAGS_DEBUG}")
+        set(_frigga_saved_c_debug "${CMAKE_C_FLAGS_DEBUG}")
+        if (MSVC)
+            # Keep /MDd and /Zi; /RTC1 is incompatible with optimization, so it is dropped.
+            set(CMAKE_CXX_FLAGS_DEBUG "/MDd /Zi /O2 /Ob1")
+            set(CMAKE_C_FLAGS_DEBUG "/MDd /Zi /O2 /Ob1")
+        else ()
+            set(CMAKE_CXX_FLAGS_DEBUG "-g -O2")
+            set(CMAKE_C_FLAGS_DEBUG "-g -O2")
+        endif ()
+        FetchContent_MakeAvailable(${name})
+        set(CMAKE_CXX_FLAGS_DEBUG "${_frigga_saved_cxx_debug}")
+        set(CMAKE_C_FLAGS_DEBUG "${_frigga_saved_c_debug}")
+        unset(_frigga_saved_cxx_debug)
+        unset(_frigga_saved_c_debug)
+    else ()
+        FetchContent_MakeAvailable(${name})
+    endif ()
+endmacro()
+
 set(CMAKE_DEBUG_POSTFIX "" CACHE STRING "Frigga SDK uses unprefixed library names" FORCE)
 set(ASSIMP_INJECT_DEBUG_POSTFIX OFF CACHE BOOL "" FORCE)
 
@@ -32,7 +63,7 @@ FetchContent_Declare(
         GIT_SHALLOW TRUE
 )
 set(FREYR_PROFILING ON CACHE BOOL "Enables Freyr Perfetto profiling" FORCE)
-FetchContent_MakeAvailable(freyr)
+frigga_fetch_optimized(freyr)
 
 FetchContent_Declare(
         freya
@@ -41,7 +72,7 @@ FetchContent_Declare(
         GIT_SHALLOW TRUE
 )
 
-FetchContent_MakeAvailable(freya)
+frigga_fetch_optimized(freya)
 
 FetchContent_Declare(
         imgui
@@ -49,7 +80,7 @@ FetchContent_Declare(
         GIT_TAG "docking"
         GIT_SHALLOW TRUE
 )
-FetchContent_MakeAvailable(imgui)
+frigga_fetch_optimized(imgui)
 
 set(IMGUIZMO_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
 # NOTE: ImGuizmo has no version tags upstream; pinned to rolling master on purpose.
@@ -60,7 +91,7 @@ FetchContent_Declare(
         GIT_TAG "master"
         GIT_SHALLOW TRUE
 )
-FetchContent_MakeAvailable(imguizmo)
+frigga_fetch_optimized(imguizmo)
 target_link_libraries(imguizmo PUBLIC imgui::imgui)
 
 # Jolt must keep exceptions/RTTI on so it matches Frigga's toolchain.
@@ -82,7 +113,7 @@ FetchContent_Declare(
         SOURCE_SUBDIR "Build"
         GIT_SHALLOW TRUE
 )
-FetchContent_MakeAvailable(JoltPhysics)
+frigga_fetch_optimized(JoltPhysics)
 
 FetchContent_Declare(
         miniaudio
