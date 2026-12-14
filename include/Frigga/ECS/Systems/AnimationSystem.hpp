@@ -2,6 +2,7 @@
 
 #include "Frigga/Animation/AnimationController.hpp"
 #include "Frigga/Animation/AnimationEventRouter.hpp"
+#include "Frigga/Animation/GpuClipStreamQueue.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/Scene.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
@@ -10,11 +11,13 @@
 #include <Freya/Asset/BakedAnimation.hpp>
 #include <Freya/Asset/GpuAnimation.hpp>
 #include <Freya/Asset/AnimationClip.hpp>
+#include <Freya/Debug/GpuAnimDebug.hpp>
 #include <Freyr/Concurrency/UnboundedMPMCQueue.hpp>
 #include <Freyr/Freyr.hpp>
 #include <glm/glm.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -36,7 +39,8 @@ namespace FRIGGA_NAMESPACE
                         const skr::Arc<SceneSimulationState> &simulation,
                         const skr::Arc<fra::FreyaOptions> &options,
                         const skr::Arc<AnimationController> &controller,
-                        const skr::Arc<AnimationEventRouter> &eventRouter);
+                        const skr::Arc<AnimationEventRouter> &eventRouter,
+                        const skr::Arc<skr::Logger<AnimationSystem>> &logger);
 
         ~AnimationSystem() override = default;
 
@@ -47,6 +51,12 @@ namespace FRIGGA_NAMESPACE
 
         /// Commits GPU playback and dispatches clip events after frame workers finish.
         void CommitGpuAnimationFrame();
+
+        /// Runs between frames, before the GPU upload staging opens: pins the
+        /// clips of loaded models, uploads queued cache misses (may evict unpinned
+        /// LRU clips), and logs cache pressure once per second. Call from the
+        /// application loop before BeginFrame.
+        void ServiceGpuStreaming();
 
       private:
         /// Must be nothrow move-constructible for rigtorp::UnboundedMPMCQueue.
@@ -84,8 +94,15 @@ namespace FRIGGA_NAMESPACE
 
         void ensureStableBoneOffset(AnimatorComponent &animator, const ModelAsset &model);
 
-        /// Pin loaded model clips + skeleton atlas slabs (Ensure*Resident; multi-rig).
+        /// Pins the clips and skeleton of every loaded model. A model is complete
+        /// once all of them are pinned; incomplete models retry once per second.
         void pinGpuClipsForLoadedModels(fra::GpuAnimationSystem &gpu);
+        /// Pins one model's clips and skeleton. Returns true when nothing was left out.
+        [[nodiscard]] bool pinModelClips(fra::GpuAnimationSystem &gpu, const ModelAsset &model);
+        /// Places up to a few queued cache misses, with eviction allowed.
+        void streamQueuedGpuClips(fra::GpuAnimationSystem &gpu);
+        /// Captures GpuAnimDebugSnapshot at most once per second and logs pressure.
+        void reportGpuCache(fra::GpuAnimationSystem &gpu);
 
         void enqueueEvents(fr::Entity entity,
                            std::vector<fra::FiredAnimationEvent> &&events);
@@ -99,8 +116,19 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<AnimationController> mController;
         skr::Arc<AnimationEventRouter> mEventRouter;
 
+        skr::Arc<skr::Logger<AnimationSystem>> mLogger;
+
         std::atomic<std::uint32_t> mNextBoneOffset {0};
+        /// Models whose clips and skeleton are all pinned.
         std::unordered_set<std::string> mGpuPinnedModels;
+        /// Incomplete models, with the earliest time the next pin attempt may run.
+        std::unordered_map<std::string, std::chrono::steady_clock::time_point> mGpuPinRetryAt;
+        /// Clips already reported as larger than the sample pool (main thread only).
+        std::unordered_set<std::string> mGpuOversizeReported;
+        /// Cache misses from workers, drained between frames by ServiceGpuStreaming.
+        GpuClipStreamQueue mGpuMisses;
+        std::chrono::steady_clock::time_point mNextCacheReport {};
+        fra::GpuAnimCacheCounters mPrevCacheCounters {};
         std::atomic<bool> mAnyGpuInstance {false};
 
         /// Exact clip-name index per model (mutable: resolveClip is const and runs

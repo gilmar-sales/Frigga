@@ -178,6 +178,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             hoisted.lodAccum     = 0.f;
             hoisted.lodTier      = 0;
             hoisted.clipTimePrev = 0.f;
+            hoisted.gpuSkinned   = false;
 
             if(!registry.HasComponent<TransformComponent>(parent))
             {

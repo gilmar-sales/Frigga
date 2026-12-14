@@ -63,6 +63,10 @@ namespace FRIGGA_NAMESPACE
         std::uint8_t lodTier = 0;
         /// Previous clip time for event edge detection (runtime).
         float clipTimePrev = 0.f;
+        /// Set by AnimationSystem::Update: this frame's pose is packed for
+        /// GpuAnimPass in PostUpdate. False means the CPU skin was uploaded
+        /// (CPU path, or a GPU clip was not resident yet). Runtime only.
+        bool gpuSkinned = false;
     };
 
 } // namespace FRIGGA_NAMESPACE

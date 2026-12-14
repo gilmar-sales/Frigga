@@ -25,6 +25,7 @@
 #include "Workflows/GamePlayWorkflow.hpp"
 #include "Workflows/ShadingWorkflow.hpp"
 
+#include <Frigga/Animation/GpuAnimBudget.hpp>
 #include <Frigga/Diagnostics/RuntimeDiagnostics.hpp>
 #include <Frigga/Frigga.hpp>
 
@@ -98,6 +99,8 @@ namespace
             .SetMeshLodPixelRef(static_cast<float>(graphics.meshLodPixelRef))
             .SetMeshLodStep(static_cast<float>(graphics.meshLodStep))
             .SetAnimBakeHz(static_cast<float>(graphics.animBakeHz))
+            .SetGpuAnimClipCapacity(fg::kDefaultGpuAnimClipCapacity)
+            .SetGpuAnimBakeBytes(fg::kDefaultGpuAnimBakeBytes)
             .SetShaderHotReload(graphics.shaderHotReload)
             .SetShaderSourceRoot(graphics.shaderSourceRoot);
     }

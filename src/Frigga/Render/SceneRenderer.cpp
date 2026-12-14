@@ -225,13 +225,18 @@ namespace FRIGGA_NAMESPACE
     void SceneRenderer::applyCameraPose(const glm::vec3 &position, const glm::quat &rotation,
                                        float fovDegrees, float nearPlane, float farPlane)
     {
-        // Freya/OpenGL convention: camera looks along local -Z.
-        const glm::vec3 forward = glm::normalize(rotation * glm::vec3(0.0f, 0.0f, -1.0f));
-        const glm::vec3 up      = glm::normalize(rotation * glm::vec3(0.0f, 1.0f, 0.0f));
-        if(glm::dot(forward, forward) < 1e-6f || glm::dot(up, up) < 1e-6f)
-        {
-            return;
-        }
+        // Freya/OpenGL convention: camera looks along local -Z. UpdateCamera must
+        // run every frame (the camera header is read by the GPU), so a degenerate
+        // or non-finite rotation falls back to the default basis instead of skipping.
+        const glm::vec3 rawForward = rotation * glm::vec3(0.0f, 0.0f, -1.0f);
+        const glm::vec3 rawUp      = rotation * glm::vec3(0.0f, 1.0f, 0.0f);
+        const float forwardLen2    = glm::dot(rawForward, rawForward);
+        const float upLen2         = glm::dot(rawUp, rawUp);
+        // NaN fails both comparisons, so it takes the fallback too.
+        const bool usable = forwardLen2 >= 1e-6f && forwardLen2 < 1e12f && upLen2 >= 1e-6f &&
+                            upLen2 < 1e12f;
+        const glm::vec3 forward = usable ? glm::normalize(rawForward) : glm::vec3(0.0f, 0.0f, -1.0f);
+        const glm::vec3 up      = usable ? glm::normalize(rawUp) : glm::vec3(0.0f, 1.0f, 0.0f);
 
         const float safeNear = std::max(nearPlane, 1.0e-3f);
         const float safeFar  = std::max(farPlane, safeNear + 1.0e-2f);
@@ -310,6 +315,15 @@ namespace FRIGGA_NAMESPACE
                                                              CameraComponent &camera) {
                 applyCamera(world, camera);
             });
+        }
+
+        // No camera entity at all: still write the header from the editor camera so
+        // shaders that read it never see an uninitialised frame.
+        if(!updated)
+        {
+            const auto &editorCamera = mScene->GetEditorCamera();
+            applyCameraPose(editorCamera.transform.position, editorCamera.transform.rotation,
+                            editorCamera.fovDegrees, editorCamera.nearPlane, editorCamera.farPlane);
         }
     }
 

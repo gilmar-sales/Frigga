@@ -2,6 +2,7 @@
 
 #include <Frigga/Animation/AnimationController.hpp>
 #include <Frigga/Animation/AnimationEventRouter.hpp>
+#include <Frigga/Animation/GpuAnimBudget.hpp>
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/PrimitiveMeshFactory.hpp>
 #include <Frigga/Audio/AudioController.hpp>
@@ -76,7 +77,9 @@ namespace FRIGGA_NAMESPACE
                         .SetVSync(true)
                         .SetWidth(1280)
                         .SetHeight(720)
-                        .SetAnimationQuality(fra::AnimationQuality::High);
+                        .SetAnimationQuality(fra::AnimationQuality::High)
+                        .SetGpuAnimClipCapacity(kDefaultGpuAnimClipCapacity)
+                        .SetGpuAnimBakeBytes(kDefaultGpuAnimBakeBytes);
                 });
             });
     }

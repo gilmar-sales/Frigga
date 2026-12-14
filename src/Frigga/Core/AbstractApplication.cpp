@@ -67,6 +67,14 @@ namespace FRIGGA_NAMESPACE
 
     void AbstractApplication::Update()
     {
+        // Between frames: the previous frame is submitted and GPU anim upload staging
+        // is closed, so the clip cache may evict unpinned clips here (see
+        // AnimationSystem::ServiceGpuStreaming). Must stay before BeginFrame.
+        if(mAnimation)
+        {
+            mAnimation->ServiceGpuStreaming();
+        }
+
         auto layerStack = mScope->GetServiceProvider()->GetService<LayerStack>();
 
         for(const auto &layer : *layerStack)
