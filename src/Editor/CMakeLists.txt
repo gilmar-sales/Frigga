@@ -84,10 +84,10 @@ if (WIN32 AND CMAKE_NM)
     set(_module_exports "${CMAKE_BINARY_DIR}/frigga_module_exports.def")
     # Screen UI + façade APIs modules call on the host Renderer / TexturePool.
     set(_freya_module_filter
-            "_ZN3fra9UiContext|_ZNK3fra9UiContext|_ZN3fra8Renderer12GetUiContext|_ZN3fra8Renderer9GetUiDraw|_ZN3fra8Renderer16GetBillboardDraw|3fra10SplineRope|_ZN3fra16RendererAdvanced16GetViewportImage|_ZNK3fra6Window8GetWidth|_ZNK3fra6Window9GetHeight|_ZN3fra8Renderer(15AddModelPreview|18RemoveModelPreview)|_ZN3fra(20MakeDirectionalLight|14MakePointLight|13MakeSpotLight|13MakeAreaLight)|_Z(TV|TI|TS)?NK?3fra(11TexturePool|6UiDraw|14UiModelPreview|5Scene|12LightService)")
+            "_ZN3fra9UiContext|_ZNK3fra9UiContext|_ZN3fra8Renderer12GetUiContext|_ZN3fra8Renderer9GetUiDraw|_ZN3fra8Renderer16GetBillboardDraw|3fra10SplineRope|_ZN3fra16RendererAdvanced16GetViewportImage|_ZNK3fra6Window8GetWidth|_ZNK3fra6Window9GetHeight|_ZN3fra8Renderer(15AddModelPreview|18RemoveModelPreview)|_ZN3fra(20MakeDirectionalLight|14MakePointLight|13MakeSpotLight|13MakeAreaLight)|_Z(TV|TI|TS)?NK?3fra(11TexturePool|6UiDraw|14UiModelPreview|5Scene|12LightService)|3fra13BillboardDraw")
     # Public API only: drop Impl internals and private helpers of the same classes.
     set(_freya_module_exclude
-            "4Impl|pushUnlocked|pushImageUnlocked|applyLightUpdate|enqueueOrApplyUpdate|mutateLight|markContentDirty|markTopologyDirty")
+            "4Impl|pushUnlocked|pushConnectedUnlocked|pushImageUnlocked|applyLightUpdate|enqueueOrApplyUpdate|mutateLight|markContentDirty|markTopologyDirty")
     add_custom_command(
             OUTPUT "${_module_exports}"
             COMMAND ${CMAKE_COMMAND}
