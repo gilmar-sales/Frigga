@@ -40,10 +40,14 @@ class EditorLayer: public fg::Layer
         None,
         Fly,
         Orbit,
+        ViewGizmo,
         Pan
     };
 
     void drawToolbar();
+    void drawTransformTools(ImVec2 origin, float size);
+    void drawOverlaySettings();
+    void drawViewGizmo(ImVec2 center, bool hovered);
     void drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bool allowManipulate);
     void handleNavigation();
     void handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize);
@@ -83,6 +87,7 @@ class EditorLayer: public fg::Layer
     ImGuizmo::OPERATION mOperation = ImGuizmo::TRANSLATE;
     ImGuizmo::MODE mMode           = ImGuizmo::LOCAL;
     bool mDrawGrid                 = true;
+    bool mHighlightCollider        = true;
 
     NavMode mNavMode           = NavMode::None;
     glm::vec3 mOrbitPivot {0.0f, 0.0f, 0.0f};

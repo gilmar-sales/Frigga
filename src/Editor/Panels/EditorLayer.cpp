@@ -5,6 +5,7 @@
 #include "Editor/Viewport/EditorViewportHost.hpp"
 #include "Editor/Theme/UiScale.hpp"
 #include "Editor/Viewport/ViewportDpi.hpp"
+#include "Editor/Viewport/ViewAxes.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
@@ -162,6 +163,36 @@ void EditorLayer::onGuiEnd()
         {
             mViewport.present(mLayoutAvail);
             mViewportHovered = ImGui::IsItemHovered();
+            const float radius = EditorUiScale::S(54);
+            const float inset  = radius + EditorUiScale::S(8);
+            const ImVec2 center{mLayoutImageMin.x + mLayoutAvail.x - inset,
+                                mLayoutImageMin.y + inset};
+            const ImVec2 mouse = ImGui::GetMousePos();
+            const float margin = EditorUiScale::S(10);
+            const ImVec2 tools{mLayoutImageMin.x + margin, mLayoutImageMin.y + margin};
+            const float size = std::min(EditorUiScale::S(40), (mLayoutAvail.y - 2 * margin) / 3);
+            const bool visible = !mScene->IsUsingPreviewCamera() && mLayoutAvail.y >= 2 * inset &&
+                                 mLayoutAvail.x >= 2 * inset + size + margin;
+            const bool showTools =
+                size >= EditorUiScale::S(22) && mLayoutAvail.x >= size + 2 * margin;
+            const bool overTools = showTools && ImGui::IsMouseHoveringRect(
+                                                    tools, {tools.x + size, tools.y + 3 * size});
+            mViewportHovered &= !overTools;
+            const bool inside = std::hypot(mouse.x - center.x, mouse.y - center.y) <= radius;
+            bool hovered = false;
+            if(visible && (mNavMode == NavMode::ViewGizmo ||
+                           (inside && mViewportHovered && mNavMode == NavMode::None &&
+                            !ImGuizmo::IsUsing())))
+            {
+                ImGui::SetCursorScreenPos({center.x - radius, center.y - radius});
+                ImGui::InvisibleButton("##ViewGizmo", {2 * radius, 2 * radius});
+                hovered = inside && ImGui::IsItemHovered();
+                if(ImGui::IsItemActivated())
+                {
+                    mNavMode = NavMode::ViewGizmo;
+                    syncOrbitPivot(mScene->GetEditorCamera().transform);
+                }
+            }
             handleNavigation();
 
             glm::mat4 view;
@@ -170,7 +201,8 @@ void EditorLayer::onGuiEnd()
 
             const bool navigating = mNavMode != NavMode::None;
             ImGuizmo::Enable(!navigating);
-            drawGizmos(mLayoutImageMin, mLayoutAvail, !navigating);
+            const bool toolClick = overTools && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+            drawGizmos(mLayoutImageMin, mLayoutAvail, !navigating && !toolClick);
             if(hasCamera)
             {
                 const fr::Entity selected = mSelection->HasSelection() ? mSelection->Get()
@@ -186,10 +218,25 @@ void EditorLayer::onGuiEnd()
                 {
                     fg::ColliderDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, mPrimitives,
                                                 view, projection, mLayoutImageMin, mLayoutAvail,
-                                                selected, {}, false, mUserComponents);
+                                                mHighlightCollider ? selected
+                                                                   : SelectionContext::Invalid,
+                                                {}, false, mUserComponents);
                 }
             }
             handlePicking(mLayoutImageMin, mLayoutAvail);
+            if(showTools)
+            {
+                drawTransformTools(tools, size);
+            }
+            if(visible)
+            {
+                drawViewGizmo(center, hovered);
+            }
+            if(mNavMode == NavMode::ViewGizmo &&
+               (!visible || !ImGui::IsMouseDown(ImGuiMouseButton_Left)))
+            {
+                mNavMode = NavMode::None;
+            }
         }
         else
         {
@@ -227,94 +274,165 @@ void EditorLayer::onGuiEnd()
 
 void EditorLayer::drawToolbar()
 {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, EditorUiScale::V(8.0f, 6.0f));
-    ImGui::SetCursorPos(
-        ImVec2(EditorUiScale::S(8.0f), ImGui::GetCursorPosY() + EditorUiScale::S(6.0f)));
-
+    const float pad = EditorUiScale::S(8);
+    ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + EditorUiScale::S(5)});
     if(ImGui::Button(ICON_BTSP_PLAY " Play"))
     {
         mSimulation->Play();
     }
-    if(ImGui::IsItemHovered())
-    {
-        ImGui::SetTooltip("Play simulation (Ctrl+P)");
-    }
+    ImGui::SetItemTooltip("Play simulation (Ctrl+P)");
 
     ImGui::SameLine();
-    bool showColliders = mSimulation->GetShowColliders();
-    if(ImGui::Checkbox(ICON_BTSP_BOUNDINGBOX " Colliders", &showColliders))
+    const char *settings = ICON_BTSP_LAYERS "  " ICON_BTSP_CHEVRONDOWN "##Overlays";
+    const float width =
+        ImGui::CalcTextSize(settings, nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x;
+    const float right     = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width - pad;
+    const float modeWidth = ImGui::CalcTextSize("World").x + ImGui::GetFrameHeight() + 2 * pad;
+    if(ImGui::GetCursorPosX() + modeWidth < right)
     {
-        mSimulation->SetShowColliders(showColliders);
+        ImGui::BeginDisabled(mOperation == ImGuizmo::SCALE);
+        ImGui::SetNextItemWidth(modeWidth);
+        if(ImGui::BeginCombo("##TransformSpace", mMode == ImGuizmo::LOCAL ? "Local" : "World"))
+        {
+            if(ImGui::Selectable("Local", mMode == ImGuizmo::LOCAL)) mMode = ImGuizmo::LOCAL;
+            if(ImGui::Selectable("World", mMode == ImGuizmo::WORLD)) mMode = ImGuizmo::WORLD;
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
     }
-
-    ImGui::SameLine();
-    bool profileOnPlay = mSimulation->GetProfileOnPlay();
-    ImGui::BeginDisabled(mSimulation->IsPlaying());
-    if(ImGui::Checkbox(ICON_BTSP_ACTIVITY " Profile", &profileOnPlay))
-    {
-        mSimulation->SetProfileOnPlay(profileOnPlay);
-    }
-    ImGui::EndDisabled();
-    if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    {
-        ImGui::SetTooltip(mSimulation->IsProfiling()
-                              ? "Freyr Perfetto trace recording (ends on Stop)"
-                              : "Record a Freyr Perfetto trace for the next Play session");
-    }
-
-    ImGui::SameLine();
-    ImGui::Spacing();
-    ImGui::SameLine();
     if constexpr(EditorViewportHost::kDebugClaims)
     {
-        const ImVec2 fb  = EditorViewport::FramebufferScale();
-        const auto   img = fra::Advanced(*mRenderer).GetViewportImage();
+        const ImVec2 fb = EditorViewport::FramebufferScale();
+        const auto img  = fra::Advanced(*mRenderer).GetViewportImage();
         ImGui::TextDisabled("claim %ux%u  img %ux%u  fb %.2f", mPendingWidth, mPendingHeight,
                             img.valid ? img.width : 0u, img.valid ? img.height : 0u, fb.x);
-    }
-
-    ImGui::SameLine();
-    ImGui::Spacing();
-    ImGui::SameLine();
-
-    if(ImGui::RadioButton("Translate (W)", mOperation == ImGuizmo::TRANSLATE))
-    {
-        mOperation = ImGuizmo::TRANSLATE;
-    }
-    ImGui::SameLine();
-    if(ImGui::RadioButton("Rotate (E)", mOperation == ImGuizmo::ROTATE))
-    {
-        mOperation = ImGuizmo::ROTATE;
-    }
-    ImGui::SameLine();
-    if(ImGui::RadioButton("Scale (R)", mOperation == ImGuizmo::SCALE))
-    {
-        mOperation = ImGuizmo::SCALE;
-    }
-
-    if(mOperation != ImGuizmo::SCALE)
-    {
         ImGui::SameLine();
-        ImGui::Spacing();
-        ImGui::SameLine();
-        if(ImGui::RadioButton("Local", mMode == ImGuizmo::LOCAL))
+    }
+
+    ImGui::SetCursorPosX(std::max(right, ImGui::GetCursorPosX()));
+    if(ImGui::Button(settings)) ImGui::OpenPopup("ViewportSettings");
+    ImGui::SetItemTooltip("Viewport overlays and profiling");
+    drawOverlaySettings();
+    ImGui::Dummy(EditorUiScale::V(0, 2));
+}
+
+void EditorLayer::drawOverlaySettings()
+{
+    const auto anchor = ImGui::GetItemRectMax();
+    ImGui::SetNextWindowPos({anchor.x, anchor.y + EditorUiScale::S(5)}, ImGuiCond_Appearing,
+                            {1, 0});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, EditorUiScale::V(14, 12));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, EditorUiScale::V(10, 8));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, EditorUiScale::S(6));
+    if(ImGui::BeginPopup("ViewportSettings"))
+    {
+        ImGui::TextDisabled("Viewport Overlays");
+        ImGui::Checkbox("Floor grid", &mDrawGrid);
+
+        ImGui::SeparatorText(ICON_BTSP_BOUNDINGBOX " Colliders");
+        bool colliders = mSimulation->GetShowColliders();
+        if(ImGui::Checkbox("Show colliders", &colliders)) mSimulation->SetShowColliders(colliders);
+        ImGui::SetItemTooltip("Toggle collider outlines (Ctrl+Shift+C)");
+        ImGui::BeginDisabled(!colliders);
+        ImGui::Checkbox("Highlight selected collider", &mHighlightCollider);
+        ImGui::EndDisabled();
+
+        ImGui::SeparatorText(ICON_BTSP_ACTIVITY " Profiling");
+        bool profile = mSimulation->GetProfileOnPlay();
+        if(ImGui::Checkbox("Profile on Play", &profile)) mSimulation->SetProfileOnPlay(profile);
+        ImGui::TextDisabled("Record a Perfetto trace until Stop.");
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(3);
+}
+
+void EditorLayer::drawTransformTools(ImVec2 origin, float size)
+{
+    struct Tool
+    {
+        ImGuizmo::OPERATION operation;
+        const char *name;
+        const char *description;
+        const char *shortcut;
+    };
+    constexpr Tool tools[] = {
+        {ImGuizmo::TRANSLATE, "Move",   "Move selected items.",   "W"},
+        {ImGuizmo::ROTATE,    "Rotate", "Rotate selected items.", "E"},
+        {ImGuizmo::SCALE,     "Scale",  "Resize selected items.", "R"},
+    };
+    auto *draw           = ImGui::GetWindowDrawList();
+    const float rounding = size * 0.12f;
+    draw->AddRectFilled(origin, {origin.x + size, origin.y + 3 * size}, IM_COL32(36, 37, 40, 248),
+                        rounding);
+    for(int i = 0; i < 3; ++i)
+    {
+        const auto &tool = tools[i];
+        const ImVec2 top{origin.x, origin.y + i * size};
+        ImGui::SetCursorScreenPos(top);
+        if(ImGui::InvisibleButton(tool.name, {size, size})) mOperation = tool.operation;
+        const bool active = mOperation == tool.operation;
+        if(active || ImGui::IsItemHovered())
         {
-            mMode = ImGuizmo::LOCAL;
+            const auto corners = i == 0   ? ImDrawFlags_RoundCornersTop
+                                 : i == 2 ? ImDrawFlags_RoundCornersBottom
+                                          : ImDrawFlags_RoundCornersNone;
+            draw->AddRectFilled(top, {top.x + size, top.y + size},
+                                active ? IM_COL32(66, 111, 175, 255) : IM_COL32(69, 71, 76, 255),
+                                rounding, corners);
         }
-        ImGui::SameLine();
-        if(ImGui::RadioButton("World", mMode == ImGuizmo::WORLD))
+        if(i > 0) draw->AddLine(top, {top.x + size, top.y}, IM_COL32(94, 96, 100, 145));
+
+        const auto p = [=](float x, float y) {
+            return ImVec2(top.x + size * (0.5f + x), top.y + size * (0.5f + y));
+        };
+        const ImU32 ink    = active ? IM_COL32_WHITE : IM_COL32(222, 224, 228, 255);
+        const float stroke = size * 0.045f;
+        if(tool.operation == ImGuizmo::TRANSLATE)
         {
-            mMode = ImGuizmo::WORLD;
+            for(float d: {-1.f, 1.f})
+            {
+                draw->AddTriangleFilled(p(.32f * d, 0), p(.18f * d, -.085f), p(.18f * d, .085f),
+                                        ink);
+                draw->AddTriangleFilled(p(0, .32f * d), p(-.085f, .18f * d), p(.085f, .18f * d),
+                                        ink);
+            }
+            draw->AddLine(p(-.2f, 0), p(.2f, 0), ink, stroke);
+            draw->AddLine(p(0, -.2f), p(0, .2f), ink, stroke);
+        }
+        else if(tool.operation == ImGuizmo::ROTATE)
+        {
+            for(float angle: {0.f, IM_PI})
+            {
+                draw->PathArcTo(p(0, 0), size * .25f, angle + .34f, angle + IM_PI - .28f);
+                draw->PathStroke(ink, stroke);
+            }
+            draw->AddTriangleFilled(p(-.25f, -.06f), p(-.33f, .1f), p(-.15f, .1f), ink);
+            draw->AddTriangleFilled(p(.25f, .06f), p(.33f, -.1f), p(.15f, -.1f), ink);
+            draw->AddCircleFilled(p(0, 0), size * .065f, ink);
+        }
+        else
+        {
+            draw->AddRect(p(-.19f, -.26f), p(.26f, .19f), ink, 0, stroke);
+            draw->AddRectFilled(p(-.28f, .01f), p(-.01f, .28f), ink);
+            draw->AddLine(p(-.03f, .03f), p(.14f, -.14f), ink, stroke);
+            draw->AddTriangleFilled(p(.18f, -.18f), p(.02f, -.15f), p(.15f, -.02f), ink);
+        }
+
+        if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+        {
+            ImGui::SetNextWindowPos({top.x + size + EditorUiScale::S(7), top.y});
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, EditorUiScale::V(12, 9));
+            if(ImGui::BeginTooltip())
+            {
+                ImGui::TextUnformatted(tool.name);
+                ImGui::TextUnformatted(tool.description);
+                ImGui::TextDisabled("Shortcut: %s", tool.shortcut);
+                ImGui::EndTooltip();
+            }
+            ImGui::PopStyleVar();
         }
     }
-
-    ImGui::SameLine();
-    ImGui::Spacing();
-    ImGui::SameLine();
-    ImGui::Checkbox("Grid", &mDrawGrid);
-
-    ImGui::PopStyleVar();
-    ImGui::Dummy(EditorUiScale::V(0.0f, 4.0f));
 }
 
 void EditorLayer::consumePickResult()
@@ -496,7 +614,8 @@ void EditorLayer::handleNavigation()
 
         mOrbitPivot = camera.position + cameraForward(camera) * mOrbitDistance;
     }
-    else if(mNavMode == NavMode::Orbit)
+    else if(mNavMode == NavMode::Orbit ||
+            (mNavMode == NavMode::ViewGizmo && ImGui::IsMouseDragging(ImGuiMouseButton_Left)))
     {
         float yaw   = 0.0f;
         float pitch = 0.0f;
@@ -523,20 +642,13 @@ void EditorLayer::handleNavigation()
 
 void EditorLayer::syncOrbitPivot(const fg::TransformComponent &camera)
 {
-    if(mSelection->HasSelection())
+    if(mSelection->HasSelection() &&
+       mRegistry->HasComponent<fg::TransformComponent>(mSelection->Get()))
     {
-        bool usedSelection = false;
-        mRegistry->TryGetComponents<fg::TransformComponent>(
-            mSelection->Get(), [&](fg::TransformComponent &selected) {
-                mOrbitPivot    = selected.position;
-                mOrbitDistance = std::max(kMinOrbitDistance,
-                                          glm::length(camera.position - mOrbitPivot));
-                usedSelection  = true;
-            });
-        if(usedSelection)
-        {
-            return;
-        }
+        mOrbitPivot =
+            glm::vec3(fg::TransformUtil::GetWorldMatrix(*mRegistry, mSelection->Get())[3]);
+        mOrbitDistance = std::max(kMinOrbitDistance, glm::length(camera.position - mOrbitPivot));
+        return;
     }
 
     const glm::vec3 forward = cameraForward(camera);
@@ -574,7 +686,8 @@ void EditorLayer::extractYawPitch(const fg::TransformComponent &camera, float &y
     const glm::vec3 forward = cameraForward(camera);
     pitchDegrees =
         glm::degrees(std::asin(std::clamp(forward.y, -1.0f, 1.0f)));
-    yawDegrees = glm::degrees(std::atan2(forward.x, -forward.z));
+    const auto right = cameraRight(camera);
+    yawDegrees       = glm::degrees(std::atan2(right.z, right.x));
 }
 
 glm::vec3 EditorLayer::cameraForward(const fg::TransformComponent &camera)
@@ -684,4 +797,71 @@ bool EditorLayer::computeActiveCamera(glm::mat4 &viewOut, glm::mat4 &projectionO
     viewOut       = matrices.view;
     projectionOut = matrices.projection;
     return true;
+}
+
+void EditorLayer::drawViewGizmo(ImVec2 center, bool hovered)
+{
+    auto &camera       = mScene->GetEditorCamera().transform;
+    const auto axes    = EditorViewport::ViewAxes(camera.rotation);
+    const float length = EditorUiScale::S(38);
+    const float radius = EditorUiScale::S(11);
+    const auto point   = [&](const auto &axis) {
+        return ImVec2(center.x + axis.local.x * length, center.y - axis.local.y * length);
+    };
+    auto *draw          = ImGui::GetWindowDrawList();
+    const auto &io      = ImGui::GetIO();
+    const bool active   = mNavMode == NavMode::ViewGizmo;
+    const bool dragging = active && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] >=
+                                        io.MouseDragThreshold * io.MouseDragThreshold;
+    const EditorViewport::ViewAxis *hit = nullptr;
+    if(hovered || active)
+    {
+        draw->AddCircleFilled(center, EditorUiScale::S(54), IM_COL32(140, 145, 155, 65));
+        if(hovered && !dragging)
+        {
+            for(const auto &axis: axes)
+            {
+                const auto p = point(axis);
+                if(std::hypot(io.MousePos.x - p.x, io.MousePos.y - p.y) <= radius)
+                {
+                    hit = &axis;
+                }
+            }
+        }
+    }
+
+    constexpr ImU32 colors[]       = {IM_COL32(255, 55, 82, 255), IM_COL32(135, 194, 29, 255),
+                                      IM_COL32(49, 140, 232, 255)};
+    constexpr const char *labels[] = {"X", "Y", "Z"};
+    for(const auto &axis: axes)
+    {
+        const auto p     = point(axis);
+        const auto color = colors[axis.index];
+        if(axis.sign > 0)
+        {
+            draw->AddLine(center, p, color, EditorUiScale::S(3));
+            draw->AddCircleFilled(p, radius, color);
+            const auto label  = labels[axis.index];
+            const float size  = EditorUiScale::S(15);
+            const auto extent = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, label);
+            draw->AddText(ImGui::GetFont(), size, {p.x - extent.x / 2, p.y - extent.y / 2},
+                          IM_COL32(18, 23, 29, 255), label);
+        }
+        else
+        {
+            draw->AddCircleFilled(p, radius, IM_COL32(44, 45, 49, 210));
+            draw->AddCircle(p, radius, color, 0, EditorUiScale::S(2));
+        }
+        if(hit == &axis)
+        {
+            draw->AddCircle(p, radius + EditorUiScale::S(1), IM_COL32_WHITE, 0,
+                            EditorUiScale::S(2));
+        }
+    }
+    if(active && hit && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+    {
+        const auto direction = hit->direction();
+        camera.rotation      = EditorViewport::AxisRotation(direction);
+        camera.position      = mOrbitPivot + direction * mOrbitDistance;
+    }
 }
