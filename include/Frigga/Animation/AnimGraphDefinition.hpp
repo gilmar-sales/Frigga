@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Asset/AssetFwd.hpp"
 
 #include <Freya/Config.hpp>
@@ -14,7 +16,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct AnimGraphParamDef
+    struct FRI_API AnimGraphParamDef
     {
         std::string name;
         std::string kind {"Float"};
@@ -25,7 +27,7 @@ namespace FRIGGA_NAMESPACE
         bool        hasRange     = false;
     };
 
-    struct AnimGraphBlendSampleDef
+    struct FRI_API AnimGraphBlendSampleDef
     {
         float       value = 0.0f;
         float       x     = 0.0f;
@@ -35,7 +37,7 @@ namespace FRIGGA_NAMESPACE
         float       playbackSpeed = 1.0f;
     };
 
-    struct AnimGraphStateDef
+    struct FRI_API AnimGraphStateDef
     {
         std::string name;
         std::string kind {"Clip"};
@@ -50,7 +52,7 @@ namespace FRIGGA_NAMESPACE
         float editorY = 0.0f;
     };
 
-    struct AnimGraphTransitionDef
+    struct FRI_API AnimGraphTransitionDef
     {
         std::string from;
         std::string to;
@@ -60,7 +62,7 @@ namespace FRIGGA_NAMESPACE
         float       blendDuration = 0.2f;
     };
 
-    struct AnimGraphDefinition
+    struct FRI_API AnimGraphDefinition
     {
         std::string                          entry;
         std::vector<AnimGraphParamDef>       params;
@@ -74,20 +76,20 @@ namespace FRIGGA_NAMESPACE
     [[nodiscard]] std::optional<fra::AnimGraph>
     CompileAnimGraph(const AnimGraphDefinition &graph, const ModelAsset &model);
 
-    [[nodiscard]] std::string UniqueAnimGraphStateName(const AnimGraphDefinition &graph,
+    [[nodiscard]] FRI_API std::string UniqueAnimGraphStateName(const AnimGraphDefinition &graph,
                                                        std::string_view base);
 
-    [[nodiscard]] int FindAnimGraphStateIndex(const AnimGraphDefinition &graph,
+    [[nodiscard]] FRI_API int FindAnimGraphStateIndex(const AnimGraphDefinition &graph,
                                               std::string_view name);
 
-    void RenameAnimGraphState(AnimGraphDefinition &graph, std::string_view from,
+    FRI_API void RenameAnimGraphState(AnimGraphDefinition &graph, std::string_view from,
                               std::string to);
 
-    void LayoutAnimGraphIfNeeded(AnimGraphDefinition &graph);
+    FRI_API void LayoutAnimGraphIfNeeded(AnimGraphDefinition &graph);
 
-    void PopulateAnimGraphFromClips(AnimGraphDefinition &graph, const ModelAsset &model);
+    FRI_API void PopulateAnimGraphFromClips(AnimGraphDefinition &graph, const ModelAsset &model);
 
-    [[nodiscard]] bool HasAnimGraphTransition(const AnimGraphDefinition &graph,
+    [[nodiscard]] FRI_API bool HasAnimGraphTransition(const AnimGraphDefinition &graph,
                                               std::string_view from, std::string_view to);
 
 } // namespace FRIGGA_NAMESPACE

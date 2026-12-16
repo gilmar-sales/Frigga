@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Audio/AudioTypes.hpp"
 
 #include <glm/glm.hpp>
@@ -14,7 +16,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class IAudioEngine
+    class FRI_API IAudioEngine
     {
       public:
         virtual ~IAudioEngine() = default;

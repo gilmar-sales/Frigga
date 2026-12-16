@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/EditorCamera.hpp"
 
@@ -28,7 +30,7 @@ namespace FRIGGA_NAMESPACE
         D2 = 1,
     };
 
-    class Scene
+    class FRI_API Scene
     {
       public:
         Scene(const skr::Arc<fra::Renderer> &renderer, const skr::Arc<fra::Window> &window,

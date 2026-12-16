@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <functional>
 
 namespace FRIGGA_NAMESPACE
@@ -55,7 +57,7 @@ namespace FRIGGA_NAMESPACE
         return category;                                                                           \
     }
 
-    class Event
+    class FRI_API Event
     {
         friend class AbstractApplication;
         friend class EventDispatcher;
@@ -77,7 +79,7 @@ namespace FRIGGA_NAMESPACE
         bool Handled = false;
     };
 
-    class EventDispatcher
+    class FRI_API EventDispatcher
     {
         template<typename T>
         using EventFn = std::function<bool(T &)>;

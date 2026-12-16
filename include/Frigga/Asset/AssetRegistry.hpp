@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Audio/AudioBankDefinition.hpp"
 #include "Frigga/Audio/AudioTypes.hpp"
 #include "Frigga/Animation/ClipEventSidecar.hpp"
@@ -26,7 +28,7 @@ namespace FRIGGA_NAMESPACE
 
     class IAudioEngine;
 
-    struct ModelSubmeshAsset
+    struct FRI_API ModelSubmeshAsset
     {
         std::uint32_t meshId     = 0;
         std::uint32_t materialId = 0;
@@ -35,7 +37,7 @@ namespace FRIGGA_NAMESPACE
         bool rigid = false;
     };
 
-    struct ModelAsset
+    struct FRI_API ModelAsset
     {
         std::string assetId;
         std::string relativePath;
@@ -51,7 +53,7 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] const fra::BakedClip *BakedClipFor(const fra::AnimationClip &clip) const;
     };
 
-    struct TextureAsset
+    struct FRI_API TextureAsset
     {
         std::string assetId;
         std::string relativePath;
@@ -59,7 +61,7 @@ namespace FRIGGA_NAMESPACE
         std::uint32_t textureId = 0;
     };
 
-    struct MaterialAsset
+    struct FRI_API MaterialAsset
     {
         std::string name;
         std::uint32_t materialId = 0;
@@ -67,7 +69,7 @@ namespace FRIGGA_NAMESPACE
 
     /// CPU-baked SDF atlas (Freya FontAtlas) for world-space billboard text.
     /// Atlas is heap-stable so FindFont pointers survive further catalog inserts.
-    struct FontAsset
+    struct FRI_API FontAsset
     {
         std::string assetId;
         std::string relativePath;
@@ -75,7 +77,7 @@ namespace FRIGGA_NAMESPACE
         std::unique_ptr<fra::FontAtlas> atlas;
     };
 
-    struct BankAsset
+    struct FRI_API BankAsset
     {
         std::string assetId;
         std::string relativePath;
@@ -87,7 +89,7 @@ namespace FRIGGA_NAMESPACE
         AudioBankDefinition definition;
     };
 
-    struct AudioClipAsset
+    struct FRI_API AudioClipAsset
     {
         std::string assetId;
         std::string relativePath;
@@ -96,7 +98,7 @@ namespace FRIGGA_NAMESPACE
         AudioClipTrim trim {};
     };
 
-    class AssetRegistry
+    class FRI_API AssetRegistry
     {
       public:
         AssetRegistry(const skr::Arc<fra::MeshPool> &meshPool,
@@ -105,11 +107,13 @@ namespace FRIGGA_NAMESPACE
                       const skr::Arc<skr::Logger<AssetRegistry>> &logger);
 
         /// Headless catalog that assigns stable ids without Freya/Vulkan.
-        struct CatalogTag
+        struct FRI_API CatalogTag
         {
         };
 
-        static constexpr CatalogTag Catalog {};
+        // Defined in the .cpp: an inline/constexpr static of an imported class is looked up in the
+        // DLL import table but never emitted by the DLL.
+        static const CatalogTag Catalog;
 
         explicit AssetRegistry(CatalogTag);
 
@@ -303,7 +307,7 @@ namespace FRIGGA_NAMESPACE
 
         /// A prefab address: the logical cache key plus the physical file it names.
         /// Both are derived together so reads, writes and invalidation can't disagree.
-        struct PrefabAddress
+        struct FRI_API PrefabAddress
         {
             std::string key;            ///< Resources-relative (or normalized external) key.
             std::filesystem::path file; ///< Physical file to read or write.

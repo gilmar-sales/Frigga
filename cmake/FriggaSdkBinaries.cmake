@@ -8,7 +8,7 @@ set(_FRIGGA_SDK_BINARY_TARGETS
         Freya::Freya
         freyr::freyr
         imgui::imgui
-        simdjson::simdjson
+        simdjson
         skirnir::skirnir
         Jolt
         SDL3::SDL3)
@@ -32,7 +32,7 @@ foreach (_target IN LISTS _FRIGGA_SDK_BINARY_TARGETS)
 endforeach ()
 # Frigga, Freya and Skirnir are shared libraries: modules link their import libs
 # (libFrigga.dll.a, libFreya.dll.a, libskirnir.dll.a) and load Freya.dll / skirnir.dll at runtime.
-foreach (_shared IN ITEMS Frigga Freya::Freya freyr::freyr imgui::imgui simdjson::simdjson skirnir::skirnir SDL3::SDL3)
+foreach (_shared IN ITEMS Frigga Freya::Freya freyr::freyr imgui::imgui skirnir::skirnir SDL3::SDL3)
     list(APPEND _FRIGGA_SDK_COPY_COMMANDS
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_LINKER_FILE:${_shared}>"

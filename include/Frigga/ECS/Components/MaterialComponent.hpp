@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Frigga/Macro.hpp>
 
 #include <Freyr/Freyr.hpp>
@@ -9,7 +11,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct MaterialComponent
+    struct FRI_API MaterialComponent
     {
         std::uint32_t materialId = 0;
     };

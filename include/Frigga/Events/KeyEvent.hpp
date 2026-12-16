@@ -1,11 +1,13 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Event.hpp"
 
 namespace FRIGGA_NAMESPACE
 {
 
-    class KeyEvent: public Event
+    class FRI_API KeyEvent: public Event
     {
       public:
         inline int getKeyCode()
@@ -21,7 +23,7 @@ namespace FRIGGA_NAMESPACE
         int m_keyCode;
     };
 
-    class KeyPressedEvent: public KeyEvent
+    class FRI_API KeyPressedEvent: public KeyEvent
     {
       public:
         KeyPressedEvent(int keyCode, int repeatCount): KeyEvent(keyCode), m_repeatCount(repeatCount)
@@ -45,7 +47,7 @@ namespace FRIGGA_NAMESPACE
         int m_repeatCount;
     };
 
-    class KeyReleasedEvent: public KeyEvent
+    class FRI_API KeyReleasedEvent: public KeyEvent
     {
       public:
         KeyReleasedEvent(int keycode): KeyEvent(keycode) {}
@@ -60,7 +62,7 @@ namespace FRIGGA_NAMESPACE
         EVENT_CLASS_TYPE(KeyReleased)
     };
 
-    class KeyTypedEvent: public KeyEvent
+    class FRI_API KeyTypedEvent: public KeyEvent
     {
       public:
         KeyTypedEvent(int keycode): KeyEvent(keycode) {}

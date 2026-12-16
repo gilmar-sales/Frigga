@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/Scene.hpp"
 
@@ -12,7 +14,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class Prefab
+    class FRI_API Prefab
     {
       public:
         /// Serialize `root` and its descendants to JSON (no editor camera).
@@ -40,6 +42,6 @@ namespace FRIGGA_NAMESPACE
 
     /// Pulls Prefab.o into Editor / Runtime / published game hosts so gameplay
     /// modules can resolve Prefab::* at dlopen (static archives otherwise GC it).
-    void FriKeepPrefabSymbols();
+    FRI_API void FriKeepPrefabSymbols();
 
 } // namespace FRIGGA_NAMESPACE

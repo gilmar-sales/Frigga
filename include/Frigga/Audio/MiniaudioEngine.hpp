@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 #include "Frigga/Audio/IAudioEngine.hpp"
 
@@ -14,7 +16,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class MiniaudioEngine: public IAudioEngine
+    class FRI_API MiniaudioEngine: public IAudioEngine
     {
       public:
         explicit MiniaudioEngine(const skr::Arc<skr::Logger<MiniaudioEngine>> &logger);
@@ -71,7 +73,7 @@ namespace FRIGGA_NAMESPACE
             const std::filesystem::path &absolutePath, int targetPeakCount = 2048) const override;
 
       private:
-        struct EventDef
+        struct FRI_API EventDef
         {
             std::filesystem::path clipAbsolute;
             float                 volume = 1.0f;

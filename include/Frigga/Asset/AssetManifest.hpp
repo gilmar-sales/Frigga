@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <filesystem>
 #include <cstdint>
 #include <optional>
@@ -12,19 +14,19 @@ namespace FRIGGA_NAMESPACE
 {
     /// Composite manifest key. Stored as two strings so lookups by
     /// (type, path) views avoid building a concatenated temporary.
-    struct ManifestKey
+    struct FRI_API ManifestKey
     {
         std::string type;
         std::string path;
     };
 
-    struct ManifestKeyView
+    struct FRI_API ManifestKeyView
     {
         std::string_view type;
         std::string_view path;
     };
 
-    struct ManifestKeyHash
+    struct FRI_API ManifestKeyHash
     {
         using is_transparent = void;
 
@@ -32,7 +34,7 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] std::size_t operator()(ManifestKeyView view) const noexcept;
     };
 
-    struct ManifestKeyEqual
+    struct FRI_API ManifestKeyEqual
     {
         using is_transparent = void;
 
@@ -44,13 +46,13 @@ namespace FRIGGA_NAMESPACE
                                       const ManifestKey &right) const noexcept;
     };
 
-    class AssetManifest
+    class FRI_API AssetManifest
     {
       public:
         static constexpr int CurrentVersion = 2;
         static constexpr std::string_view FileName = ".frigga-assets.json";
 
-        struct ImportRecord
+        struct FRI_API ImportRecord
         {
             std::string relativePath;
             std::string type;
@@ -62,7 +64,7 @@ namespace FRIGGA_NAMESPACE
             std::vector<std::string> dependencies;
         };
 
-        struct ValidationResult
+        struct FRI_API ValidationResult
         {
             std::vector<std::string> missing;
             std::vector<std::string> orphaned;

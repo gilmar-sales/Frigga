@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Asset/AssetManifest.hpp"
 
 #include <filesystem>
@@ -8,7 +10,7 @@
 
 namespace FRIGGA_NAMESPACE
 {
-    struct AssetCookResult
+    struct FRI_API AssetCookResult
     {
         bool ok = false;
         std::vector<std::string> copied;
@@ -16,7 +18,7 @@ namespace FRIGGA_NAMESPACE
         std::string error;
     };
 
-    class AssetCooker
+    class FRI_API AssetCooker
     {
       public:
         /// Validate the project manifest and copy its Resources tree to a

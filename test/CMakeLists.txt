@@ -49,7 +49,7 @@ if(MINGW)
 endif()
 
 # Freya and Skirnir are shared libraries: the test binary loads them from its own directory.
-foreach (_shared_dep IN ITEMS Freya::Freya freyr::freyr imgui::imgui simdjson::simdjson skirnir::skirnir SDL3::SDL3)
+foreach (_shared_dep IN ITEMS Freya::Freya freyr::freyr imgui::imgui skirnir::skirnir SDL3::SDL3)
     get_target_property(_dep_type ${_shared_dep} TYPE)
     if (_dep_type STREQUAL "SHARED_LIBRARY")
         add_custom_command(TARGET FriggaTests POST_BUILD

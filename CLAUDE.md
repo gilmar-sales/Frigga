@@ -54,16 +54,17 @@ and install/CPack (`FriggaPackaging`). Each target lives in its own `CMakeLists.
 
 **Build targets.** `Frigga` (shared engine lib from `src/Frigga` + `include/Frigga`:
 `Frigga.dll` + `libFrigga.dll.a` on Windows, `libFrigga.so` elsewhere; alias `Frigga::Frigga`, legacy
-`frigga::frigga`), `FriggaEngine` (build-internal `libfrigga.a` of the same objects, only fed to the
-`FriggaEditorServices` (alias `Frigga::EditorServices`: the headless editor
+`frigga::frigga`), `FriggaEditorServices` (alias `Frigga::EditorServices`: the headless editor
 code in `src/Editor/{Project,Publish,Paths,Preferences}` — no ImGui, unit-tested) and `Editor`
-(the rest of `src/Editor`). Like Freya/Skirnir/SDL3, Frigga is a DLL shared by the Editor, the game
-host and every gameplay module. It **embeds and re-exports Freyr, simdjson and ImGui** (their
-process-global state must exist once); consumers get only their usage requirements
-(`$<COMPILE_ONLY:...>`) and must never link those archives statically. On Windows the export table is
-a generated `.def` (`cmake/GenerateModuleExports.cmake` over FriggaEngine+freyr+simdjson+imgui; PE
-caps at 65535 symbols); `FRI_API` (`include/Frigga/Export.hpp`) is available for explicit exports.
-The Editor/game exe export nothing; modules import `Frigga.dll` directly.
+(the rest of `src/Editor`). Frigga, Freyr, Freya, Skirnir, ImGui and SDL3 are all shared
+libraries, so each one's process-global state (ECS registries, `GImGui`, DI type registry, ...)
+exists once for the Editor, the game host and every gameplay module. Never link their static
+archives into a consumer. Freyr is built with `FREYR_BUILD_SHARED` (`FR_API`); ImGui is
+forced shared in `cmake/FriggaDependencies.cmake`; simdjson stays static (MinGW would re-export `std::`
+symbols from a shared build). `Frigga.dll` exports its symbols through
+`WINDOWS_EXPORT_ALL_SYMBOLS` for now; `FRI_API` (`include/Frigga/Export.hpp`) is the explicit macro
+for the planned switch to hidden-by-default visibility. The Editor/game exe export nothing; modules
+import `Frigga.dll` and the sibling DLLs directly.
 
 **Engine modules.** `cmake/FriggaModules.cmake` splits `Frigga` into PascalCase `OBJECT` libraries
 (`FriggaBase`, `FriggaAsset`, `FriggaScene`, `FriggaECS`, `FriggaPhysics`, `FriggaAudio`,

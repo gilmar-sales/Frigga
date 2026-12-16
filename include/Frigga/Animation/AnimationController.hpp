@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 
@@ -32,10 +34,10 @@ namespace FRIGGA_NAMESPACE
      * controller->SetTrigger(fox, "Attack");
      * @endcode
      */
-    class AnimationController
+    class FRI_API AnimationController
     {
       public:
-        struct EntityRuntime
+        struct FRI_API EntityRuntime
         {
             std::unordered_map<std::string, float> floats;
             std::unordered_map<std::string, bool>  bools;

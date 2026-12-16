@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/ECS/Components/PostProcessComponent.hpp"
 
 #include <Freya/Advanced.hpp>
@@ -11,14 +13,14 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct PostProcessPushState
+    struct FRI_API PostProcessPushState
     {
         float timeSec     = 0.0f;
         bool  reverseZ    = false;
         const PostProcessComponent *component = nullptr;
     };
 
-    [[nodiscard]] std::string PostProcessFragmentPath(PostProcessKind kind,
+    [[nodiscard]] FRI_API std::string PostProcessFragmentPath(PostProcessKind kind,
                                                       std::string_view customFragment);
 
     void ConfigurePostProcessBuilder(fra::PostProcessBuilder &builder,

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
@@ -23,7 +25,7 @@ namespace FRIGGA_NAMESPACE
         Play,
     };
 
-    class SceneSimulationState
+    class FRI_API SceneSimulationState
     {
       public:
         SceneSimulationState(const skr::Arc<fr::Registry> &registry,

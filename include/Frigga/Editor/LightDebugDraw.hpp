@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Freyr/Freyr.hpp>
 #include <glm/glm.hpp>
 #include <imgui.h>
@@ -9,7 +11,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class LightDebugDraw
+    class FRI_API LightDebugDraw
     {
       public:
         static void Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Audio/AudioTypes.hpp"
 #include "Frigga/Audio/IAudioEngine.hpp"
 
@@ -21,7 +23,7 @@ namespace FRIGGA_NAMESPACE
 
     /// Authored audio emitter. Playback intents (`desired`, `oneShot`) and `instance`
     /// are runtime-only — AudioSystem owns engine sync; AudioController mutates intents.
-    struct AudioSourceComponent
+    struct FRI_API AudioSourceComponent
     {
         std::string eventPath;
         float volume      = 1.0f;
@@ -49,7 +51,7 @@ namespace FRIGGA_NAMESPACE
     };
 
     /// First active listener with a Transform wins; else AudioSystem falls back to main camera.
-    struct AudioListenerComponent
+    struct FRI_API AudioListenerComponent
     {
         bool active = true;
     };

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Frigga/Asset/MaterialCreateInfo.hpp>
 
 #include <Freya/Freya.hpp>
@@ -18,20 +20,20 @@ namespace FRIGGA_NAMESPACE
     /// asset resolves to the stale handle and Freya rejects it (Contains is
     /// false) instead of aliasing a newer asset. Id 0 is null.
 
-    [[nodiscard]] fra::MeshHandle AsMeshHandle(std::uint32_t id);
-    [[nodiscard]] fra::MaterialHandle AsMaterialHandle(std::uint32_t id);
-    [[nodiscard]] fra::TextureHandle AsTextureHandle(std::uint32_t id);
+    [[nodiscard]] FRI_API fra::MeshHandle AsMeshHandle(std::uint32_t id);
+    [[nodiscard]] FRI_API fra::MaterialHandle AsMaterialHandle(std::uint32_t id);
+    [[nodiscard]] FRI_API fra::TextureHandle AsTextureHandle(std::uint32_t id);
 
     /// Interns a handle and returns its catalog id; 0 for a null handle.
-    [[nodiscard]] std::uint32_t FromHandle(fra::MeshHandle handle);
-    [[nodiscard]] std::uint32_t FromHandle(fra::MaterialHandle handle);
-    [[nodiscard]] std::uint32_t FromHandle(fra::TextureHandle handle);
+    [[nodiscard]] FRI_API std::uint32_t FromHandle(fra::MeshHandle handle);
+    [[nodiscard]] FRI_API std::uint32_t FromHandle(fra::MaterialHandle handle);
+    [[nodiscard]] FRI_API std::uint32_t FromHandle(fra::TextureHandle handle);
 
     /// Optional texture slot. An id that does not resolve is treated as empty.
-    [[nodiscard]] std::optional<fra::TextureHandle> AsTextureSlot(
+    [[nodiscard]] FRI_API std::optional<fra::TextureHandle> AsTextureSlot(
         std::optional<std::uint32_t> id);
 
-    [[nodiscard]] std::optional<std::uint32_t> FromTextureSlot(
+    [[nodiscard]] FRI_API std::optional<std::uint32_t> FromTextureSlot(
         std::optional<fra::TextureHandle> handle);
 
     /// Headless catalog materials (no MaterialPool). Their values live in a process-wide store

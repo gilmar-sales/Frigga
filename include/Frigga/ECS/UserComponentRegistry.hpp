@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/ECS/Components/UserDataComponent.hpp"
 #include "Frigga/Module/FriComponentInspector.hpp"
 
@@ -16,7 +18,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct UserComponentFieldDesc
+    struct FRI_API UserComponentFieldDesc
     {
         std::string  name;
         PropertyKind kind = PropertyKind::Float;
@@ -26,7 +28,7 @@ namespace FRIGGA_NAMESPACE
      * Type-erased ops for a plugin Freyr component (instantiated in the .so TU).
      * Storage is the real SoA component; the Editor only holds these callbacks.
      */
-    struct RuntimeComponentOps
+    struct FRI_API RuntimeComponentOps
     {
         std::string                         typeId;
         std::string                         displayName;
@@ -49,14 +51,14 @@ namespace FRIGGA_NAMESPACE
         std::function<bool(fr::Registry &)> unregisterFromFreyr;
     };
 
-    struct UserComponentSnapshotEntry
+    struct FRI_API UserComponentSnapshotEntry
     {
         fr::Entity              entity = 0;
         UserComponentInstance   instance {};
     };
 
     /// Type-erased bag used to keep gameplay components alive across plugin unload/reload.
-    struct UserComponentWorldSnapshot
+    struct FRI_API UserComponentWorldSnapshot
     {
         std::vector<UserComponentSnapshotEntry> entries;
     };
@@ -65,7 +67,7 @@ namespace FRIGGA_NAMESPACE
      * Runtime catalogue of gameplay/plugin component types.
      * Cleared when the gameplay plugin detaches (after strip + Freyr unregister).
      */
-    class UserComponentRegistry
+    class FRI_API UserComponentRegistry
     {
       public:
         void Register(RuntimeComponentOps ops);

@@ -33,10 +33,9 @@ set_target_properties(Frigga PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-        POSITION_INDEPENDENT_CODE ON
-        # Windows: export every engine symbol (see include/Frigga/Export.hpp for FRI_API). The
-        # DLL no longer embeds Freyr/simdjson/ImGui, so it stays far below the 65535 PE limit.
-        WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        POSITION_INDEPENDENT_CODE ON)
+# Only what carries FRI_API (include/Frigga/Export.hpp) is exported; see FriggaModules.cmake for
+# the hidden-by-default visibility the objects are compiled with.
 if (WIN32)
     set_target_properties(Frigga PROPERTIES PREFIX "")
 endif ()
@@ -52,7 +51,6 @@ target_link_libraries(Frigga
         freyr::freyr
         imgui::imgui
         skirnir::skirnir
-        simdjson::simdjson
         SDL3::SDL3
         Vulkan::Vulkan)
 if (WIN32)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 #include "Frigga/Physics/PhysicsBodyHandle.hpp"
 #include "Frigga/Physics/PhysicsTypes.hpp"
@@ -9,7 +11,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct RigidBodyComponent
+    struct FRI_API RigidBodyComponent
     {
         BodyMotionType motion = BodyMotionType::Dynamic;
         ColliderShape shape   = ColliderShape::Box;

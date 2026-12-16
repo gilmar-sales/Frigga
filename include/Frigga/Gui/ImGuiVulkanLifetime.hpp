@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Frigga/Gui/Backends/imgui_impl_vulkan.h>
 
 #include <algorithm>
@@ -21,7 +23,7 @@ namespace FRIGGA_NAMESPACE::ImGuiVulkanLifetime
         FramesInFlight() = std::max(2u, count);
     }
 
-    struct PendingTexture
+    struct FRI_API PendingTexture
     {
         VkDescriptorSet set        = VK_NULL_HANDLE;
         std::uint32_t   framesLeft = 0;

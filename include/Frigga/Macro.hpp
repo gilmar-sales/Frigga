@@ -2,6 +2,13 @@
 
 #define FRIGGA_NAMESPACE fg
 
+#include "Export.hpp"
+
+// The Vulkan ImGui backend is compiled into Frigga.dll and called by the Editor.
+#ifndef IMGUI_IMPL_API
+#define IMGUI_IMPL_API FRI_API
+#endif
+
 #define IMGUI_IMPL_OPENGL_LOADER_GLBINDING3
 #define GLFW_INCLUDE_NONE
 

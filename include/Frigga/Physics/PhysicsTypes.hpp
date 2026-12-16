@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 #include "Frigga/Physics/PhysicsBodyHandle.hpp"
 
@@ -56,7 +58,7 @@ namespace FRIGGA_NAMESPACE
         Hinge,
     };
 
-    struct PhysicsBodyDesc
+    struct FRI_API PhysicsBodyDesc
     {
         BodyMotionType motion = BodyMotionType::Dynamic;
         ColliderShape  shape  = ColliderShape::Box;
@@ -93,7 +95,7 @@ namespace FRIGGA_NAMESPACE
     };
 
     /// Capsule dimensions for create / runtime resize (crouch).
-    struct PhysicsCharacterShapeDesc
+    struct FRI_API PhysicsCharacterShapeDesc
     {
         float radius = 0.5f;
         float height = 1.0f; // Capsule cylinder height (excluding hemispheres)
@@ -101,7 +103,7 @@ namespace FRIGGA_NAMESPACE
         glm::vec3 centerOffset {0.0f, 0.0f, 0.0f};
     };
 
-    struct PhysicsCharacterDesc
+    struct FRI_API PhysicsCharacterDesc
     {
         glm::vec3 position {0.0f};
         glm::quat rotation {1.0f, 0.0f, 0.0f, 0.0f};
@@ -132,7 +134,7 @@ namespace FRIGGA_NAMESPACE
     };
 
     /// Support / floor query for a character controller after the last physics step.
-    struct CharacterGroundInfo
+    struct FRI_API CharacterGroundInfo
     {
         CharacterGroundState state = CharacterGroundState::InAir;
         bool                 grounded = false;
@@ -142,14 +144,14 @@ namespace FRIGGA_NAMESPACE
         PhysicsBodyHandle    groundBody {};
     };
 
-    struct QueryFilter
+    struct FRI_API QueryFilter
     {
         std::uint16_t collideWithLayers = 0xffff;
         /// When set, skip this ECS entity (body user data or bound character).
         std::uint64_t ignoreEntity = 0;
     };
 
-    struct RaycastHit
+    struct FRI_API RaycastHit
     {
         bool              hit = false;
         glm::vec3         point {0.0f};
@@ -160,20 +162,20 @@ namespace FRIGGA_NAMESPACE
         std::uint64_t     entityId = 0;
     };
 
-    struct OverlapHit
+    struct FRI_API OverlapHit
     {
         PhysicsBodyHandle body {};
         std::uint64_t     entityId = 0;
     };
 
-    struct TriggerEvent
+    struct FRI_API TriggerEvent
     {
         TriggerEventType type = TriggerEventType::Enter;
         std::uint64_t    sensorEntity = 0;
         std::uint64_t    otherEntity  = 0;
     };
 
-    struct PhysicsContactEvent
+    struct FRI_API PhysicsContactEvent
     {
         PhysicsContactKind kind = PhysicsContactKind::BodyBody;
         std::uint64_t      entityA = 0;
@@ -183,7 +185,7 @@ namespace FRIGGA_NAMESPACE
         float              penetration = 0.0f;
     };
 
-    struct PhysicsJointDesc
+    struct FRI_API PhysicsJointDesc
     {
         PhysicsJointType type = PhysicsJointType::Fixed;
         PhysicsBodyHandle bodyA {};

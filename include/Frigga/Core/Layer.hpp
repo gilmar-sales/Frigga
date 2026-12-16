@@ -1,11 +1,13 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Events/Event.hpp"
 
 namespace FRIGGA_NAMESPACE
 {
 
-    class Layer
+    class FRI_API Layer
     {
       private:
         std::string mName;

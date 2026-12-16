@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Animation/AnimGraphDefinition.hpp"
 
 #include <Frigga/Macro.hpp>
@@ -27,7 +29,7 @@ namespace FRIGGA_NAMESPACE
      * LOD / clipTimePrev live on the component so EachAsync never touches
      * shared system maps.
      */
-    struct AnimatorComponent
+    struct FRI_API AnimatorComponent
     {
         /// Resource path under Resources/ (e.g. "Models/Fox.glb").
         std::string modelSource;

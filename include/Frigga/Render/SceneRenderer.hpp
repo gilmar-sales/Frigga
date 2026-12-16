@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/ECS/Components/PostProcessComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/Physics/PhysicsFwd.hpp"
@@ -25,7 +27,7 @@ namespace FRIGGA_NAMESPACE
     /// calls Draw once per frame after the pipelines (Simulation, Main, HierarchyPropagation,
     /// Render) have finished, so draws always read the world's transforms, lights and cameras in
     /// their final state for the frame, never one a pipeline is still writing.
-    class SceneRenderer
+    class FRI_API SceneRenderer
     {
       public:
         SceneRenderer(const skr::Arc<fr::Registry> &registry,

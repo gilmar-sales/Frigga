@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Backends/imgui_impl_sdl3.h"
 #include "Backends/imgui_impl_vulkan.h"
 #include <Freya/Freya.hpp>
@@ -12,7 +14,7 @@ namespace FRIGGA_NAMESPACE
 
     struct PendingImGuiSdlEvents;
 
-    class GuiLayer: public Layer
+    class FRI_API GuiLayer: public Layer
     {
       public:
         GuiLayer(skr::Arc<skr::ServiceProvider> serviceProvider)

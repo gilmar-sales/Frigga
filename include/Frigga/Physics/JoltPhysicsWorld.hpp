@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 #include "Frigga/Physics/IPhysicsWorld.hpp"
 
@@ -10,7 +12,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class JoltPhysicsWorld final: public IPhysicsWorld
+    class FRI_API JoltPhysicsWorld final: public IPhysicsWorld
     {
       public:
         JoltPhysicsWorld();

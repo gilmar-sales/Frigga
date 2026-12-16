@@ -1,12 +1,14 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <glm/glm.hpp>
 #include <imgui.h>
 
 namespace FRIGGA_NAMESPACE
 {
 
-    class InfiniteGridDraw
+    class FRI_API InfiniteGridDraw
     {
       public:
         /// Infinite ground grid (Y = 0). Only strokes cells that intersect the view frustum.

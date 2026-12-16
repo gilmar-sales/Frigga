@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 #include "Frigga/Input/InputMap.hpp"
 
@@ -23,7 +25,7 @@ namespace FRIGGA_NAMESPACE
 {
     class SceneSimulationState;
 
-    class Input
+    class FRI_API Input
     {
       public:
         Input(const skr::Arc<fra::EventManager> &events,
@@ -71,7 +73,7 @@ namespace FRIGGA_NAMESPACE
         }
 
       private:
-        struct EnumHash
+        struct FRI_API EnumHash
         {
             template <typename E>
             std::size_t operator()(E value) const noexcept
@@ -80,7 +82,7 @@ namespace FRIGGA_NAMESPACE
             }
         };
 
-        struct ActionFrame
+        struct FRI_API ActionFrame
         {
             bool down     = false;
             bool pressed  = false;

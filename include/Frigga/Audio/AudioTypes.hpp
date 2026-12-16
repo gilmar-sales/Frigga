@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -7,7 +9,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct AudioEventInstance
+    struct FRI_API AudioEventInstance
     {
         std::uint64_t id = 0;
 
@@ -17,7 +19,7 @@ namespace FRIGGA_NAMESPACE
         }
     };
 
-    struct AudioBusHandle
+    struct FRI_API AudioBusHandle
     {
         std::uint64_t id = 0;
 
@@ -27,7 +29,7 @@ namespace FRIGGA_NAMESPACE
         }
     };
 
-    struct AudioVcaHandle
+    struct FRI_API AudioVcaHandle
     {
         std::uint64_t id = 0;
 
@@ -37,7 +39,7 @@ namespace FRIGGA_NAMESPACE
         }
     };
 
-    struct AudioEventInfo
+    struct FRI_API AudioEventInfo
     {
         std::string path;
         float       minDurationSec = 0.0f;
@@ -45,26 +47,26 @@ namespace FRIGGA_NAMESPACE
         std::vector<std::string> parameters;
     };
 
-    struct AudioBusInfo
+    struct FRI_API AudioBusInfo
     {
         std::string path;
         float       volume = 1.0f;
         bool        muted  = false;
     };
 
-    struct AudioVcaInfo
+    struct FRI_API AudioVcaInfo
     {
         std::string path;
         float       volume = 1.0f;
     };
 
-    struct AudioClipTrim
+    struct FRI_API AudioClipTrim
     {
         float startSec = 0.0f;
         float endSec   = 0.0f;
     };
 
-    struct WaveformData
+    struct FRI_API WaveformData
     {
         std::vector<float> peaks;
         float              durationSec = 0.0f;

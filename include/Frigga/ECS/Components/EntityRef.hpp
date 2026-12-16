@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 
 #include <Freyr/Freyr.hpp>
@@ -9,7 +11,7 @@ namespace FRIGGA_NAMESPACE
 
     /// Distinct from fr::Entity (uint32_t) so user-component reflection can treat it as
     /// PropertyKind::Entity instead of Int64. Runtime stores a raw Freyr id (no generation).
-    struct EntityRef
+    struct FRI_API EntityRef
     {
         fr::Entity id = fr::NullEntity;
     };

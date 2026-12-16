@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 #include "Frigga/Physics/PhysicsJointHandle.hpp"
 #include "Frigga/Physics/PhysicsTypes.hpp"
@@ -25,7 +27,7 @@ namespace FRIGGA_NAMESPACE
     /// - Gameplay owns Transform yaw/facing (and mesh/animation).
     /// - MoveCharacter sets body linear velocity; AddImpulse/AddForce work on the body.
     /// - Ground queries use a short downward cast (max slope via CharacterController).
-    class Physics
+    class FRI_API Physics
     {
       public:
         Physics(const skr::Arc<fr::Registry> &registry, const skr::Arc<IPhysicsWorld> &world);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Audio/AudioController.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
@@ -19,7 +21,7 @@ namespace FRIGGA_NAMESPACE
 
     /// Routes Freya clip markers (Footstep.L, custom events) to audio and
     /// optional gameplay hooks while the simulation is running.
-    class AnimationEventRouter
+    class FRI_API AnimationEventRouter
     {
       public:
         using GameplayHandler =

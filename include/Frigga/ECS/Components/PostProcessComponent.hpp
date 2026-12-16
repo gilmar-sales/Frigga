@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 
 #include <Freya/Core/PostProcess.hpp>
@@ -28,7 +30,7 @@ namespace FRIGGA_NAMESPACE
     };
 
     /// Hosts a Freya PostProcess fullscreen pass (stock or custom SPIR-V).
-    struct PostProcessComponent
+    struct FRI_API PostProcessComponent
     {
         PostProcessKind kind = PostProcessKind::Cell;
         std::string name     = "Cell";

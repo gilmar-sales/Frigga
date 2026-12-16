@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Frigga/Macro.hpp>
 
 #include <Freya/Freya.hpp>
@@ -8,7 +10,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct LightComponent
+    struct FRI_API LightComponent
     {
         fra::LightType type = fra::LightType::Point;
         glm::vec3 color     = {1.0f, 1.0f, 1.0f};

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #ifndef FREYA_NAMESPACE
 #define FREYA_NAMESPACE fra
 #endif
@@ -26,26 +28,26 @@ namespace FRIGGA_NAMESPACE
     inline constexpr std::string_view kClipEventSidecarSuffix = ".anim-events.json";
 
     /// Sidecar path (relative to Resources/) for a normalized model key.
-    [[nodiscard]] std::filesystem::path
+    [[nodiscard]] FRI_API std::filesystem::path
     ClipEventSidecarRelativePath(const std::filesystem::path &modelRelativePath);
 
     /// Load a sidecar file. Missing `events` object loads as empty.
     /// Returns false with `*error` set on malformed JSON.
-    [[nodiscard]] bool LoadClipEventSidecar(const std::filesystem::path &absolutePath,
+    [[nodiscard]] FRI_API bool LoadClipEventSidecar(const std::filesystem::path &absolutePath,
                                             ClipEventMap &out, std::string *error = nullptr);
 
     /// Save the full event map (creates parent directories). Sorted by clip,
     /// events sorted by time.
-    [[nodiscard]] bool SaveClipEventSidecar(const std::filesystem::path &absolutePath,
+    [[nodiscard]] FRI_API bool SaveClipEventSidecar(const std::filesystem::path &absolutePath,
                                             const ClipEventMap &events,
                                             std::string *error = nullptr);
 
     /// Clamp times into [0, duration] (when duration > 0) and sort by time.
-    void NormalizeClipEvents(std::vector<fra::AnimationEvent> &events, float duration);
+    FRI_API void NormalizeClipEvents(std::vector<fra::AnimationEvent> &events, float duration);
 
     /// Replace `events` on every clip named in `overrides`. Unknown clip names
     /// are ignored; clips without an entry keep their imported events.
-    void ApplyClipEventOverrides(std::vector<fra::AnimationClip> &clips,
+    FRI_API void ApplyClipEventOverrides(std::vector<fra::AnimationClip> &clips,
                                  const ClipEventMap &overrides);
 
     /// Snapshot every clip (including empty lists) for sidecar persistence.

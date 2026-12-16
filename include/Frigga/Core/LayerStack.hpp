@@ -1,11 +1,13 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Layer.hpp"
 
 namespace FRIGGA_NAMESPACE
 {
 
-    class LayerStack
+    class FRI_API LayerStack
     {
       private:
         std::vector<skr::Arc<Layer>> m_layers;

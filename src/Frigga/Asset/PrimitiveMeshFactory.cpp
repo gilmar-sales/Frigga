@@ -9,6 +9,8 @@
 
 namespace FRIGGA_NAMESPACE
 {
+    const PrimitiveMeshFactory::CatalogTag PrimitiveMeshFactory::Catalog {};
+
     namespace
     {
         fra::Vertex makeVertex(const glm::vec3 &position, const glm::vec3 &normal,

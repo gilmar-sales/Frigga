@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Scene/Scene.hpp"
 
 #include <Freyr/Freyr.hpp>
@@ -11,7 +13,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class SceneSerializer
+    class FRI_API SceneSerializer
     {
       public:
         /// @p keepRuntimeMaterialIds adds each material's live id to the JSON so a restore in

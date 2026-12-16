@@ -56,12 +56,10 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 - `src/Editor/Resources` is copied into `build/Resources` at **configure** time (`file(COPY)`), so new
   resource files also need a re-configure. Run `Editor` from the build directory so
   `./Resources` resolves.
-- Gameplay modules import `Frigga.dll` (libFrigga.so), which also embeds/re-exports Freyr, simdjson and
-  ImGui; the Editor and game exe export nothing. On Windows the export table is a generated `.def`
-  (`cmake/GenerateModuleExports.cmake`, PE limit 65535 symbols). Freya and Skirnir are shared
-  libraries too (`Freya.dll`, `skirnir.dll`): public APIs there carry `FRA_API` / `SKR_API`; Frigga's
-  explicit macro is `FRI_API` (`include/Frigga/Export.hpp`). Never link freyr/imgui/simdjson statically
-  into a Frigga consumer.
+- Gameplay modules import `Frigga.dll` (libFrigga.so) and its sibling DLLs (Freyr, Freya, Skirnir,
+  ImGui, SDL3); the Editor and game exe export nothing. Public APIs carry the library's
+  macro: `FR_API` (Freyr), `FRA_API` (Freya), `SKR_API` (Skirnir), `FRI_API` (Frigga,
+  `include/Frigga/Export.hpp`). Never link freyr/imgui statically into a Frigga consumer.
 - The gameplay-SDK ABI is checked at configure time and recorded in **three** places — bump all on an
   ABI break: `FRIGGA_SDK_ABI_VERSION` (root `CMakeLists.txt`), `FRIGGA_SDK_EXPECTED_ABI_VERSION`
   (`cmake/FriggaSdk.cmake`), `FormatVersion::SdkAbi` (`FormatVersions.hpp`).

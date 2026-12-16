@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 
 #ifndef FREYA_NAMESPACE
@@ -21,7 +23,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct InputActionBinding
+    struct FRI_API InputActionBinding
     {
         std::vector<fra::KeyCode> keys;
         std::vector<fra::MouseButton> mouseButtons;
@@ -35,7 +37,7 @@ namespace FRIGGA_NAMESPACE
         Scroll,
     };
 
-    struct InputAxisBinding
+    struct FRI_API InputAxisBinding
     {
         std::vector<fra::KeyCode> negativeKeys;
         std::vector<fra::KeyCode> positiveKeys;
@@ -48,13 +50,13 @@ namespace FRIGGA_NAMESPACE
         bool invertMouse   = false;
     };
 
-    struct InputMap
+    struct FRI_API InputMap
     {
         int version = 1;
         std::unordered_map<std::string, InputActionBinding> actions;
         std::unordered_map<std::string, InputAxisBinding> axes;
     };
 
-    [[nodiscard]] InputMap MakeDefaultInputMap();
+    [[nodiscard]] FRI_API InputMap MakeDefaultInputMap();
 
 } // namespace FRIGGA_NAMESPACE

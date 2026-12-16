@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Audio/AudioController.hpp"
 #include "Frigga/Audio/IAudioEngine.hpp"
 #include "Frigga/Scene/Scene.hpp"
@@ -14,7 +16,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class AudioSystem: public fr::System
+    class FRI_API AudioSystem: public fr::System
     {
       public:
         AudioSystem(const skr::Arc<fr::Registry> &registry,
@@ -28,7 +30,7 @@ namespace FRIGGA_NAMESPACE
       private:
         /// Last values pushed to the engine per entity; applySourceProperties only
         /// calls Set* when a value actually changed (miniaudio calls are not free).
-        struct AppliedSourceProps
+        struct FRI_API AppliedSourceProps
         {
             std::uint64_t instanceId = 0;
             float volume = 1.0f;

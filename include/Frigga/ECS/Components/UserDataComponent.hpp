@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Freyr/Freyr.hpp>
 
 #include <Frigga/Macro.hpp>
@@ -27,7 +29,7 @@ namespace FRIGGA_NAMESPACE
         Entity,
     };
 
-    struct PropertyValue
+    struct FRI_API PropertyValue
     {
         PropertyKind kind = PropertyKind::Float;
         bool         boolValue   = false;
@@ -39,14 +41,14 @@ namespace FRIGGA_NAMESPACE
         glm::vec4    vec4Value {0.0f};
     };
 
-    struct NamedProperty
+    struct FRI_API NamedProperty
     {
         std::string   name;
         PropertyValue value;
     };
 
     /// DTO for scene JSON / inspector edit bags (not a Freyr component).
-    struct UserComponentInstance
+    struct FRI_API UserComponentInstance
     {
         std::string                typeId;
         std::vector<NamedProperty> properties;

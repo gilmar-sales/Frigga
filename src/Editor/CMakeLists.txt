@@ -65,11 +65,16 @@ target_include_directories(Editor PRIVATE
 
 add_dependencies(Editor FriggaSdkLibraries)
 
+if (WIN32)
+    # EditorMcpService talks to the MCP bridge over Winsock.
+    target_link_libraries(Editor PRIVATE ws2_32)
+endif ()
+
 # --- Shared runtime -------------------------------------------------------------
 # Frigga, Freya, Skirnir and SDL3 are shared libraries: Editor.exe and the gameplay modules load
 # them from the Editor's directory (Frigga.dll is built straight into it). Modules import
 # Frigga.dll directly, so the Editor exports nothing to them.
-foreach (_shared_dep IN ITEMS Freya::Freya freyr::freyr imgui::imgui simdjson::simdjson skirnir::skirnir SDL3::SDL3)
+foreach (_shared_dep IN ITEMS Freya::Freya freyr::freyr imgui::imgui skirnir::skirnir SDL3::SDL3)
     get_target_property(_dep_type ${_shared_dep} TYPE)
     if (_dep_type STREQUAL "SHARED_LIBRARY")
         add_custom_command(TARGET Editor POST_BUILD

@@ -17,6 +17,8 @@
 
 namespace FRIGGA_NAMESPACE
 {
+    const AssetRegistry::CatalogTag AssetRegistry::Catalog {};
+
     namespace
     {
         /// Random 128-bit identity as 32 hex digits. Generated once per listed material and

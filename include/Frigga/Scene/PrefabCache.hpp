@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Skirnir/Common/Arc.hpp>
 
 #include <cstdint>
@@ -16,7 +18,7 @@ namespace FRIGGA_NAMESPACE
     /// Owned by `AssetRegistry` (one per resources root), so it is reached through
     /// the registry's DI instance rather than a process-wide singleton. Entries are
     /// created on first GetOrLoad; nothing is preloaded.
-    class PrefabCache
+    class FRI_API PrefabCache
     {
       public:
         PrefabCache() = default;

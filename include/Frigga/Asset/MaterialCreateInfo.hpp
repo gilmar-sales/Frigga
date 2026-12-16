@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Freya/Freya.hpp>
 
 #include <cstdint>
@@ -13,7 +15,7 @@ namespace FRIGGA_NAMESPACE
     /// material description (its MaterialBuilder is write-only), so Frigga keeps
     /// the authoritative values here, mirrors them in the headless catalog, and
     /// pushes them into the MaterialPool through ApplyMaterialCreateInfo.
-    struct MaterialCreateInfo
+    struct FRI_API MaterialCreateInfo
     {
         std::optional<fra::TextureHandle> albedo;
         std::optional<fra::TextureHandle> normal;

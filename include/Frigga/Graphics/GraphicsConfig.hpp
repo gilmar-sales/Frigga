@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 
 #include <cstdint>
@@ -13,7 +15,7 @@ namespace FRIGGA_NAMESPACE
 
     /// Project-local Freya graphics settings (Runtime loads `graphics.json`).
     /// Quality fields use Freya preset names: Low, Medium, High, Ultra, Off.
-    struct GraphicsConfig
+    struct FRI_API GraphicsConfig
     {
         int version = 1;
 
@@ -58,6 +60,6 @@ namespace FRIGGA_NAMESPACE
         std::string animationQuality = "High";
     };
 
-    [[nodiscard]] GraphicsConfig MakeDefaultGraphicsConfig();
+    [[nodiscard]] FRI_API GraphicsConfig MakeDefaultGraphicsConfig();
 
 } // namespace FRIGGA_NAMESPACE

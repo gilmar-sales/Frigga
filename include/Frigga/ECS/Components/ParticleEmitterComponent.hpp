@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 
 #include <Freya/Core/ParticleEmitter.hpp>
@@ -10,7 +12,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct ParticleEmitterComponent
+    struct FRI_API ParticleEmitterComponent
     {
         bool playing = true;
         std::optional<std::uint32_t> textureId;

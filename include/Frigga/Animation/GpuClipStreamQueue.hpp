@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Frigga/Macro.hpp>
 
 #include <cstddef>
@@ -22,10 +24,10 @@ namespace FRIGGA_NAMESPACE
      * Thread-safe. When full, the oldest request is dropped: it is the most
      * likely to be stale, and the actor that needs it will push it again.
      */
-    class GpuClipStreamQueue
+    class FRI_API GpuClipStreamQueue
     {
       public:
-        struct Request
+        struct FRI_API Request
         {
             std::string model;
             std::string clip;

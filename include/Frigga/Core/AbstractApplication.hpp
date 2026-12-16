@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <vector>
 
 #include "Freya/Core/AbstractApplication.hpp"
@@ -15,7 +17,7 @@ namespace FRIGGA_NAMESPACE
     class AnimationSystem;
     class SceneRenderer;
 
-    class AbstractApplication: public fra::AbstractApplication
+    class FRI_API AbstractApplication: public fra::AbstractApplication
     {
       public:
         AbstractApplication(const skr::Arc<skr::ServiceProvider> &serviceProvider);

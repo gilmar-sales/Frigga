@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 
 #include <cstdint>
@@ -7,7 +9,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct PhysicsCharacterHandle
+    struct FRI_API PhysicsCharacterHandle
     {
         static constexpr std::uint32_t InvalidId = 0xffffffffu;
 

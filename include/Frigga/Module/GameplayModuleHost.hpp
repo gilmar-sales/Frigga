@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/ECS/UserComponentRegistry.hpp"
 #include "Frigga/Module/frigga_module.h"
 
@@ -17,7 +19,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    struct ModuleLoadRequest
+    struct FRI_API ModuleLoadRequest
     {
         std::string           id;
         std::string           name;
@@ -28,7 +30,7 @@ namespace FRIGGA_NAMESPACE
      * Loads / unloads gameplay shared libraries exposing fri_module_api().
      * Safe to call Reload from the main thread; UpdateModule is called from the ECS bridge.
      */
-    class GameplayModuleHost
+    class FRI_API GameplayModuleHost
     {
       public:
         GameplayModuleHost(const skr::Arc<fr::Registry> &registry,
@@ -65,7 +67,7 @@ namespace FRIGGA_NAMESPACE
         void UpdateModule(float deltaTime);
 
       private:
-        struct LoadedModule
+        struct FRI_API LoadedModule
         {
             std::string           id;
             std::string           name;

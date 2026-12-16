@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -10,7 +12,7 @@
 
 namespace FRIGGA_NAMESPACE
 {
-    class CrashReporter
+    class FRI_API CrashReporter
     {
       public:
         static void Install(std::filesystem::path reportPath);
@@ -25,7 +27,7 @@ namespace FRIGGA_NAMESPACE
         static void AddBreadcrumb(std::string_view message);
     };
 
-    class FrameProfiler
+    class FRI_API FrameProfiler
     {
       public:
         explicit FrameProfiler(std::filesystem::path tracePath);
@@ -34,7 +36,7 @@ namespace FRIGGA_NAMESPACE
         void Record(std::string_view name, std::chrono::steady_clock::duration duration);
 
       private:
-        struct Event
+        struct FRI_API Event
         {
             std::string name;
             std::int64_t timestampUs = 0;

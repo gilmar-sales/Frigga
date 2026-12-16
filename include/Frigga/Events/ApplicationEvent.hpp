@@ -1,10 +1,12 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Event.hpp"
 
 namespace FRIGGA_NAMESPACE {
 
-class WindowResizeEvent: public Event
+class FRI_API WindowResizeEvent: public Event
 {
   public:
     WindowResizeEvent(unsigned width, unsigned height): m_width(width), m_height(height) {}
@@ -32,7 +34,7 @@ class WindowResizeEvent: public Event
     unsigned m_width, m_height;
 };
 
-class WindowCloseEvent: public Event
+class FRI_API WindowCloseEvent: public Event
 {
   public:
     WindowCloseEvent() {}
@@ -41,7 +43,7 @@ class WindowCloseEvent: public Event
     EVENT_CLASS_CATEGORY(EventCategoryApplication)
 };
 
-class AppTickEvent: public Event
+class FRI_API AppTickEvent: public Event
 {
   public:
     AppTickEvent() {}
@@ -50,7 +52,7 @@ class AppTickEvent: public Event
     EVENT_CLASS_CATEGORY(EventCategoryApplication)
 };
 
-class AppUpdateEvent: public Event
+class FRI_API AppUpdateEvent: public Event
 {
     AppUpdateEvent() {}
 

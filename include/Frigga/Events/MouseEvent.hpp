@@ -1,11 +1,13 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Event.hpp"
 
 namespace FRIGGA_NAMESPACE
 {
 
-    class MouseMoveEvent: public Event
+    class FRI_API MouseMoveEvent: public Event
     {
       public:
         MouseMoveEvent(float mouseX, float mouseY): m_mouseX(mouseX), m_mouseY(mouseY) {}
@@ -38,7 +40,7 @@ namespace FRIGGA_NAMESPACE
         float m_mouseX, m_mouseY;
     };
 
-    class MouseScrolledEvent: public Event
+    class FRI_API MouseScrolledEvent: public Event
     {
       public:
         MouseScrolledEvent(float xOffset, float yOffset): m_xOffset(xOffset), m_yOffset(yOffset) {}
@@ -65,7 +67,7 @@ namespace FRIGGA_NAMESPACE
         float m_xOffset, m_yOffset;
     };
 
-    class MouseButtonEvent: public Event
+    class FRI_API MouseButtonEvent: public Event
     {
       public:
         inline int GetMouseButton() const
@@ -80,7 +82,7 @@ namespace FRIGGA_NAMESPACE
         int m_button;
     };
 
-    class MouseButtonPressedEvent: public MouseButtonEvent
+    class FRI_API MouseButtonPressedEvent: public MouseButtonEvent
     {
       public:
         MouseButtonPressedEvent(int button): MouseButtonEvent(button) {}
@@ -95,7 +97,7 @@ namespace FRIGGA_NAMESPACE
         EVENT_CLASS_TYPE(MouseButtonPressed)
     };
 
-    class MouseButtonReleasedEvent: public MouseButtonEvent
+    class FRI_API MouseButtonReleasedEvent: public MouseButtonEvent
     {
       public:
         MouseButtonReleasedEvent(int button): MouseButtonEvent(button) {}

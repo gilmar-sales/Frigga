@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 /**
  * @file FriModule.hpp
  * @brief Fluent registration helpers for Frigga gameplay modules.
@@ -52,7 +54,7 @@ namespace FRIGGA_NAMESPACE
         }
     } // namespace fri_module_detail
 
-    struct FriModuleRuntime
+    struct FRI_API FriModuleRuntime
     {
         fr::SystemManager *systemManager = nullptr;
         skr::ServiceProvider *services   = nullptr;
@@ -71,14 +73,14 @@ namespace FRIGGA_NAMESPACE
     };
 } // namespace FRIGGA_NAMESPACE
 
-struct FriModule
+struct FRI_API FriModule
 {
     fg::FriModuleRuntime runtime;
 };
 
 namespace FRIGGA_NAMESPACE
 {
-    class FriModuleBuilder
+    class FRI_API FriModuleBuilder
     {
       public:
         FriModuleBuilder(FriModule &module, const FriHost &host)

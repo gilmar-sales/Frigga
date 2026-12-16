@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 
 #include <Freya/Core/BillboardDraw.hpp>
@@ -12,7 +14,7 @@ namespace FRIGGA_NAMESPACE
 
     /// World-space SDF nameplate (Freya BillboardDraw::Text).
     /// `fontId` is the stable FontAsset.assetId from AssetRegistry::WarmFonts.
-    struct BillboardTextComponent
+    struct FRI_API BillboardTextComponent
     {
         std::string text = "Label";
         std::string fontId;

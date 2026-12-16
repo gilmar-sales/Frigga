@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Physics/PhysicsBodyHandle.hpp"
 #include "Frigga/Physics/PhysicsJointHandle.hpp"
 #include "Frigga/Physics/PhysicsTypes.hpp"
@@ -13,7 +15,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class IPhysicsWorld
+    class FRI_API IPhysicsWorld
     {
       public:
         virtual ~IPhysicsWorld() = default;

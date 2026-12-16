@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Audio/IAudioEngine.hpp"
 #include "Frigga/ECS/Components/AudioSourceComponent.hpp"
 
@@ -18,7 +20,7 @@ namespace FRIGGA_NAMESPACE
      * Mutates AudioSourceComponent intents; AudioSystem syncs to IAudioEngine in Play.
      * PreviewEvent is the only direct engine path (edit-mode tooling).
      */
-    class AudioController
+    class FRI_API AudioController
     {
       public:
         AudioController(const skr::Arc<fr::Registry> &registry,
@@ -51,12 +53,12 @@ namespace FRIGGA_NAMESPACE
         void StopAllPlayback();
 
       private:
-        struct PreviewRuntime
+        struct FRI_API PreviewRuntime
         {
             AudioEventInstance instance {};
         };
 
-        struct OneShotVoice
+        struct FRI_API OneShotVoice
         {
             AudioEventInstance instance {};
             glm::vec3          position {0.0f};

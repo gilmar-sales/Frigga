@@ -2,8 +2,7 @@
 #
 # Each engine module is an OBJECT library (FriggaBase, FriggaECS, ...), so it
 # owns its source list and per-module compile settings, while `Frigga` still
-# links every object into the single Frigga.dll (and `FriggaEngine` archives them into
-# libfrigga.a for the export-table generator, see src/Frigga/CMakeLists.txt).
+# links every object into the single Frigga.dll.
 #
 # Modules are NOT linked to each other: the engine headers form one include
 # cycle (ECS <-> Scene <-> Asset <-> Animation <-> Audio), so a static-library
@@ -39,7 +38,10 @@ function(frigga_add_module NAME)
     # These objects end up in Frigga.dll: FRI_API (Export.hpp) must expand to dllexport, and
     # non-Windows shared objects need PIC.
     target_compile_definitions(${NAME} PRIVATE FRI_BUILDING_DLL)
-    set_target_properties(${NAME} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    set_target_properties(${NAME} PROPERTIES
+            POSITION_INDEPENDENT_CODE ON
+            CXX_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN ON)
     target_include_directories(${NAME} PRIVATE
             ${PROJECT_SOURCE_DIR}/src
             ${PROJECT_SOURCE_DIR}/include/Frigga)

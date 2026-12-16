@@ -130,7 +130,7 @@ if(_FRIGGA_ENGINE_FILE)
     foreach(_dependency IN ITEMS Freya shaderc_combined meshoptimizer glm assimp freyr imgui simdjson skirnir Jolt SDL3 perfetto)
         string(TOLOWER "${_dependency}" _dependency_lower)
         # Freya and Skirnir ship as shared libraries (import lib + runtime DLL).
-        if(_dependency MATCHES "^(Freya|skirnir|SDL3|freyr|imgui|simdjson)$")
+        if(_dependency MATCHES "^(Freya|skirnir|SDL3|freyr|imgui)$")
             if(WIN32 AND EXISTS "${_FRIGGA_LIB_DIR}/lib${_dependency}.dll.a")
                 set(_dll_candidates "${_FRIGGA_LIB_DIR}/${_dependency}.dll"
                                     "${_FRIGGA_LIB_DIR}/lib${_dependency}.dll")
@@ -481,7 +481,7 @@ function(frigga_install_game GAME_TARGET GAME_NAME)
         # Frigga, Freya and Skirnir ship as shared libraries: the published game loads Frigga.dll /
         # Freya.dll / skirnir.dll from its own folder (only the ones that are DLLs in this SDK).
         set(_frigga_shared_runtime)
-        foreach(_shared_dep IN ITEMS Frigga::frigga Frigga::freyr Frigga::imgui Frigga::simdjson Frigga::freya Frigga::skirnir Frigga::sdl3)
+        foreach(_shared_dep IN ITEMS Frigga::frigga Frigga::freyr Frigga::imgui Frigga::freya Frigga::skirnir Frigga::sdl3)
             if(TARGET "${_shared_dep}")
                 get_target_property(_dep_type "${_shared_dep}" TYPE)
                 if(_dep_type STREQUAL "SHARED_LIBRARY")

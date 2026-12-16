@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Animation/AnimationController.hpp"
 #include "Frigga/Animation/AnimationEventRouter.hpp"
 #include "Frigga/Animation/GpuClipStreamQueue.hpp"
@@ -29,7 +31,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class AnimationSystem: public fr::System
+    class FRI_API AnimationSystem: public fr::System
     {
       public:
         AnimationSystem(const skr::Arc<fr::Registry> &registry,
@@ -60,7 +62,7 @@ namespace FRIGGA_NAMESPACE
 
       private:
         /// Must be nothrow move-constructible for rigtorp::UnboundedMPMCQueue.
-        struct PendingAnimEvents
+        struct FRI_API PendingAnimEvents
         {
             fr::EntityHandle entity;
             std::vector<fra::FiredAnimationEvent> events;

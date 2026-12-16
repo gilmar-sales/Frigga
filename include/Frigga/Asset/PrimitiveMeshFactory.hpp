@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Asset/MaterialCreateInfo.hpp"
 #include <Freya/Freya.hpp>
 
@@ -26,7 +28,7 @@ namespace FRIGGA_NAMESPACE
         Count
     };
 
-    class PrimitiveMeshFactory
+    class FRI_API PrimitiveMeshFactory
     {
       public:
         PrimitiveMeshFactory(const skr::Arc<fra::MeshPool> &meshPool,
@@ -35,11 +37,13 @@ namespace FRIGGA_NAMESPACE
 
         /// Headless catalog that assigns stable mesh/material ids without Freya/Vulkan.
         /// Intended for unit tests (scene I/O) that must not create a GPU device.
-        struct CatalogTag
+        struct FRI_API CatalogTag
         {
         };
 
-        static constexpr CatalogTag Catalog {};
+        // Defined in the .cpp: an inline/constexpr static of an imported class is looked up in the
+        // DLL import table but never emitted by the DLL.
+        static const CatalogTag Catalog;
 
         explicit PrimitiveMeshFactory(CatalogTag);
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Macro.hpp"
 
 #include <Freya/Core/BillboardDraw.hpp>
@@ -12,7 +14,7 @@ namespace FRIGGA_NAMESPACE
 {
 
     /// Camera-facing quad submitted to Freya's BillboardDraw each frame.
-    struct BillboardComponent
+    struct FRI_API BillboardComponent
     {
         glm::vec2 size{1.0f, 1.0f};
         glm::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};

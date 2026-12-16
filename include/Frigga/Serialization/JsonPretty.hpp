@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Frigga/Macro.hpp>
 
 #include <string>
@@ -11,6 +13,6 @@ namespace FRIGGA_NAMESPACE
     /// indentation so project files stay human-readable. Values, key order and
     /// string contents are preserved byte-for-byte; only whitespace outside of
     /// strings is added. Invalid JSON is returned unchanged.
-    [[nodiscard]] std::string PrettifyJson(std::string_view minified, int indentStep = 2);
+    [[nodiscard]] FRI_API std::string PrettifyJson(std::string_view minified, int indentStep = 2);
 
 } // namespace FRIGGA_NAMESPACE

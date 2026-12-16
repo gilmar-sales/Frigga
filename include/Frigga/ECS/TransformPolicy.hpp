@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/Components/WorldTransformComponent.hpp"
 
@@ -11,7 +13,7 @@ namespace FRIGGA_NAMESPACE
     /// fr::HierarchyPropagationPolicy for Frigga transforms: world = parentWorld * local.
     /// Tolerates hierarchy nodes without transforms (identity parent, child skipped) so a
     /// missing WorldTransformComponent never faults the propagation.
-    struct TransformPolicy
+    struct FRI_API TransformPolicy
     {
         using Local = TransformComponent;
         using World = WorldTransformComponent;

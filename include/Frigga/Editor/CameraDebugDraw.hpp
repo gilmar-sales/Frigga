@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include <Freyr/Freyr.hpp>
 #include <glm/glm.hpp>
 #include <imgui.h>
@@ -9,7 +11,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class CameraDebugDraw
+    class FRI_API CameraDebugDraw
     {
       public:
         /// Draws frustums for the selected camera (highlighted) and optionally the main camera

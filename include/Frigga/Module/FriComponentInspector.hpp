@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/ECS/Components/EntityRef.hpp"
 #include "Frigga/Macro.hpp"
 
@@ -15,7 +17,7 @@ namespace FRIGGA_NAMESPACE
 
     /// Widget host for plugin component inspectors. Implemented by the Editor (ImGui);
     /// plugins call this instead of including imgui.
-    class FriComponentInspector
+    class FRI_API FriComponentInspector
     {
       public:
         fr::Entity     entity       = 0;

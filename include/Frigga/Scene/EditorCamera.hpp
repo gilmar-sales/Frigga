@@ -1,11 +1,13 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 
 namespace FRIGGA_NAMESPACE
 {
 
-    struct EditorCamera
+    struct FRI_API EditorCamera
     {
         TransformComponent transform {};
         float              fovDegrees = 50.0f;

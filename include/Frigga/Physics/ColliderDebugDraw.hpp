@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Frigga/Export.hpp>
+
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
 #include "Frigga/ECS/UserComponentRegistry.hpp"
 #include "Frigga/Physics/IPhysicsWorld.hpp"
@@ -11,7 +13,7 @@
 namespace FRIGGA_NAMESPACE
 {
 
-    class ColliderDebugDraw
+    class FRI_API ColliderDebugDraw
     {
       public:
         static void Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
