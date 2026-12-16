@@ -1,5 +1,7 @@
 #include <Frigga/Render/SceneRenderer.hpp>
 
+#include "PostProcessSlots.hpp"
+
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
 #include <Frigga/ECS/Components/AnimatorComponent.hpp>
@@ -606,6 +608,11 @@ namespace FRIGGA_NAMESPACE
             });
     }
 
+    SceneRenderer::~SceneRenderer()
+    {
+        DisableUnusedPasses(mPostProcessSlots, 0);
+    }
+
     void SceneRenderer::syncPostProcessComponents()
     {
         if(!mRenderer || !mEffectBuilder)
@@ -613,76 +620,54 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
+        // Registry resets can skip removal notifications and reuse entity IDs. Resolve the
+        // complete stack each frame, independent of archetype iteration order.
+        mPostProcessEntities.clear();
+        mRegistry->CreateMutation()->Each([&](fr::Entity entity, PostProcessComponent &) {
+            mPostProcessEntities.push_back(entity);
+        });
+        std::ranges::sort(mPostProcessEntities);
         auto advanced = fra::Advanced(*mRenderer);
-
-        // Disable orphaned stages from removed or destroyed PostProcessComponent entities.
-        // There is no RemoveFrameStage in the Freya API; SetEnabled(false) makes the pass a no-op.
-        mRegistry->CreateQuery()->ForEachRemoved<PostProcessComponent>(
-            [&](const fr::EntityHandle &handle) {
-            const fr::Entity e = handle.entity;
-            auto it = mPostProcessEffects.find(e);
-            if(it != mPostProcessEffects.end())
-            {
-                it->second->SetEnabled(false);
-                mPostProcessEffects.erase(it);
-            }
-        });
-
-        mRegistry->CreateMutation()->Each([&](fr::Entity entity, PostProcessComponent &comp) {
-            const auto stageName = std::format("{}##{}", comp.name.empty() ? "PostProcess" : comp.name,
-                                               static_cast<std::uint32_t>(entity));
-
-            const auto previousName = comp.runtimeStageName;
-            const bool rebuild = !comp.runtimeEffect || comp.runtimeFragment != comp.fragment ||
-                                 comp.runtimeKind != comp.kind || previousName != stageName;
-            if(rebuild)
-            {
-                ConfigurePostProcessBuilder(*mEffectBuilder, stageName, comp);
-                comp.runtimeEffect    = mEffectBuilder->Build();
-                comp.runtimeFragment  = comp.fragment;
-                comp.runtimeKind      = comp.kind;
-                comp.runtimeStageName = stageName;
-                // Fresh effect has no materials bound; force the mask sync below.
-                comp.runtimeMaterialMaskIds.clear();
-                if(comp.runtimeEffect)
-                {
-                    auto stage          = comp.runtimeEffect->MakeStage();
-                    const bool replaced = !previousName.empty() &&
-                                          advanced.ReplaceFrameStage(previousName.c_str(), stage);
-                    if(!replaced)
+        for(std::size_t i = 0; i < mPostProcessEntities.size(); ++i)
+        {
+            mRegistry->TryGetComponents<PostProcessComponent>(
+                mPostProcessEntities[i], [&](PostProcessComponent &comp) {
+                    auto &slot = ResolvePostProcessSlot(
+                        mPostProcessSlots, i, comp, [&](const std::string &name) {
+                            ConfigurePostProcessBuilder(*mEffectBuilder, name, comp);
+                            auto effect = mEffectBuilder->Build();
+                            if(effect)
+                            {
+                                auto stage = effect->MakeStage();
+                                if(!advanced.ReplaceFrameStage(name.c_str(), stage) &&
+                                   !advanced.InsertFrameStage("BillboardVfx", std::move(stage)))
+                                {
+                                    return skr::Arc<fra::PostProcess>{};
+                                }
+                            }
+                            return effect;
+                        });
+                    if(!slot.effect || !comp.enabled)
                     {
-                        advanced.InsertFrameStage("BillboardVfx", std::move(stage));
+                        return;
                     }
-                    mPostProcessEffects[entity] = comp.runtimeEffect;
-                }
-            }
-
-            if(!comp.runtimeEffect)
-            {
-                return;
-            }
-
-            comp.runtimeEffect->SetEnabled(comp.enabled);
-            if(comp.enabled)
-            {
-                comp.timeSec += mWindow->GetDeltaTime();
-            }
-
-            const PostProcessPushState pushState {
-                .timeSec   = comp.timeSec,
-                .reverseZ  = mFreyaOptions &&
-                             fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::ReverseZ),
-                .component = &comp,
-            };
-            ApplyPostProcessPushConstants(*comp.runtimeEffect, pushState);
-            // ClearMaterials/BindMaterial churn every frame otherwise; only re-sync
-            // when the mask actually changed.
-            if(comp.runtimeMaterialMaskIds != comp.materialMaskIds)
-            {
-                SyncPostProcessMaterials(*comp.runtimeEffect, comp);
-                comp.runtimeMaterialMaskIds = comp.materialMaskIds;
-            }
-        });
+                    comp.timeSec += mWindow->GetDeltaTime();
+                    ApplyPostProcessPushConstants(
+                        *slot.effect,
+                        {
+                            .timeSec   = comp.timeSec,
+                            .reverseZ  = mFreyaOptions && fra::HasFlag(mFreyaOptions->renderFlags,
+                                                                       fra::RenderFlags::ReverseZ),
+                            .component = &comp,
+                        });
+                    if(slot.masks != comp.materialMaskIds)
+                    {
+                        SyncPostProcessMaterials(*slot.effect, comp);
+                        slot.masks = comp.materialMaskIds;
+                    }
+                });
+        }
+        DisableUnusedPasses(mPostProcessSlots, mPostProcessEntities.size());
     }
 
 } // namespace FRIGGA_NAMESPACE

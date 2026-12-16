@@ -2132,34 +2132,54 @@ void HierarchyLayer::drawComponents()
 
                 ImGui::Checkbox("Enabled", &fx.enabled);
                 ImGui::Separator();
-                ImGui::TextDisabled("BindMaterial mask (empty = all pixels)");
-                if(ImGui::Button("Add Material ID"))
+                if(fx.kind == fg::PostProcessKind::ColorGrade)
                 {
-                    fx.materialMaskIds.push_back(0);
+                    ImGui::TextDisabled("Full screen. Color Grade ignores material masks.");
                 }
-                ImGui::SameLine();
-                if(ImGui::Button("Clear Masks"))
+                else
                 {
-                    fx.materialMaskIds.clear();
-                }
-                for(std::size_t maskIndex = 0; maskIndex < fx.materialMaskIds.size(); ++maskIndex)
-                {
-                    ImGui::PushID(static_cast<int>(maskIndex));
-                    int maskId = static_cast<int>(fx.materialMaskIds[maskIndex]);
-                    if(ImGui::DragInt("##mask", &maskId, 1.0f, 0, 255))
+                    ImGui::TextDisabled("Screen pass. The owner does not limit the effect.");
+                    if(fx.kind == fg::PostProcessKind::Glow ||
+                       fx.kind == fg::PostProcessKind::MuItemGlow)
                     {
-                        fx.materialMaskIds[maskIndex] =
-                            static_cast<std::uint32_t>(std::clamp(maskId, 0, 255));
+                        ImGui::TextDisabled("Glow requires at least one G-buffer ID.");
+                    }
+                    else if(fx.kind == fg::PostProcessKind::Custom)
+                    {
+                        ImGui::TextDisabled("Mask support depends on the shader.");
+                    }
+                    else
+                    {
+                        ImGui::TextDisabled("Empty mask includes all materials.");
+                    }
+                    if(ImGui::Button("Add G-buffer ID"))
+                    {
+                        fx.materialMaskIds.push_back(0);
                     }
                     ImGui::SameLine();
-                    if(ImGui::Button("Remove"))
+                    if(ImGui::Button("Clear Masks"))
                     {
-                        fx.materialMaskIds.erase(fx.materialMaskIds.begin() +
-                                                 static_cast<std::ptrdiff_t>(maskIndex));
-                        ImGui::PopID();
-                        break;
+                        fx.materialMaskIds.clear();
                     }
-                    ImGui::PopID();
+                    for(std::size_t maskIndex = 0; maskIndex < fx.materialMaskIds.size(); ++maskIndex)
+                    {
+                        ImGui::PushID(static_cast<int>(maskIndex));
+                        int maskId = static_cast<int>(fx.materialMaskIds[maskIndex]);
+                        if(ImGui::DragInt("##mask", &maskId, 1.0f, 0, 255))
+                        {
+                            fx.materialMaskIds[maskIndex] =
+                                static_cast<std::uint32_t>(std::clamp(maskId, 0, 255));
+                        }
+                        ImGui::SameLine();
+                        if(ImGui::Button("Remove"))
+                        {
+                            fx.materialMaskIds.erase(fx.materialMaskIds.begin() +
+                                                     static_cast<std::ptrdiff_t>(maskIndex));
+                            ImGui::PopID();
+                            break;
+                        }
+                        ImGui::PopID();
+                    }
                 }
 
                 ImGui::Separator();

@@ -4,9 +4,7 @@
 
 #include "Frigga/Macro.hpp"
 
-#include <Freya/Core/PostProcess.hpp>
 #include <Freyr/Freyr.hpp>
-#include <Skirnir/Skirnir.hpp>
 
 #include <glm/glm.hpp>
 
@@ -29,7 +27,7 @@ namespace FRIGGA_NAMESPACE
         Custom,
     };
 
-    /// Hosts a Freya PostProcess fullscreen pass (stock or custom SPIR-V).
+    /// Declares a scene-wide screen pass. The owning entity is not a pixel selector.
     struct FRI_API PostProcessComponent
     {
         PostProcessKind kind = PostProcessKind::Cell;
@@ -37,7 +35,7 @@ namespace FRIGGA_NAMESPACE
         std::string fragment = "Cell/cell.frag.spv";
         bool enabled         = true;
 
-        /// G-buffer material IDs (0–255) masked by BindMaterial. Empty = all pixels.
+        /// Low eight bits of Freya G-buffer material indices. Interpretation depends on the shader.
         std::vector<std::uint32_t> materialMaskIds;
 
         float bands           = 4.0f;
@@ -68,13 +66,7 @@ namespace FRIGGA_NAMESPACE
         glm::vec4 glowColor{1.0f, 0.85f, 0.25f, 1.0f};
         float muGlowLevel = 13.0f;
 
-        /// Built Freya pass + stage bookkeeping; not serialized.
-        skr::Arc<fra::PostProcess> runtimeEffect;
-        std::string runtimeFragment;
-        std::string runtimeStageName;
-        PostProcessKind runtimeKind = PostProcessKind::Cell;
-        /// Last material mask pushed via SyncPostProcessMaterials (runtime).
-        std::vector<std::uint32_t> runtimeMaterialMaskIds;
+        /// Animation clock for this instance. Reset on scene load.
         float timeSec = 0.0f;
     };
 

@@ -13,7 +13,6 @@
 
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace FRIGGA_NAMESPACE
@@ -40,7 +39,7 @@ namespace FRIGGA_NAMESPACE
                       const skr::Arc<IPhysicsWorld> &physicsWorld,
                       const skr::Arc<SceneSimulationState> &simulation);
 
-        ~SceneRenderer() = default;
+        ~SceneRenderer();
 
         SceneRenderer(const SceneRenderer &)            = delete;
         SceneRenderer &operator=(const SceneRenderer &) = delete;
@@ -78,8 +77,15 @@ namespace FRIGGA_NAMESPACE
 
         /// Original world matrices overwritten by the current presentation, in write order.
         std::vector<std::pair<fr::Entity, glm::mat4>> mPresentedWorlds;
-        /// Tracks active PostProcess effects by entity so removal can disable orphaned stages.
-        std::unordered_map<fr::Entity, skr::Arc<fra::PostProcess>> mPostProcessEffects;
+        struct PostProcessSlot
+        {
+            skr::Arc<fra::PostProcess> effect;
+            PostProcessKind kind{};
+            std::string fragment;
+            std::vector<std::uint32_t> masks;
+        };
+        std::vector<PostProcessSlot> mPostProcessSlots;
+        std::vector<fr::Entity> mPostProcessEntities;
     };
 
 } // namespace FRIGGA_NAMESPACE
