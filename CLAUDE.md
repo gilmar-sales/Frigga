@@ -93,8 +93,8 @@ Systems and gameplay code obtain these by constructor injection.
 
 **Pipelines** (names in `include/Frigga/ECS/EcsLayout.hpp`; user layout persisted in a
 project's `ecs.json`):
-- `Simulation` — 60 Hz fixed rate, Play mode only (physics + gameplay systems).
-- `Main` — display rate, Play mode only (physics interpolation, audio, camera modules).
+- `Simulation` — 60 Hz fixed rate, Play mode only (physics).
+- `Main` — display rate, Play mode only (new gameplay systems by default, physics interpolation, audio, camera modules).
 - `Render` — always ticks, last. Holds `AnimationSystem` so Edit mode can preview clips.
 Engine systems live in `src/Frigga/ECS/Systems/`; heavy systems iterate with `ForEachChunkAsync`
 and must keep GPU uploads thread-safe (e.g. `EnsureSkeletonResident`).

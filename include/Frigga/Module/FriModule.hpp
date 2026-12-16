@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Frigga/ECS/EcsLayout.hpp>
 #include <Frigga/Export.hpp>
 
 /**
@@ -131,10 +132,10 @@ namespace FRIGGA_NAMESPACE
             return *this;
         }
 
-        /// Registers T as a Freyr system (host Singleton + pipeline). Default: Simulation.
+        /// Registers T as a Freyr system (host Singleton + pipeline). Default: Main.
         template <typename T>
             requires fr::IsSystem<T>
-        FriModuleBuilder &System(std::string_view pipeline = "Simulation")
+        FriModuleBuilder &System(std::string_view pipeline = kDefaultEcsPipelineName)
         {
             if(!IsValid())
             {

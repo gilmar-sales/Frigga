@@ -13,8 +13,9 @@ namespace FRIGGA_NAMESPACE
 {
 
     inline constexpr std::string_view kEcsLayoutFileName      = "ecs.json";
-    inline constexpr std::string_view kDefaultEcsPipelineName = "Simulation";
+    inline constexpr std::string_view kSimulationPipelineName = "Simulation";
     inline constexpr std::string_view kMainPipelineName       = "Main";
+    inline constexpr std::string_view kDefaultEcsPipelineName = kMainPipelineName;
     inline constexpr std::string_view kRenderPipelineName     = "Render";
     /// Created by fr::FreyrExtension::WithHierarchyPropagation; always enabled, right before Render.
     inline constexpr std::string_view kHierarchyPipelineName  = "HierarchyPropagation";

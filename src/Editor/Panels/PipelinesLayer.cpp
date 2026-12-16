@@ -169,7 +169,7 @@ void PipelinesLayer::deleteUserPipeline(int32_t pipelineId)
         return;
     }
 
-    const auto simulationId = mRegistry->FindPipelineId(std::string(fg::kDefaultEcsPipelineName));
+    const auto simulationId = mRegistry->FindPipelineId(std::string(fg::kSimulationPipelineName));
     if(!simulationId)
     {
         mError = "Simulation pipeline is missing; cannot rehome systems";
@@ -295,7 +295,7 @@ void PipelinesLayer::drawPipeline(int32_t pipelineId, std::string_view nameView,
     const std::string name(nameView);
     const bool builtin      = fg::IsBuiltinPipelineName(name);
     const bool isMain       = name == fg::kMainPipelineName;
-    const bool isSimulation = name == fg::kDefaultEcsPipelineName;
+    const bool isSimulation = name == fg::kSimulationPipelineName;
     const bool isRender     = name == fg::kRenderPipelineName;
     const bool isHierarchy  = name == fg::kHierarchyPipelineName;
     const bool isPinned     = isRender || isHierarchy;

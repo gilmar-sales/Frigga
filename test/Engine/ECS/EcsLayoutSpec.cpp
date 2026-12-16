@@ -107,7 +107,7 @@ TEST(EcsLayout, EnforceLocksSimulationAt60AndPinsRenderLast)
     EXPECT_TRUE(std::find(names.begin(), names.end(), "Logic") != names.end());
 }
 
-TEST(EcsLayout, ApplyMovesUnknownSystemsToSimulationLast)
+TEST(EcsLayout, ApplyAppendsNewSystemsToMainWithLegacyDefault)
 {
     auto app =
         skr::ApplicationBuilder()
@@ -140,6 +140,8 @@ TEST(EcsLayout, ApplyMovesUnknownSystemsToSimulationLast)
     ASSERT_FALSE(probeLabel.empty());
 
     fg::EcsLayout layout {};
+    EXPECT_EQ(layout.defaultPipeline, "Main");
+    layout.defaultPipeline = "Simulation";
     layout.pipelines.push_back(
         fg::EcsPipelineLayout {.name = "Main", .enabled = true, .systems = {}});
     layout.pipelines.push_back(
@@ -149,6 +151,14 @@ TEST(EcsLayout, ApplyMovesUnknownSystemsToSimulationLast)
     ASSERT_TRUE(result.ok);
     EXPECT_TRUE(result.addedModuleSystems);
 
+    const auto mainId = registry->FindPipelineId("Main");
+    ASSERT_TRUE(mainId);
+    const auto main = registry->GetPipeline(*mainId);
+    ASSERT_FALSE(main.Systems.empty());
+    EXPECT_EQ(SystemLabelOf(*registry, main.Systems.back()), probeLabel);
+
+    layout.pipelines.back().systems.push_back(probeLabel);
+    EXPECT_FALSE(fg::ApplyEcsLayout(*registry, layout).addedModuleSystems);
     const auto sim = registry->GetPipeline(*simulationId);
     ASSERT_FALSE(sim.Systems.empty());
     EXPECT_EQ(SystemLabelOf(*registry, sim.Systems.back()), probeLabel);

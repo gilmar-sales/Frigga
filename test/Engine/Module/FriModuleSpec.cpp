@@ -52,7 +52,7 @@ TEST(FriModule, BuilderRegistersComponentSystemAndDiLifetimes_ThenDetachClears)
     auto app = skr::ApplicationBuilder()
                    .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension &freyr) {
                        freyr.WithPipeline(
-                           [](fr::PipelineBuilder &pipeline) { pipeline.WithName("Simulation"); });
+                           [](fr::PipelineBuilder &pipeline) { pipeline.WithName("Main"); });
                    })
                    .Build<EmptyApp>();
 

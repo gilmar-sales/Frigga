@@ -134,7 +134,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         // While paused the simulation's samples do not move, so the ECS pose is shown as is.
-        const auto simulationId = mRegistry->FindPipelineId(kDefaultEcsPipelineName);
+        const auto simulationId = mRegistry->FindPipelineId(kSimulationPipelineName);
         if(!simulationId)
         {
             return;

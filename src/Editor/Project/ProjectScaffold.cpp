@@ -269,19 +269,19 @@ struct Health
         out << "4. In the Editor: Entity → Add Component → Gameplay → Foo.\n";
         out << "5. In a Freyr `System::Update`: `CreateMutation()->Each([](fr::Entity, Foo& foo) { "
                "... })` "
-               "(Simulation pipeline — Play mode only).\n\n";
+               "(Main pipeline — Play mode only).\n\n";
         out << "## Gameplay systems\n\n";
         out << "Inherit `fr::System` and register with `module.System<MySystem>()` "
-               "(defaults to the **Simulation** pipeline).\n";
+               "(defaults to the **Main** pipeline).\n";
         out << "Optional DI: `module.Singleton<T>()`, `.Scoped<T>()`, `.Transient<T>()`.\n";
         out << "Host exposes `fg::Input`, `fg::Physics`, and `fg::AudioController` — inject them "
                "in system ctors "
                "(`IsDown`/`WasPressed`/`GetAxis`, `MoveCharacter`/`SetLinearVelocity`, "
                "`Play`/`Stop` on entities with `AudioSourceComponent`).\n";
-        out << "Host placement: new module systems append to **Simulation** (60 Hz, Play only); "
+        out << "Host placement: new module systems append to **Main** (every frame in Play); "
                "known labels are restored from `ecs.json` after attach. Edit pipelines in the "
                "**ECS** workflow.\n";
-        out << "Tick order: **Simulation** (gameplay + physics) → **Main** (audio + camera) → "
+        out << "Tick order: **Simulation** (fixed-step physics) → **Main** (gameplay + audio + camera) → "
                "**Render** (animation preview + draw, always last). Edit mode keeps only "
                "Render; Simulation and Main tick in Play.\n\n";
         out << "## Build modules\n\n";

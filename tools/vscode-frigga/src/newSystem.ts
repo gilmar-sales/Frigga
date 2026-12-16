@@ -29,7 +29,7 @@ function systemHeader(className: string): string {
 
 /**
  * Freyr system registered on the host via FRI_MODULE (.System<${className}>()).
- * Runs on the Simulation pipeline (Play mode).
+ * Runs on the Main pipeline (Play mode).
  */
 class ${className}: public fr::System
 {

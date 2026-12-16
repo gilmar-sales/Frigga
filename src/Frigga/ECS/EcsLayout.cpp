@@ -28,7 +28,7 @@ namespace FRIGGA_NAMESPACE
         struct EcsLayoutDto
         {
             int64_t                   version = kLayoutVersion;
-            std::string               defaultPipeline {"Simulation"};
+            std::string               defaultPipeline {kDefaultEcsPipelineName};
             std::vector<EcsPipelineDto> pipelines;
         };
 
@@ -70,7 +70,7 @@ namespace FRIGGA_NAMESPACE
 
     bool IsBuiltinPipelineName(std::string_view name)
     {
-        return name == kMainPipelineName || name == kDefaultEcsPipelineName ||
+        return name == kMainPipelineName || name == kSimulationPipelineName ||
                name == kRenderPipelineName || name == kHierarchyPipelineName;
     }
 
@@ -91,9 +91,9 @@ namespace FRIGGA_NAMESPACE
         {
             return kRenderPipelineName.data();
         }
-        if(LabelEndsWith(label, "AudioSystem"))
+        if(LabelEndsWith(label, "PhysicsSystem"))
         {
-            return kMainPipelineName.data();
+            return kSimulationPipelineName.data();
         }
         return kDefaultEcsPipelineName.data();
     }
@@ -113,7 +113,7 @@ namespace FRIGGA_NAMESPACE
             return *id;
         };
 
-        (void)ensure(kDefaultEcsPipelineName, kSimulationRateHz);
+        (void)ensure(kSimulationPipelineName, kSimulationRateHz);
         (void)ensure(kMainPipelineName, 0.0f);
         const auto renderId = ensure(kRenderPipelineName, 0.0f);
 
@@ -169,10 +169,10 @@ namespace FRIGGA_NAMESPACE
         registry.ForEachPipeline([&](const fr::PipelineView &pipeline) {
             EcsPipelineLayout row {};
             row.name    = std::string(pipeline.Name);
-            row.hz      = pipeline.Name == kDefaultEcsPipelineName
+            row.hz      = pipeline.Name == kSimulationPipelineName
                               ? kSimulationRateHz
                               : StoredRateToHz(pipeline.Rate);
-            row.enabled = pipeline.Name == kDefaultEcsPipelineName ? true : pipeline.Enabled;
+            row.enabled = pipeline.Name == kSimulationPipelineName ? true : pipeline.Enabled;
             row.systems.reserve(pipeline.Systems.size());
             for(const auto systemId : pipeline.Systems)
             {
@@ -191,9 +191,11 @@ namespace FRIGGA_NAMESPACE
         EcsLayoutApplyResult result {};
         result.ok = true;
 
-        const std::string defaultName =
-            layout.defaultPipeline.empty() ? std::string(kDefaultEcsPipelineName)
-                                           : layout.defaultPipeline;
+        // Older editors wrote Simulation on every capture. Keep saved assignments intact.
+        const auto defaultName =
+            layout.defaultPipeline.empty() || layout.defaultPipeline == kSimulationPipelineName
+                ? std::string(kDefaultEcsPipelineName)
+                : layout.defaultPipeline;
 
         std::unordered_set<std::string> savedLabels;
         for(std::size_t i = 0; i < layout.pipelines.size(); ++i)
