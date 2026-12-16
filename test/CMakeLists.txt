@@ -43,9 +43,7 @@ target_link_libraries(FriggaTests PRIVATE
 )
 
 if(MINGW)
-    # Same runtime linkage as the Editor and gameplay modules: a libstdc++-6.dll from another
-    # toolchain on PATH (e.g. /ucrt64/bin under Git Bash) lacks symbols and fails with 127.
-    target_link_options(FriggaTests PRIVATE -static-libgcc -static-libstdc++)
+    frigga_copy_mingw_runtime(FriggaTests)
 endif()
 
 # Freya and Skirnir are shared libraries: the test binary loads them from its own directory.

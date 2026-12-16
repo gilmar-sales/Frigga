@@ -280,6 +280,13 @@ function(frigga_add_game TARGET)
             "${FRIGGA_SDK}/Runtime"
             "${_FRIGGA_SDK_INCLUDE}")
     target_link_libraries(${TARGET} PRIVATE Frigga::frigga)
+    if(MINGW AND FRIGGA_SDK_RUNTIME_DLLS)
+        add_custom_command(TARGET ${TARGET} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${FRIGGA_SDK_RUNTIME_DLLS} "$<TARGET_RUNTIME_DLLS:${TARGET}>"
+                "$<TARGET_FILE_DIR:${TARGET}>"
+                COMMAND_EXPAND_LISTS VERBATIM)
+    endif()
     # Keep the Windows diagnostics dependency explicit on the game host.
     # This also protects SDK consumers if an older packaged Frigga target
     # interface omits the dependency.
@@ -408,12 +415,6 @@ function(frigga_add_module TARGET)
     add_library(${TARGET} SHARED ${ARGN})
     target_compile_features(${TARGET} PRIVATE cxx_std_26)
     target_compile_definitions(${TARGET} PRIVATE FRI_MODULE_EXPORTS)
-    if(MINGW)
-        # Same runtime linkage as the Editor host. Without it the module imports
-        # libstdc++-6.dll, which the Windows loader finds on PATH: a copy that lacks
-        # __cxa_thread_atexit (e.g. Git's ucrt64 runtime) makes LoadLibrary fail with 127.
-        target_link_options(${TARGET} PRIVATE -static-libgcc -static-libstdc++)
-    endif()
     # Modules import Frigga.dll and its sibling DLLs (Freyr, ImGui, simdjson, Freya, Skirnir, SDL3)
     # directly, from the Editor and from published games alike (no host executable to bind to).
     if(NOT TARGET Frigga::frigga)
@@ -473,6 +474,7 @@ function(frigga_add_module TARGET)
 endfunction()
 
 function(frigga_install_game GAME_TARGET GAME_NAME)
+    set(_runtime_excludes)
     if(TARGET "${GAME_TARGET}")
         install(TARGETS "${GAME_TARGET}"
                 RUNTIME DESTINATION .
@@ -486,12 +488,24 @@ function(frigga_install_game GAME_TARGET GAME_NAME)
                 get_target_property(_dep_type "${_shared_dep}" TYPE)
                 if(_dep_type STREQUAL "SHARED_LIBRARY")
                     list(APPEND _frigga_shared_runtime "${_shared_dep}")
+                    if(WIN32)
+                        get_target_property(_location "${_shared_dep}" IMPORTED_LOCATION)
+                        get_filename_component(_name "${_location}" NAME)
+                        list(APPEND _runtime_excludes PATTERN "${_name}" EXCLUDE)
+                    endif()
                 endif()
             endif()
         endforeach()
         if(_frigga_shared_runtime)
             install(IMPORTED_RUNTIME_ARTIFACTS ${_frigga_shared_runtime}
                     RUNTIME DESTINATION .)
+        endif()
+        if(FRIGGA_SDK_RUNTIME_DLLS)
+            install(FILES ${FRIGGA_SDK_RUNTIME_DLLS} DESTINATION .)
+            foreach(_dll IN LISTS FRIGGA_SDK_RUNTIME_DLLS)
+                get_filename_component(_name "${_dll}" NAME)
+                list(APPEND _runtime_excludes PATTERN "${_name}" EXCLUDE)
+            endforeach()
         endif()
         if(EXISTS "${FRIGGA_SDK}/Resources")
             install(DIRECTORY "${FRIGGA_SDK}/Resources/" DESTINATION Resources
@@ -575,5 +589,6 @@ function(frigga_install_game GAME_TARGET GAME_NAME)
             PATTERN "Modules" EXCLUDE
             PATTERN "modules" EXCLUDE
             PATTERN "Testing" EXCLUDE
+            ${_runtime_excludes}
             REGEX ".*\\.(so|dll|dylib)$")
 endfunction()

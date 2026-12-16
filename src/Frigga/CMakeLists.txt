@@ -56,10 +56,6 @@ target_link_libraries(Frigga
 if (WIN32)
     target_link_libraries(Frigga PUBLIC dbghelp)
 endif ()
-if (MINGW)
-    # Same runtime linkage as the Editor and gameplay modules (see src/Editor/CMakeLists.txt).
-    target_link_options(Frigga PRIVATE -static-libgcc -static-libstdc++)
-endif ()
 
 # Same contract as FriggaSdk.cmake: public headers rely on Macro.hpp being
 # force-included (FRIGGA_NAMESPACE, BIT), so in-tree consumers get it too.

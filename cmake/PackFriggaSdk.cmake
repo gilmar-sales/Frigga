@@ -116,6 +116,14 @@ else()
     string(APPEND _FRIGGA_SDK_CONFIG "set(FRIGGA_SDK_FREYR_PROFILING OFF)\n")
 endif()
 file(WRITE "${FRIGGA_SDK_DIR}/FriggaSdkConfig.cmake" ${_FRIGGA_SDK_CONFIG})
+if(MINGW)
+    foreach(_dll IN LISTS FRIGGA_MINGW_RUNTIME)
+        get_filename_component(_name "${_dll}" NAME)
+        configure_file("${_dll}" "${FRIGGA_SDK_DIR}/lib/${_name}" COPYONLY)
+        file(APPEND "${FRIGGA_SDK_DIR}/FriggaSdkConfig.cmake"
+             "list(APPEND FRIGGA_SDK_RUNTIME_DLLS \"\${CMAKE_CURRENT_LIST_DIR}/lib/${_name}\")\n")
+    endforeach()
+endif()
 if(DEFINED FRIGGA_SDK_DEPS)
     # Documentation pins (Skirnir/Freyr/Freya), consumed by tools/docs-mcp.
     # Appended unquoted-list-free: the semicolons are CMake list separators and

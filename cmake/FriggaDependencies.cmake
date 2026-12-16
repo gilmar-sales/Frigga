@@ -72,7 +72,7 @@ FetchContent_Declare(
 )
 # simdjson (fetched by Skirnir) stays static: under MinGW its code carries no dllexport, so a
 # shared build would re-export the std:: instantiations of its objects and clash with every
-# importer's static libstdc++. Its state is internal tables only, so each binary may own a copy.
+# importer's libstdc++. Its state is internal tables only, so each binary may own a copy.
 FetchContent_MakeAvailable(skirnir)
 
 FetchContent_Declare(
@@ -87,9 +87,7 @@ set(FREYR_BUILD_SHARED ON CACHE BOOL "Build Freyr as a shared library" FORCE)
 set(FREYR_PROFILING ON CACHE BOOL "Enables Freyr Perfetto profiling" FORCE)
 frigga_fetch_optimized(freyr)
 if (MINGW)
-    # Same runtime linkage as every other Frigga binary: otherwise freyr.dll imports
-    # libstdc++-6.dll from PATH (another toolchain's copy lacks symbols -> 0xc0000139 at load).
-    target_link_options(freyr PRIVATE -Wl,--exclude-libs,ALL -static-libgcc -static-libstdc++)
+    target_link_options(freyr PRIVATE -Wl,--exclude-libs,ALL)
 endif ()
 
 FetchContent_Declare(
@@ -100,6 +98,19 @@ FetchContent_Declare(
 )
 
 frigga_fetch_optimized(freya)
+if (MINGW)
+    # Freya forces static runtimes on both DLLs. Assimp also propagates -Bstatic
+    # to Freya through its link interface. Keep the remaining dependency flags.
+    foreach (_target IN ITEMS Freya skirnir)
+        get_target_property(_options ${_target} LINK_OPTIONS)
+        list(REMOVE_ITEM _options -static-libgcc -static-libstdc++)
+        set_property(TARGET ${_target} PROPERTY LINK_OPTIONS "${_options}")
+    endforeach ()
+    get_target_property(_libs assimp INTERFACE_LINK_LIBRARIES)
+    list(REMOVE_ITEM _libs -static-libgcc -static-libstdc++ -Wl,-Bstatic -lstdc++)
+    set_property(TARGET assimp PROPERTY INTERFACE_LINK_LIBRARIES "${_libs}")
+    include(FriggaMinGW)
+endif ()
 
 FetchContent_Declare(
         imgui
@@ -119,7 +130,7 @@ set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS "${_frigga_saved_export_all}")
 unset(_frigga_saved_shared)
 unset(_frigga_saved_export_all)
 if (MINGW)
-    target_link_options(imgui PRIVATE -Wl,--exclude-libs,ALL -static-libgcc -static-libstdc++)
+    target_link_options(imgui PRIVATE -Wl,--exclude-libs,ALL)
 endif ()
 
 set(IMGUIZMO_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)

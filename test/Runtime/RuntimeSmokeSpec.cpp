@@ -27,4 +27,11 @@ TEST(RuntimeSmoke, SdkArtifactsArePresent)
     EXPECT_TRUE(std::filesystem::is_regular_file(root / "Sdk/FriggaSdkConfig.cmake"));
     EXPECT_TRUE(std::filesystem::is_regular_file(root / "Sdk/tools/docs-mcp/server.py"));
     EXPECT_TRUE(std::filesystem::is_regular_file(root / "Sdk/tools/frigga-mcp/transports.py"));
+#ifdef __MINGW32__
+    for(const auto *dll : {"libstdc++-6.dll", "libgcc_s_seh-1.dll"})
+    {
+        EXPECT_TRUE(std::filesystem::is_regular_file(root / dll)) << dll;
+        EXPECT_TRUE(std::filesystem::is_regular_file(root / "Sdk/lib" / dll)) << dll;
+    }
+#endif
 }

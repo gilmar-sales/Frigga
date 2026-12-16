@@ -100,8 +100,6 @@ file(REMOVE
         "${CMAKE_BINARY_DIR}/Resources/OpenSans.ttf"
         "${CMAKE_BINARY_DIR}/Resources/BootstrapIconsFont.ttf")
 
-# Same runtime linkage as the gameplay modules: a libstdc++-6.dll from another toolchain on PATH
-# (e.g. /ucrt64/bin under Git Bash) lacks symbols and the Editor exits with 0xc0000139.
 if (MINGW)
-    target_link_options(Editor PRIVATE -static-libgcc -static-libstdc++)
+    frigga_copy_mingw_runtime(Editor)
 endif ()
