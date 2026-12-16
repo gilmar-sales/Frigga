@@ -61,10 +61,13 @@ libraries, so each one's process-global state (ECS registries, `GImGui`, DI type
 exists once for the Editor, the game host and every gameplay module. Never link their static
 archives into a consumer. Freyr is built with `FREYR_BUILD_SHARED` (`FR_API`); ImGui is
 forced shared in `cmake/FriggaDependencies.cmake`; simdjson stays static (MinGW would re-export `std::`
-symbols from a shared build). `Frigga.dll` exports its symbols through
-`WINDOWS_EXPORT_ALL_SYMBOLS` for now; `FRI_API` (`include/Frigga/Export.hpp`) is the explicit macro
-for the planned switch to hidden-by-default visibility. The Editor/game exe export nothing; modules
-import `Frigga.dll` and the sibling DLLs directly.
+symbols from a shared build). `Frigga.dll` is compiled hidden-by-default and exports only what
+carries `FRI_API` (`include/Frigga/Export.hpp`): every class/struct and every out-of-line free
+function or global declared in `include/Frigga` needs it (inline/template-only code does not, and
+`static constexpr` members of exported classes must be defined in a `.cpp`). A missing annotation
+shows up as `undefined reference` in a *consumer* (a gameplay module, the game host) while the
+Editor and the tests still link, because they only use part of the API. The Editor/game exe export
+nothing; modules import `Frigga.dll` and the sibling DLLs directly.
 
 **Engine modules.** `cmake/FriggaModules.cmake` splits `Frigga` into PascalCase `OBJECT` libraries
 (`FriggaBase`, `FriggaAsset`, `FriggaScene`, `FriggaECS`, `FriggaPhysics`, `FriggaAudio`,

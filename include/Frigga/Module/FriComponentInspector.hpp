@@ -44,7 +44,7 @@ namespace FRIGGA_NAMESPACE
     };
 
     /// Pulls inspector method .o into the Editor so plugin .so can resolve them at dlopen.
-    void FriKeepComponentInspectorSymbols();
+    FRI_API void FriKeepComponentInspectorSymbols();
 
     template <typename T>
     using FriDrawComponent = void (*)(T &, FriComponentInspector &);

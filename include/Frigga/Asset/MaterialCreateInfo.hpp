@@ -40,5 +40,5 @@ namespace FRIGGA_NAMESPACE
     };
 
     /// Writes every field of `info` into `builder` (Freya fills unset fields with defaults).
-    void ApplyMaterialCreateInfo(fra::MaterialBuilder &builder, const MaterialCreateInfo &info);
+    FRI_API void ApplyMaterialCreateInfo(fra::MaterialBuilder &builder, const MaterialCreateInfo &info);
 } // namespace FRIGGA_NAMESPACE

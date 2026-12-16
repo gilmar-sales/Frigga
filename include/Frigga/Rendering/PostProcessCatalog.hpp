@@ -23,14 +23,14 @@ namespace FRIGGA_NAMESPACE
     [[nodiscard]] FRI_API std::string PostProcessFragmentPath(PostProcessKind kind,
                                                       std::string_view customFragment);
 
-    void ConfigurePostProcessBuilder(fra::PostProcessBuilder &builder,
+    FRI_API void ConfigurePostProcessBuilder(fra::PostProcessBuilder &builder,
                                      std::string_view stageName,
                                      const PostProcessComponent &component);
 
-    void ApplyPostProcessPushConstants(fra::PostProcess &effect,
+    FRI_API void ApplyPostProcessPushConstants(fra::PostProcess &effect,
                                        const PostProcessPushState &state);
 
-    void SyncPostProcessMaterials(fra::PostProcess &effect,
+    FRI_API void SyncPostProcessMaterials(fra::PostProcess &effect,
                                   const PostProcessComponent &component);
 
 } // namespace FRIGGA_NAMESPACE

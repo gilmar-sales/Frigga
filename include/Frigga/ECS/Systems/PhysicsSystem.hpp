@@ -22,7 +22,7 @@ namespace FRIGGA_NAMESPACE
     FRI_API void WriteBodyPose(fr::Registry &registry, fr::Entity entity, TransformComponent &transform,
                        const glm::vec3 &position, const glm::quat &rotation);
     /// Marks every dynamic body written back by physics as hierarchy-dirty (single thread).
-    void MarkDynamicBodiesDirty(fr::Registry &registry);
+    FRI_API void MarkDynamicBodiesDirty(fr::Registry &registry);
 
     class FRI_API PhysicsSystem: public fr::System
     {

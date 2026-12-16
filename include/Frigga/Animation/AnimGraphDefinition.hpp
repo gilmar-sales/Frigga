@@ -70,10 +70,10 @@ namespace FRIGGA_NAMESPACE
         std::vector<AnimGraphTransitionDef>  transitions;
     };
 
-    [[nodiscard]] std::string AnimGraphFingerprint(const AnimGraphDefinition &graph,
+    [[nodiscard]] FRI_API std::string AnimGraphFingerprint(const AnimGraphDefinition &graph,
                                                    std::string_view modelSource);
 
-    [[nodiscard]] std::optional<fra::AnimGraph>
+    [[nodiscard]] FRI_API std::optional<fra::AnimGraph>
     CompileAnimGraph(const AnimGraphDefinition &graph, const ModelAsset &model);
 
     [[nodiscard]] FRI_API std::string UniqueAnimGraphStateName(const AnimGraphDefinition &graph,

@@ -59,7 +59,7 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 - Gameplay modules import `Frigga.dll` (libFrigga.so) and its sibling DLLs (Freyr, Freya, Skirnir,
   ImGui, SDL3); the Editor and game exe export nothing. Public APIs carry the library's
   macro: `FR_API` (Freyr), `FRA_API` (Freya), `SKR_API` (Skirnir), `FRI_API` (Frigga,
-  `include/Frigga/Export.hpp`). Never link freyr/imgui statically into a Frigga consumer.
+  `include/Frigga/Export.hpp`; the DLL is hidden-by-default, so new public out-of-line APIs must carry it). Never link freyr/imgui statically into a Frigga consumer.
 - The gameplay-SDK ABI is checked at configure time and recorded in **three** places — bump all on an
   ABI break: `FRIGGA_SDK_ABI_VERSION` (root `CMakeLists.txt`), `FRIGGA_SDK_EXPECTED_ABI_VERSION`
   (`cmake/FriggaSdk.cmake`), `FormatVersion::SdkAbi` (`FormatVersions.hpp`).

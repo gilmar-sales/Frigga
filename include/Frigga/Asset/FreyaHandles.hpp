@@ -39,8 +39,8 @@ namespace FRIGGA_NAMESPACE
     /// Headless catalog materials (no MaterialPool). Their values live in a process-wide store
     /// so scene and library I/O round-trip them exactly as with a real pool. Ids are never 0,
     /// and id 1 is reserved for the default material.
-    [[nodiscard]] std::uint32_t CatalogCreateMaterial(const fg::MaterialCreateInfo &info);
-    void CatalogRegisterMaterial(std::uint32_t id, const fg::MaterialCreateInfo &info);
-    void CatalogUpdateMaterial(std::uint32_t id, const fg::MaterialCreateInfo &info);
-    [[nodiscard]] bool CatalogTryGetMaterial(std::uint32_t id, fg::MaterialCreateInfo &out);
+    [[nodiscard]] FRI_API std::uint32_t CatalogCreateMaterial(const fg::MaterialCreateInfo &info);
+    FRI_API void CatalogRegisterMaterial(std::uint32_t id, const fg::MaterialCreateInfo &info);
+    FRI_API void CatalogUpdateMaterial(std::uint32_t id, const fg::MaterialCreateInfo &info);
+    [[nodiscard]] FRI_API bool CatalogTryGetMaterial(std::uint32_t id, fg::MaterialCreateInfo &out);
 } // namespace FRIGGA_NAMESPACE

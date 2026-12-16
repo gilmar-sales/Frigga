@@ -44,9 +44,9 @@ namespace FRIGGA_NAMESPACE
 
     [[nodiscard]] FRI_API std::string ShortTypeLabel(std::string_view full);
     [[nodiscard]] FRI_API bool        IsBuiltinPipelineName(std::string_view name);
-    [[nodiscard]] bool        IsEngineSystemLabel(std::string_view label);
-    [[nodiscard]] const char *EngineSystemBuiltinPipeline(std::string_view label);
-    void                      EnforceBuiltinGameLoop(fr::Registry &registry);
+    [[nodiscard]] FRI_API bool        IsEngineSystemLabel(std::string_view label);
+    [[nodiscard]] FRI_API const char *EngineSystemBuiltinPipeline(std::string_view label);
+    FRI_API void                      EnforceBuiltinGameLoop(fr::Registry &registry);
 
     [[nodiscard]] FRI_API float StoredRateToHz(float storedRate);
     [[nodiscard]] FRI_API EcsLayout CaptureEcsLayout(fr::Registry &registry);

@@ -23,16 +23,16 @@ namespace FRIGGA_NAMESPACE::TransformUtil
         glm::vec3 scale {1.0f, 1.0f, 1.0f};
     };
 
-    [[nodiscard]] glm::mat4 LocalMatrix(const TransformComponent &transform);
-    [[nodiscard]] Pose      Decompose(const glm::mat4 &matrix);
-    void                    ApplyLocalMatrix(TransformComponent &transform, const glm::mat4 &matrix);
+    [[nodiscard]] FRI_API glm::mat4 LocalMatrix(const TransformComponent &transform);
+    [[nodiscard]] FRI_API Pose      Decompose(const glm::mat4 &matrix);
+    FRI_API void                    ApplyLocalMatrix(TransformComponent &transform, const glm::mat4 &matrix);
 
     /// registry.MarkHierarchyDirty<TransformComponent>. Not thread-safe: entities written from
     /// EachAsync / ForEachChunkAsync must be marked after the parallel pass.
     FRI_API void MarkDirty(fr::Registry &registry, fr::Entity entity);
 
     /// Parent's propagated world (identity for roots or parents without transform).
-    [[nodiscard]] glm::mat4 ParentWorldMatrix(fr::Registry &registry, fr::Entity entity);
+    [[nodiscard]] FRI_API glm::mat4 ParentWorldMatrix(fr::Registry &registry, fr::Entity entity);
 
     /// Parent's propagated world times the entity's current local. Fresh after edits to the
     /// entity itself since the last propagation; ancestors edited this frame show up after
@@ -41,21 +41,21 @@ namespace FRIGGA_NAMESPACE::TransformUtil
     [[nodiscard]] FRI_API Pose      GetWorldPose(fr::Registry &registry, fr::Entity entity);
 
     /// Local that lands on `world` under `parentWorld` (inverse(parentWorld) * world).
-    [[nodiscard]] glm::mat4 LocalFromWorld(const glm::mat4 &parentWorld, const glm::mat4 &world);
+    [[nodiscard]] FRI_API glm::mat4 LocalFromWorld(const glm::mat4 &parentWorld, const glm::mat4 &world);
 
     /// World-space writes: rewrite the local from the parent world, refresh the entity subtree
     /// and mark the hierarchy dirty.
     FRI_API void SetWorldMatrix(fr::Registry &registry, fr::Entity entity, const glm::mat4 &world);
-    void SetWorldPose(fr::Registry &registry, fr::Entity entity, const glm::vec3 &position,
+    FRI_API void SetWorldPose(fr::Registry &registry, fr::Entity entity, const glm::vec3 &position,
                       const glm::quat &rotation);
     /// Writes world position only; preserves world rotation and scale.
-    void SetWorldPosition(fr::Registry &registry, fr::Entity entity, const glm::vec3 &position);
+    FRI_API void SetWorldPosition(fr::Registry &registry, fr::Entity entity, const glm::vec3 &position);
 
     /// Recomputes WorldTransformComponent for `entity` and its descendants right away (editor
     /// operations and loaders that read world poses before the next PostUpdate).
-    void RefreshWorld(fr::Registry &registry, fr::Entity entity);
+    FRI_API void RefreshWorld(fr::Registry &registry, fr::Entity entity);
     /// RefreshWorld for every root carrying a transform.
-    void RefreshAllWorlds(fr::Registry &registry);
+    FRI_API void RefreshAllWorlds(fr::Registry &registry);
 
     /// registry.SetParent (ClearParent when parent == fr::NullEntity), keeping the world pose
     /// when requested. False for self/cycle/invalid parents.
@@ -64,6 +64,6 @@ namespace FRIGGA_NAMESPACE::TransformUtil
 
     /// Adds WorldTransformComponent to every new TransformComponent and marks it dirty so
     /// propagation picks it up. Installed once per registry (Scene does it).
-    void InstallObservers(fr::Registry &registry);
+    FRI_API void InstallObservers(fr::Registry &registry);
 
 } // namespace FRIGGA_NAMESPACE::TransformUtil

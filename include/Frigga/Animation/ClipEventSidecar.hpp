@@ -51,6 +51,6 @@ namespace FRIGGA_NAMESPACE
                                  const ClipEventMap &overrides);
 
     /// Snapshot every clip (including empty lists) for sidecar persistence.
-    [[nodiscard]] ClipEventMap SnapshotClipEvents(const std::vector<fra::AnimationClip> &clips);
+    [[nodiscard]] FRI_API ClipEventMap SnapshotClipEvents(const std::vector<fra::AnimationClip> &clips);
 
 } // namespace FRIGGA_NAMESPACE

@@ -18,7 +18,7 @@ namespace FRIGGA_NAMESPACE
                                            std::string *error = nullptr);
     [[nodiscard]] FRI_API bool LoadGraphicsConfigFile(const std::filesystem::path &path,
                                               GraphicsConfig &out, std::string *error = nullptr);
-    [[nodiscard]] bool SaveGraphicsConfigFile(const std::filesystem::path &path,
+    [[nodiscard]] FRI_API bool SaveGraphicsConfigFile(const std::filesystem::path &path,
                                               const GraphicsConfig &config,
                                               std::string *error = nullptr);
 
@@ -31,6 +31,6 @@ namespace FRIGGA_NAMESPACE
     [[nodiscard]] FRI_API std::string_view GraphicsQualityLabel(int quality);
 
     /// Applies project graphics settings to Freya before the device/window are built.
-    void ApplyGraphicsConfig(fra::EngineOptionsBuilder &builder, const GraphicsConfig &config);
+    FRI_API void ApplyGraphicsConfig(fra::EngineOptionsBuilder &builder, const GraphicsConfig &config);
 
 } // namespace FRIGGA_NAMESPACE
