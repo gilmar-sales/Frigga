@@ -195,6 +195,18 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<float>         glowIntensity;
         std::optional<float>         glowRadius;
         std::optional<float>         muGlowLevel;
+        // v10. Older files migrate to a scene pass in the original entity order.
+        std::optional<std::uint32_t> scope;
+        std::optional<std::int32_t> order;
+        std::vector<float> lift;
+        std::vector<float> gain;
+        std::vector<float> tintColor;
+        std::vector<float> glowColor;
+        std::optional<float> tintStrength;
+        std::optional<float> fogDensity;
+        std::optional<float> maxDepth;
+        std::optional<float> heatSpeed;
+        std::optional<float> glowFill;
     };
 
     struct SceneAnimatorDto

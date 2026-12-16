@@ -8,6 +8,8 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -27,7 +29,23 @@ namespace FRIGGA_NAMESPACE
         Custom,
     };
 
-    /// Declares a scene-wide screen pass. The owning entity is not a pixel selector.
+    enum class PostProcessScope : std::uint8_t
+    {
+        Scene,
+        Camera,
+        Highlight,
+    };
+
+    inline constexpr std::array kHighlightKinds{PostProcessKind::Outline, PostProcessKind::Glow,
+                                                PostProcessKind::MuItemGlow,
+                                                PostProcessKind::HeatHaze};
+
+    [[nodiscard]] constexpr bool SupportsHighlight(PostProcessKind kind)
+    {
+        return std::ranges::contains(kHighlightKinds, kind);
+    }
+
+    /// One entry in the scene profile, camera override or material highlight stack.
     struct FRI_API PostProcessComponent
     {
         PostProcessKind kind = PostProcessKind::Cell;
@@ -65,6 +83,9 @@ namespace FRIGGA_NAMESPACE
         float glowFill      = 0.25f;
         glm::vec4 glowColor{1.0f, 0.85f, 0.25f, 1.0f};
         float muGlowLevel = 13.0f;
+
+        PostProcessScope scope = PostProcessScope::Scene;
+        std::int32_t order = 0;
 
         /// Animation clock for this instance. Reset on scene load.
         float timeSec = 0.0f;

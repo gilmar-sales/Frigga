@@ -642,8 +642,13 @@ void HierarchyLayer::createPostProcessEntity()
     {
         return;
     }
-    const auto entity = mRegistry->CreateEntity(fg::NameComponent{.name = "Post Process"},
-                                                fg::PostProcessComponent{});
+    fg::PostProcessComponent fx;
+    if(mSelection->HasSelection() &&
+       mRegistry->HasComponent<fg::CameraComponent>(mSelection->Get()))
+    {
+        fx.scope = fg::PostProcessScope::Camera;
+    }
+    const auto entity = mRegistry->CreateEntity(fg::NameComponent{.name = "Post Process"}, fx);
     parentNewEntity(entity);
 }
 
@@ -786,10 +791,26 @@ void HierarchyLayer::addPostProcessToSelection()
     {
         return;
     }
-    const auto entity = mSelection->Get();
+    addPostProcess(mSelection->Get());
+}
+
+void HierarchyLayer::addPostProcess(fr::Entity entity)
+{
     if(!mRegistry->HasComponent<fg::PostProcessComponent>(entity))
     {
-        mRegistry->AddComponents(entity, fg::PostProcessComponent{});
+        fg::PostProcessComponent fx;
+        if(mRegistry->HasComponent<fg::CameraComponent>(entity))
+        {
+            fx.scope = fg::PostProcessScope::Camera;
+        }
+        else if(mRegistry->HasComponent<fg::MaterialComponent>(entity))
+        {
+            fx.scope    = fg::PostProcessScope::Highlight;
+            fx.kind     = fg::PostProcessKind::Outline;
+            fx.fragment = fg::PostProcessFragmentPath(fx.kind, {});
+            fx.name     = "Outline";
+        }
+        mRegistry->AddComponents(entity, fx);
     }
 }
 
@@ -1678,10 +1699,7 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
         }
         if(ImGui::MenuItem("Add post process"))
         {
-            if(!mRegistry->HasComponent<fg::PostProcessComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::PostProcessComponent{});
-            }
+            addPostProcess(entity);
         }
 
         if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Add light"))
@@ -2100,10 +2118,50 @@ void HierarchyLayer::drawComponents()
             bool open = true;
             if(drawComponentHeader("Post Process", "postProcess", &open))
             {
+                int scope = static_cast<int>(fx.scope);
+                if(ImGui::Combo("Scope", &scope,
+                                "Scene profile\0Camera override\0Material highlight\0"))
+                {
+                    fx.scope = static_cast<fg::PostProcessScope>(scope);
+                    if(fx.scope == fg::PostProcessScope::Highlight &&
+                       !fg::SupportsHighlight(fx.kind))
+                    {
+                        fx.kind     = fg::PostProcessKind::Outline;
+                        fx.fragment = fg::PostProcessFragmentPath(fx.kind, {});
+                    }
+                }
+                ImGui::InputInt("Order", &fx.order);
+                ImGui::TextDisabled("Lower orders run first.");
+                const bool highlight = fx.scope == fg::PostProcessScope::Highlight;
+                if(fx.scope == fg::PostProcessScope::Camera)
+                {
+                    const auto parent = mRegistry->GetParent(selection);
+                    if(!mRegistry->HasComponent<fg::CameraComponent>(selection) &&
+                       (parent == fr::NullEntity ||
+                        !mRegistry->HasComponent<fg::CameraComponent>(parent)))
+                        ImGui::TextWrapped("Requires a camera on this entity or its parent.");
+                    else
+                        ImGui::TextWrapped(
+                            "Replaces scene passes of this preset when the camera is active.");
+                }
                 int kindIndex = static_cast<int>(fx.kind);
-                if(ImGui::Combo("Preset", &kindIndex,
-                                "Cell\0Outline\0Color Grade\0Underwater\0Heat Haze\0Glow\0Mu "
-                                "Item Glow\0Custom\0"))
+                if(highlight)
+                {
+                    constexpr const char *labels[] = {"Outline", "Glow", "Mu Item Glow",
+                                                      "Heat Haze"};
+                    static_assert(std::size(labels) == fg::kHighlightKinds.size());
+                    const auto &kinds = fg::kHighlightKinds;
+                    const auto it     = std::ranges::find(kinds, fx.kind);
+                    int index = it == kinds.end() ? -1 : static_cast<int>(it - kinds.begin());
+                    if(ImGui::Combo("Preset", &index, labels, IM_ARRAYSIZE(labels)))
+                    {
+                        fx.kind     = kinds[index];
+                        fx.fragment = fg::PostProcessFragmentPath(fx.kind, {});
+                    }
+                }
+                else if(ImGui::Combo("Preset", &kindIndex,
+                                     "Cell\0Outline\0Color Grade\0Underwater\0Heat Haze\0Glow\0Mu "
+                                     "Item Glow\0Custom\0"))
                 {
                     fx.kind     = static_cast<fg::PostProcessKind>(kindIndex);
                     fx.fragment = fg::PostProcessFragmentPath(fx.kind, fx.fragment);
@@ -2132,7 +2190,16 @@ void HierarchyLayer::drawComponents()
 
                 ImGui::Checkbox("Enabled", &fx.enabled);
                 ImGui::Separator();
-                if(fx.kind == fg::PostProcessKind::ColorGrade)
+                if(highlight)
+                {
+                    if(!mRegistry->HasComponent<fg::MaterialComponent>(selection))
+                        ImGui::TextWrapped("Requires a Material component on this entity.");
+                    else
+                        ImGui::TextWrapped("Uses the material automatically. Shared materials and "
+                                           "matching 8-bit IDs also receive the highlight. Use "
+                                           "Make Unique in Material to separate shared materials.");
+                }
+                else if(fx.kind == fg::PostProcessKind::ColorGrade)
                 {
                     ImGui::TextDisabled("Full screen. Color Grade ignores material masks.");
                 }

@@ -858,8 +858,14 @@ TEST_F(SceneSerializerSpec, RoundTrip_BillboardParticlesAndCellEffect)
                                 fg::TransformComponent {.position = {-1.0f, 0.5f, 0.0f}},
                                 particles);
     }
-    mRegistry->CreateEntity(fg::NameComponent {.name = "Toon"},
-                            fg::PostProcessComponent {.bands = 6.0f, .edgeWidth = 2.0f});
+    mRegistry->CreateEntity(
+        fg::NameComponent{.name = "Toon"},
+        fg::PostProcessComponent{.bands      = 6.0f,
+                                 .edgeWidth  = 2.0f,
+                                 .fogDensity = 0.7f,
+                                 .glowColor  = {0.2f, 0.3f, 0.4f, 1.0f},
+                                 .scope      = fg::PostProcessScope::Camera,
+                                 .order      = -7});
     mRegistry->ExecuteTasks();
 
     std::string json;
@@ -898,6 +904,10 @@ TEST_F(SceneSerializerSpec, RoundTrip_BillboardParticlesAndCellEffect)
                 return;
             }
             foundEffect = true;
+            EXPECT_EQ(fx.scope, fg::PostProcessScope::Camera);
+            EXPECT_EQ(fx.order, -7);
+            EXPECT_NEAR(fx.fogDensity, 0.7f, kEpsilon);
+            EXPECT_NEAR(fx.glowColor.g, 0.3f, kEpsilon);
             EXPECT_NEAR(fx.bands, 6.0f, kEpsilon);
             EXPECT_NEAR(fx.edgeWidth, 2.0f, kEpsilon);
             EXPECT_EQ(fx.fragment, "Cell/cell.frag.spv");
@@ -1264,4 +1274,48 @@ TEST_F(SceneSerializerSpec, MaterialGuid_ModelOwnedMaterialResolvesOnLoad)
     ASSERT_TRUE(mScene->LoadScene(scenePath));
 
     EXPECT_EQ(MaterialOf(mRegistry, "Hero"), materialId);
+}
+
+TEST_F(SceneSerializerSpec, VersionNinePostProcessDefaultsToSceneProfile)
+{
+    constexpr std::string_view json = R"({
+        "version": 9,
+        "entities": [{"name":"Old grade","postProcess":{"kind":2,"contrast":1.8}}]
+    })";
+    ASSERT_TRUE(mScene->RestoreSnapshot(json));
+    int count = 0;
+    mRegistry->CreateMutation()->Each([&](fg::PostProcessComponent &fx) {
+        ++count;
+        EXPECT_EQ(fx.scope, fg::PostProcessScope::Scene);
+        EXPECT_EQ(fx.order, 0);
+        EXPECT_EQ(fx.kind, fg::PostProcessKind::ColorGrade);
+        EXPECT_FLOAT_EQ(fx.contrast, 1.8f);
+    });
+    EXPECT_EQ(count, 1);
+}
+
+TEST_F(SceneSerializerSpec, ReloadingGradeKeepsOneComponentAndOriginalExposure)
+{
+    mRegistry->CreateEntity(fg::NameComponent{.name = "Grade"},
+                            fg::PostProcessComponent{.kind     = fg::PostProcessKind::ColorGrade,
+                                                     .name     = "Grade",
+                                                     .fragment = "Post/color_grade.frag.spv",
+                                                     .exposure = 0.75f});
+    mRegistry->ExecuteTasks();
+    const auto path = std::filesystem::temp_directory_path() / "frigga_grade_reload.json";
+    ASSERT_TRUE(mScene->SaveScene(path));
+    for(int i = 0; i < 4; ++i)
+    {
+        mScene->NewScene();
+        ASSERT_TRUE(mScene->LoadScene(path));
+        int count = 0;
+        mRegistry->CreateMutation()->Each([&](fg::PostProcessComponent &fx) {
+            ++count;
+            EXPECT_EQ(fx.kind, fg::PostProcessKind::ColorGrade);
+            EXPECT_FLOAT_EQ(fx.exposure, 0.75f);
+        });
+        ASSERT_EQ(count, 1);
+    }
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
 }

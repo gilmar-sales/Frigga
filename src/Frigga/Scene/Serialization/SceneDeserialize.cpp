@@ -482,59 +482,10 @@ namespace FRIGGA_NAMESPACE
             {
                 const auto &fxDto = *entityDto.postProcess;
                 PostProcessComponent fx {};
-                if(fxDto.kind.has_value())
+                if(!ReadPostProcess(fxDto, fx))
                 {
-                    fx.kind = static_cast<PostProcessKind>(*fxDto.kind);
-                }
-                if(!fxDto.name.empty())
-                {
-                    fx.name = fxDto.name;
-                }
-                if(!fxDto.fragment.empty())
-                {
-                    fx.fragment = fxDto.fragment;
-                }
-                fx.enabled           = fxDto.enabled;
-                fx.materialMaskIds   = fxDto.materialMaskIds;
-                fx.bands             = fxDto.bands;
-                fx.edgeDepthScale    = fxDto.edgeDepthScale;
-                fx.edgeNormalScale   = fxDto.edgeNormalScale;
-                fx.strength          = fxDto.strength;
-                if(!fxDto.edgeColor.empty() && !ReadVec4(fxDto.edgeColor, fx.edgeColor))
-                {
-                    scene.mLogger->LogError("Invalid postProcess.edgeColor on '{}'",
-                                            entityDto.name);
+                    scene.mLogger->LogError("Invalid postProcess on '{}'", entityDto.name);
                     return false;
-                }
-                fx.shadowLift = fxDto.shadowLift;
-                fx.edgeWidth  = fxDto.edgeWidth;
-                if(fxDto.contrast.has_value())
-                {
-                    fx.contrast = *fxDto.contrast;
-                }
-                if(fxDto.saturation.has_value())
-                {
-                    fx.saturation = *fxDto.saturation;
-                }
-                if(fxDto.exposure.has_value())
-                {
-                    fx.exposure = *fxDto.exposure;
-                }
-                if(fxDto.vignette.has_value())
-                {
-                    fx.vignette = *fxDto.vignette;
-                }
-                if(fxDto.glowIntensity.has_value())
-                {
-                    fx.glowIntensity = *fxDto.glowIntensity;
-                }
-                if(fxDto.glowRadius.has_value())
-                {
-                    fx.glowRadius = *fxDto.glowRadius;
-                }
-                if(fxDto.muGlowLevel.has_value())
-                {
-                    fx.muGlowLevel = *fxDto.muGlowLevel;
                 }
                 postProcess = fx;
             }

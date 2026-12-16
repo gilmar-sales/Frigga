@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Frigga/Export.hpp>
+#include <Frigga/Render/PostProcessProfile.hpp>
 
 #include "Frigga/ECS/Components/PostProcessComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
@@ -85,7 +86,8 @@ namespace FRIGGA_NAMESPACE
             std::vector<std::uint32_t> masks;
         };
         std::vector<PostProcessSlot> mPostProcessSlots;
-        std::vector<fr::Entity> mPostProcessEntities;
+        PostProcessProfile mPostProcessProfile;
+        fr::Entity mViewCamera = fr::NullEntity;
     };
 
 } // namespace FRIGGA_NAMESPACE

@@ -489,57 +489,9 @@ namespace FRIGGA_NAMESPACE
         {
             const auto &fxDto = *document.postProcess;
             PostProcessComponent fx {};
-            if(fxDto.kind.has_value())
-            {
-                fx.kind = static_cast<PostProcessKind>(*fxDto.kind);
-            }
-            if(!fxDto.name.empty())
-            {
-                fx.name = fxDto.name;
-            }
-            if(!fxDto.fragment.empty())
-            {
-                fx.fragment = fxDto.fragment;
-            }
-            fx.enabled           = fxDto.enabled;
-            fx.materialMaskIds   = fxDto.materialMaskIds;
-            fx.bands             = fxDto.bands;
-            fx.edgeDepthScale    = fxDto.edgeDepthScale;
-            fx.edgeNormalScale   = fxDto.edgeNormalScale;
-            fx.strength          = fxDto.strength;
-            if(!fxDto.edgeColor.empty() && !ReadVec4(fxDto.edgeColor, fx.edgeColor))
+            if(!ReadPostProcess(fxDto, fx))
             {
                 return false;
-            }
-            fx.shadowLift = fxDto.shadowLift;
-            fx.edgeWidth  = fx.edgeWidth;
-            if(fxDto.contrast.has_value())
-            {
-                fx.contrast = *fxDto.contrast;
-            }
-            if(fxDto.saturation.has_value())
-            {
-                fx.saturation = *fxDto.saturation;
-            }
-            if(fxDto.exposure.has_value())
-            {
-                fx.exposure = *fxDto.exposure;
-            }
-            if(fxDto.vignette.has_value())
-            {
-                fx.vignette = *fxDto.vignette;
-            }
-            if(fxDto.glowIntensity.has_value())
-            {
-                fx.glowIntensity = *fxDto.glowIntensity;
-            }
-            if(fxDto.glowRadius.has_value())
-            {
-                fx.glowRadius = *fxDto.glowRadius;
-            }
-            if(fxDto.muGlowLevel.has_value())
-            {
-                fx.muGlowLevel = *fxDto.muGlowLevel;
             }
             UpsertComponent(*registry, entity, fx);
             scene.FlushEcs();

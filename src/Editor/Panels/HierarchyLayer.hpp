@@ -86,6 +86,7 @@ class HierarchyLayer: public fg::Layer
     static const char *getLightIcon(fra::LightType type);
 
   private:
+    void addPostProcess(fr::Entity entity);
     enum class PendingTextureSlot
     {
         None,

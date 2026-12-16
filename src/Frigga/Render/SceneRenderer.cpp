@@ -256,6 +256,7 @@ namespace FRIGGA_NAMESPACE
 
     void SceneRenderer::updateCamera()
     {
+        mViewCamera = fr::NullEntity;
         if(mScene->IsUsingPreviewCamera())
         {
             const auto &previewCamera = mScene->GetPreviewCamera();
@@ -275,7 +276,7 @@ namespace FRIGGA_NAMESPACE
 
         bool updated = false;
 
-        auto applyCamera = [this, &updated](const WorldTransformComponent &world,
+        auto applyCamera = [this, &updated](fr::Entity entity, const WorldTransformComponent &world,
                                             CameraComponent &camera) {
             if(updated)
             {
@@ -287,36 +288,38 @@ namespace FRIGGA_NAMESPACE
             const auto pose = TransformUtil::Decompose(world.matrix);
             applyCameraPose(pose.position, pose.rotation, camera.fovDegrees, camera.nearPlane,
                             camera.farPlane);
-            updated = true;
+            mViewCamera = entity;
+            updated     = true;
         };
 
         // Prefer an explicitly marked primary camera.
-        mRegistry->CreateMutation()->Each(
-            [&applyCamera](fr::Entity, WorldTransformComponent &world, CameraComponent &camera) {
-                if(camera.primary)
-                {
-                    applyCamera(world, camera);
-                }
-            });
+        mRegistry->CreateMutation()->Each([&applyCamera](fr::Entity entity,
+                                                         WorldTransformComponent &world,
+                                                         CameraComponent &camera) {
+            if(camera.primary)
+            {
+                applyCamera(entity, world, camera);
+            }
+        });
 
         // Fallback: locked Main Camera, then any camera.
         if(!updated)
         {
-            mRegistry->CreateMutation()->Each([&applyCamera](fr::Entity, WorldTransformComponent &world,
+            mRegistry->CreateMutation()->Each([&applyCamera](fr::Entity entity,
+                                                             WorldTransformComponent &world,
                                                              CameraComponent &camera) {
                 if(camera.locked)
                 {
-                    applyCamera(world, camera);
+                    applyCamera(entity, world, camera);
                 }
             });
         }
 
         if(!updated)
         {
-            mRegistry->CreateMutation()->Each([&applyCamera](fr::Entity, WorldTransformComponent &world,
-                                                             CameraComponent &camera) {
-                applyCamera(world, camera);
-            });
+            mRegistry->CreateMutation()->Each(
+                [&applyCamera](fr::Entity entity, WorldTransformComponent &world,
+                               CameraComponent &camera) { applyCamera(entity, world, camera); });
         }
 
         // No camera entity at all: still write the header from the editor camera so
@@ -622,16 +625,31 @@ namespace FRIGGA_NAMESPACE
 
         // Registry resets can skip removal notifications and reuse entity IDs. Resolve the
         // complete stack each frame, independent of archetype iteration order.
-        mPostProcessEntities.clear();
-        mRegistry->CreateMutation()->Each([&](fr::Entity entity, PostProcessComponent &) {
-            mPostProcessEntities.push_back(entity);
+        auto &profile = mPostProcessProfile;
+        profile.entries.clear();
+        mRegistry->CreateMutation()->Each([&](fr::Entity entity, PostProcessComponent &fx) {
+            bool active = false;
+            std::optional<std::uint32_t> material;
+            if(fx.scope == PostProcessScope::Camera && mViewCamera != fr::NullEntity)
+            {
+                active = entity == mViewCamera || mRegistry->GetParent(entity) == mViewCamera;
+            }
+            if(fx.scope == PostProcessScope::Highlight)
+            {
+                mRegistry->TryGetComponents<MaterialComponent>(entity, [&](MaterialComponent &mat) {
+                    const auto handle = AsMaterialHandle(mat.materialId);
+                    if(handle.IsValid()) material = handle.Index() & 255u;
+                });
+            }
+            profile.Add(entity, fx, active, material);
         });
-        std::ranges::sort(mPostProcessEntities);
+        profile.Resolve();
         auto advanced = fra::Advanced(*mRenderer);
-        for(std::size_t i = 0; i < mPostProcessEntities.size(); ++i)
+        for(std::size_t i = 0; i < profile.entries.size(); ++i)
         {
+            const auto &entry = profile.entries[i];
             mRegistry->TryGetComponents<PostProcessComponent>(
-                mPostProcessEntities[i], [&](PostProcessComponent &comp) {
+                entry.entity, [&](PostProcessComponent &comp) {
                     auto &slot = ResolvePostProcessSlot(
                         mPostProcessSlots, i, comp, [&](const std::string &name) {
                             ConfigurePostProcessBuilder(*mEffectBuilder, name, comp);
@@ -660,14 +678,23 @@ namespace FRIGGA_NAMESPACE
                                                                        fra::RenderFlags::ReverseZ),
                             .component = &comp,
                         });
-                    if(slot.masks != comp.materialMaskIds)
+                    if(entry.material)
+                    {
+                        if(slot.masks.size() != 1 || slot.masks.front() != *entry.material)
+                        {
+                            slot.effect->ClearMaterials();
+                            slot.effect->BindMaterial(*entry.material);
+                            slot.masks = {*entry.material};
+                        }
+                    }
+                    else if(slot.masks != comp.materialMaskIds)
                     {
                         SyncPostProcessMaterials(*slot.effect, comp);
                         slot.masks = comp.materialMaskIds;
                     }
                 });
         }
-        DisableUnusedPasses(mPostProcessSlots, mPostProcessEntities.size());
+        DisableUnusedPasses(mPostProcessSlots, profile.entries.size());
     }
 
 } // namespace FRIGGA_NAMESPACE

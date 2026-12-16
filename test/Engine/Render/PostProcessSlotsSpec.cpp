@@ -1,5 +1,6 @@
 #include "../../../src/Frigga/Render/PostProcessSlots.hpp"
 #include <Frigga/ECS/Components/PostProcessComponent.hpp>
+#include <Frigga/Render/PostProcessProfile.hpp>
 #include <Skirnir/Skirnir.hpp>
 #include <gtest/gtest.h>
 
@@ -54,4 +55,50 @@ TEST(PostProcessSlots, ReopeningProjectsReusesStagesAndDisablesMissingEffects)
     EXPECT_TRUE(slots[0].effect->enabled);
     EXPECT_TRUE(slots[0].masks.empty());
     EXPECT_FALSE(slots[1].effect->enabled);
+}
+
+TEST(PostProcessProfile, OnlyActiveCameraOverridesMatchingScenePresets)
+{
+    fg::PostProcessProfile profile;
+    fg::PostProcessComponent grade{.kind = fg::PostProcessKind::ColorGrade};
+    profile.Add(1, grade, false, {});
+    profile.Add(2, fg::PostProcessComponent{}, false, {});
+    grade.scope = fg::PostProcessScope::Camera;
+    grade.order = -10;
+    profile.Add(3, grade, false, {});
+    profile.Resolve();
+    ASSERT_EQ(profile.entries.size(), 2u);
+    EXPECT_EQ(profile.entries[0].entity, 1u);
+    profile.Add(4, grade, true, {});
+    profile.Resolve();
+    ASSERT_EQ(profile.entries.size(), 2u);
+    EXPECT_EQ(profile.entries[0].entity, 4u);
+    EXPECT_EQ(profile.entries[1].entity, 2u);
+}
+
+TEST(PostProcessProfile, HighlightsNeverFallBackToFullScreen)
+{
+    fg::PostProcessProfile profile;
+    fg::PostProcessComponent fx{.kind  = fg::PostProcessKind::Glow,
+                                .scope = fg::PostProcessScope::Highlight};
+    profile.Add(1, fx, false, {});
+    profile.Add(2, fx, false, 0u);
+    fx.kind = fg::PostProcessKind::ColorGrade;
+    profile.Add(3, fx, false, 3u);
+    profile.Resolve();
+    ASSERT_EQ(profile.entries.size(), 1u);
+    EXPECT_EQ(profile.entries.front().material, 0u);
+}
+
+TEST(PostProcessProfile, HeatHazeUsesOnlyTheResolvedMaterial)
+{
+    fg::PostProcessProfile profile;
+    fg::PostProcessComponent fx{.kind  = fg::PostProcessKind::HeatHaze,
+                                .scope = fg::PostProcessScope::Highlight};
+    profile.Add(1, fx, false, {});
+    profile.Add(2, fx, false, 42u);
+    profile.Resolve();
+    ASSERT_EQ(profile.entries.size(), 1u);
+    EXPECT_EQ(profile.entries.front().kind, fg::PostProcessKind::HeatHaze);
+    EXPECT_EQ(profile.entries.front().material, 42u);
 }

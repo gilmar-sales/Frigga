@@ -7,11 +7,11 @@
 
 namespace FRIGGA_NAMESPACE::FormatVersion
 {
-    inline constexpr std::uint32_t Scene = 9;
+    inline constexpr std::uint32_t Scene = 10;
     inline constexpr std::uint32_t Prefab = Scene;
     inline constexpr std::uint32_t Material = 1;
     inline constexpr std::uint32_t AssetManifest = 2;
     inline constexpr std::uint32_t ClipEventSidecar = 1;
     inline constexpr std::uint32_t RuntimeProject = 1;
-    inline constexpr std::uint32_t SdkAbi           = 8;
+    inline constexpr std::uint32_t SdkAbi           = 9;
 } // namespace FRIGGA_NAMESPACE::FormatVersion

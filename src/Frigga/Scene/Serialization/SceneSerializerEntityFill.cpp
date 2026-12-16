@@ -204,28 +204,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 
         registry.TryGetComponents<PostProcessComponent>(
             entity, [&](PostProcessComponent &fx) {
-                dto.postProcess = ScenePostProcessDto {
-                    .kind              = static_cast<std::uint32_t>(fx.kind),
-                    .name              = fx.name,
-                    .fragment          = fx.fragment,
-                    .enabled           = fx.enabled,
-                    .materialMaskIds   = fx.materialMaskIds,
-                    .bands             = fx.bands,
-                    .edgeDepthScale    = fx.edgeDepthScale,
-                    .edgeNormalScale   = fx.edgeNormalScale,
-                    .strength          = fx.strength,
-                    .edgeColor         = {fx.edgeColor.x, fx.edgeColor.y, fx.edgeColor.z,
-                                          fx.edgeColor.w},
-                    .shadowLift        = fx.shadowLift,
-                    .edgeWidth         = fx.edgeWidth,
-                    .contrast          = fx.contrast,
-                    .saturation        = fx.saturation,
-                    .exposure          = fx.exposure,
-                    .vignette          = fx.vignette,
-                    .glowIntensity     = fx.glowIntensity,
-                    .glowRadius        = fx.glowRadius,
-                    .muGlowLevel       = fx.muGlowLevel,
-                };
+                dto.postProcess = ToPostProcessDto(fx);
             });
 
         registry.TryGetComponents<PrefabComponent>(entity, [&](PrefabComponent &prefab) {

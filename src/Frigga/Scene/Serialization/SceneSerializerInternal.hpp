@@ -17,6 +17,7 @@
 #include "Frigga/Physics/PhysicsTypes.hpp"
 
 #include "SceneSerializationData.hpp"
+#include <Frigga/ECS/Components/PostProcessComponent.hpp>
 
 #include <functional>
 #include <optional>
@@ -27,6 +28,9 @@
 namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 {
     constexpr int64_t kSceneVersion = fg::FormatVersion::Scene;
+
+    ScenePostProcessDto ToPostProcessDto(const PostProcessComponent &fx);
+    bool ReadPostProcess(const ScenePostProcessDto &dto, PostProcessComponent &fx);
 
     // ---- Migrations
     [[nodiscard]] std::string MigrateRigidBodyCenterOffset(std::string json);
