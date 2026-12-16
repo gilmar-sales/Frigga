@@ -411,16 +411,14 @@ Terminal=false
     set(FRIGGA_GAME_TARGET "${TARGET}" PARENT_SCOPE)
 endfunction()
 
-function(frigga_add_module TARGET)
-    add_library(${TARGET} SHARED ${ARGN})
+# Shared C++26 / include / link settings for anything compiled against the SDK
+# (gameplay modules and module unit-test executables).
+function(_frigga_configure_sdk_target TARGET)
     target_compile_features(${TARGET} PRIVATE cxx_std_26)
-    target_compile_definitions(${TARGET} PRIVATE FRI_MODULE_EXPORTS)
-    # Modules import Frigga.dll and its sibling DLLs (Freyr, ImGui, simdjson, Freya, Skirnir, SDL3)
-    # directly, from the Editor and from published games alike (no host executable to bind to).
     if(NOT TARGET Frigga::frigga)
         message(FATAL_ERROR "Frigga.dll / import library not found in ${FRIGGA_SDK}/lib")
     endif()
-    target_link_libraries(${TARGET} PRIVATE Frigga::frigga)
+    target_link_libraries(${TARGET} PRIVATE Frigga::frigga Threads::Threads)
     # FREYR_PROFILING is also an INTERFACE definition of Frigga::frigga; keep it explicit so
     # FREYR_TRACE / WithLabel child scopes never compile out as no-ops.
     if(FRIGGA_SDK_FREYR_PROFILING)
@@ -432,18 +430,11 @@ function(frigga_add_module TARGET)
         # Win64 stack is only 16-byte aligned; avoid aligned AVX moves faulting (GCC PR 54412).
         target_compile_options(${TARGET} PRIVATE -Wa,-muse-unaligned-vector-move)
     endif()
-
     if(MSVC)
         target_compile_options(${TARGET} PRIVATE /std:c++latest /experimental:reflection)
     else()
         target_compile_options(${TARGET} PRIVATE -std=gnu++26 -freflection)
     endif()
-
-    target_precompile_headers(${TARGET} PRIVATE
-            <cstdint>
-            <type_traits>
-            "${FRIGGA_SDK}/include/Frigga/Module/FriPluginSdk.hpp")
-
     target_include_directories(${TARGET} PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/include"
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -453,24 +444,143 @@ function(frigga_add_module TARGET)
             "${_FRIGGA_FREYA_INCLUDE}"
             "${_FRIGGA_GLM_INCLUDE}"
             "${_FRIGGA_SIMDJSON_INCLUDE}")
-    target_link_libraries(${TARGET} PRIVATE Threads::Threads)
-
     if(UNIX AND NOT APPLE)
         # Frigga symbols resolve against libFrigga.so; --allow-shlib-undefined only covers the
         # transitive static-lib leftovers of the shared dependencies.
         target_link_options(${TARGET} PRIVATE -Wl,--allow-shlib-undefined)
     endif()
-
     set_target_properties(${TARGET} PROPERTIES
             CXX_STANDARD 26
             CXX_STANDARD_REQUIRED ON
-            CXX_EXTENSIONS ON
+            CXX_EXTENSIONS ON)
+endfunction()
+
+function(frigga_add_module TARGET)
+    add_library(${TARGET} SHARED ${ARGN})
+    target_compile_definitions(${TARGET} PRIVATE FRI_MODULE_EXPORTS)
+    # Modules import Frigga.dll and its sibling DLLs (Freyr, ImGui, simdjson, Freya, Skirnir, SDL3)
+    # directly, from the Editor and from published games alike (no host executable to bind to).
+    _frigga_configure_sdk_target(${TARGET})
+
+    target_precompile_headers(${TARGET} PRIVATE
+            <cstdint>
+            <type_traits>
+            "${FRIGGA_SDK}/include/Frigga/Module/FriPluginSdk.hpp")
+
+    set_target_properties(${TARGET} PROPERTIES
             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
             ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
     if(WIN32)
         set_target_properties(${TARGET} PROPERTIES PREFIX "" IMPORT_PREFIX "")
     endif()
+
+    # Remember the module's sources so frigga_add_module_tests() can recompile the same logic
+    # (minus the FRI_MODULE entry point) into a standalone test executable.
+    set(_module_sources)
+    foreach(_source IN LISTS ARGN)
+        if(_source MATCHES "\\.(c|cc|cpp|cxx)$")
+            cmake_path(ABSOLUTE_PATH _source BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                       NORMALIZE OUTPUT_VARIABLE _absolute)
+            list(APPEND _module_sources "${_absolute}")
+        endif()
+    endforeach()
+    set_property(TARGET ${TARGET} PROPERTY FRIGGA_MODULE_SOURCES "${_module_sources}")
+    set_property(TARGET ${TARGET} PROPERTY FRIGGA_MODULE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+endfunction()
+
+option(FRIGGA_BUILD_MODULE_TESTS "Build unit tests declared with frigga_add_module_tests()" ON)
+
+# Make GoogleTest available once per configure: an installed package first, FetchContent otherwise.
+macro(_frigga_ensure_gtest)
+    if(NOT TARGET GTest::gtest_main)
+        find_package(GTest QUIET)
+    endif()
+    if(NOT TARGET GTest::gtest_main)
+        include(FetchContent)
+        set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+        set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+        FetchContent_Declare(googletest
+                URL https://github.com/google/googletest/archive/refs/tags/v1.17.0.tar.gz)
+        FetchContent_MakeAvailable(googletest)
+    endif()
+endmacro()
+
+# frigga_add_module_tests(<module target>
+#     [NAME <test target>]        default: <module>_tests
+#     [TESTS_DIR <dir>]           default: ${CMAKE_CURRENT_SOURCE_DIR}/tests
+#     [SOURCES <extra .cpp>...]
+#     [LINK <libs>...]
+#     [HEADER_ONLY])
+#
+# Builds <module>_tests from tests/**/*Spec.cpp plus the module's own sources (every .cpp passed
+# to frigga_add_module() that does not contain the FRI_MODULE entry point), links GoogleTest and
+# registers the suite with CTest. HEADER_ONLY skips the module sources (the tests only include
+# headers, so the module's heavy dependencies need not be linked). The module's include
+# directories and compile definitions are inherited either way. See Frigga/Testing/Testing.hpp for the ECS test helpers.
+function(frigga_add_module_tests MODULE)
+    cmake_parse_arguments(FMT "HEADER_ONLY" "NAME;TESTS_DIR" "SOURCES;LINK" ${ARGN})
+    if(NOT FRIGGA_BUILD_MODULE_TESTS)
+        return()
+    endif()
+    if(NOT TARGET ${MODULE})
+        message(FATAL_ERROR "frigga_add_module_tests: unknown module target '${MODULE}'")
+    endif()
+    if(NOT FMT_NAME)
+        set(FMT_NAME "${MODULE}_tests")
+    endif()
+    if(NOT FMT_TESTS_DIR)
+        set(FMT_TESTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    endif()
+
+    file(GLOB_RECURSE _test_sources CONFIGURE_DEPENDS "${FMT_TESTS_DIR}/*Spec.cpp")
+    list(APPEND _test_sources ${FMT_SOURCES})
+    if(NOT _test_sources)
+        message(STATUS "Frigga: no *Spec.cpp under ${FMT_TESTS_DIR}; skipping ${FMT_NAME}")
+        return()
+    endif()
+
+    get_target_property(_module_sources ${MODULE} FRIGGA_MODULE_SOURCES)
+    set(_logic_sources)
+    foreach(_source IN LISTS _module_sources)
+        if(FMT_HEADER_ONLY)
+            break()
+        endif()
+        if(EXISTS "${_source}")
+            file(READ "${_source}" _content)
+            if(_content MATCHES "FRI_MODULE[ \t]*\\(")
+                continue()
+            endif()
+            list(APPEND _logic_sources "${_source}")
+        endif()
+    endforeach()
+
+    _frigga_ensure_gtest()
+
+    add_executable(${FMT_NAME} ${_test_sources} ${_logic_sources})
+    _frigga_configure_sdk_target(${FMT_NAME})
+    get_target_property(_module_dir ${MODULE} FRIGGA_MODULE_SOURCE_DIR)
+    target_include_directories(${FMT_NAME} PRIVATE
+            "${_module_dir}/include" "${_module_dir}/src" "${FMT_TESTS_DIR}")
+    target_include_directories(${FMT_NAME} PRIVATE
+            "$<TARGET_PROPERTY:${MODULE},INCLUDE_DIRECTORIES>")
+    target_compile_definitions(${FMT_NAME} PRIVATE
+            "$<TARGET_PROPERTY:${MODULE},COMPILE_DEFINITIONS>")
+    target_link_libraries(${FMT_NAME} PRIVATE GTest::gtest_main ${FMT_LINK})
+    set_target_properties(${FMT_NAME} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+    if(MINGW AND FRIGGA_SDK_RUNTIME_DLLS)
+        add_custom_command(TARGET ${FMT_NAME} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${FRIGGA_SDK_RUNTIME_DLLS} "$<TARGET_RUNTIME_DLLS:${FMT_NAME}>"
+                "$<TARGET_FILE_DIR:${FMT_NAME}>"
+                COMMAND_EXPAND_LISTS VERBATIM)
+    endif()
+
+    enable_testing()
+    include(GoogleTest)
+    # PRE_TEST: the executable needs its DLLs next to it, so don't run it during the build.
+    gtest_discover_tests(${FMT_NAME} DISCOVERY_MODE PRE_TEST)
 endfunction()
 
 function(frigga_install_game GAME_TARGET GAME_NAME)

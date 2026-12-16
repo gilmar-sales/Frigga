@@ -107,7 +107,8 @@ namespace
         out << "  message(FATAL_ERROR \"Invalid Frigga SDK: ${FRIGGA_SDK}/cmake/FriggaSdk.cmake "
                "not found\")\n";
         out << "endif()\n";
-        out << "include(\"${FRIGGA_SDK}/cmake/FriggaSdk.cmake\")\n\n";
+        out << "include(\"${FRIGGA_SDK}/cmake/FriggaSdk.cmake\")\n";
+        out << "enable_testing()\n\n";
         out << "frigga_add_game(" << target << "\n";
         out << "  NAME \"" << written.branding.executableName << "\"\n";
         out << "  DISPLAY_NAME \"" << written.branding.displayName << "\"\n";
@@ -209,7 +210,8 @@ FRI_MODULE(module)
         return "frigga_add_module(gameplay\n"
                "  src/GameplayModule.cpp\n"
                "  src/systems/GameplaySystem.cpp\n"
-               ")\n";
+               ")\n"
+               "frigga_add_module_tests(gameplay)\n";
     }
 
     std::string MakeUserComponentsHeader()
@@ -284,6 +286,17 @@ struct Health
         out << "Tick order: **Simulation** (fixed-step physics) → **Main** (gameplay + audio + camera) → "
                "**Render** (animation preview + draw, always last). Edit mode keeps only "
                "Render; Simulation and Main tick in Play.\n\n";
+        out << "## Unit tests\n\n";
+        out << "A module keeps its tests in `Modules/<id>/tests/*Spec.cpp` and enables them with "
+               "`frigga_add_module_tests(<id>)` in its `CMakeLists.txt`. The tests recompile the "
+               "module sources (without the `FRI_MODULE` entry point) into `<id>_tests`, link "
+               "GoogleTest and register with CTest. Include `<Frigga/Testing/Testing.hpp>` for "
+               "`fg::testing::SystemTest` (isolated ECS world with `CreateEntity`, "
+               "`GetComponent` and `RunSystem<MySystem>(dt)`).\n\n";
+        out << "```bash\n";
+        out << "cmake --build build\n";
+        out << "ctest --test-dir build --output-on-failure\n";
+        out << "```\n\n";
         out << "## Build modules\n\n";
         out << "Requires a **C++26** compiler with reflection (GCC 16+ or Clang 22+), "
                "same as Frigga.\n\n";
@@ -740,6 +753,20 @@ FRI_MODULE(module)
         out << "frigga_add_module(" << target << "\n";
         out << "  src/" << sourceFile << "\n";
         out << ")\n";
+        out << "frigga_add_module_tests(" << target << ")\n";
+        return out.str();
+    }
+
+    std::string MakeExtraModuleSampleSpec(const std::string &id)
+    {
+        const auto suite = ToPascalCase(id) + "Spec";
+        std::ostringstream out;
+        out << "#include <Frigga/Testing/Testing.hpp>\n\n";
+        out << "struct SampleCounter\n{\n    int value = 0;\n};\n\n";
+        out << "class " << suite << ": public fg::testing::SystemTest\n{\n};\n\n";
+        out << "TEST_F(" << suite << ", StoresComponentData)\n{\n";
+        out << "    const auto entity = CreateEntity(SampleCounter {.value = 3});\n\n";
+        out << "    EXPECT_EQ(GetComponent<SampleCounter>(entity).value, 3);\n}\n";
         return out.str();
     }
 
@@ -819,6 +846,13 @@ bool ProjectScaffold::CreateExtraModule(const std::filesystem::path &projectRoot
        !WriteTextFile(moduleRoot / "CMakeLists.txt", MakeExtraModuleCMake(id, sourceFile)))
     {
         error = "Failed to write module sources";
+        return false;
+    }
+
+    if(!WriteTextFile(moduleRoot / "tests" / (ToPascalCase(id) + "Spec.cpp"),
+                      MakeExtraModuleSampleSpec(id)))
+    {
+        error = "Failed to write module tests";
         return false;
     }
 
