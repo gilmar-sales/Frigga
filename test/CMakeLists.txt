@@ -42,6 +42,24 @@ target_link_libraries(FriggaTests PRIVATE
         GTest::gtest_main
 )
 
+if(MINGW)
+    # Same runtime linkage as the Editor and gameplay modules: a libstdc++-6.dll from another
+    # toolchain on PATH (e.g. /ucrt64/bin under Git Bash) lacks symbols and fails with 127.
+    target_link_options(FriggaTests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+
+# Freya and Skirnir are shared libraries: the test binary loads them from its own directory.
+foreach (_shared_dep IN ITEMS Freya::Freya skirnir::skirnir SDL3::SDL3)
+    get_target_property(_dep_type ${_shared_dep} TYPE)
+    if (_dep_type STREQUAL "SHARED_LIBRARY")
+        add_custom_command(TARGET FriggaTests POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:${_shared_dep}>"
+                "$<TARGET_FILE_DIR:FriggaTests>"
+                COMMENT "Copy ${_shared_dep} shared library next to FriggaTests")
+    endif ()
+endforeach ()
+
 if(UNIX AND NOT APPLE)
     # Gameplay modules leave Frigga symbols UND; host must export them for dlopen.
     target_link_options(FriggaTests PRIVATE -Wl,--export-dynamic)

@@ -2,7 +2,7 @@
 # Editor.exe cannot --export-all-symbols (PE max 65535; the full link overflows).
 # Base archives are the gameplay ABI (frigga/freyr/skirnir/simdjson); new
 # fg::/fr::/skr:: APIs are exported automatically — no namespace allowlist.
-# Freya is huge, so it is included with FILTER4 (screen UI + a few façade APIs).
+# Freya/Skirnir are shared DLLs and are not part of this table.
 #
 # T = code, R/D/B/S/C = data (vtables, typeinfo, simdjson tables). Data must be
 # marked DATA or the module import thunk points at a JMP, not the object.

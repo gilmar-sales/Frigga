@@ -20,7 +20,7 @@ endif()
 option(FRIGGA_MODULES_LINK_GAME
        "Link gameplay modules to the game executable instead of the Editor"
        OFF)
-set(FRIGGA_SDK_EXPECTED_ABI_VERSION "5")
+set(FRIGGA_SDK_EXPECTED_ABI_VERSION "6")
 if(DEFINED FRIGGA_SDK_ABI_VERSION AND
    NOT FRIGGA_SDK_ABI_VERSION STREQUAL FRIGGA_SDK_EXPECTED_ABI_VERSION)
     message(FATAL_ERROR
@@ -102,6 +102,30 @@ if(_FRIGGA_ENGINE_FILE)
     # meshoptimizer/assimp/shaderc_combined are Freya transitive deps required when linking games.
     foreach(_dependency IN ITEMS Freya shaderc_combined meshoptimizer glm assimp freyr imgui skirnir simdjson Jolt SDL3 perfetto)
         string(TOLOWER "${_dependency}" _dependency_lower)
+        # Freya and Skirnir ship as shared libraries (import lib + runtime DLL).
+        if(_dependency STREQUAL "Freya" OR _dependency STREQUAL "skirnir" OR _dependency STREQUAL "SDL3")
+            if(WIN32 AND EXISTS "${_FRIGGA_LIB_DIR}/lib${_dependency}.dll.a")
+                set(_dll_candidates "${_FRIGGA_LIB_DIR}/${_dependency}.dll"
+                                    "${_FRIGGA_LIB_DIR}/lib${_dependency}.dll")
+                set(_dll_file "")
+                foreach(_dll IN LISTS _dll_candidates)
+                    if(EXISTS "${_dll}")
+                        set(_dll_file "${_dll}")
+                        break()
+                    endif()
+                endforeach()
+                add_library("Frigga::${_dependency_lower}" SHARED IMPORTED GLOBAL)
+                set_target_properties("Frigga::${_dependency_lower}" PROPERTIES
+                        IMPORTED_IMPLIB "${_FRIGGA_LIB_DIR}/lib${_dependency}.dll.a"
+                        IMPORTED_LOCATION "${_dll_file}")
+                continue()
+            elseif(NOT WIN32 AND EXISTS "${_FRIGGA_LIB_DIR}/lib${_dependency}.so")
+                add_library("Frigga::${_dependency_lower}" SHARED IMPORTED GLOBAL)
+                set_target_properties("Frigga::${_dependency_lower}" PROPERTIES
+                        IMPORTED_LOCATION "${_FRIGGA_LIB_DIR}/lib${_dependency}.so")
+                continue()
+            endif()
+        endif()
         _frigga_resolve_sdk_library(_dependency_file "${_dependency}")
         if(_dependency_file)
             add_library("Frigga::${_dependency_lower}" STATIC IMPORTED GLOBAL)
@@ -259,34 +283,21 @@ function(frigga_add_game TARGET)
             set(_module_exports "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}_module_exports.def")
             set(_lib_frigga "${_FRIGGA_ENGINE_FILE}")
             _frigga_resolve_sdk_library(_lib_freyr freyr)
-            _frigga_resolve_sdk_library(_lib_skirnir skirnir)
             _frigga_resolve_sdk_library(_lib_simdjson simdjson)
-            # Same Freya screen-UI filter as the Editor host (src/Editor/CMakeLists.txt).
-            # Without it, publish modules that call fra::UiContext fail to link.
-            _frigga_resolve_sdk_library(_lib_freya Freya)
-            set(_freya_module_filter
-                    "_ZN3fra9UiContext|_ZNK3fra9UiContext|_ZN3fra8Renderer12GetUiContext|_ZN3fra8Renderer9GetUiDraw|_ZN3fra8Renderer16GetBillboardDraw|3fra10SplineRope|_ZN3fra16RendererAdvanced16GetViewportImage|_ZNK3fra6Window8GetWidth|_ZNK3fra6Window9GetHeight|_ZN3fra8Renderer(15AddModelPreview|18RemoveModelPreview)|_ZN3fra(20MakeDirectionalLight|14MakePointLight|13MakeSpotLight|13MakeAreaLight)|_Z(TV|TI|TS)?NK?3fra(11TexturePool|6UiDraw|14UiModelPreview|5Scene|12LightService)|3fra13BillboardDraw")
+            # Freya and Skirnir are shared libraries: modules import them from
+            # Freya.dll / skirnir.dll, so only the static archives are exported here.
             # -D vars must appear before -P or the script never sees them.
             set(_exports_cmd
                     ${CMAKE_COMMAND}
                     -D "NM=${_FRIGGA_NM}"
                     -D "LIB0=${_lib_frigga}"
                     -D "LIB1=${_lib_freyr}"
-                    -D "LIB2=${_lib_skirnir}"
-                    -D "LIB3=${_lib_simdjson}")
+                    -D "LIB2=${_lib_simdjson}")
             set(_exports_depends
                     "${_frigga_exports_script}"
                     "${_lib_frigga}"
                     "${_lib_freyr}"
-                    "${_lib_skirnir}"
                     "${_lib_simdjson}")
-            if(_lib_freya)
-                list(APPEND _exports_cmd
-                        -D "LIB4=${_lib_freya}"
-                        -D "FILTER4=${_freya_module_filter}"
-                        -D "EXCLUDE4=4Impl|pushUnlocked|pushConnectedUnlocked|pushImageUnlocked|applyLightUpdate|enqueueOrApplyUpdate|mutateLight|markContentDirty|markTopologyDirty")
-                list(APPEND _exports_depends "${_lib_freya}")
-            endif()
             list(APPEND _exports_cmd
                     -D "OUT=${_module_exports}"
                     -P "${_frigga_exports_script}")
@@ -419,6 +430,15 @@ function(frigga_add_module TARGET)
         # __cxa_thread_atexit (e.g. Git's ucrt64 runtime) makes LoadLibrary fail with 127.
         target_link_options(${TARGET} PRIVATE -static-libgcc -static-libstdc++)
     endif()
+    # Freya and Skirnir are DLLs that the Editor no longer re-exports: modules import them directly.
+    foreach(_shared_dep IN ITEMS freya skirnir sdl3)
+        if(TARGET "Frigga::${_shared_dep}")
+            get_target_property(_shared_type "Frigga::${_shared_dep}" TYPE)
+            if(_shared_type STREQUAL "SHARED_LIBRARY")
+                target_link_libraries(${TARGET} PRIVATE "Frigga::${_shared_dep}")
+            endif()
+        endif()
+    endforeach()
     # Modules do not link Frigga::frigga (Editor import lib only), so Freyr's
     # INTERFACE FREYR_PROFILING never reaches them — propagate explicitly or
     # FREYR_TRACE / WithLabel child scopes compile out as no-ops.
@@ -498,6 +518,21 @@ function(frigga_install_game GAME_TARGET GAME_NAME)
                 RUNTIME DESTINATION .
                 BUNDLE DESTINATION .
                 LIBRARY DESTINATION .)
+        # Freya and Skirnir ship as shared libraries: the published game loads Freya.dll /
+        # skirnir.dll from its own folder (only the ones that are DLLs in this SDK).
+        set(_frigga_shared_runtime)
+        foreach(_shared_dep IN ITEMS Frigga::freya Frigga::skirnir Frigga::sdl3)
+            if(TARGET "${_shared_dep}")
+                get_target_property(_dep_type "${_shared_dep}" TYPE)
+                if(_dep_type STREQUAL "SHARED_LIBRARY")
+                    list(APPEND _frigga_shared_runtime "${_shared_dep}")
+                endif()
+            endif()
+        endforeach()
+        if(_frigga_shared_runtime)
+            install(IMPORTED_RUNTIME_ARTIFACTS ${_frigga_shared_runtime}
+                    RUNTIME DESTINATION .)
+        endif()
         if(EXISTS "${FRIGGA_SDK}/Resources")
             install(DIRECTORY "${FRIGGA_SDK}/Resources/" DESTINATION Resources
                     PATTERN "Modules" EXCLUDE

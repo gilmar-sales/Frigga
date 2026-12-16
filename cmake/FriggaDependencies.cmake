@@ -41,12 +41,22 @@ set(ASSIMP_INJECT_DEBUG_POSTFIX OFF CACHE BOOL "" FORCE)
 
 find_package(Vulkan REQUIRED)
 
-set(FRIGGA_SKIRNIR_TAG "v0.25.1")
+set(FRIGGA_SKIRNIR_TAG "v0.26.0")
 set(FRIGGA_FREYR_TAG "v0.43.0")
-set(FRIGGA_FREYA_TAG "v0.73.1")
+set(FRIGGA_FREYA_TAG "v0.74.2")
 set(FRIGGA_SDK_DEPS
     "Skirnir=${FRIGGA_SKIRNIR_TAG};Freyr=${FRIGGA_FREYR_TAG};Freya=${FRIGGA_FREYA_TAG}")
 
+# SDL is fetched by Freya. A static SDL inside Freya.dll and another in the Editor are two
+# separate copies of its global state (the window is created by one, queried by the other),
+# so SDL is a shared library too, shared by Freya, the Editor and the gameplay modules.
+set(SDL_SHARED ON CACHE BOOL "Build SDL3 as a shared library" FORCE)
+set(SDL_STATIC OFF CACHE BOOL "Do not build the static SDL3 library" FORCE)
+
+# One Skirnir instance per process: Freya.dll, Editor and gameplay modules must share
+# the DI/service state, so Skirnir is a DLL too. Set before it is declared, because
+# Freya's own "follow Freya" default only applies when this is still undefined.
+set(SKIRNIR_BUILD_SHARED ON CACHE BOOL "Build Skirnir as a shared library" FORCE)
 FetchContent_Declare(
         skirnir
         GIT_REPOSITORY "https://github.com/gilmar-sales/Skirnir.git"

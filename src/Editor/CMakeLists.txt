@@ -66,13 +66,13 @@ target_include_directories(Editor PRIVATE
 add_dependencies(Editor FriggaSdkLibraries)
 
 # --- Gameplay module exports ------------------------------------------------------
-# Expose Freyr/Frigga/Skirnir/simdjson (+ filtered Freya screen UI) to modules.
+# Expose Freyr/Frigga/simdjson to modules; Freya and Skirnir are DLLs they import directly.
 # Linux: undefined refs in the .so bind to the host at dlopen (--export-dynamic).
 # Prefab/inspector/UI .o files are keep-alived from GameplayModuleHost so static
 # GC does not drop APIs modules call (fg::Prefab::Load, fra::UiContext, …).
 # Windows: PE allows ≤65535 exports, so we cannot --export-all-symbols on the
 # full Editor. cmake/GenerateModuleExports.cmake dumps the runtime archives
-# (no namespace allowlist for frigga/freyr/skirnir/simdjson; Freya filtered) into
+# (no namespace allowlist for frigga/freyr/simdjson) into
 # a .def that feeds ENABLE_EXPORTS' implib.
 set_target_properties(Editor PROPERTIES ENABLE_EXPORTS TRUE)
 if (UNIX AND NOT APPLE)
@@ -80,28 +80,32 @@ if (UNIX AND NOT APPLE)
 elseif (APPLE)
     target_link_options(Editor PRIVATE -Wl,-export_dynamic)
 endif ()
+# Freya and Skirnir are shared libraries: Editor.exe and the gameplay modules load
+# Freya.dll / skirnir.dll (libFreya.so / libskirnir.so off Windows) from the Editor's directory.
+foreach (_shared_dep IN ITEMS Freya::Freya skirnir::skirnir SDL3::SDL3)
+    get_target_property(_dep_type ${_shared_dep} TYPE)
+    if (_dep_type STREQUAL "SHARED_LIBRARY")
+        add_custom_command(TARGET Editor POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:${_shared_dep}>"
+                "$<TARGET_FILE_DIR:Editor>"
+                COMMENT "Copy ${_shared_dep} shared library next to Editor")
+    endif ()
+endforeach ()
 if (WIN32 AND CMAKE_NM)
     set(_module_exports "${CMAKE_BINARY_DIR}/frigga_module_exports.def")
-    # Screen UI + façade APIs modules call on the host Renderer / TexturePool.
-    set(_freya_module_filter
-            "_ZN3fra9UiContext|_ZNK3fra9UiContext|_ZN3fra8Renderer12GetUiContext|_ZN3fra8Renderer9GetUiDraw|_ZN3fra8Renderer16GetBillboardDraw|3fra10SplineRope|_ZN3fra16RendererAdvanced16GetViewportImage|_ZNK3fra6Window8GetWidth|_ZNK3fra6Window9GetHeight|_ZN3fra8Renderer(15AddModelPreview|18RemoveModelPreview)|_ZN3fra(20MakeDirectionalLight|14MakePointLight|13MakeSpotLight|13MakeAreaLight)|_Z(TV|TI|TS)?NK?3fra(11TexturePool|6UiDraw|14UiModelPreview|5Scene|12LightService)|3fra13BillboardDraw")
-    # Public API only: drop Impl internals and private helpers of the same classes.
-    set(_freya_module_exclude
-            "4Impl|pushUnlocked|pushConnectedUnlocked|pushImageUnlocked|applyLightUpdate|enqueueOrApplyUpdate|mutateLight|markContentDirty|markTopologyDirty")
+    # Freya and Skirnir are shared libraries now (Freya.dll / skirnir.dll): modules
+    # import them from their own import libs, so only the static archives go here.
     add_custom_command(
             OUTPUT "${_module_exports}"
             COMMAND ${CMAKE_COMMAND}
             -D "NM=${CMAKE_NM}"
             -D "LIB0=$<TARGET_FILE:Frigga>"
             -D "LIB1=$<TARGET_FILE:freyr>"
-            -D "LIB2=$<TARGET_FILE:skirnir>"
-            -D "LIB3=$<TARGET_FILE:simdjson>"
-            -D "LIB4=$<TARGET_FILE:Freya>"
-            -D "FILTER4=${_freya_module_filter}"
-            -D "EXCLUDE4=${_freya_module_exclude}"
+            -D "LIB2=$<TARGET_FILE:simdjson>"
             -D "OUT=${_module_exports}"
             -P "${PROJECT_SOURCE_DIR}/cmake/GenerateModuleExports.cmake"
-            DEPENDS Frigga freyr skirnir simdjson Freya
+            DEPENDS Frigga freyr simdjson
             "${PROJECT_SOURCE_DIR}/cmake/GenerateModuleExports.cmake"
             VERBATIM
             COMMENT "Generate gameplay module export table")
@@ -127,3 +131,9 @@ file(COPY
 file(REMOVE
         "${CMAKE_BINARY_DIR}/Resources/OpenSans.ttf"
         "${CMAKE_BINARY_DIR}/Resources/BootstrapIconsFont.ttf")
+
+# Same runtime linkage as the gameplay modules: a libstdc++-6.dll from another toolchain on PATH
+# (e.g. /ucrt64/bin under Git Bash) lacks symbols and the Editor exits with 0xc0000139.
+if (MINGW)
+    target_link_options(Editor PRIVATE -static-libgcc -static-libstdc++)
+endif ()

@@ -57,9 +57,9 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
   resource files also need a re-configure. Run `Editor` from the build directory so
   `./Resources` resolves.
 - Gameplay modules resolve symbols from the host exe (`ENABLE_EXPORTS`). On Windows the export table
-  is a generated `.def` (`cmake/GenerateModuleExports.cmake`): frigga/freyr/skirnir/simdjson export
-  unfiltered, but Freya is filtered by a mangled-name allowlist (`_freya_module_filter` in
-  `src/Editor/CMakeLists.txt`) — new Freya APIs called from modules must be added there or linking fails on Windows.
+  is a generated `.def` (`cmake/GenerateModuleExports.cmake`) for frigga/freyr/simdjson. Freya and
+  Skirnir are shared libraries (`Freya.dll`, `skirnir.dll`): modules link their import libs and new
+  public APIs must carry `FRA_API` / `SKR_API` instead of being added to any export list.
 - The gameplay-SDK ABI is checked at configure time and recorded in **three** places — bump all on an
   ABI break: `FRIGGA_SDK_ABI_VERSION` (root `CMakeLists.txt`), `FRIGGA_SDK_EXPECTED_ABI_VERSION`
   (`cmake/FriggaSdk.cmake`), `FormatVersion::SdkAbi` (`FormatVersions.hpp`).
