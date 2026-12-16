@@ -52,17 +52,23 @@ build/FriggaTests --gtest_filter='PrefabSpec.*'                # or run the bina
 and install/CPack (`FriggaPackaging`). Each target lives in its own `CMakeLists.txt`:
 `src/Frigga`, `src/Editor`, `test`, `bench`.
 
-**Build targets.** `Frigga` (static engine lib from `src/Frigga` + `include/Frigga`;
-alias `Frigga::Frigga`, legacy `frigga::frigga`, archive still `libfrigga.a`),
-`FriggaEditorServices` (alias `Frigga::EditorServices`: the headless editor code in
-`src/Editor/{Project,Publish,Paths,Preferences}` — no ImGui, unit-tested) and `Editor`
-(the rest of `src/Editor`). The Editor sets `ENABLE_EXPORTS` so dynamically loaded gameplay modules can resolve
-Frigga symbols from the host (`cmake/GenerateModuleExports.cmake` produces the `.def`).
+**Build targets.** `Frigga` (shared engine lib from `src/Frigga` + `include/Frigga`:
+`Frigga.dll` + `libFrigga.dll.a` on Windows, `libFrigga.so` elsewhere; alias `Frigga::Frigga`, legacy
+`frigga::frigga`), `FriggaEngine` (build-internal `libfrigga.a` of the same objects, only fed to the
+`FriggaEditorServices` (alias `Frigga::EditorServices`: the headless editor
+code in `src/Editor/{Project,Publish,Paths,Preferences}` — no ImGui, unit-tested) and `Editor`
+(the rest of `src/Editor`). Like Freya/Skirnir/SDL3, Frigga is a DLL shared by the Editor, the game
+host and every gameplay module. It **embeds and re-exports Freyr, simdjson and ImGui** (their
+process-global state must exist once); consumers get only their usage requirements
+(`$<COMPILE_ONLY:...>`) and must never link those archives statically. On Windows the export table is
+a generated `.def` (`cmake/GenerateModuleExports.cmake` over FriggaEngine+freyr+simdjson+imgui; PE
+caps at 65535 symbols); `FRI_API` (`include/Frigga/Export.hpp`) is available for explicit exports.
+The Editor/game exe export nothing; modules import `Frigga.dll` directly.
 
 **Engine modules.** `cmake/FriggaModules.cmake` splits `Frigga` into PascalCase `OBJECT` libraries
 (`FriggaBase`, `FriggaAsset`, `FriggaScene`, `FriggaECS`, `FriggaPhysics`, `FriggaAudio`,
 `FriggaInput`, `FriggaModule`, `FriggaGui`, `FriggaCore`; aliases `Frigga::Base`, ...) that are all
-archived into the single `libfrigga.a` the SDK expects. They are deliberately not linked to each
+linked into the single `Frigga.dll` the SDK ships. They are deliberately not linked to each
 other: ECS/Scene/Asset/Animation/Audio are mutually dependent, so a static-library graph between
 them would be cyclic. New source files go in the matching `src/Frigga/<Dir>` (globbed per module);
 a new directory needs a `frigga_add_module(...)` line in `src/Frigga/CMakeLists.txt`.

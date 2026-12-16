@@ -81,8 +81,6 @@ endif()
 
 file(COPY "${CMAKE_SOURCE_DIR}/cmake/FriggaSdk.cmake"
      DESTINATION "${FRIGGA_SDK_DIR}/cmake")
-file(COPY "${CMAKE_SOURCE_DIR}/cmake/GenerateModuleExports.cmake"
-     DESTINATION "${FRIGGA_SDK_DIR}/cmake")
 file(COPY "${CMAKE_SOURCE_DIR}/src/Runtime"
      DESTINATION "${FRIGGA_SDK_DIR}")
 if(EXISTS "${CMAKE_BINARY_DIR}/Resources")
@@ -126,27 +124,16 @@ if(DEFINED FRIGGA_SDK_DEPS)
          "set(FRIGGA_SDK_DEPS \"${FRIGGA_SDK_DEPS}\")\n")
 endif()
 
-# The Editor POST_BUILD step places a Windows import library in the SDK.
-foreach(_implib IN ITEMS libEditor.dll.a Editor.lib libEditor.lib)
-    if(EXISTS "${CMAKE_BINARY_DIR}/${_implib}")
-        file(COPY "${CMAKE_BINARY_DIR}/${_implib}" DESTINATION "${FRIGGA_SDK_DIR}")
-    endif()
-endforeach()
-
 file(MAKE_DIRECTORY "${FRIGGA_SDK_DIR}/lib")
 # Best-effort configure-time seed; FriggaSdkLibraries refreshes after build.
 foreach(_library IN ITEMS
-        "${CMAKE_BINARY_DIR}/libfrigga.a"
         "${CMAKE_BINARY_DIR}/_deps/freya-build/libFreya.a"
         "${CMAKE_BINARY_DIR}/_deps/glm-build/glm/libglm.a"
         "${CMAKE_BINARY_DIR}/_deps/assimp-build/lib/libassimp.a"
         "${CMAKE_BINARY_DIR}/_deps/assimp-build/contrib/zlib/libzlibstatic.a"
         "${CMAKE_BINARY_DIR}/_deps/meshoptimizer-build/libmeshoptimizer.a"
-        "${CMAKE_BINARY_DIR}/_deps/freyr-build/libfreyr.a"
         "${CMAKE_BINARY_DIR}/_deps/freyr-build/vendor/perfetto/libperfetto.a"
         "${CMAKE_BINARY_DIR}/_deps/skirnir-build/libskirnir.a"
-        "${CMAKE_BINARY_DIR}/_deps/simdjson-build/libsimdjson.a"
-        "${CMAKE_BINARY_DIR}/_deps/imgui-build/libimgui.a"
         "${CMAKE_BINARY_DIR}/_deps/joltphysics-build/libJolt.a"
         "${CMAKE_BINARY_DIR}/_deps/sdl-build/libSDL3.a")
     if(EXISTS "${_library}")

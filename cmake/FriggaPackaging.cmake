@@ -6,8 +6,9 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/include/"
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
         COMPONENT Development)
 
-install(TARGETS Editor
+install(TARGETS Editor Frigga
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         COMPONENT Engine)
 
 # Shaders and editor assets land in build/Resources; ship them beside the binary

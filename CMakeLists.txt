@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.29)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(FRIGGA_VERSION "0.12.0" CACHE STRING "Frigga package version")
-set(FRIGGA_SDK_ABI_VERSION "6")
+set(FRIGGA_SDK_ABI_VERSION "7")
 project(Frigga LANGUAGES CXX VERSION ${FRIGGA_VERSION})
 
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
@@ -29,7 +29,7 @@ file(REMOVE_RECURSE
 include(PackFriggaSdk)
 
 # --- Targets ------------------------------------------------------------------
-add_subdirectory(src/Frigga)  # Frigga engine library (libfrigga.a)
+add_subdirectory(src/Frigga)  # Frigga engine library (Frigga.dll / libFrigga.so)
 include(FriggaSdkBinaries)    # engine/dependency archives -> build/Sdk/lib
 add_subdirectory(src/Editor)  # FriggaEditorServices + Editor executable
 

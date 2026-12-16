@@ -448,8 +448,9 @@ std::filesystem::path ProjectSession::DiscoverFriggaBuild()
         const auto canonical = std::filesystem::weakly_canonical(sdk, ec);
         return ec ? sdk : canonical;
     }
-    if(std::filesystem::exists(exeDir / "libfrigga.a") ||
-       std::filesystem::exists(exeDir / "libfriggad.a") ||
+    if(std::filesystem::exists(exeDir / "Frigga.dll") ||
+       std::filesystem::exists(exeDir / "libFrigga.so") ||
+       std::filesystem::exists(exeDir / "libFrigga.dylib") ||
        std::filesystem::exists(exeDir / "Editor") || std::filesystem::exists(exeDir / "Editor.exe"))
     {
         return exeDir;

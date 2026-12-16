@@ -54,8 +54,8 @@ target_precompile_headers(Editor PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/pch.hpp")
 
 target_link_libraries(Editor PUBLIC
         Frigga::Frigga
-        Frigga::EditorServices
         imguizmo::imguizmo
+        Frigga::EditorServices
 )
 
 target_include_directories(Editor PRIVATE
@@ -65,24 +65,11 @@ target_include_directories(Editor PRIVATE
 
 add_dependencies(Editor FriggaSdkLibraries)
 
-# --- Gameplay module exports ------------------------------------------------------
-# Expose Freyr/Frigga/simdjson to modules; Freya and Skirnir are DLLs they import directly.
-# Linux: undefined refs in the .so bind to the host at dlopen (--export-dynamic).
-# Prefab/inspector/UI .o files are keep-alived from GameplayModuleHost so static
-# GC does not drop APIs modules call (fg::Prefab::Load, fra::UiContext, …).
-# Windows: PE allows ≤65535 exports, so we cannot --export-all-symbols on the
-# full Editor. cmake/GenerateModuleExports.cmake dumps the runtime archives
-# (no namespace allowlist for frigga/freyr/simdjson) into
-# a .def that feeds ENABLE_EXPORTS' implib.
-set_target_properties(Editor PROPERTIES ENABLE_EXPORTS TRUE)
-if (UNIX AND NOT APPLE)
-    target_link_options(Editor PRIVATE -Wl,--export-dynamic)
-elseif (APPLE)
-    target_link_options(Editor PRIVATE -Wl,-export_dynamic)
-endif ()
-# Freya and Skirnir are shared libraries: Editor.exe and the gameplay modules load
-# Freya.dll / skirnir.dll (libFreya.so / libskirnir.so off Windows) from the Editor's directory.
-foreach (_shared_dep IN ITEMS Freya::Freya skirnir::skirnir SDL3::SDL3)
+# --- Shared runtime -------------------------------------------------------------
+# Frigga, Freya, Skirnir and SDL3 are shared libraries: Editor.exe and the gameplay modules load
+# them from the Editor's directory (Frigga.dll is built straight into it). Modules import
+# Frigga.dll directly, so the Editor exports nothing to them.
+foreach (_shared_dep IN ITEMS Freya::Freya freyr::freyr imgui::imgui simdjson::simdjson skirnir::skirnir SDL3::SDL3)
     get_target_property(_dep_type ${_shared_dep} TYPE)
     if (_dep_type STREQUAL "SHARED_LIBRARY")
         add_custom_command(TARGET Editor POST_BUILD
@@ -92,30 +79,6 @@ foreach (_shared_dep IN ITEMS Freya::Freya skirnir::skirnir SDL3::SDL3)
                 COMMENT "Copy ${_shared_dep} shared library next to Editor")
     endif ()
 endforeach ()
-if (WIN32 AND CMAKE_NM)
-    set(_module_exports "${CMAKE_BINARY_DIR}/frigga_module_exports.def")
-    # Freya and Skirnir are shared libraries now (Freya.dll / skirnir.dll): modules
-    # import them from their own import libs, so only the static archives go here.
-    add_custom_command(
-            OUTPUT "${_module_exports}"
-            COMMAND ${CMAKE_COMMAND}
-            -D "NM=${CMAKE_NM}"
-            -D "LIB0=$<TARGET_FILE:Frigga>"
-            -D "LIB1=$<TARGET_FILE:freyr>"
-            -D "LIB2=$<TARGET_FILE:simdjson>"
-            -D "OUT=${_module_exports}"
-            -P "${PROJECT_SOURCE_DIR}/cmake/GenerateModuleExports.cmake"
-            DEPENDS Frigga freyr simdjson
-            "${PROJECT_SOURCE_DIR}/cmake/GenerateModuleExports.cmake"
-            VERBATIM
-            COMMENT "Generate gameplay module export table")
-    target_sources(Editor PRIVATE "${_module_exports}")
-    add_custom_command(TARGET Editor POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_LINKER_FILE:Editor>"
-            "${FRIGGA_SDK_DIR}/$<TARGET_LINKER_FILE_NAME:Editor>"
-            COMMENT "Pack Editor import lib into Sdk for gameplay modules")
-endif ()
 
 # --- Engine pack -----------------------------------------------------------------
 # UI fonts, shaders, bundled modules plus ProjectTemplate for new games.

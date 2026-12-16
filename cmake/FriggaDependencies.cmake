@@ -36,13 +36,19 @@ macro(frigga_fetch_optimized name)
     endif ()
 endmacro()
 
+# Frigga is a shared library that embeds Freyr, simdjson and ImGui (see src/Frigga/CMakeLists.txt):
+# on ELF platforms every static dependency must be position independent. Must precede FetchContent.
+if (NOT WIN32)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif ()
+
 set(CMAKE_DEBUG_POSTFIX "" CACHE STRING "Frigga SDK uses unprefixed library names" FORCE)
 set(ASSIMP_INJECT_DEBUG_POSTFIX OFF CACHE BOOL "" FORCE)
 
 find_package(Vulkan REQUIRED)
 
 set(FRIGGA_SKIRNIR_TAG "v0.26.0")
-set(FRIGGA_FREYR_TAG "v0.43.1")
+set(FRIGGA_FREYR_TAG "v0.44.0")
 set(FRIGGA_FREYA_TAG "v0.74.2")
 set(FRIGGA_SDK_DEPS
     "Skirnir=${FRIGGA_SKIRNIR_TAG};Freyr=${FRIGGA_FREYR_TAG};Freya=${FRIGGA_FREYA_TAG}")
@@ -64,7 +70,13 @@ FetchContent_Declare(
         GIT_SHALLOW TRUE
         OVERRIDE_FIND_PACKAGE TRUE
 )
+# simdjson is fetched by Skirnir and its implementation owns process-wide state (active
+# implementation, tables): shared, so Skirnir, Freyr and Frigga all talk to one copy.
+set(_frigga_saved_shared "${BUILD_SHARED_LIBS}")
+set(BUILD_SHARED_LIBS ON)
 FetchContent_MakeAvailable(skirnir)
+set(BUILD_SHARED_LIBS "${_frigga_saved_shared}")
+unset(_frigga_saved_shared)
 
 FetchContent_Declare(
         freyr
@@ -72,6 +84,9 @@ FetchContent_Declare(
         GIT_TAG "${FRIGGA_FREYR_TAG}"
         GIT_SHALLOW TRUE
 )
+# Freyr's ECS registries (component ids, pipelines) are process-global: one shared copy for
+# Frigga.dll, the Editor and every gameplay module.
+set(FREYR_BUILD_SHARED ON CACHE BOOL "Build Freyr as a shared library" FORCE)
 set(FREYR_PROFILING ON CACHE BOOL "Enables Freyr Perfetto profiling" FORCE)
 frigga_fetch_optimized(freyr)
 
@@ -90,7 +105,17 @@ FetchContent_Declare(
         GIT_TAG "docking"
         GIT_SHALLOW TRUE
 )
+# ImGui keeps its context in a global (GImGui): shared, so the Editor, Frigga.dll and the
+# gameplay modules use the same context. Every symbol is exported (no IMGUI_API annotations).
+set(_frigga_saved_shared "${BUILD_SHARED_LIBS}")
+set(_frigga_saved_export_all "${CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS}")
+set(BUILD_SHARED_LIBS ON)
+set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 frigga_fetch_optimized(imgui)
+set(BUILD_SHARED_LIBS "${_frigga_saved_shared}")
+set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS "${_frigga_saved_export_all}")
+unset(_frigga_saved_shared)
+unset(_frigga_saved_export_all)
 
 set(IMGUIZMO_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
 # NOTE: ImGuizmo has no version tags upstream; pinned to rolling master on purpose.

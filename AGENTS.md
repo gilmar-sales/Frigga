@@ -56,10 +56,12 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 - `src/Editor/Resources` is copied into `build/Resources` at **configure** time (`file(COPY)`), so new
   resource files also need a re-configure. Run `Editor` from the build directory so
   `./Resources` resolves.
-- Gameplay modules resolve symbols from the host exe (`ENABLE_EXPORTS`). On Windows the export table
-  is a generated `.def` (`cmake/GenerateModuleExports.cmake`) for frigga/freyr/simdjson. Freya and
-  Skirnir are shared libraries (`Freya.dll`, `skirnir.dll`): modules link their import libs and new
-  public APIs must carry `FRA_API` / `SKR_API` instead of being added to any export list.
+- Gameplay modules import `Frigga.dll` (libFrigga.so), which also embeds/re-exports Freyr, simdjson and
+  ImGui; the Editor and game exe export nothing. On Windows the export table is a generated `.def`
+  (`cmake/GenerateModuleExports.cmake`, PE limit 65535 symbols). Freya and Skirnir are shared
+  libraries too (`Freya.dll`, `skirnir.dll`): public APIs there carry `FRA_API` / `SKR_API`; Frigga's
+  explicit macro is `FRI_API` (`include/Frigga/Export.hpp`). Never link freyr/imgui/simdjson statically
+  into a Frigga consumer.
 - The gameplay-SDK ABI is checked at configure time and recorded in **three** places — bump all on an
   ABI break: `FRIGGA_SDK_ABI_VERSION` (root `CMakeLists.txt`), `FRIGGA_SDK_EXPECTED_ABI_VERSION`
   (`cmake/FriggaSdk.cmake`), `FormatVersion::SdkAbi` (`FormatVersions.hpp`).
@@ -68,7 +70,7 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 
 ## Architecture (short)
 
-- Targets: `frigga` static engine lib (`src/Frigga` impl + `include/Frigga` public headers, PCH
+- Targets: `Frigga` shared engine lib (`src/Frigga` impl + `include/Frigga` public headers, PCH
   `src/Frigga/pch.hpp`), `FriggaEditorServices` (headless editor code) and `Editor` (`src/Editor`).
   The root `CMakeLists.txt` only wires `cmake/Frigga*.cmake` and the per-target `CMakeLists.txt`. `src/Runtime` is retained as the game-host
   source template and packaged into `Sdk/Runtime`; it is not built as a separate engine executable.

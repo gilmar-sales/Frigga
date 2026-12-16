@@ -1,7 +1,7 @@
 # Frigga engine library.
 #
 # Every engine module is an OBJECT library (see cmake/FriggaModules.cmake); all
-# of them are archived into the single libfrigga.a the SDK contract expects.
+# of them are linked into the single Frigga.dll (libFrigga.so) the SDK ships.
 # The first module owns the std-only, PRIVATE PCH: consumers (Editor/tests)
 # must not inherit it, and non-GUI engine code must not pay for ImGui.
 include(FriggaModules)
@@ -17,18 +17,51 @@ frigga_add_module(FriggaModule DIRS Module)
 frigga_add_module(FriggaGui DIRS Gui Editor)
 frigga_add_module(FriggaCore DIRS Core Render FILES Frigga.cpp)
 
-# libfrigga.a: every module's objects in one archive (SDK contract).
+# Frigga.dll (libFrigga.so off Windows). Like Freyr, Freya, Skirnir, simdjson, ImGui and SDL3 it
+# is shared by the Editor, the game host and every gameplay module, so engine singletons exist
+# exactly once per process.
 set(_frigga_objects)
 foreach (_module IN LISTS FRIGGA_MODULE_TARGETS)
     list(APPEND _frigga_objects $<TARGET_OBJECTS:${_module}>)
 endforeach ()
-add_library(Frigga STATIC ${_frigga_objects})
+add_library(Frigga SHARED ${_frigga_objects})
 add_library(Frigga::Frigga ALIAS Frigga)
 # Legacy name, kept for in-tree consumers and existing docs.
 add_library(frigga::frigga ALIAS Frigga)
 set_target_properties(Frigga PROPERTIES
-        OUTPUT_NAME frigga
-        ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+        OUTPUT_NAME Frigga
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        POSITION_INDEPENDENT_CODE ON
+        # Windows: export every engine symbol (see include/Frigga/Export.hpp for FRI_API). The
+        # DLL no longer embeds Freyr/simdjson/ImGui, so it stays far below the 65535 PE limit.
+        WINDOWS_EXPORT_ALL_SYMBOLS ON)
+if (WIN32)
+    set_target_properties(Frigga PROPERTIES PREFIX "")
+endif ()
+
+# Jolt, miniaudio and perfetto-style internals are linked privately; the shared dependencies are
+# part of the public interface so consumers import them from their own DLLs.
+target_link_libraries(Frigga
+        PRIVATE
+        Frigga::Deps
+        PUBLIC
+        "$<COMPILE_ONLY:Frigga::Deps>"
+        Freya::Freya
+        freyr::freyr
+        imgui::imgui
+        skirnir::skirnir
+        simdjson::simdjson
+        SDL3::SDL3
+        Vulkan::Vulkan)
+if (WIN32)
+    target_link_libraries(Frigga PUBLIC dbghelp)
+endif ()
+if (MINGW)
+    # Same runtime linkage as the Editor and gameplay modules (see src/Editor/CMakeLists.txt).
+    target_link_options(Frigga PRIVATE -static-libgcc -static-libstdc++)
+endif ()
 
 # Same contract as FriggaSdk.cmake: public headers rely on Macro.hpp being
 # force-included (FRIGGA_NAMESPACE, BIT), so in-tree consumers get it too.
@@ -36,7 +69,6 @@ set(_frigga_macro_header "${PROJECT_SOURCE_DIR}/include/Frigga/Macro.hpp")
 target_compile_options(Frigga INTERFACE
         "$<$<CXX_COMPILER_ID:MSVC>:/FI${_frigga_macro_header}>"
         "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:SHELL:-include ${_frigga_macro_header}>")
-target_link_libraries(Frigga PUBLIC Frigga::Deps)
 if (UNIX AND NOT APPLE)
     target_link_libraries(Frigga PRIVATE pthread m)
 endif ()
