@@ -1,6 +1,7 @@
 #include <Frigga/ECS/Systems/AnimationSystem.hpp>
 #include <Frigga/Asset/AssetRegistry.hpp>
 
+#include "AnimationTick.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/Components/CameraComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
@@ -369,20 +370,15 @@ namespace FRIGGA_NAMESPACE
         }
         if(!mOptions || !fra::HasFlag(mOptions->animFlags, fra::AnimFlags::Lod))
         {
-            outAdvanceDt = deltaTime;
+            outAdvanceDt = animator.lodAccum + deltaTime;
+            animator.lodAccum = 0.0f;
             return true;
         }
 
         const float dist = glm::length(actorPosition - cameraPos);
         fra::UpdateAnimLodTier(*mOptions, animator.lodTier, dist);
         const float hz = fra::AnimLodHz(*mOptions, animator.lodTier);
-        if(!fra::ConsumeAnimLodTick(animator.lodAccum, deltaTime, hz))
-        {
-            return false;
-        }
-
-        outAdvanceDt = hz >= 1.0e5f ? deltaTime : (1.0f / std::max(hz, 1.0f));
-        return true;
+        return detail::ConsumeAnimationTick(animator.lodAccum, deltaTime, hz, outAdvanceDt);
     }
 
     void AnimationSystem::ensureStableBoneOffset(AnimatorComponent &animator,
