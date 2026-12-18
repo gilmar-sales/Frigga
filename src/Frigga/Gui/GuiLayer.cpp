@@ -2,6 +2,7 @@
 
 #include <Frigga/Gui/Styles/Styles.hpp>
 #include <Frigga/Gui/ImGuiVulkanLifetime.hpp>
+#include <Frigga/Scene/SceneSimulationState.hpp>
 
 #include <Frigga/Gui/Backends/imgui_impl_sdl3.h>
 #include <Frigga/Gui/Backends/imgui_impl_vulkan.h>
@@ -31,7 +32,37 @@ namespace FRIGGA_NAMESPACE
         // pixels, so forward the original events in polling order before translation.
         void ProcessImGuiEvent(const void *event, void *)
         {
-            ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event *>(event));
+            const auto *sdl = static_cast<const SDL_Event *>(event);
+            if(sdl->type >= SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+               sdl->type <= SDL_EVENT_GAMEPAD_STEAM_HANDLE_UPDATED &&
+               !(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad))
+            {
+                return;
+            }
+            ImGui_ImplSDL3_ProcessEvent(sdl);
+        }
+
+        void SyncGamepadNavigation(bool allowGamepad)
+        {
+            auto &io = ImGui::GetIO();
+            const bool enabled = (io.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0;
+            if(enabled == allowGamepad)
+            {
+                return;
+            }
+
+            // SDL3 polls controllers even when navigation is disabled. Give ImGui an
+            // empty list during Play, then rescan on Stop to pick up hotplug changes.
+            if(!allowGamepad)
+            {
+                io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+                ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
+            }
+            else
+            {
+                io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+                ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoFirst);
+            }
         }
     } // namespace
 
@@ -186,6 +217,8 @@ namespace FRIGGA_NAMESPACE
     {
         ImGuiVulkanLifetime::Tick();
 
+        const auto simulation = mServiceProvider->GetService<SceneSimulationState>();
+        SyncGamepadNavigation(!simulation || !simulation->IsPlaying());
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
