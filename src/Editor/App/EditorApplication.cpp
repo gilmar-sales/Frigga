@@ -98,6 +98,16 @@ void EditorApplication::Update()
         syncPlayPipelines();
     }
 
+    auto &flags = ImGui::GetIO().ConfigFlags;
+    if(mSimulation && mSimulation->IsPlaying())
+    {
+        flags |= ImGuiConfigFlags_NoKeyboard;
+    }
+    else
+    {
+        flags &= ~ImGuiConfigFlags_NoKeyboard;
+    }
+
     EditorViewportHost::BeginFrame();
 
     if(mSimulation)
