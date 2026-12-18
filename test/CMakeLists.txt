@@ -76,6 +76,21 @@ if(UNIX AND NOT APPLE)
             FRIGGA_PREFAB_MODULE_PROBE="$<TARGET_FILE:prefab_module_probe>")
 endif()
 
+foreach(version IN ITEMS 1 2)
+    set(probe reload_module_v${version})
+    add_library(${probe} MODULE Support/ReloadModuleProbe.cpp)
+    target_compile_features(${probe} PRIVATE cxx_std_26)
+    target_compile_definitions(${probe} PRIVATE FRI_MODULE_EXPORTS RELOAD_VERSION=${version})
+    target_link_libraries(${probe} PRIVATE Frigga::Frigga)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND UNIX)
+        # Let dlclose actually unmap the probe, even with template statics.
+        target_compile_options(${probe} PRIVATE -fno-gnu-unique)
+    endif()
+    add_dependencies(FriggaTests ${probe})
+    set_property(SOURCE Engine/Module/GameplayModuleHostSpec.cpp APPEND PROPERTY
+            COMPILE_DEFINITIONS RELOAD_MODULE_V${version}="$<TARGET_FILE:${probe}>")
+endforeach()
+
 gtest_discover_tests(FriggaTests
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
         DISCOVERY_TIMEOUT 60

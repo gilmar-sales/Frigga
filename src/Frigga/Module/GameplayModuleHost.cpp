@@ -427,6 +427,13 @@ namespace FRIGGA_NAMESPACE
 
     void GameplayModuleHost::unloadAllUnlocked(bool preserveUserComponents)
     {
+        // Commit deferred adds/removes before both capture and the strip pass. Otherwise
+        // DetachAll can discover a live component only after it has finished stripping.
+        if(!mModules.empty())
+        {
+            mRegistry->ExecuteTasks();
+        }
+
         if(preserveUserComponents && mPendingRestore.entries.empty() && mUserComponents)
         {
             mPendingRestore = mUserComponents->CaptureAll(*mRegistry);
