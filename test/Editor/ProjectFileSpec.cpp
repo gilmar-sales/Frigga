@@ -130,14 +130,15 @@ TEST(ProjectFile, RejectsMalformedJson)
 
 TEST(ProjectEnginePaths, RefreshReplacesUnusableLinuxHints)
 {
+    const auto localRoot = MakeTempRoot("frigga-sdk-fake");
+    const auto missingRoot = localRoot / "missing-engine";
     ProjectDescriptor desc;
-    desc.friggaSdk   = "/home/gilmar/dev/Frigga/build/Sdk";
-    desc.friggaRoot  = "/home/gilmar/dev/Frigga";
-    desc.friggaBuild = "/home/gilmar/dev/Frigga/build";
+    desc.friggaSdk   = missingRoot / "build/Sdk";
+    desc.friggaRoot  = missingRoot;
+    desc.friggaBuild = missingRoot / "build";
     desc.modules.push_back(ProjectModuleEntry {
         .id = "gameplay", .target = "gameplay", .libraryRelative = "build/libgameplay.so"});
 
-    const auto localRoot = MakeTempRoot("frigga-sdk-fake");
     const auto localSdk  = localRoot / "Sdk";
     const auto localBuild = localRoot / "build";
     std::filesystem::create_directories(localSdk / "include/Frigga/Module");

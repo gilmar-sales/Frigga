@@ -59,18 +59,19 @@ foreach (_shared_dep IN ITEMS Freya::Freya freyr::freyr imgui::imgui skirnir::sk
 endforeach ()
 
 if(UNIX AND NOT APPLE)
-    # Gameplay modules leave Frigga symbols UND; host must export them for dlopen.
-    target_link_options(FriggaTests PRIVATE -Wl,--export-dynamic)
+    # Gameplay modules import the engine API from the shared library.
+    target_link_libraries(FriggaTests PRIVATE ${CMAKE_DL_LIBS})
 
     add_library(prefab_module_probe SHARED Support/PrefabModuleProbe.cpp)
     target_compile_features(prefab_module_probe PRIVATE cxx_std_26)
-    target_compile_options(prefab_module_probe PRIVATE -std=gnu++26)
-    target_link_options(prefab_module_probe PRIVATE -Wl,--allow-shlib-undefined)
+    target_link_libraries(prefab_module_probe PRIVATE Frigga::Frigga)
+    target_link_options(prefab_module_probe PRIVATE -Wl,--no-undefined)
     set_target_properties(prefab_module_probe PROPERTIES
             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_dependencies(FriggaTests prefab_module_probe)
     target_compile_definitions(FriggaTests PRIVATE
+            FRIGGA_ENGINE_LIBRARY="$<TARGET_FILE:Frigga>"
             FRIGGA_PREFAB_MODULE_PROBE="$<TARGET_FILE:prefab_module_probe>")
 endif()
 
