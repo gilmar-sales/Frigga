@@ -1205,64 +1205,71 @@ void ResourcesLayer::spawnModel(const std::filesystem::path &relativePath)
                                     ? glm::vec3(0.02f)
                                     : glm::vec3(1.0f);
 
+    const auto root = mRegistry->CreateEntity(fg::NameComponent{.name = model->label},
+                                              fg::TransformComponent{.scale = rootScale});
     if(skinned)
     {
-        const auto root = mRegistry->CreateEntity(
-            fg::NameComponent {.name = model->label},
-            fg::TransformComponent {.scale = rootScale},
-            fg::AnimatorComponent {.modelSource = model->relativePath,
-                                   .playing     = true,
-                                   .previewInEdit = true});
+        mRegistry->AddComponents(root, fg::AnimatorComponent{.modelSource   = model->relativePath,
+                                                             .playing       = true,
+                                                             .previewInEdit = true});
+    }
 
+    const auto localTransform = [](const glm::mat4 &matrix) {
+        const auto pose = fg::TransformUtil::Decompose(matrix);
+        return fg::TransformComponent{
+            .position = pose.position, .scale = pose.scale, .rotation = pose.rotation};
+    };
+    const auto attach = [&](fr::Entity entity, std::size_t index) {
+        const auto &part    = model->submeshes[index];
+        const auto material = part.materialId ? part.materialId : mPrimitives->GetDefaultMaterial();
+        mRegistry->AddComponents(entity, fg::MeshComponent{.meshId = part.meshId},
+                                 fg::MaterialComponent{.materialId = material});
+    };
+
+    std::vector<fr::Entity> entities;
+    std::vector<glm::mat4> rest;
+    for(const auto &node: model->nodes)
+    {
+        const auto parent = node.parent < 0 ? root : entities[node.parent];
+        const auto name   = node.name.empty() ? std::format("Node {}", entities.size()) : node.name;
+        const auto entity = mRegistry->CreateEntity(fg::NameComponent{.name = name},
+                                                    localTransform(node.restLocal));
+        fg::TransformUtil::Reparent(*mRegistry, entity, parent, false);
+        entities.push_back(entity);
+        rest.push_back(node.parent < 0 ? node.restLocal : rest[node.parent] * node.restLocal);
+
+        for(const auto index: node.submeshes)
+        {
+            const bool deformed = model->skinned && !model->submeshes[index].rigid;
+            if(node.submeshes.size() == 1 && !deformed)
+            {
+                attach(entity, index);
+                continue;
+            }
+
+            // The skin palette already produces model-space positions.
+            const auto transform = deformed && glm::determinant(rest.back()) != 0.0f
+                                       ? localTransform(glm::inverse(rest.back()))
+                                       : fg::TransformComponent{};
+            const auto child     = mRegistry->CreateEntity(
+                fg::NameComponent{.name = std::format("{} ({})", name, index)}, transform);
+            attach(child, index);
+            fg::TransformUtil::Reparent(*mRegistry, child, entity, false);
+        }
+    }
+    if(model->nodes.empty())
+    {
         for(std::size_t i = 0; i < model->submeshes.size(); ++i)
         {
-            const auto &submesh = model->submeshes[i];
-            const auto name     = model->submeshes.size() == 1
-                                      ? model->label
-                                      : std::format("{} ({})", model->label, i);
-            const auto materialId =
-                submesh.materialId != 0 ? submesh.materialId : mPrimitives->GetDefaultMaterial();
-
             const auto child = mRegistry->CreateEntity(
-                fg::NameComponent {.name = name}, fg::TransformComponent {},
-                fg::MeshComponent {.meshId = submesh.meshId},
-                fg::MaterialComponent {.materialId = materialId});
+                fg::NameComponent{.name = std::format("{} ({})", model->label, i)},
+                fg::TransformComponent{});
+            attach(child, i);
             fg::TransformUtil::Reparent(*mRegistry, child, root, false);
         }
-
-        mSelection->Select(root);
-        mStatus = std::format("Spawned model '{}' ({} submeshes, skinned)", model->label,
-                              model->submeshes.size());
-        return;
     }
-
-    fr::Entity first = SelectionContext::Invalid;
-    for(std::size_t i = 0; i < model->submeshes.size(); ++i)
-    {
-        const auto &submesh = model->submeshes[i];
-        const auto name     = model->submeshes.size() == 1
-                                  ? model->label
-                                  : std::format("{} ({})", model->label, i);
-
-        const auto materialId =
-            submesh.materialId != 0 ? submesh.materialId : mPrimitives->GetDefaultMaterial();
-
-        const auto entity = mRegistry->CreateEntity(
-            fg::NameComponent {.name = name}, fg::TransformComponent {},
-            fg::MeshComponent {.meshId = submesh.meshId},
-            fg::MaterialComponent {.materialId = materialId});
-
-        if(first == SelectionContext::Invalid)
-        {
-            first = entity;
-        }
-    }
-    if(first != SelectionContext::Invalid)
-    {
-        mSelection->Select(first);
-    }
-    mStatus = std::format("Spawned model '{}' ({} submeshes)", model->label,
-                          model->submeshes.size());
+    mSelection->Select(root);
+    mStatus = std::format("Spawned model '{}' ({} nodes)", model->label, entities.size());
 }
 
 void ResourcesLayer::spawnPrefab(const std::filesystem::path &relativePath)

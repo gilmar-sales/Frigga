@@ -8,6 +8,7 @@ include(FriggaModules)
 
 frigga_add_module(FriggaBase DIRS Serialization Diagnostics Graphics Rendering)
 frigga_add_module(FriggaAsset DIRS Asset Animation)
+target_link_libraries(FriggaAsset PRIVATE assimp)
 frigga_add_module(FriggaScene DIRS Scene)
 frigga_add_module(FriggaECS DIRS ECS)
 frigga_add_module(FriggaPhysics DIRS Physics)
@@ -45,6 +46,7 @@ endif ()
 target_link_libraries(Frigga
         PRIVATE
         Frigga::Deps
+        assimp
         PUBLIC
         "$<COMPILE_ONLY:Frigga::Deps>"
         Freya::Freya

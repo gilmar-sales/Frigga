@@ -1,6 +1,7 @@
 #include <Frigga/Animation/ClipEventSidecar.hpp>
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
+#include "StaticModelHierarchy.hpp"
 
 #include "Frigga/Audio/AudioBankIO.hpp"
 #include "Frigga/Audio/IAudioEngine.hpp"
@@ -655,6 +656,7 @@ namespace FRIGGA_NAMESPACE
                 auto skinned = mMeshPool->CommitSkinnedModel(std::move(prepared));
                 asset.skinned = true;
                 appendSubmeshes(skinned.submeshes, true);
+                asset.nodes = std::move(skinned.nodes);
                 asset.skeleton = std::move(skinned.skeleton);
                 asset.clips    = std::move(skinned.clips);
                 // Authored clip events survive model reimports via sidecar.
@@ -682,6 +684,7 @@ namespace FRIGGA_NAMESPACE
             else
             {
                 appendSubmeshes(mMeshPool->CreateModelFromFile(absolutePath.string()), false);
+                AppendStaticHierarchy(asset, *mMeshPool, absolutePath.string());
             }
 
             if(asset.submeshes.empty())

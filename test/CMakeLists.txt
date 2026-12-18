@@ -37,6 +37,7 @@ target_include_directories(FriggaTests PRIVATE
 )
 
 target_link_libraries(FriggaTests PRIVATE
+        assimp
         Frigga::Frigga
         Frigga::EditorServices
         GTest::gtest_main

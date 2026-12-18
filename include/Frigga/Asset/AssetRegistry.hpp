@@ -11,6 +11,7 @@
 
 #include <Freya/Freya.hpp>
 #include <Freya/Asset/FontAtlas.hpp>
+#include <Freya/Asset/SkinnedModel.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -43,6 +44,7 @@ namespace FRIGGA_NAMESPACE
         std::string relativePath;
         std::string label;
         std::vector<ModelSubmeshAsset> submeshes;
+        std::vector<fra::ModelNode> nodes;
         bool skinned = false;
         fra::Skeleton skeleton {};
         std::vector<fra::AnimationClip> clips;
