@@ -62,8 +62,10 @@ namespace FRIGGA_NAMESPACE::TransformUtil
     FRI_API bool Reparent(fr::Registry &registry, fr::Entity entity, fr::Entity parent,
                   bool preserveWorld = true);
 
-    /// Adds WorldTransformComponent to every new TransformComponent and marks it dirty so
-    /// propagation picks it up. Installed once per registry (Scene does it).
+    /// Registers transform synchronization in the hierarchy pipeline once per registry.
     FRI_API void InstallObservers(fr::Registry &registry);
+
+    /// Commit pending structural changes and synchronize worlds outside the frame loop.
+    FRI_API void Flush(fr::Registry &registry);
 
 } // namespace FRIGGA_NAMESPACE::TransformUtil

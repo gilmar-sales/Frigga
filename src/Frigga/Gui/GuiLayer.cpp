@@ -9,13 +9,9 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <vector>
 
 #include <Freya/Advanced.hpp>
 #include <Freya/Events/EventManager.hpp>
-#include <Freya/Events/Gamepad.hpp>
-#include <Freya/Events/Keyboard.hpp>
-#include <Freya/Events/Mouse.hpp>
 #include <Freya/Events/Window.hpp>
 #include <Freya/WindowOptions.hpp>
 
@@ -23,113 +19,19 @@
 
 namespace FRIGGA_NAMESPACE
 {
-    struct PendingImGuiSdlEvents
-    {
-        std::vector<SDL_Event> events;
-    };
-
     namespace
     {
-        struct KeyModState
-        {
-            bool shift    = false;
-            bool ctrl     = false;
-            bool alt      = false;
-            bool capsLock = false;
-        };
-
         bool &PendingPipelineRecreate()
         {
             static bool pending = false;
             return pending;
         }
 
-        /// Freya's Window::pollEvents drops SDL wheel/text events before ImGui
-        /// sees them. Capture via SDL_AddEventWatch and flush in begin().
-        bool SDLCALL CaptureDroppedSdlEvents(void *userdata, SDL_Event *event)
+        // ImGui uses SDL window coordinates. Freya converts mouse motion to drawable
+        // pixels, so forward the original events in polling order before translation.
+        void ProcessImGuiEvent(const void *event, void *)
         {
-            if(event == nullptr || userdata == nullptr)
-            {
-                return true;
-            }
-
-            switch(event->type)
-            {
-            case SDL_EVENT_MOUSE_WHEEL:
-            case SDL_EVENT_TEXT_INPUT:
-                static_cast<PendingImGuiSdlEvents *>(userdata)->events.push_back(*event);
-                break;
-            default:
-                break;
-            }
-
-            return true;
-        }
-
-        void DispatchImGuiKey(const fra::KeyCode key, const bool down,
-                              const SDL_WindowID windowId, KeyModState &mods)
-        {
-            const auto scancode = static_cast<SDL_Scancode>(key);
-
-            if(key == fra::KeyCode::LShift || key == fra::KeyCode::RShift)
-            {
-                mods.shift = down;
-            }
-            else if(key == fra::KeyCode::LCtrl || key == fra::KeyCode::RCtrl)
-            {
-                mods.ctrl = down;
-            }
-            else if(key == fra::KeyCode::LAlt || key == fra::KeyCode::RAlt)
-            {
-                mods.alt = down;
-            }
-            else if(key == fra::KeyCode::CapsLock && down)
-            {
-                mods.capsLock = !mods.capsLock;
-            }
-
-            const auto keymod = static_cast<SDL_Keymod>(
-                (mods.shift ? SDL_KMOD_SHIFT : SDL_KMOD_NONE) |
-                (mods.ctrl ? SDL_KMOD_CTRL : SDL_KMOD_NONE) |
-                (mods.alt ? SDL_KMOD_ALT : SDL_KMOD_NONE));
-
-            SDL_Event ev {};
-            ev.type         = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-            ev.key.windowID = windowId;
-            ev.key.scancode = scancode;
-            ev.key.key      = SDL_GetKeyFromScancode(scancode, keymod, false);
-            ev.key.mod      = keymod;
-            ev.key.repeat   = false;
-            ev.key.down     = down;
-            ev.key.which    = 0;
-            ImGui_ImplSDL3_ProcessEvent(&ev);
-        }
-
-        void DispatchImGuiMouseButton(const fra::MouseButton button, const bool down,
-                                      const SDL_WindowID windowId)
-        {
-            SDL_Event ev {};
-            ev.type            = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-            ev.button.windowID = windowId;
-            ev.button.button   = static_cast<std::uint8_t>(button);
-            ev.button.down     = down;
-            ev.button.clicks   = 1;
-            ev.button.which    = 0;
-            ImGui_ImplSDL3_ProcessEvent(&ev);
-        }
-
-        void DispatchImGuiMouseMove(const fra::MouseMoveEvent &event,
-                                    const SDL_WindowID windowId)
-        {
-            SDL_Event ev {};
-            ev.type            = SDL_EVENT_MOUSE_MOTION;
-            ev.motion.windowID = windowId;
-            ev.motion.x        = event.x;
-            ev.motion.y        = event.y;
-            ev.motion.xrel     = event.deltaX;
-            ev.motion.yrel     = event.deltaY;
-            ev.motion.which    = 0;
-            ImGui_ImplSDL3_ProcessEvent(&ev);
+            ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event *>(event));
         }
     } // namespace
 
@@ -152,10 +54,7 @@ namespace FRIGGA_NAMESPACE
         const fra::ImGuiNativeHandles native =
             fra::Advanced(*mRenderer).GetImGuiNativeHandles();
 
-        auto sdlWindow              = static_cast<SDL_Window *>(native.window);
-        const SDL_WindowID windowId = SDL_GetWindowID(sdlWindow);
-
-        ImGui_ImplSDL3_InitForVulkan(sdlWindow);
+        ImGui_ImplSDL3_InitForVulkan(static_cast<SDL_Window *>(native.window));
 
         std::uint32_t imageCount = native.minImageCount;
         if(const auto options = mServiceProvider->GetService<fra::WindowOptions>())
@@ -184,37 +83,13 @@ namespace FRIGGA_NAMESPACE
 
         ImGui_ImplVulkan_Init(&imguiSdl3VulkanInitInfo);
 
-        if(mPendingSdlEvents == nullptr)
-        {
-            mPendingSdlEvents = skr::MakeArc<PendingImGuiSdlEvents>();
-            SDL_AddEventWatch(CaptureDroppedSdlEvents, mPendingSdlEvents.get());
-        }
+        mPlatform = mServiceProvider->GetService<fra::IPlatform>();
+        mPlatform->SetNativeEventObserver(ProcessImGuiEvent, nullptr);
 
         if(!mEventCallbackRegistered)
         {
             if(auto events = mServiceProvider->GetService<fra::EventManager>())
             {
-                auto mods = skr::MakeArc<KeyModState>();
-                events->Subscribe<fra::KeyPressedEvent>(
-                    [windowId, mods](const fra::KeyPressedEvent &event) {
-                        DispatchImGuiKey(event.key, true, windowId, *mods);
-                    });
-                events->Subscribe<fra::KeyReleasedEvent>(
-                    [windowId, mods](const fra::KeyReleasedEvent &event) {
-                        DispatchImGuiKey(event.key, false, windowId, *mods);
-                    });
-                events->Subscribe<fra::MouseButtonPressedEvent>(
-                    [windowId](const fra::MouseButtonPressedEvent &event) {
-                        DispatchImGuiMouseButton(event.button, true, windowId);
-                    });
-                events->Subscribe<fra::MouseButtonReleasedEvent>(
-                    [windowId](const fra::MouseButtonReleasedEvent &event) {
-                        DispatchImGuiMouseButton(event.button, false, windowId);
-                    });
-                events->Subscribe<fra::MouseMoveEvent>(
-                    [windowId](const fra::MouseMoveEvent &event) {
-                        DispatchImGuiMouseMove(event, windowId);
-                    });
                 // Defer until end(): Freya rebuilds the UI render pass in
                 // BeginFrame on resize; recreating here would bind the old pass.
                 events->Subscribe<fra::WindowResizeEvent>(
@@ -228,10 +103,10 @@ namespace FRIGGA_NAMESPACE
 
     void GuiLayer::onDettach()
     {
-        if(mPendingSdlEvents != nullptr)
+        if(mPlatform)
         {
-            SDL_RemoveEventWatch(CaptureDroppedSdlEvents, mPendingSdlEvents.get());
-            mPendingSdlEvents.reset();
+            mPlatform->SetNativeEventObserver(nullptr, nullptr);
+            mPlatform.reset();
         }
 
         if(!ImGui::GetCurrentContext())
@@ -309,15 +184,6 @@ namespace FRIGGA_NAMESPACE
 
     void GuiLayer::begin()
     {
-        if(mPendingSdlEvents != nullptr)
-        {
-            for(const SDL_Event &event : mPendingSdlEvents->events)
-            {
-                ImGui_ImplSDL3_ProcessEvent(&event);
-            }
-            mPendingSdlEvents->events.clear();
-        }
-
         ImGuiVulkanLifetime::Tick();
 
         ImGui_ImplVulkan_NewFrame();

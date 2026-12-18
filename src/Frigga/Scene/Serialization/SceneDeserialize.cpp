@@ -737,9 +737,7 @@ namespace FRIGGA_NAMESPACE
                     count);
             });
 
-        // Observers attach WorldTransformComponent on the first flush; compute worlds now so
-        // readers do not wait for the next PostUpdate propagation.
-        scene.FlushEcs();
+        // Resolve restored parent links before readers access the scene outside PostUpdate.
         scene.FlushEcs();
         TransformUtil::RefreshAllWorlds(*registry);
         return true;

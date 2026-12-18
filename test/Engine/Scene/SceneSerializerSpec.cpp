@@ -287,6 +287,41 @@ class SceneSerializerSpec: public ::testing::Test
     skr::Arc<fg::Scene> mScene;
 };
 
+TEST_F(SceneSerializerSpec, TransformSyncRunsBeforePropagationAndHandlesReattachment)
+{
+    fg::TransformUtil::InstallObservers(*mRegistry);
+    const auto parent = mRegistry->CreateEntity(
+        fg::TransformComponent {.position = {10.0f, 0.0f, 0.0f}});
+    const auto child = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Child"},
+        fg::TransformComponent {.position = {2.0f, 0.0f, 0.0f}});
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(mRegistry->SetParent(child, parent));
+    mRegistry->Update(1.0f / 60.0f);
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::WorldTransformComponent>(
+        child, [](const fg::WorldTransformComponent &world) {
+            EXPECT_FLOAT_EQ(world.matrix[3].x, 12.0f);
+        }));
+
+    mRegistry->RemoveComponent<fg::TransformComponent>(child);
+    fg::TransformUtil::Flush(*mRegistry);
+    EXPECT_FALSE(mRegistry->HasComponent<fg::WorldTransformComponent>(child));
+
+    mRegistry->AddComponents(child, fg::TransformComponent {.position = {5.0f, 0.0f, 0.0f}});
+    fg::TransformUtil::Flush(*mRegistry);
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::WorldTransformComponent>(
+        child, [](const fg::WorldTransformComponent &world) {
+            EXPECT_FLOAT_EQ(world.matrix[3].x, 15.0f);
+        }));
+
+    mRegistry->RemoveComponent<fg::TransformComponent>(parent);
+    fg::TransformUtil::Flush(*mRegistry);
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::WorldTransformComponent>(
+        child, [](const fg::WorldTransformComponent &world) {
+            EXPECT_FLOAT_EQ(world.matrix[3].x, 5.0f);
+        }));
+}
+
 TEST_F(SceneSerializerSpec, PhysicsPublishesParentAndChildPosesFromTheSameStep)
 {
     auto services = mApp->GetRootServiceProvider();

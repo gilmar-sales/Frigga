@@ -5,14 +5,13 @@
 #include "Backends/imgui_impl_sdl3.h"
 #include "Backends/imgui_impl_vulkan.h"
 #include <Freya/Freya.hpp>
+#include <Freya/Core/IPlatform.hpp>
 
 #include "Frigga/Core/Layer.hpp"
 
 
 namespace FRIGGA_NAMESPACE
 {
-
-    struct PendingImGuiSdlEvents;
 
     class FRI_API GuiLayer: public Layer
     {
@@ -54,7 +53,7 @@ namespace FRIGGA_NAMESPACE
         float m_time                   = 0.9f;
         skr::Arc<skr::ServiceProvider>                  mServiceProvider;
         skr::Arc<fra::Renderer>                         mRenderer;
-        skr::Arc<PendingImGuiSdlEvents>                mPendingSdlEvents;
+        skr::Arc<fra::IPlatform>                        mPlatform;
     };
 
 } // namespace FRIGGA_NAMESPACE

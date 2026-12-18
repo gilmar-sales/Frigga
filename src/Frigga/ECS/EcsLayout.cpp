@@ -41,7 +41,8 @@ namespace FRIGGA_NAMESPACE
         /// fr::HierarchyPropagationSystem<TransformPolicy> (label is the templated type name).
         [[nodiscard]] bool IsHierarchySystemLabel(std::string_view label)
         {
-            return label.find("HierarchyPropagationSystem") != std::string_view::npos;
+            return label.find("HierarchyPropagationSystem") != std::string_view::npos ||
+                   LabelEndsWith(label, "TransformSyncSystem");
         }
 
         [[nodiscard]] std::optional<fr::SystemId> FindSystemByLabel(fr::Registry &registry,

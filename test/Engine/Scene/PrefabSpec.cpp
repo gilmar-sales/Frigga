@@ -107,6 +107,10 @@ TEST_F(PrefabSpec, RoundTrip_ParentChildPreservesLocalTransforms)
             EXPECT_NEAR(transform.position.z, 3.0f, 1e-4f);
         });
 
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::WorldTransformComponent>(
+        children.front(), [](const fg::WorldTransformComponent &world) {
+            EXPECT_FLOAT_EQ(world.matrix[3].x, 11.0f);
+        }));
     EXPECT_TRUE(mRegistry->HasComponent<fg::LightComponent>(children.front()));
     EXPECT_TRUE(mRegistry->HasComponent<fg::MeshComponent>(instance));
 }

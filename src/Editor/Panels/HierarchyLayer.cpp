@@ -336,7 +336,7 @@ void HierarchyLayer::ensureCharacterRigidBody(fr::Entity entity)
     if(!mRegistry->HasComponent<fg::RigidBodyComponent>(entity))
     {
         mRegistry->AddComponents(entity, makeDefaultCharacterRigidBody());
-        mRegistry->ExecuteTasks();
+        fg::TransformUtil::Flush(*mRegistry);
         return;
     }
 
@@ -906,7 +906,7 @@ void HierarchyLayer::addUserComponentToEntity(fr::Entity entity, std::string_vie
     }
 
     ops->addDefault(*mRegistry, entity);
-    mRegistry->ExecuteTasks();
+    fg::TransformUtil::Flush(*mRegistry);
 }
 
 bool HierarchyLayer::hasUserComponentType(std::string_view typeId) const
@@ -1360,7 +1360,7 @@ void HierarchyLayer::pasteComponent()
     const fr::Entity entity = mSelection->Get();
     ensureTransformForPaste(entity);
     (void)ComponentClipboard::Paste(*mScene, entity);
-    mRegistry->ExecuteTasks();
+    fg::TransformUtil::Flush(*mRegistry);
 }
 
 void HierarchyLayer::copyActiveComponent()
@@ -1579,7 +1579,7 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
                           || mRegistry->IsDescendantOf(selected, entity);
             // DestroyEntity cascades to the whole subtree.
             mRegistry->DestroyEntity(entity);
-            mRegistry->ExecuteTasks();
+            fg::TransformUtil::Flush(*mRegistry);
             if(clearSelection)
             {
                 mSelection->Clear();
@@ -2461,7 +2461,7 @@ void HierarchyLayer::drawComponents()
         if(!open && !mSimulation->IsPlaying())
         {
             mRegistry->RemoveComponent<fg::MeshComponent>(selection);
-            mRegistry->ExecuteTasks();
+            fg::TransformUtil::Flush(*mRegistry);
         }
     });
 
@@ -2797,7 +2797,7 @@ void HierarchyLayer::drawComponents()
             if(!open && !mSimulation->IsPlaying() && ops.remove)
             {
                 ops.remove(*mRegistry, selection);
-                mRegistry->ExecuteTasks();
+                fg::TransformUtil::Flush(*mRegistry);
             }
             ImGui::PopID();
         }

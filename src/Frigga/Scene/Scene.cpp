@@ -52,7 +52,7 @@ namespace FRIGGA_NAMESPACE
 
     void Scene::FlushEcs()
     {
-        mEcsRegistry->ExecuteTasks();
+        TransformUtil::Flush(*mEcsRegistry);
     }
 
     void Scene::ClearEntities()

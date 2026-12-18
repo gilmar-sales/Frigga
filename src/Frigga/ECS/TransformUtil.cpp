@@ -1,14 +1,68 @@
 #include "Frigga/ECS/TransformUtil.hpp"
 
+#include "Frigga/ECS/EcsLayout.hpp"
+
 #include <vector>
 
 namespace FRIGGA_NAMESPACE::TransformUtil
 {
     namespace
     {
-        /// Registry resource marking InstallObservers as done.
-        struct TransformObserversInstalled
+        struct WorldChanges
         {
+            bool pending         = false;
+            bool affectsChildren = false;
+        };
+
+        // Freyr queues structural changes until the next phase boundary, so these
+        // synchronous queries can enqueue changes without invalidating their chunks.
+        WorldChanges QueueWorldChanges(fr::Registry &registry)
+        {
+            WorldChanges changes;
+            registry.CreateMutation()
+                ->Excluding<WorldTransformComponent>()
+                .IncludingDisabled()
+                .IncludingPrefabs()
+                .Each([&](fr::Entity entity, TransformComponent &local) {
+                    registry.AddComponents(
+                        entity,
+                        WorldTransformComponent{.matrix = ParentWorldMatrix(registry, entity) *
+                                                          LocalMatrix(local)});
+                    MarkDirty(registry, entity);
+                    changes.pending = true;
+                    changes.affectsChildren |= !registry.Children(entity).empty();
+                });
+
+            // Drop orphaned caches so reattaching a local transform initializes a fresh world.
+            registry.CreateMutation()
+                ->Excluding<TransformComponent>()
+                .IncludingDisabled()
+                .IncludingPrefabs()
+                .Each([&](fr::Entity entity, WorldTransformComponent &) {
+                    registry.RemoveComponent<WorldTransformComponent>(entity);
+                    changes.pending = true;
+                    for(const auto child: registry.Children(entity))
+                    {
+                        MarkDirty(registry, child);
+                        changes.affectsChildren = true;
+                    }
+                });
+            return changes;
+        }
+
+        class TransformSyncSystem final: public fr::System
+        {
+          public:
+            explicit TransformSyncSystem(const skr::Arc<fr::Registry> &registry)
+                : fr::System(registry)
+            {
+            }
+
+            void Update(float) override
+            {
+                // Freyr applies these changes before hierarchy propagation in PostUpdate.
+                QueueWorldChanges(*mRegistry);
+            }
         };
 
         void StoreWorld(fr::Registry &registry, fr::Entity entity, const glm::mat4 &parentWorld)
@@ -161,7 +215,9 @@ namespace FRIGGA_NAMESPACE::TransformUtil
     {
         std::vector<fr::Entity> roots;
         registry.ForEachRoot([&](fr::Entity entity) {
-            if(registry.HasComponents<TransformComponent, WorldTransformComponent>(entity))
+            // A root can lose its transform while its descendants still need fresh worlds.
+            if(!registry.Children(entity).empty() ||
+               registry.HasComponents<TransformComponent, WorldTransformComponent>(entity))
                 roots.push_back(entity);
         });
         for(const auto root : roots)
@@ -211,25 +267,25 @@ namespace FRIGGA_NAMESPACE::TransformUtil
 
     void InstallObservers(fr::Registry &registry)
     {
-        if(registry.HasResource<TransformObserversInstalled>())
+        const auto pipeline = registry.FindPipelineId(std::string(kHierarchyPipelineName));
+        if(pipeline && !registry.IsSystemRegistered<TransformSyncSystem>())
         {
-            return;
+            registry.RegisterSystem<TransformSyncSystem>(*pipeline);
         }
-        registry.InsertResource(TransformObserversInstalled {});
+    }
 
-        auto *target = &registry;
-        registry.ObserveAdd<TransformComponent>([target](fr::Entity entity) {
-            if(!target->IsAlive(entity) || !target->HasComponent<TransformComponent>(entity))
-            {
-                return;
-            }
-            if(!target->HasComponent<WorldTransformComponent>(entity))
-            {
-                target->AddComponents(
-                    entity, WorldTransformComponent {.matrix = GetWorldMatrix(*target, entity)});
-            }
-            MarkDirty(*target, entity);
-        });
+    void Flush(fr::Registry &registry)
+    {
+        registry.ExecuteTasks();
+        const auto changes = QueueWorldChanges(registry);
+        if(changes.pending)
+        {
+            registry.ExecuteTasks();
+        }
+        if(changes.affectsChildren)
+        {
+            RefreshAllWorlds(registry);
+        }
     }
 
 } // namespace FRIGGA_NAMESPACE::TransformUtil
