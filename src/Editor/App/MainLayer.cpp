@@ -16,7 +16,6 @@
 #include "Editor/Theme/UiScale.hpp"
 
 #include <Frigga/Asset/AssetRegistry.hpp>
-#include <Frigga/Asset/PrimitiveMeshFactory.hpp>
 #include <Frigga/Audio/IAudioEngine.hpp>
 #include <Frigga/Gui/Extensions/Extensions.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
@@ -28,7 +27,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <format>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <utility>
@@ -170,6 +168,12 @@ void MainLayer::handleShortcuts()
     if(io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Period, false))
     {
         mSimulation->Step();
+        return;
+    }
+
+    if(io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Comma, false))
+    {
+        PreferencesLayer::IsOpen = true;
         return;
     }
 
@@ -480,323 +484,13 @@ float MainLayer::drawTitleBar()
 
 void MainLayer::drawMenuBar()
 {
-    const float titlebar_height = 26.0f;
-
-    // glm::vec2 pos = fg::Application::GetWindow()->getMousePos();
-    //
-    // static glm::vec2 lastPos = pos;
-    // if(ImGui::IsMouseDown(0) && pos.y <= titlebar_height)
-    // {
-    //     static double moveOffsetX = 0;
-    //     static double moveOffsetY = 0;
-    //
-    //     moveOffsetX = pos.x - lastPos.x;
-    //     moveOffsetY = pos.y - lastPos.y;
-    //
-    //     int xpos, ypos;
-    //     GLFWwindow *window = (GLFWwindow *)fg::Application::GetWindow()->getNativeWindow();
-    //     glfwGetWindowPos(window, &xpos, &ypos);
-    //
-    //     glfwSetWindowPos(window, floor(xpos) + moveOffsetX, floor(ypos) + moveOffsetY);
-    // }
-    //
-    // lastPos = pos;
-
     if(ImGui::BeginMenuBar())
     {
-        if(ImGui::BeginMenu("File"))
-        {
-            if(ImGui::MenuItem(ICON_BTSP_FOLDER " Back to Home"))
-            {
-                if(!mSession->IsBuilding())
-                {
-                    mSession->CloseToHome();
-                }
-            }
-            ImGui::Separator();
-            ImGui::BeginDisabled(mSimulation->IsPlaying());
-            if(ImGui::MenuItem(ICON_BTSP_FOLDERPLUS " New Scene", "Ctrl+N"))
-            {
-                requestNewScene();
-            }
-            ImGui::Separator();
-            if(ImGui::MenuItem(ICON_BTSP_FOLDEROPEN " Open Scene...", "Ctrl+O"))
-            {
-                requestOpenScene();
-            }
-            ImGui::Separator();
-            if(ImGui::MenuItem(ICON_BTSP_FOLDERSYMLINK " Save", "Ctrl+S"))
-            {
-                requestSaveScene();
-            }
-            if(ImGui::MenuItem(ICON_BTSP_FOLDERSYMLINK " Save As...", "Ctrl+Shift+S"))
-            {
-                requestSaveSceneAs();
-            }
-            ImGui::EndDisabled();
-            ImGui::Separator();
-            ImGui::BeginDisabled(!mSession->HasProject() || mSimulation->IsPlaying() ||
-                                 mSession->IsBuilding());
-            if(ImGui::MenuItem(ICON_BTSP_CODE " Open in Code Editor", "Ctrl+Shift+E"))
-            {
-                mSession->OpenInCodeEditor();
-            }
-            ImGui::EndDisabled();
-            ImGui::Separator();
-            if(ImGui::MenuItem(ICON_BTSP_SHUTDOWN " Close Phantom", "Alt+F4"))
-            {
-                mWindow->Close();
-            }
-            ImGui::EndMenu();
-        }
-
-        if(ImGui::BeginMenu("Project"))
-        {
-            ImGui::BeginDisabled(!mSession->HasProject());
-            if(ImGui::MenuItem(ICON_BTSP_CONTROLLER " Input Map..."))
-            {
-                InputMapLayer::IsOpen = true;
-            }
-            ImGui::EndDisabled();
-            ImGui::Separator();
-            ImGui::BeginDisabled(!mSession->HasProject() || mSimulation->IsPlaying() ||
-                                 mSession->IsBuilding());
-            if(ImGui::MenuItem(ICON_BTSP_DOWNLOAD " Publish Game..."))
-            {
-                requestPublishGame();
-            }
-            ImGui::EndDisabled();
-            ImGui::EndMenu();
-        }
-
-        if(ImGui::BeginMenu("Edit"))
-        {
-            if(ImGui::MenuItem("Undo...", "Ctrl+N"))
-            { /* Do stuff */
-            }
-            if(ImGui::MenuItem("Redo...", "Ctrl+O"))
-            { /* Do stuff */
-            }
-            ImGui::Separator();
-            if(ImGui::MenuItem("Cut", "Ctrl+X"))
-            { /* Do stuff */
-            }
-            ImGui::BeginDisabled(!mSelection->HasSelection() || mSimulation->IsPlaying());
-            if(ImGui::MenuItem("Copy Component", "Ctrl+C"))
-            {
-                mHierarchy->copyActiveComponent();
-            }
-            ImGui::EndDisabled();
-            ImGui::BeginDisabled(!mHierarchy->canPasteComponent());
-            if(ImGui::MenuItem("Paste Component", "Ctrl+V"))
-            {
-                mHierarchy->pasteComponent();
-            }
-            ImGui::EndDisabled();
-            ImGui::Separator();
-            if(ImGui::MenuItem(ICON_BTSP_GEAR " Preferences...", "Ctrl+,"))
-            {
-                PreferencesLayer::IsOpen = true;
-            }
-
-            ImGui::EndMenu();
-        }
-
-        if(ImGui::BeginMenu("Entity"))
-        {
-            ImGui::BeginDisabled(mSimulation->IsPlaying());
-            if(ImGui::MenuItem("Create Empty"))
-            {
-                mHierarchy->createEmptyEntity();
-            }
-            if(ImGui::MenuItem(ICON_BTSP_COLLECTION " Create Prefab from Selection", nullptr,
-                               false, mSelection->HasSelection()))
-            {
-                mHierarchy->createPrefabFromSelection();
-            }
-            if(ImGui::BeginMenu("Create Geometry"))
-            {
-                using fg::PrimitiveType;
-                for(auto type: {PrimitiveType::Cube, PrimitiveType::Sphere, PrimitiveType::Capsule,
-                                PrimitiveType::Cylinder, PrimitiveType::Cone, PrimitiveType::Plane,
-                                PrimitiveType::Quad})
-                {
-                    if(ImGui::MenuItem(fg::PrimitiveMeshFactory::GetDisplayName(type)))
-                    {
-                        mHierarchy->createPrimitiveEntity(type);
-                    }
-                }
-                ImGui::EndMenu();
-            }
-            if(ImGui::MenuItem("Create Camera"))
-            {
-                mHierarchy->createCameraEntity();
-            }
-            if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Create Audio Source"))
-            {
-                mHierarchy->createAudioSourceEntity();
-            }
-            if(ImGui::MenuItem(ICON_BTSP_MIC " Create Audio Listener"))
-            {
-                mHierarchy->createAudioListenerEntity();
-            }
-            if(ImGui::MenuItem(ICON_BTSP_IMAGE " Create Billboard"))
-            {
-                mHierarchy->createBillboardEntity();
-            }
-            if(ImGui::MenuItem(ICON_BTSP_STAR " Create Particles"))
-            {
-                mHierarchy->createParticleEntity();
-            }
-            if(ImGui::MenuItem(ICON_BTSP_LAYERS " Create Post Process"))
-            {
-                mHierarchy->createPostProcessEntity();
-            }
-            if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Create Light"))
-            {
-                for(auto type:
-                    {fra::LightType::Point, fra::LightType::Directional, fra::LightType::Spot,
-                     fra::LightType::Area})
-                {
-                    const auto label = std::format("{} {}", HierarchyLayer::getLightIcon(type),
-                                                   HierarchyLayer::getLightDisplayName(type));
-                    if(ImGui::MenuItem(label.c_str()))
-                    {
-                        mHierarchy->createLightEntity(type);
-                    }
-                }
-                ImGui::EndMenu();
-            }
-            ImGui::EndDisabled();
-
-            ImGui::EndMenu();
-        }
-
-        if(ImGui::BeginMenu("Component"))
-        {
-            if(ImGui::BeginMenu("Add Component"))
-            {
-                ImGui::BeginDisabled(!mSelection->HasSelection() || mSimulation->IsPlaying());
-                if(ImGui::MenuItem("Rigid Body"))
-                {
-                    mHierarchy->addRigidBodyToSelection();
-                }
-                if(ImGui::BeginMenu(ICON_BTSP_IMAGE " Billboards"))
-                {
-                    if(ImGui::MenuItem("Billboard"))
-                    {
-                        mHierarchy->addBillboardToSelection();
-                    }
-                    if(ImGui::MenuItem("Billboard Text"))
-                    {
-                        mHierarchy->addBillboardTextToSelection();
-                    }
-                    if(ImGui::MenuItem("Health Bar"))
-                    {
-                        mHierarchy->addHealthBarToSelection();
-                    }
-                    ImGui::EndMenu();
-                }
-                if(ImGui::MenuItem("Particle Emitter"))
-                {
-                    mHierarchy->addParticleEmitterToSelection();
-                }
-                if(ImGui::MenuItem("Post Process"))
-                {
-                    mHierarchy->addPostProcessToSelection();
-                }
-                if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Audio Source"))
-                {
-                    mHierarchy->addAudioSourceToSelection();
-                }
-                if(ImGui::MenuItem(ICON_BTSP_MIC " Audio Listener"))
-                {
-                    mHierarchy->addAudioListenerToSelection();
-                }
-                if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Light"))
-                {
-                    for(auto type:
-                        {fra::LightType::Point, fra::LightType::Directional, fra::LightType::Spot,
-                         fra::LightType::Area})
-                    {
-                        const auto label = std::format("{} {}", HierarchyLayer::getLightIcon(type),
-                                                       HierarchyLayer::getLightDisplayName(type));
-                        if(ImGui::MenuItem(label.c_str()))
-                        {
-                            mHierarchy->addLightToSelection(type);
-                        }
-                    }
-                    ImGui::EndMenu();
-                }
-                if(mSelection->HasSelection())
-                {
-                    mHierarchy->drawModuleAddComponentMenus(mSelection->Get());
-                }
-                ImGui::EndDisabled();
-                ImGui::EndMenu();
-            }
-            ImGui::EndMenu();
-        }
-
-        if(ImGui::BeginMenu("Game"))
-        {
-            if(!mSimulation->IsPlaying())
-            {
-                if(ImGui::MenuItem(ICON_BTSP_PLAY " Play", "Ctrl+P"))
-                {
-                    mSimulation->Play();
-                }
-            }
-            else if(mSimulation->IsPaused())
-            {
-                if(ImGui::MenuItem(ICON_BTSP_PLAY " Resume", "Ctrl+P"))
-                {
-                    mSimulation->Resume();
-                }
-            }
-            else
-            {
-                if(ImGui::MenuItem(ICON_BTSP_PAUSE " Pause", "Ctrl+P"))
-                {
-                    mSimulation->Pause();
-                }
-            }
-
-            ImGui::BeginDisabled(!mSimulation->IsPlaying());
-            if(ImGui::MenuItem(ICON_BTSP_SKIPFORWARD " Step", "Ctrl+."))
-            {
-                mSimulation->Step();
-            }
-            if(ImGui::MenuItem(ICON_BTSP_SKIPEND " Stop", "Ctrl+Shift+P"))
-            {
-                mSimulation->Stop();
-            }
-            ImGui::EndDisabled();
-
-            ImGui::Separator();
-            bool showColliders = mSimulation->GetShowColliders();
-            if(ImGui::MenuItem(ICON_BTSP_BOUNDINGBOX " Show Colliders", "Ctrl+Shift+C",
-                               showColliders))
-            {
-                mSimulation->SetShowColliders(!showColliders);
-            }
-            bool profileOnPlay = mSimulation->GetProfileOnPlay();
-            if(ImGui::MenuItem(ICON_BTSP_ACTIVITY " Profile on Play", nullptr, profileOnPlay,
-                               !mSimulation->IsPlaying()))
-            {
-                mSimulation->SetProfileOnPlay(!profileOnPlay);
-            }
-            ImGui::EndMenu();
-        }
-
-        if(ImGui::BeginMenu("Window"))
-        {
-            if(ImGui::MenuItem("Reset Layout"))
-            {
-                m_resetDockLayout = true;
-            }
-            ImGui::EndMenu();
-        }
+        drawFileMenu();
+        drawProjectMenu();
+        mHierarchy->drawEntityAndComponentMenus();
+        drawGameMenu();
+        drawWindowMenu();
 
         ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x * 0.5f -
                              EditorUiScale::S(150.0f));
@@ -815,8 +509,7 @@ void MainLayer::drawMenuBar()
             }
         }
 
-        ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x -
-                             WorkflowTabBarWidth(m_tabIds));
+        ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - WorkflowTabBarWidth(m_tabIds));
 
         ImGui::BeginTabBar("##GamePlayTabs", ImGuiTabBarFlags_FittingPolicyScroll);
 
@@ -847,5 +540,150 @@ void MainLayer::drawMenuBar()
         ImGui::EndTabBar();
 
         ImGui::EndMenuBar();
+    }
+}
+
+void MainLayer::drawFileMenu()
+{
+    if(ImGui::BeginMenu("File"))
+    {
+        ImGui::BeginDisabled(mSimulation->IsPlaying());
+        if(ImGui::MenuItem(ICON_BTSP_FOLDERPLUS " New Scene", "Ctrl+N"))
+        {
+            requestNewScene();
+        }
+        if(ImGui::MenuItem(ICON_BTSP_FOLDEROPEN " Open Scene...", "Ctrl+O"))
+        {
+            requestOpenScene();
+        }
+        ImGui::Separator();
+        if(ImGui::MenuItem(ICON_BTSP_FOLDERSYMLINK " Save", "Ctrl+S"))
+        {
+            requestSaveScene();
+        }
+        if(ImGui::MenuItem(ICON_BTSP_FOLDERSYMLINK " Save As...", "Ctrl+Shift+S"))
+        {
+            requestSaveSceneAs();
+        }
+        ImGui::EndDisabled();
+        ImGui::Separator();
+        if(ImGui::MenuItem(ICON_BTSP_FOLDER " Back to Home", nullptr, false,
+                           !mSession->IsBuilding()))
+        {
+            mSession->CloseToHome();
+        }
+        if(ImGui::MenuItem(ICON_BTSP_SHUTDOWN " Exit", "Alt+F4"))
+        {
+            mWindow->Close();
+        }
+        ImGui::EndMenu();
+    }
+}
+
+void MainLayer::drawProjectMenu()
+{
+    if(ImGui::BeginMenu("Project"))
+    {
+        ImGui::BeginDisabled(!mSession->HasProject());
+        if(ImGui::MenuItem(ICON_BTSP_CONTROLLER " Input Map..."))
+        {
+            InputMapLayer::IsOpen = true;
+        }
+        ImGui::EndDisabled();
+        ImGui::SeparatorText("Code");
+        const bool hasProject = mSession->HasProject();
+        const bool idle       = hasProject && !mSession->IsBuilding();
+        const bool canBuild   = idle && !mSimulation->IsPlaying();
+        if(ImGui::MenuItem(ICON_BTSP_CODE " Open in Code Editor", "Ctrl+Shift+E", false,
+                           hasProject))
+        {
+            mSession->OpenInCodeEditor();
+        }
+        if(ImGui::MenuItem("Build Module", "Ctrl+B", false, canBuild))
+        {
+            mSession->BuildModule();
+        }
+        if(ImGui::MenuItem("Reload Module", "Ctrl+R", false, idle))
+        {
+            mSession->ReloadModule();
+        }
+        ImGui::Separator();
+        ImGui::BeginDisabled(!canBuild);
+        if(ImGui::MenuItem(ICON_BTSP_DOWNLOAD " Publish Game..."))
+        {
+            requestPublishGame();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndMenu();
+    }
+}
+
+void MainLayer::drawGameMenu()
+{
+    if(ImGui::BeginMenu("Game"))
+    {
+        if(!mSimulation->IsPlaying())
+        {
+            if(ImGui::MenuItem(ICON_BTSP_PLAY " Play", "Ctrl+P"))
+            {
+                mSimulation->Play();
+            }
+        }
+        else if(mSimulation->IsPaused())
+        {
+            if(ImGui::MenuItem(ICON_BTSP_PLAY " Resume", "Ctrl+P"))
+            {
+                mSimulation->Resume();
+            }
+        }
+        else
+        {
+            if(ImGui::MenuItem(ICON_BTSP_PAUSE " Pause", "Ctrl+P"))
+            {
+                mSimulation->Pause();
+            }
+        }
+
+        ImGui::BeginDisabled(!mSimulation->IsPlaying());
+        if(ImGui::MenuItem(ICON_BTSP_SKIPFORWARD " Step", "Ctrl+."))
+        {
+            mSimulation->Step();
+        }
+        if(ImGui::MenuItem(ICON_BTSP_SKIPEND " Stop", "Ctrl+Shift+P"))
+        {
+            mSimulation->Stop();
+        }
+        ImGui::EndDisabled();
+
+        ImGui::SeparatorText("Diagnostics");
+        const bool showColliders = mSimulation->GetShowColliders();
+        if(ImGui::MenuItem(ICON_BTSP_BOUNDINGBOX " Show Colliders", "Ctrl+Shift+C", showColliders))
+        {
+            mSimulation->SetShowColliders(!showColliders);
+        }
+        bool profileOnPlay = mSimulation->GetProfileOnPlay();
+        if(ImGui::MenuItem(ICON_BTSP_ACTIVITY " Profile on Play", nullptr, profileOnPlay,
+                           !mSimulation->IsPlaying()))
+        {
+            mSimulation->SetProfileOnPlay(!profileOnPlay);
+        }
+        ImGui::EndMenu();
+    }
+}
+
+void MainLayer::drawWindowMenu()
+{
+    if(ImGui::BeginMenu("Window"))
+    {
+        if(ImGui::MenuItem(ICON_BTSP_GEAR " Preferences...", "Ctrl+,"))
+        {
+            PreferencesLayer::IsOpen = true;
+        }
+        ImGui::Separator();
+        if(ImGui::MenuItem("Reset Layout"))
+        {
+            m_resetDockLayout = true;
+        }
+        ImGui::EndMenu();
     }
 }

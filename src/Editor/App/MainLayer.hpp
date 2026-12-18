@@ -32,6 +32,10 @@ class MainLayer: public fg::Layer
 
     float drawTitleBar();
     void drawMenuBar();
+    void drawFileMenu();
+    void drawProjectMenu();
+    void drawGameMenu();
+    void drawWindowMenu();
 
   private:
     enum class PendingSceneAction

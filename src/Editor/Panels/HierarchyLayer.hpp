@@ -66,6 +66,7 @@ class HierarchyLayer: public fg::Layer
     [[nodiscard]] bool hasUserComponentType(std::string_view typeId) const;
     void parentNewEntity(fr::Entity entity);
     void createPrefabFromSelection();
+    void drawEntityAndComponentMenus();
     void drawEntityNode(fr::Entity entity, fg::NameComponent &name);
 
     static constexpr const char *kDragPayloadId = fg::kHierarchyEntityDragPayload;
@@ -86,6 +87,8 @@ class HierarchyLayer: public fg::Layer
     static const char *getLightIcon(fra::LightType type);
 
   private:
+    void drawEntityMenuItems();
+    void drawComponentMenu();
     void addPostProcess(fr::Entity entity);
     enum class PendingTextureSlot
     {

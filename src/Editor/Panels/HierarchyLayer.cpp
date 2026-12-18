@@ -1195,6 +1195,220 @@ void HierarchyLayer::onUpdate()
     processPendingEntityParents();
 }
 
+void HierarchyLayer::drawEntityAndComponentMenus()
+{
+    if(ImGui::BeginMenu("Entity"))
+    {
+        drawEntityMenuItems();
+        ImGui::EndMenu();
+    }
+    drawComponentMenu();
+}
+
+void HierarchyLayer::drawEntityMenuItems()
+{
+    ImGui::BeginDisabled(mSimulation->IsPlaying());
+    if(ImGui::MenuItem("Create Empty"))
+    {
+        createEmptyEntity();
+    }
+    if(ImGui::BeginMenu("Create Geometry"))
+    {
+        using fg::PrimitiveType;
+        for(auto type: {PrimitiveType::Cube, PrimitiveType::Sphere, PrimitiveType::Capsule,
+                        PrimitiveType::Cylinder, PrimitiveType::Cone, PrimitiveType::Plane,
+                        PrimitiveType::Quad})
+        {
+            if(ImGui::MenuItem(fg::PrimitiveMeshFactory::GetDisplayName(type)))
+            {
+                createPrimitiveEntity(type);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    ImGui::SeparatorText("Rendering");
+    if(ImGui::MenuItem("Create Camera"))
+    {
+        createCameraEntity();
+    }
+    if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Create Light"))
+    {
+        for(auto type: {fra::LightType::Point, fra::LightType::Directional, fra::LightType::Spot,
+                        fra::LightType::Area})
+        {
+            const auto label = std::format("{} {}", getLightIcon(type), getLightDisplayName(type));
+            if(ImGui::MenuItem(label.c_str()))
+            {
+                createLightEntity(type);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    if(ImGui::MenuItem(ICON_BTSP_IMAGE " Create Billboard"))
+    {
+        createBillboardEntity();
+    }
+    if(ImGui::MenuItem(ICON_BTSP_STAR " Create Particles"))
+    {
+        createParticleEntity();
+    }
+    if(ImGui::MenuItem(ICON_BTSP_LAYERS " Create Post Process"))
+    {
+        createPostProcessEntity();
+    }
+    ImGui::SeparatorText("Audio");
+    if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Create Audio Source"))
+    {
+        createAudioSourceEntity();
+    }
+    if(ImGui::MenuItem(ICON_BTSP_MIC " Create Audio Listener"))
+    {
+        createAudioListenerEntity();
+    }
+    ImGui::Separator();
+    if(ImGui::MenuItem(ICON_BTSP_COLLECTION " Create Prefab from Selection", nullptr, false,
+                       mSelection->HasSelection()))
+    {
+        createPrefabFromSelection();
+    }
+    ImGui::EndDisabled();
+}
+
+void HierarchyLayer::drawComponentMenu()
+{
+    if(ImGui::BeginMenu("Component"))
+    {
+        ImGui::BeginDisabled(mActiveComponentKind.empty() || !mSelection->HasSelection() ||
+                             mSimulation->IsPlaying());
+        if(ImGui::MenuItem("Copy Component", "Ctrl+C"))
+        {
+            copyActiveComponent();
+        }
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(!canPasteComponent());
+        if(ImGui::MenuItem("Paste Component", "Ctrl+V"))
+        {
+            pasteComponent();
+        }
+        ImGui::EndDisabled();
+        ImGui::Separator();
+        if(ImGui::BeginMenu("Add Component",
+                            mSelection->HasSelection() && !mSimulation->IsPlaying()))
+        {
+            ImGui::SeparatorText("General");
+            const auto entity = mSelection->Get();
+            if(ImGui::MenuItem("Transform"))
+            {
+                if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
+                {
+                    mRegistry->AddComponents(entity, fg::TransformComponent{});
+                }
+            }
+
+            if(ImGui::MenuItem("Animator"))
+            {
+                if(!mRegistry->HasComponent<fg::AnimatorComponent>(entity))
+                {
+                    fg::AnimatorComponent animator{};
+                    animator.modelSource = ResolveAnimatorModelSource(*mAssets, entity, *mRegistry);
+                    mRegistry->AddComponents(entity, std::move(animator));
+                }
+            }
+
+            ImGui::SeparatorText("Physics");
+            if(ImGui::MenuItem("Rigid Body"))
+            {
+                addRigidBodyToSelection();
+            }
+            ImGui::SeparatorText("Rendering");
+            if(ImGui::MenuItem("Mesh"))
+            {
+                if(!mRegistry->HasComponent<fg::MeshComponent>(entity))
+                {
+                    mRegistry->AddComponents(
+                        entity,
+                        fg::MeshComponent{.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Cube)});
+                }
+                if(!mRegistry->HasComponent<fg::MaterialComponent>(entity))
+                {
+                    mRegistry->AddComponents(
+                        entity,
+                        fg::MaterialComponent{.materialId = mPrimitives->GetDefaultMaterial()});
+                }
+            }
+
+            if(ImGui::MenuItem("Material"))
+            {
+                if(!mRegistry->HasComponent<fg::MaterialComponent>(entity))
+                {
+                    mRegistry->AddComponents(
+                        entity,
+                        fg::MaterialComponent{.materialId = mPrimitives->GetDefaultMaterial()});
+                }
+            }
+
+            if(ImGui::MenuItem("Camera"))
+            {
+                if(!mRegistry->HasComponent<fg::CameraComponent>(entity))
+                {
+                    mRegistry->AddComponents(entity, fg::CameraComponent{});
+                }
+            }
+
+            if(ImGui::BeginMenu(ICON_BTSP_IMAGE " Billboards"))
+            {
+                if(ImGui::MenuItem("Billboard"))
+                {
+                    addBillboardToSelection();
+                }
+                if(ImGui::MenuItem("Billboard Text"))
+                {
+                    addBillboardTextToSelection();
+                }
+                if(ImGui::MenuItem("Health Bar"))
+                {
+                    addHealthBarToSelection();
+                }
+                ImGui::EndMenu();
+            }
+            if(ImGui::MenuItem("Particle Emitter"))
+            {
+                addParticleEmitterToSelection();
+            }
+            if(ImGui::MenuItem("Post Process"))
+            {
+                addPostProcessToSelection();
+            }
+            if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Light"))
+            {
+                for(auto type: {fra::LightType::Point, fra::LightType::Directional,
+                                fra::LightType::Spot, fra::LightType::Area})
+                {
+                    const auto label =
+                        std::format("{} {}", getLightIcon(type), getLightDisplayName(type));
+                    if(ImGui::MenuItem(label.c_str()))
+                    {
+                        addLightToSelection(type);
+                    }
+                }
+                ImGui::EndMenu();
+            }
+            ImGui::SeparatorText("Audio");
+            if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Audio Source"))
+            {
+                addAudioSourceToSelection();
+            }
+            if(ImGui::MenuItem(ICON_BTSP_MIC " Audio Listener"))
+            {
+                addAudioListenerToSelection();
+            }
+            drawModuleAddComponentMenus(entity);
+            ImGui::EndMenu();
+        }
+        ImGui::EndMenu();
+    }
+}
+
 void HierarchyLayer::onGui()
 {
     const auto hierarchyTitle  = EditorDock::WindowId("Hierarchy");
@@ -1209,82 +1423,11 @@ void HierarchyLayer::onGui()
     {
         mSelection->Clear();
     }
-    else if(ImGui::BeginPopupContextWindow("##HierarchyContext", 1))
-    {
-        ImGui::BeginDisabled(mSimulation->IsPlaying());
-        if(ImGui::MenuItem("Empty entity"))
-        {
-            createEmptyEntity();
-        }
-
-        if(ImGui::BeginMenu("3D Object"))
-        {
-            using fg::PrimitiveType;
-            for(auto type: {PrimitiveType::Cube, PrimitiveType::Sphere, PrimitiveType::Capsule,
-                            PrimitiveType::Cylinder, PrimitiveType::Cone, PrimitiveType::Plane,
-                            PrimitiveType::Quad})
-            {
-                if(ImGui::MenuItem(fg::PrimitiveMeshFactory::GetDisplayName(type)))
-                {
-                    createPrimitiveEntity(type);
-                }
-            }
-            ImGui::EndMenu();
-        }
-
-        if(ImGui::MenuItem("Camera"))
-        {
-            createCameraEntity();
-        }
-        if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Audio Source"))
-        {
-            createAudioSourceEntity();
-        }
-        if(ImGui::MenuItem(ICON_BTSP_MIC " Audio Listener"))
-        {
-            createAudioListenerEntity();
-        }
-        if(ImGui::MenuItem(ICON_BTSP_IMAGE " Billboard"))
-        {
-            createBillboardEntity();
-        }
-        if(ImGui::MenuItem(ICON_BTSP_STAR " Particles"))
-        {
-            createParticleEntity();
-        }
-        if(ImGui::MenuItem(ICON_BTSP_LAYERS " Post Process"))
-        {
-            createPostProcessEntity();
-        }
-
-        if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Light"))
-        {
-            for(auto type: {fra::LightType::Point, fra::LightType::Directional,
-                            fra::LightType::Spot, fra::LightType::Area})
-            {
-                const auto label =
-                    std::format("{} {}", getLightIcon(type), getLightDisplayName(type));
-                if(ImGui::MenuItem(label.c_str()))
-                {
-                    createLightEntity(type);
-                }
-            }
-            ImGui::EndMenu();
-        }
-        ImGui::EndDisabled();
-        if(mSimulation->IsPlaying() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        {
-            ImGui::SetTooltip("Stop Play mode to create entities");
-        }
-
-        ImGui::EndPopup();
-    }
 
     std::vector<fr::Entity> roots;
     roots.reserve(128);
     mRegistry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &) {
-        if(mRegistry->GetParent(entity) == fr::NullEntity)
-            roots.push_back(entity);
+        if(mRegistry->GetParent(entity) == fr::NullEntity) roots.push_back(entity);
     });
     ImGuiListClipper rootClipper;
     rootClipper.Begin(static_cast<int>(roots.size()));
@@ -1298,6 +1441,11 @@ void HierarchyLayer::onGui()
         }
     }
 
+    if(ImGui::BeginPopupContextWindow("##HierarchyContext", ImGuiPopupFlags_NoOpenOverItems))
+    {
+        drawEntityMenuItems();
+        ImGui::EndPopup();
+    }
     ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x,
                         std::max(EditorUiScale::S(24.0f), ImGui::GetContentRegionAvail().y)));
     if(ImGui::BeginDragDropTarget())
@@ -1567,6 +1715,12 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
     const std::string renameId = std::format("##Rename{}", entity);
     if(ImGui::BeginPopupContextItem(popUpId.data()))
     {
+        if(ImGui::IsWindowAppearing())
+        {
+            mSelection->Select(entity);
+        }
+        drawEntityAndComponentMenus();
+        ImGui::Separator();
         const bool locked     = isEntityLocked(entity);
         const bool playLocked = mSimulation->IsPlaying();
 
@@ -1574,9 +1728,8 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
         {
             const auto selected = mSelection->Get();
             bool clearSelection = false;
-            clearSelection = clearSelection
-                          || selected == entity
-                          || mRegistry->IsDescendantOf(selected, entity);
+            clearSelection =
+                clearSelection || selected == entity || mRegistry->IsDescendantOf(selected, entity);
             // DestroyEntity cascades to the whole subtree.
             mRegistry->DestroyEntity(entity);
             fg::TransformUtil::Flush(*mRegistry);
@@ -1593,190 +1746,11 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
 
         if(ImGui::MenuItem("Rename...", nullptr, false, !playLocked)) nodeToRename = entity;
 
-        if(ImGui::MenuItem(ICON_BTSP_COLLECTION " Create Prefab...", nullptr, false, !playLocked))
-        {
-            requestSavePrefabDialog(entity);
-        }
-
         const auto parent = mRegistry->GetParent(entity);
         if(ImGui::MenuItem("Unparent", nullptr, false, !playLocked && parent != fr::NullEntity))
         {
             fg::TransformUtil::Reparent(*mRegistry, entity, fr::NullEntity, true);
         }
-
-        ImGui::BeginDisabled(playLocked);
-        if(ImGui::MenuItem("Add transform"))
-        {
-            if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::TransformComponent{});
-            }
-        }
-
-        if(ImGui::MenuItem("Add mesh"))
-        {
-            if(!mRegistry->HasComponent<fg::MeshComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::MeshComponent{.meshId = mPrimitives->GetMesh(
-                                                                       fg::PrimitiveType::Cube)});
-            }
-            if(!mRegistry->HasComponent<fg::MaterialComponent>(entity))
-            {
-                mRegistry->AddComponents(
-                    entity, fg::MaterialComponent{.materialId = mPrimitives->GetDefaultMaterial()});
-            }
-        }
-
-        if(ImGui::MenuItem("Add material"))
-        {
-            if(!mRegistry->HasComponent<fg::MaterialComponent>(entity))
-            {
-                mRegistry->AddComponents(
-                    entity, fg::MaterialComponent{.materialId = mPrimitives->GetDefaultMaterial()});
-            }
-        }
-
-        if(ImGui::MenuItem("Add camera"))
-        {
-            if(!mRegistry->HasComponent<fg::CameraComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::CameraComponent{});
-            }
-        }
-
-        if(ImGui::BeginMenu(ICON_BTSP_IMAGE " Billboards"))
-        {
-            if(ImGui::MenuItem("Billboard"))
-            {
-                if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
-                {
-                    mRegistry->AddComponents(entity, fg::TransformComponent{});
-                }
-                if(!mRegistry->HasComponent<fg::BillboardComponent>(entity))
-                {
-                    mRegistry->AddComponents(entity, fg::BillboardComponent{});
-                }
-            }
-            if(ImGui::MenuItem("Billboard Text"))
-            {
-                if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
-                {
-                    mRegistry->AddComponents(entity, fg::TransformComponent{});
-                }
-                if(!mRegistry->HasComponent<fg::BillboardTextComponent>(entity))
-                {
-                    fg::BillboardTextComponent label{};
-                    if(mAssets)
-                    {
-                        label.fontId = mAssets->DefaultBillboardFontId();
-                    }
-                    mRegistry->AddComponents(entity, label);
-                }
-            }
-            if(ImGui::MenuItem("Health Bar"))
-            {
-                if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
-                {
-                    mRegistry->AddComponents(entity, fg::TransformComponent{});
-                }
-                if(!mRegistry->HasComponent<fg::HealthBarComponent>(entity))
-                {
-                    mRegistry->AddComponents(entity, fg::HealthBarComponent{});
-                }
-            }
-            ImGui::EndMenu();
-        }
-        if(ImGui::MenuItem("Add particle emitter"))
-        {
-            if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::TransformComponent{});
-            }
-            if(!mRegistry->HasComponent<fg::ParticleEmitterComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::ParticleEmitterComponent{});
-            }
-        }
-        if(ImGui::MenuItem("Add post process"))
-        {
-            addPostProcess(entity);
-        }
-
-        if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Add light"))
-        {
-            for(auto type: {fra::LightType::Point, fra::LightType::Directional,
-                            fra::LightType::Spot, fra::LightType::Area})
-            {
-                const auto label =
-                    std::format("{} {}", getLightIcon(type), getLightDisplayName(type));
-                if(ImGui::MenuItem(label.c_str()))
-                {
-                    addLightToEntity(entity, type);
-                }
-            }
-            ImGui::EndMenu();
-        }
-
-        if(ImGui::MenuItem("Add rigid body"))
-        {
-            if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::TransformComponent{});
-            }
-            // CharacterController requires RigidBody — keep both when CC is present.
-            if(!mRegistry->HasComponent<fg::RigidBodyComponent>(entity))
-            {
-                const bool hasCharacter =
-                    hasUserComponentType(kCharacterControllerTypeId) && [&]() {
-                        const auto ops = mUserComponents->Find(kCharacterControllerTypeId);
-                        return ops && ops->has && ops->has(*mRegistry, entity);
-                    }();
-                if(hasCharacter)
-                {
-                    mRegistry->AddComponents(entity, makeDefaultCharacterRigidBody());
-                }
-                else
-                {
-                    mRegistry->AddComponents(entity, makeDefaultRigidBody(entity));
-                }
-            }
-        }
-
-        if(ImGui::MenuItem("Add animator"))
-        {
-            if(!mRegistry->HasComponent<fg::AnimatorComponent>(entity))
-            {
-                fg::AnimatorComponent animator{};
-                animator.modelSource = ResolveAnimatorModelSource(*mAssets, entity, *mRegistry);
-                mRegistry->AddComponents(entity, std::move(animator));
-            }
-        }
-
-        if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Add audio source"))
-        {
-            if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::TransformComponent{});
-            }
-            if(!mRegistry->HasComponent<fg::AudioSourceComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::AudioSourceComponent{});
-            }
-        }
-        if(ImGui::MenuItem(ICON_BTSP_MIC " Add audio listener"))
-        {
-            if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::TransformComponent{});
-            }
-            if(!mRegistry->HasComponent<fg::AudioListenerComponent>(entity))
-            {
-                mRegistry->AddComponents(entity, fg::AudioListenerComponent{});
-            }
-        }
-
-        drawModuleAddComponentMenus(entity);
-        ImGui::EndDisabled();
 
         ImGui::EndPopup();
     }
