@@ -10,6 +10,7 @@
 
 #include <Frigga/Core/Layer.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -148,6 +149,13 @@ class ResourcesLayer: public fg::Layer
     skr::Arc<fra::Window> mWindow;
 
     AssetFolder mRoot {};
+    struct DirectoryStamp
+    {
+        std::filesystem::path path;
+        std::filesystem::file_time_type modified;
+    };
+    std::vector<DirectoryStamp> mDirectories;
+    std::chrono::steady_clock::time_point mNextDirectoryCheck {};
     bool mNeedsRefresh = true;
     std::filesystem::path mScannedRoot;
     std::string mFilter;

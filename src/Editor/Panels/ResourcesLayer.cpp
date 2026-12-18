@@ -120,12 +120,6 @@ namespace
         return name == "Primitives" || name == "Materials";
     }
 
-    bool IsStandardProjectFolder(std::string_view name)
-    {
-        return name == "Models" || name == "Textures" || name == "Prefabs" || name == "Fonts" ||
-               name == "Audio";
-    }
-
     const char *KindLabel(ResourcesLayer::EntryKind kind)
     {
         switch(kind)
@@ -286,11 +280,9 @@ void ResourcesLayer::refresh()
     }
     mRoot.children.push_back(std::move(materialsFolder));
 
-    const auto rootPath = mAssets->ResourcesRoot();
-    if(std::filesystem::exists(rootPath) && std::filesystem::is_directory(rootPath))
-    {
-        scanDirectory(rootPath, {}, mRoot);
-    }
+    mDirectories.clear();
+    scanDirectory(mScannedRoot, {}, mRoot);
+    mNextDirectoryCheck = std::chrono::steady_clock::now() + std::chrono::seconds(1);
 
     ensureStandardFolders();
     SortFolder(mRoot);
@@ -318,13 +310,11 @@ void ResourcesLayer::scanDirectory(const std::filesystem::path &absoluteDir,
                                    const std::filesystem::path &relativeDir, AssetFolder &folder)
 {
     std::error_code ec;
-    for(const auto &entry : std::filesystem::directory_iterator(absoluteDir, ec))
+    // Record before enumeration so changes during the scan trigger another refresh.
+    mDirectories.push_back({absoluteDir, std::filesystem::last_write_time(absoluteDir, ec)});
+    for(std::filesystem::directory_iterator it(absoluteDir, ec), end; it != end; it.increment(ec))
     {
-        if(ec)
-        {
-            break;
-        }
-
+        const auto &entry = *it;
         const auto name = entry.path().filename().string();
         if(name.starts_with('.'))
         {
@@ -342,11 +332,7 @@ void ResourcesLayer::scanDirectory(const std::filesystem::path &absoluteDir,
                 relativeDir.empty() ? std::filesystem::path {name} : relativeDir / name;
             scanDirectory(entry.path(), childRelative, child);
 
-            if(!child.entries.empty() || !child.children.empty() ||
-               IsStandardProjectFolder(name))
-            {
-                folder.children.push_back(std::move(child));
-            }
+            folder.children.push_back(std::move(child));
             continue;
         }
 
@@ -1623,6 +1609,16 @@ void ResourcesLayer::onUpdate()
     if(mScannedRoot != mAssets->ResourcesRoot())
     {
         mNeedsRefresh = true;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    if(!mNeedsRefresh && now >= mNextDirectoryCheck)
+    {
+        mNextDirectoryCheck = now + std::chrono::seconds(1);
+        mNeedsRefresh = std::ranges::any_of(mDirectories, [](const DirectoryStamp &dir) {
+            std::error_code ec;
+            return std::filesystem::last_write_time(dir.path, ec) != dir.modified;
+        });
     }
 }
 
