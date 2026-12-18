@@ -274,7 +274,8 @@ namespace FRIGGA_NAMESPACE
                                       UserComponentDetachPolicy::Unregister,
                                   FriDrawComponent<T> draw = nullptr,
                                   std::string_view moduleId = {},
-                                  std::string_view moduleName = {})
+                                  std::string_view moduleName = {},
+                                  FriDrawGizmos<T> gizmos = nullptr)
     {
         registry.RegisterComponent<T>();
 
@@ -362,6 +363,13 @@ namespace FRIGGA_NAMESPACE
             };
             ops.unregisterFromFreyr = [](fr::Registry &reg) {
                 return reg.UnregisterComponent<T>();
+            };
+        }
+
+        if(gizmos != nullptr)
+        {
+            ops.drawGizmos = [gizmos](fr::Registry &reg, const FriGizmos &ctx) {
+                reg.TryGetComponents<T>(ctx.entity, [&](T &comp) { gizmos(comp, ctx); });
             };
         }
 

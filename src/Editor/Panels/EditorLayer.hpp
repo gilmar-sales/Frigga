@@ -14,6 +14,7 @@
 #include <Frigga/Frigga.hpp>
 
 #include <glm/glm.hpp>
+#include <optional>
 
 #include <ImGuizmo.h>
 
@@ -50,7 +51,8 @@ class EditorLayer: public fg::Layer
     void drawViewGizmo(ImVec2 center, bool hovered);
     void drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bool allowManipulate);
     void handleNavigation();
-    void handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize);
+    void handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
+                       std::optional<fr::Entity> markerHit);
     void consumePickResult();
     [[nodiscard]] bool computeActiveCamera(glm::mat4 &viewOut, glm::mat4 &projectionOut) const;
     [[nodiscard]] static glm::mat4 gizmoProjection(const glm::mat4 &vulkanProjection);
@@ -87,6 +89,7 @@ class EditorLayer: public fg::Layer
     ImGuizmo::OPERATION mOperation = ImGuizmo::TRANSLATE;
     ImGuizmo::MODE mMode           = ImGuizmo::LOCAL;
     bool mDrawGrid                 = true;
+    bool mDrawComponentGizmos     = true;
     bool mHighlightCollider        = true;
 
     NavMode mNavMode           = NavMode::None;

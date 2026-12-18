@@ -119,6 +119,16 @@ namespace FRIGGA_NAMESPACE
                                     UserComponentDetachPolicy detach =
                                         UserComponentDetachPolicy::Unregister)
         {
+            return Component<T>(typeId, displayName, draw, nullptr, detach);
+        }
+
+        template <typename T>
+            requires fr::IsComponent<T>
+        FriModuleBuilder &Component(std::string_view typeId, std::string_view displayName,
+                                    FriDrawComponent<T> draw, FriDrawGizmos<T> gizmos,
+                                    UserComponentDetachPolicy detach =
+                                        UserComponentDetachPolicy::Unregister)
+        {
             if(!IsValid())
             {
                 return *this;
@@ -128,7 +138,7 @@ namespace FRIGGA_NAMESPACE
                 typeId.empty() ? fri_module_detail::ShortTypeName(refl::type_name<T>())
                                : std::string(typeId);
             FriRegisterUserComponent<T>(*mRegistry, *mUserComponents, id, displayName, detach,
-                                        draw, mModuleId, mModuleName);
+                                        draw, mModuleId, mModuleName, gizmos);
             return *this;
         }
 

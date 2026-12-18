@@ -6,6 +6,7 @@
 #include "Editor/Theme/UiScale.hpp"
 #include "Editor/Viewport/ViewportDpi.hpp"
 #include "Editor/Viewport/ViewAxes.hpp"
+#include "Editor/Viewport/ComponentGizmos.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
@@ -203,6 +204,7 @@ void EditorLayer::onGuiEnd()
             ImGuizmo::Enable(!navigating);
             const bool toolClick = overTools && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             drawGizmos(mLayoutImageMin, mLayoutAvail, !navigating && !toolClick);
+            std::optional<fr::Entity> markerHit;
             if(hasCamera)
             {
                 const fr::Entity selected = mSelection->HasSelection() ? mSelection->Get()
@@ -214,6 +216,12 @@ void EditorLayer::onGuiEnd()
                                           mScene->GetMainCameraEntity());
                 fg::AudioDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, view, projection,
                                          mLayoutImageMin, mLayoutAvail, selected);
+                if(mDrawComponentGizmos && mUserComponents)
+                {
+                    ComponentGizmos gizmos(projection * view, mLayoutImageMin, mLayoutAvail);
+                    gizmos.Draw(*mRegistry, *mUserComponents, selected);
+                    markerHit = gizmos.HoveredMarker();
+                }
                 if(mSimulation->GetShowColliders())
                 {
                     fg::ColliderDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, mPrimitives,
@@ -223,7 +231,7 @@ void EditorLayer::onGuiEnd()
                                                 {}, false, mUserComponents);
                 }
             }
-            handlePicking(mLayoutImageMin, mLayoutAvail);
+            handlePicking(mLayoutImageMin, mLayoutAvail, markerHit);
             if(showTools)
             {
                 drawTransformTools(tools, size);
@@ -329,6 +337,7 @@ void EditorLayer::drawOverlaySettings()
     {
         ImGui::TextDisabled("Viewport Overlays");
         ImGui::Checkbox("Floor grid", &mDrawGrid);
+        ImGui::Checkbox("Component gizmos", &mDrawComponentGizmos);
 
         ImGui::SeparatorText(ICON_BTSP_BOUNDINGBOX " Colliders");
         bool colliders = mSimulation->GetShowColliders();
@@ -453,7 +462,8 @@ void EditorLayer::consumePickResult()
     }
 }
 
-void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize)
+void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
+                                std::optional<fr::Entity> markerHit)
 {
     ImGuiIO &io = ImGui::GetIO();
 
@@ -474,6 +484,12 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize)
     const float v      = (mouse.y - imageMin.y) / imageSize.y;
     if(u < 0.0f || v < 0.0f || u >= 1.0f || v >= 1.0f)
     {
+        return;
+    }
+
+    if(markerHit)
+    {
+        mSelection->Select(*markerHit);
         return;
     }
 

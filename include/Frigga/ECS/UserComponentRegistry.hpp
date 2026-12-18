@@ -4,6 +4,7 @@
 
 #include "Frigga/ECS/Components/UserDataComponent.hpp"
 #include "Frigga/Module/FriComponentInspector.hpp"
+#include "Frigga/Module/FriGizmos.hpp"
 
 #include <Freyr/Freyr.hpp>
 
@@ -45,6 +46,7 @@ namespace FRIGGA_NAMESPACE
         std::function<void(fr::Registry &, fr::Entity, const UserComponentInstance &)> fromInstance;
         /// Optional custom inspector from plugin.Component<T>(..., Draw). Empty = reflection UI.
         std::function<void(fr::Registry &, fr::Entity, FriComponentInspector &)> drawInspector;
+        std::function<void(fr::Registry &, const FriGizmos &)> drawGizmos;
         /// Visit every entity that currently has this component (read-only iteration).
         std::function<void(fr::Registry &, const std::function<void(fr::Entity)> &)> forEachEntity;
         std::function<void(fr::Registry &)> removeFromAllEntities;

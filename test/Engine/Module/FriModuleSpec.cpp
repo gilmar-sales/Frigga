@@ -107,3 +107,70 @@ TEST(FriModule, BuilderRegistersComponentSystemAndDiLifetimes_ThenDetachClears)
     registry->Update(1.0f / 60.0f);
     EXPECT_EQ(gProbeTicks, ticksAfterRun);
 }
+
+TEST(FriModule, ComponentGizmosUseLiveRadiusAndWorldCenter)
+{
+    struct Capture final: fg::FriGizmos
+    {
+        mutable int count   = 0;
+        mutable int markers = 0;
+
+        void Marker(glm::vec4) const override
+        {
+            ++markers;
+        }
+        mutable glm::vec3 last{};
+
+        void Line(glm::vec3 a, glm::vec3 b, glm::vec4 color) const override
+        {
+            if(count > 0) EXPECT_EQ(a, last);
+            EXPECT_FLOAT_EQ(a.y, position.y);
+            EXPECT_NEAR(glm::distance(a, position), 8.0f, 1e-5f);
+            EXPECT_EQ(color, glm::vec4(1));
+            last = b;
+            ++count;
+        }
+    } capture;
+
+    auto app = skr::ApplicationBuilder()
+                   .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension &freyr) {
+                       freyr.WithPipeline(
+                           [](fr::PipelineBuilder &pipeline) { pipeline.WithName("Main"); });
+                   })
+                   .Build<EmptyApp>();
+    auto services = app->GetRootServiceProvider();
+    auto registry = services->GetService<fr::Registry>();
+    auto systems  = services->GetService<fr::SystemManager>();
+    fg::UserComponentRegistry catalog;
+    FriModule module{};
+    const FriHost host{.registry        = registry.get(),
+                       .user_components = &catalog,
+                       .system_manager  = systems.get(),
+                       .services        = services.get()};
+    fg::FriModuleBuilder builder(module, host);
+    builder.Component<ProbeComponent>("Spawn", "Spawn", nullptr,
+                                      [](const ProbeComponent &spawn, const fg::FriGizmos &g) {
+                                          g.Marker(glm::vec4(1));
+                                          if(g.selected)
+                                              g.CircleXZ(g.position, spawn.value, glm::vec4(1));
+                                      });
+    registry->CreateEntity(ProbeComponent{8.0f});
+    registry->ExecuteTasks();
+    capture.position = {2, 3, 4};
+    {
+        const auto ops = catalog.Find("Spawn");
+        ASSERT_TRUE(ops && ops->drawGizmos && !ops->drawInspector);
+        ops->forEachEntity(*registry, [&](fr::Entity id) {
+            capture.entity = id;
+            ops->drawGizmos(*registry, capture);
+            EXPECT_EQ(capture.count, 0);
+            capture.selected = true;
+            ops->drawGizmos(*registry, capture);
+        });
+    }
+    EXPECT_EQ(capture.markers, 2);
+    EXPECT_EQ(capture.count, 64);
+    EXPECT_EQ(capture.last, glm::vec3(10, 3, 4));
+    catalog.DetachAll(*registry);
+    EXPECT_TRUE(catalog.GetTypesRef().empty());
+}
