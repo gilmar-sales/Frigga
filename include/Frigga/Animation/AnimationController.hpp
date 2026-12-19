@@ -112,8 +112,17 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<fr::Registry> mRegistry;
         skr::Arc<AssetRegistry> mAssets;
         mutable std::mutex mRuntimesMutex;
+        struct RuntimeSlot
+        {
+            /// Generation of the entity the runtime was created for. Entity ids are recycled
+            /// (e.g. Stop re-creates the edit scene), so a runtime only belongs to the entity
+            /// while the generation matches.
+            fr::Generation generation = 0;
+            std::unique_ptr<EntityRuntime> runtime;
+        };
+
         /// Heap-stable runtimes so EachAsync can hold EntityRuntime* across map inserts.
-        std::unordered_map<fr::Entity, std::unique_ptr<EntityRuntime>> mRuntimes;
+        std::unordered_map<fr::Entity, RuntimeSlot> mRuntimes;
     };
 
 } // namespace FRIGGA_NAMESPACE

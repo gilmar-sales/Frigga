@@ -23,6 +23,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class ResourcesLayer;
@@ -67,7 +68,9 @@ class HierarchyLayer: public fg::Layer
     void parentNewEntity(fr::Entity entity);
     void createPrefabFromSelection();
     void drawEntityAndComponentMenus();
-    void drawEntityNode(fr::Entity entity, fg::NameComponent &name);
+    /// `path` is a stable key (names + duplicate index from the root) used to keep the
+    /// expanded state across Play/Stop, which recreates every entity with a new id.
+    void drawEntityNode(fr::Entity entity, fg::NameComponent &name, const std::string &path);
 
     static constexpr const char *kDragPayloadId = fg::kHierarchyEntityDragPayload;
 
@@ -144,6 +147,16 @@ class HierarchyLayer: public fg::Layer
     std::string mActiveComponentKind;
     /// True while an entity Hierarchy drag is active (skip select-on-release).
     bool mHierarchyEntityDragActive = false;
+    /// Expanded Hierarchy nodes, keyed by stable path (everything starts collapsed).
+    std::unordered_set<std::string> mExpandedPaths;
+    /// Last selection whose ancestors were expanded (reveals viewport picks).
+    fr::Entity mRevealedSelection = SelectionContext::Invalid;
+
+    [[nodiscard]] std::string entityNodeName(fr::Entity entity) const;
+    [[nodiscard]] static std::string childNodePath(const std::string &parentPath,
+                                                   const std::string &name,
+                                                   std::unordered_map<std::string, int> &seen);
+    void revealSelectionInHierarchy(const std::vector<fr::Entity> &roots);
 
     EditorFileDialog mFileDialog;
     PendingTextureSlot mPendingTextureSlot = PendingTextureSlot::None;

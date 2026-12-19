@@ -88,17 +88,29 @@ namespace FRIGGA_NAMESPACE
 
     namespace
     {
-        AnimationController::EntityRuntime &EnsureRuntimeLocked(
-            std::unordered_map<fr::Entity, std::unique_ptr<AnimationController::EntityRuntime>>
-                &runtimes,
-            fr::Entity entity)
+        /// Returns the runtime of @p entity, replacing one left behind by a destroyed entity
+        /// that had the same (recycled) id.
+        template <typename RuntimeMap>
+        AnimationController::EntityRuntime &EnsureRuntimeLocked(RuntimeMap &runtimes,
+                                                                fr::Entity entity,
+                                                                fr::Generation generation)
         {
             auto &slot = runtimes[entity];
-            if(!slot)
+            if(!slot.runtime || slot.generation != generation)
             {
-                slot = std::make_unique<AnimationController::EntityRuntime>();
+                slot.runtime    = std::make_unique<AnimationController::EntityRuntime>();
+                slot.generation = generation;
             }
-            return *slot;
+            return *slot.runtime;
+        }
+
+        template <typename RuntimeMap>
+        auto *FindRuntimeLocked(RuntimeMap &runtimes, fr::Entity entity, fr::Generation generation)
+        {
+            const auto it = runtimes.find(entity);
+            return it == runtimes.end() || it->second.generation != generation
+                       ? nullptr
+                       : it->second.runtime.get();
         }
     } // namespace
 
@@ -111,22 +123,20 @@ namespace FRIGGA_NAMESPACE
     AnimationController::EntityRuntime &AnimationController::EnsureRuntime(fr::Entity entity)
     {
         std::lock_guard lock(mRuntimesMutex);
-        return EnsureRuntimeLocked(mRuntimes, entity);
+        return EnsureRuntimeLocked(mRuntimes, entity, mRegistry->GetGeneration(entity));
     }
 
     AnimationController::EntityRuntime *AnimationController::TryGetRuntime(fr::Entity entity)
     {
         std::lock_guard lock(mRuntimesMutex);
-        const auto it = mRuntimes.find(entity);
-        return it == mRuntimes.end() || !it->second ? nullptr : it->second.get();
+        return FindRuntimeLocked(mRuntimes, entity, mRegistry->GetGeneration(entity));
     }
 
     const AnimationController::EntityRuntime *AnimationController::TryGetRuntime(
         fr::Entity entity) const
     {
         std::lock_guard lock(mRuntimesMutex);
-        const auto it = mRuntimes.find(entity);
-        return it == mRuntimes.end() || !it->second ? nullptr : it->second.get();
+        return FindRuntimeLocked(mRuntimes, entity, mRegistry->GetGeneration(entity));
     }
 
     void AnimationController::ClearRuntime(fr::Entity entity)
@@ -140,7 +150,9 @@ namespace FRIGGA_NAMESPACE
         std::lock_guard lock(mRuntimesMutex);
         for(auto it = mRuntimes.begin(); it != mRuntimes.end();)
         {
-            if(!mRegistry->HasComponent<AnimatorComponent>(it->first))
+            if(!it->second.runtime ||
+               it->second.generation != mRegistry->GetGeneration(it->first) ||
+               !mRegistry->HasComponent<AnimatorComponent>(it->first))
             {
                 it = mRuntimes.erase(it);
             }
@@ -378,7 +390,7 @@ namespace FRIGGA_NAMESPACE
                                             const ModelAsset &model)
     {
         std::lock_guard lock(mRuntimesMutex);
-        auto &runtime = EnsureRuntimeLocked(mRuntimes, entity);
+        auto &runtime = EnsureRuntimeLocked(mRuntimes, entity, mRegistry->GetGeneration(entity));
         if(!animator.useAnimGraph || animator.animGraph.states.empty())
         {
             runtime.animGraph.reset();

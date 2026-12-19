@@ -381,27 +381,89 @@ namespace FRIGGA_NAMESPACE
         return detail::ConsumeAnimationTick(animator.lodAccum, deltaTime, hz, outAdvanceDt);
     }
 
-    void AnimationSystem::ensureStableBoneOffset(AnimatorComponent &animator,
-                                                 const ModelAsset &model)
+    void AnimationSystem::assignBonePalettes()
     {
-        const auto jointCount = model.skeleton.JointCount();
-        if(jointCount == 0)
+        struct Pending
         {
+            fr::Entity entity;
+            std::uint32_t jointCount;
+            const ModelAsset *model;
+        };
+        std::vector<Pending> pending;
+
+        const auto clearPalette = [](AnimatorComponent &animator) {
             animator.boneOffset = fra::kNoSkin;
             animator.boneCount  = 0;
             animator.bonePaletteSource.clear();
-            return;
-        }
+        };
 
-        if(animator.boneOffset != fra::kNoSkin && animator.boneCount == jointCount &&
-           animator.bonePaletteSource == model.relativePath)
+        // Pass 1: keep the ranges live animators still own; collect the ones needing a range.
+        mBonePalette.BeginFrame();
+        mRegistry->CreateMutation()->Each([&](fr::Entity entity, AnimatorComponent &animator) {
+            const ModelAsset *model =
+                animator.modelSource.empty() ? nullptr : mAssets->FindModel(animator.modelSource);
+            const std::uint32_t jointCount =
+                model != nullptr && model->skinned ? model->skeleton.JointCount() : 0;
+            if(jointCount == 0)
+            {
+                clearPalette(animator);
+                return;
+            }
+            if(animator.boneOffset != fra::kNoSkin &&
+               animator.bonePaletteSource == model->relativePath &&
+               mBonePalette.Retain(animator.boneOffset, jointCount, entity))
+            {
+                animator.boneCount = jointCount;
+                return;
+            }
+            // New animator, model switch, or a range it does not own (cloned component, or the
+            // entity id was recycled after Stop restored the edit scene).
+            clearPalette(animator);
+            pending.push_back(Pending {entity, jointCount, model});
+        });
+
+        // Free ranges of destroyed entities / removed animators before allocating, so a Stop
+        // restore (every animator re-created at once) reuses the ranges it just released.
+        mBonePalette.EndFrame();
+
+        // Pass 2: allocate.
+        std::vector<glm::mat4> bindPose;
+        std::size_t failed = 0;
+        for(const auto &request : pending)
         {
-            return;
+            const auto offset = mBonePalette.Acquire(request.jointCount, request.entity);
+            if(!offset)
+            {
+                ++failed;
+                continue;
+            }
+            mRegistry->TryGetComponents<AnimatorComponent>(
+                request.entity, [&](AnimatorComponent &animator) {
+                    animator.boneOffset        = *offset;
+                    animator.boneCount         = request.jointCount;
+                    animator.bonePaletteSource = request.model->relativePath;
+                });
+            // A reused range still holds its previous owner's pose: start from the identity
+            // palette, like a never-used range, until this animator uploads its own pose.
+            bindPose.assign(request.jointCount, glm::mat4(1.0f));
+            mRenderer->UploadBoneMatrixUploads(*offset, bindPose);
         }
 
-        animator.bonePaletteSource = model.relativePath;
-        animator.boneCount         = jointCount;
-        animator.boneOffset = mNextBoneOffset.fetch_add(jointCount, std::memory_order_relaxed);
+        if(failed > 0)
+        {
+            if(!mBonePaletteFullReported)
+            {
+                mLogger->LogWarning(
+                    "Bone palette full ({} / {} matrices in use): {} skinned animator(s) render "
+                    "in bind pose until ranges are freed",
+                    mBonePalette.UsedCount(), mBonePalette.Capacity(), failed);
+                mBonePaletteFullReported = true;
+            }
+        }
+        else
+        {
+            mBonePaletteFullReported = false;
+        }
     }
 
     bool AnimationSystem::pinModelClips(fra::GpuAnimationSystem &gpu, const ModelAsset &model)
@@ -668,6 +730,8 @@ namespace FRIGGA_NAMESPACE
             mController->PruneMissingAnimators();
         }
 
+        assignBonePalettes();
+
         mRegistry->CreateMutation()->EachAsync([this, deltaTime, camPos,
                                                 animLod](fr::Entity entity, TransformComponent &,
                                                          AnimatorComponent &animator) {
@@ -712,7 +776,6 @@ namespace FRIGGA_NAMESPACE
             const bool mustEval =
                 consumeAnimationTick(deltaTime, animator, actorPos, camPos, ticking, advanceDt);
 
-            ensureStableBoneOffset(animator, *model);
             const auto boneOffset = animator.boneOffset;
             const auto jointCount = animator.boneCount;
             if(boneOffset == fra::kNoSkin || jointCount == 0)

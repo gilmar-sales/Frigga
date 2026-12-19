@@ -4,6 +4,7 @@
 
 #include "Frigga/Animation/AnimationController.hpp"
 #include "Frigga/Animation/AnimationEventRouter.hpp"
+#include "Frigga/Animation/BonePalette.hpp"
 #include "Frigga/Animation/GpuClipStreamQueue.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/Scene.hpp"
@@ -94,7 +95,9 @@ namespace FRIGGA_NAMESPACE
                                                 const glm::vec3 &cameraPos, bool ticking,
                                                 float &outAdvanceDt);
 
-        void ensureStableBoneOffset(AnimatorComponent &animator, const ModelAsset &model);
+        /// Serial pass before the async evaluation: gives every skinned animator a palette range
+        /// it owns and frees the ranges of animators that no longer exist.
+        void assignBonePalettes();
 
         /// Pins the clips and skeleton of every loaded model. A model is complete
         /// once all of them are pinned; incomplete models retry once per second.
@@ -120,7 +123,9 @@ namespace FRIGGA_NAMESPACE
 
         skr::Arc<skr::Logger<AnimationSystem>> mLogger;
 
-        std::atomic<std::uint32_t> mNextBoneOffset {0};
+        BonePalette mBonePalette;
+        /// Logged once until the palette has room again.
+        bool mBonePaletteFullReported = false;
         /// Models whose clips and skeleton are all pinned.
         std::unordered_set<std::string> mGpuPinnedModels;
         /// Incomplete models, with the earliest time the next pin attempt may run.

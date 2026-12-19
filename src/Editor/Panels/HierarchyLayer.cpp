@@ -1429,15 +1429,30 @@ void HierarchyLayer::onGui()
     mRegistry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &) {
         if(mRegistry->GetParent(entity) == fr::NullEntity) roots.push_back(entity);
     });
+    // Stable per-root keys (computed for all roots so duplicate indices do not depend on
+    // what the clipper shows).
+    std::vector<std::string> rootPaths;
+    rootPaths.reserve(roots.size());
+    {
+        std::unordered_map<std::string, int> seen;
+        for(const auto entity: roots)
+        {
+            rootPaths.push_back(childNodePath({}, entityNodeName(entity), seen));
+        }
+    }
+    revealSelectionInHierarchy(roots);
+
     ImGuiListClipper rootClipper;
     rootClipper.Begin(static_cast<int>(roots.size()));
     while(rootClipper.Step())
     {
         for(int i = rootClipper.DisplayStart; i < rootClipper.DisplayEnd; ++i)
         {
-            const auto entity = roots[static_cast<std::size_t>(i)];
-            mRegistry->TryGetComponents<fg::NameComponent>(
-                entity, [&](fg::NameComponent &name) { drawEntityNode(entity, name); });
+            const auto index  = static_cast<std::size_t>(i);
+            const auto entity = roots[index];
+            mRegistry->TryGetComponents<fg::NameComponent>(entity, [&](fg::NameComponent &name) {
+                drawEntityNode(entity, name, rootPaths[index]);
+            });
         }
     }
 
@@ -1637,7 +1652,74 @@ void HierarchyLayer::handleComponentClipboardInput()
     }
 }
 
-void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
+std::string HierarchyLayer::entityNodeName(fr::Entity entity) const
+{
+    std::string result;
+    mRegistry->TryGetComponents<fg::NameComponent>(
+        entity, [&](fg::NameComponent &name) { result = name.name; });
+    return result;
+}
+
+std::string HierarchyLayer::childNodePath(const std::string &parentPath, const std::string &name,
+                                          std::unordered_map<std::string, int> &seen)
+{
+    // '\x1f' (unit separator) cannot be typed into a name, so segments never collide.
+    const int duplicate = seen[name]++;
+    return std::format("{}\x1f{}#{}", parentPath, name, duplicate);
+}
+
+void HierarchyLayer::revealSelectionInHierarchy(const std::vector<fr::Entity> &roots)
+{
+    const fr::Entity selected = mSelection->Get();
+    if(selected == mRevealedSelection)
+    {
+        return;
+    }
+    mRevealedSelection = selected;
+    if(selected == SelectionContext::Invalid || !mRegistry->IsAlive(selected))
+    {
+        return;
+    }
+
+    std::vector<fr::Entity> chain;
+    for(fr::Entity it = mRegistry->GetParent(selected); it != fr::NullEntity;
+        it            = mRegistry->GetParent(it))
+    {
+        chain.push_back(it);
+    }
+
+    // Walk root → parent of the selection, expanding each ancestor.
+    std::string path;
+    const std::vector<fr::Entity> *siblings = &roots;
+    std::vector<fr::Entity> children;
+    for(auto it = chain.rbegin(); it != chain.rend(); ++it)
+    {
+        std::unordered_map<std::string, int> seen;
+        std::string segment;
+        for(const auto sibling: *siblings)
+        {
+            auto candidate = childNodePath(path, entityNodeName(sibling), seen);
+            if(sibling == *it)
+            {
+                segment = std::move(candidate);
+                break;
+            }
+        }
+        if(segment.empty())
+        {
+            return;
+        }
+        path = std::move(segment);
+        mExpandedPaths.insert(path);
+
+        const auto range = mRegistry->Children(*it);
+        children.assign(range.begin(), range.end());
+        siblings = &children;
+    }
+}
+
+void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
+                                    const std::string &path)
 {
     // Copy: drag-drop below may reparent while the tree is drawn. Freyr keeps insertion order.
     const auto childRange = mRegistry->Children(entity);
@@ -1647,13 +1729,16 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
 
     ImGuiTreeNodeFlags flags = ((mSelection->Get() == entity) ? ImGuiTreeNodeFlags_Selected : 0) |
                                ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow;
+    const bool expanded      = mExpandedPaths.contains(path);
     if(children.empty())
     {
         flags |= ImGuiTreeNodeFlags_Leaf;
     }
     else
     {
-        flags |= ImGuiTreeNodeFlags_DefaultOpen;
+        // Entity ids change when Stop restores the edit snapshot, so ImGui's per-id open
+        // state cannot be trusted; drive it from the path-keyed set instead.
+        ImGui::SetNextItemOpen(expanded, ImGuiCond_Always);
     }
     if(renaming)
     {
@@ -1678,6 +1763,18 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
                                          flags, "%s %s", icon, name.name.c_str())
                      : ImGui::TreeNodeEx(reinterpret_cast<void *>(static_cast<uintptr_t>(entity)),
                                          flags, "%s", name.name.c_str());
+    }
+
+    if(!children.empty() && opened != expanded)
+    {
+        if(opened)
+        {
+            mExpandedPaths.insert(path);
+        }
+        else
+        {
+            mExpandedPaths.erase(path);
+        }
     }
 
     if(ImGui::BeginDragDropSource())
@@ -1826,6 +1923,24 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
 
         if(committed)
         {
+            // Move this subtree's expanded keys to the new name (best effort: assumes the
+            // renamed node is the first sibling with that name).
+            const auto parentPath  = path.substr(0, path.rfind('\x1f'));
+            const auto renamedPath = std::format("{}\x1f{}#0", parentPath, buffer);
+            if(renamedPath != path)
+            {
+                std::vector<std::string> moved;
+                std::erase_if(mExpandedPaths, [&](const std::string &key) {
+                    const bool inSubtree =
+                        key == path || (key.starts_with(path) && key[path.size()] == '\x1f');
+                    if(inSubtree)
+                    {
+                        moved.push_back(renamedPath + key.substr(path.size()));
+                    }
+                    return inSubtree;
+                });
+                mExpandedPaths.insert(moved.begin(), moved.end());
+            }
             mRegistry->TryGetComponents<fg::NameComponent>(
                 entity, [](fg::NameComponent &name) { name.name = buffer; });
             nodeToRename = SelectionContext::Invalid;
@@ -1840,11 +1955,13 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name)
 
     if(opened)
     {
+        std::unordered_map<std::string, int> seen;
         for(const auto child: children)
         {
             mRegistry->TryGetComponents<fg::NameComponent>(
-                child,
-                [this, child](fg::NameComponent &childName) { drawEntityNode(child, childName); });
+                child, [&](fg::NameComponent &childName) {
+                    drawEntityNode(child, childName, childNodePath(path, childName.name, seen));
+                });
         }
         ImGui::TreePop();
     }
