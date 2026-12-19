@@ -44,3 +44,22 @@ add_custom_command(
         COMMAND ${CMAKE_COMMAND} -E touch "${_FRIGGA_SDK_BINARY_STAMP}"
         DEPENDS ${_FRIGGA_SDK_BINARY_TARGETS})
 add_custom_target(FriggaSdkLibraries ALL DEPENDS "${_FRIGGA_SDK_BINARY_STAMP}")
+
+# build/Sdk is first populated at configure time (PackFriggaSdk.cmake), but the compiled shaders
+# (and edits to FriggaSdk.cmake / Runtime) only change at build time. Without this sync, "Publish
+# Game" would ship whatever shaders existed when CMake last configured. The stamp-less
+# copy_directory_if_different keeps it a cheap no-op when nothing changed.
+set(_FRIGGA_SDK_SYNC_DEPS Frigga)
+if (TARGET Shaders)
+    list(APPEND _FRIGGA_SDK_SYNC_DEPS Shaders)
+endif ()
+add_custom_target(FriggaSdkSync ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/cmake/FriggaSdk.cmake" "${FRIGGA_SDK_DIR}/cmake/FriggaSdk.cmake"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+        "${CMAKE_SOURCE_DIR}/src/Runtime" "${FRIGGA_SDK_DIR}/Runtime"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+        "${CMAKE_BINARY_DIR}/Resources/Shaders" "${FRIGGA_SDK_DIR}/Resources/Shaders"
+        COMMENT "Sync shaders, Runtime and FriggaSdk.cmake into the SDK"
+        VERBATIM)
+add_dependencies(FriggaSdkSync ${_FRIGGA_SDK_SYNC_DEPS})

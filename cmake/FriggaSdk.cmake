@@ -586,6 +586,12 @@ endfunction()
 function(frigga_install_game GAME_TARGET GAME_NAME)
     set(_runtime_excludes)
     if(TARGET "${GAME_TARGET}")
+        if(UNIX AND NOT APPLE)
+            # Published layout is flat: the executable loads libFrigga.so & co. from its own folder.
+            set_target_properties("${GAME_TARGET}" PROPERTIES
+                    INSTALL_RPATH "$ORIGIN"
+                    BUILD_WITH_INSTALL_RPATH FALSE)
+        endif()
         install(TARGETS "${GAME_TARGET}"
                 RUNTIME DESTINATION .
                 BUNDLE DESTINATION .
@@ -598,17 +604,42 @@ function(frigga_install_game GAME_TARGET GAME_NAME)
                 get_target_property(_dep_type "${_shared_dep}" TYPE)
                 if(_dep_type STREQUAL "SHARED_LIBRARY")
                     list(APPEND _frigga_shared_runtime "${_shared_dep}")
-                    if(WIN32)
-                        get_target_property(_location "${_shared_dep}" IMPORTED_LOCATION)
-                        get_filename_component(_name "${_location}" NAME)
-                        list(APPEND _runtime_excludes PATTERN "${_name}" EXCLUDE)
-                    endif()
+                    get_target_property(_location "${_shared_dep}" IMPORTED_LOCATION)
+                    get_filename_component(_name "${_location}" NAME)
+                    list(APPEND _runtime_excludes PATTERN "${_name}" EXCLUDE)
                 endif()
             endif()
         endforeach()
-        if(_frigga_shared_runtime)
+        if(_frigga_shared_runtime AND UNIX AND NOT APPLE)
+            # ELF: the SDK holds plain copies (no soname symlinks), so install each file under the
+            # name other libraries NEED (libSDL3.so -> libSDL3.so.0) and make every library look
+            # for its siblings in its own folder instead of the engine's build tree.
+            set(_frigga_installed_libs)
+            foreach(_shared_dep IN LISTS _frigga_shared_runtime)
+                get_target_property(_location "${_shared_dep}" IMPORTED_LOCATION)
+                get_filename_component(_name "${_location}" NAME)
+                if(_name STREQUAL "libSDL3.so")
+                    set(_name "libSDL3.so.0")
+                endif()
+                install(FILES "${_location}" DESTINATION . RENAME "${_name}")
+                list(APPEND _frigga_installed_libs "${_name}")
+            endforeach()
+            install(CODE "
+                foreach(_lib ${_frigga_installed_libs})
+                    set(_file \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/\${_lib}\")
+                    unset(_old)
+                    file(READ_ELF \"\${_file}\" RUNPATH _old)
+                    if(_old)
+                        list(JOIN _old \":\" _old)
+                        file(RPATH_CHANGE FILE \"\${_file}\" OLD_RPATH \"\${_old}\"
+                             NEW_RPATH \"\$ORIGIN\")
+                    endif()
+                endforeach()
+            ")
+        elseif(_frigga_shared_runtime)
             install(IMPORTED_RUNTIME_ARTIFACTS ${_frigga_shared_runtime}
-                    RUNTIME DESTINATION .)
+                    RUNTIME DESTINATION .
+                    LIBRARY DESTINATION .)
         endif()
         if(FRIGGA_SDK_RUNTIME_DLLS)
             install(FILES ${FRIGGA_SDK_RUNTIME_DLLS} DESTINATION .)
