@@ -917,27 +917,34 @@ namespace FRIGGA_NAMESPACE
 
         const JPH::BodyID id(handle.id);
         auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
-        bodyInterface.SetPositionAndRotation(
-            id, JPH::RVec3(position.x, position.y, position.z),
-            JPH::Quat(rotation.x, rotation.y, rotation.z, rotation.w), JPH::EActivation::Activate);
+        const JPH::Quat joltRotation(rotation.x, rotation.y, rotation.z, rotation.w);
 
-        // A teleport is not motion: both samples must match, or presentation would blend the
-        // body from its old place across the jump.
-        if(auto sample = mImpl->bodyPoses.find(handle.id); sample != mImpl->bodyPoses.end())
+        // A turn in place (same position, e.g. character facing) must not reset the position
+        // samples: that would step the body at the simulation rate while it moves.
+        constexpr float kSameSpotEpsilon = 1e-3f;
+        const bool      sameSpot =
+            glm::distance(ToGlmVec(bodyInterface.GetPosition(id)), position) < kSameSpotEpsilon;
+        if(sameSpot)
         {
-            sample->second.prevPosition = position;
-            sample->second.currPosition = position;
-            sample->second.prevRotation = rotation;
-            sample->second.currRotation = rotation;
+            bodyInterface.SetRotation(id, joltRotation, JPH::EActivation::Activate);
+        }
+        else
+        {
+            bodyInterface.SetPositionAndRotation(id, JPH::RVec3(position.x, position.y, position.z),
+                                                 joltRotation, JPH::EActivation::Activate);
         }
 
-        auto it = mImpl->bodyPoses.find(handle.id);
-        if(it != mImpl->bodyPoses.end())
+        // A teleport is not motion: both samples must match, or presentation would blend the
+        // body from its old place across the jump. A turn only snaps its rotation.
+        if(auto sample = mImpl->bodyPoses.find(handle.id); sample != mImpl->bodyPoses.end())
         {
-            it->second.prevPosition = position;
-            it->second.currPosition = position;
-            it->second.prevRotation = rotation;
-            it->second.currRotation = rotation;
+            if(!sameSpot)
+            {
+                sample->second.prevPosition = position;
+                sample->second.currPosition = position;
+            }
+            sample->second.prevRotation = rotation;
+            sample->second.currRotation = rotation;
         }
     }
 

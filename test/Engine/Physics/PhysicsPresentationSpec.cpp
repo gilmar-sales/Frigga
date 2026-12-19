@@ -61,3 +61,31 @@ TEST(PhysicsPresentation, TeleportCollapsesSamplesToTheNewPose)
     EXPECT_NEAR(position.y, target.y, 1e-5f);
     EXPECT_NEAR(position.z, target.z, 1e-5f);
 }
+
+TEST(PhysicsPresentation, TurnInPlaceKeepsPositionInterpolation)
+{
+    fg::JoltPhysicsWorld world;
+    const auto           body = world.CreateBody(MakeFreeBox({0.0f, 50.0f, 0.0f}));
+    world.SetLinearVelocity(body, {6.0f, 0.0f, 0.0f});
+    world.StepFixed(1);
+    world.StepFixed(1); // prev = tick N-1, curr = tick N
+
+    glm::vec3 current {};
+    glm::quat rotation {};
+    world.GetTransform(body, current, rotation);
+
+    glm::vec3 before {};
+    ASSERT_TRUE(world.GetInterpolatedBodyPose(body, 0.5f, before, rotation));
+
+    // Facing change at the same spot: must not collapse the position samples.
+    const glm::quat turned = glm::angleAxis(glm::radians(90.0f), glm::vec3 {0.0f, 1.0f, 0.0f});
+    world.SetTransform(body, current, turned);
+
+    glm::vec3 after {};
+    glm::quat presentedRotation {};
+    ASSERT_TRUE(world.GetInterpolatedBodyPose(body, 0.5f, after, presentedRotation));
+    EXPECT_NEAR(after.x, before.x, 1e-4f);
+    EXPECT_NEAR(after.y, before.y, 1e-4f);
+    EXPECT_NEAR(after.z, before.z, 1e-4f);
+    EXPECT_NEAR(glm::dot(presentedRotation, turned), 1.0f, 1e-4f);
+}

@@ -111,7 +111,12 @@ void CharacterMovementSystem::Update(float)
         {
             const glm::vec3 dir    = glm::normalize(planar);
             const glm::quat facing = glm::quatLookAt(dir, glm::vec3{0.0f, 1.0f, 0.0f});
-            mPhysics->SetCharacterFacing(entity, facing);
+            // Only turn when the heading actually changes; the ECS pose is the last facing we set.
+            const glm::quat current = fg::TransformUtil::GetWorldPose(*mRegistry, entity).rotation;
+            if(std::abs(glm::dot(current, facing)) < 1.0f - 1e-6f)
+            {
+                mPhysics->SetCharacterFacing(entity, facing);
+            }
         }
 
         mPhysics->MoveCharacter(entity, desired);

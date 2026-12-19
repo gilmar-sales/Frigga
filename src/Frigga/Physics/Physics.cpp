@@ -2,8 +2,10 @@
 
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
+#include "Frigga/ECS/EcsLayout.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Physics/IPhysicsWorld.hpp"
+#include "Frigga/Render/PresentationMath.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -519,11 +521,41 @@ namespace FRIGGA_NAMESPACE
 
     float Physics::GetInterpolationAlpha() const
     {
-        if(!mWorld)
+        // Same alpha the renderer blends with: the Simulation pipeline's accumulator. The world's
+        // own residue is always ~0 here because the pipeline steps it one tick at a time.
+        if(!mRegistry)
         {
-            return 0.0f;
+            return 1.0f;
         }
-        return mWorld->GetInterpolationAlpha();
+        const auto simulationId = mRegistry->FindPipelineId(kSimulationPipelineName);
+        if(!simulationId)
+        {
+            return 1.0f;
+        }
+        const float step = mRegistry->GetPipeline(*simulationId).Rate;
+        return ComputePresentationAlpha(mRegistry->GetPipelineAccumulator(*simulationId), step);
+    }
+
+    bool Physics::GetPresentedPosition(fr::Entity entity, glm::vec3 &position) const
+    {
+        if(!mRegistry || !mWorld)
+        {
+            return false;
+        }
+
+        bool dynamic = false;
+        PhysicsBodyHandle handle {};
+        mRegistry->TryGetComponents<RigidBodyComponent>(entity, [&](RigidBodyComponent &rb) {
+            handle  = rb.body;
+            dynamic = rb.motion == BodyMotionType::Dynamic;
+        });
+        if(!dynamic || !handle.IsValid())
+        {
+            return false;
+        }
+
+        glm::quat rotation {1.0f, 0.0f, 0.0f, 0.0f};
+        return mWorld->GetInterpolatedBodyPose(handle, GetInterpolationAlpha(), position, rotation);
     }
 
 } // namespace FRIGGA_NAMESPACE

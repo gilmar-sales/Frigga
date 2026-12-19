@@ -96,7 +96,14 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] std::vector<TriggerEvent> DrainTriggerEvents();
         [[nodiscard]] std::vector<PhysicsContactEvent> DrainContactEvents();
 
+        /// Presentation alpha of the current Simulation tick: the Freyr accumulator residue over
+        /// the tick length, in [0, 1]. 1 when there is no Simulation pipeline.
         [[nodiscard]] float GetInterpolationAlpha() const;
+
+        /// Position a dynamic body is drawn at this frame, blended with the same alpha the
+        /// renderer uses. Followers (cameras) read this so they match the mesh. Returns false when
+        /// the entity has no dynamic body; the caller then keeps the ECS pose.
+        [[nodiscard]] bool GetPresentedPosition(fr::Entity entity, glm::vec3 &position) const;
 
       private:
         skr::Arc<fr::Registry> mRegistry;

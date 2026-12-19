@@ -4,6 +4,8 @@
 
 #include <Frigga/ECS/Components/TransformComponent.hpp>
 #include <Frigga/ECS/TransformUtil.hpp>
+#include <Frigga/Physics/Physics.hpp>
+#include <Frigga/Scene/SceneSimulationState.hpp>
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -11,8 +13,10 @@
 #include <cmath>
 
 ThirdPersonCameraSystem::ThirdPersonCameraSystem(const skr::Arc<fr::Registry> &registry,
-                                                 const skr::Arc<fg::Input> &input)
-    : fr::System(registry), mInput(input)
+                                                 const skr::Arc<fg::Input> &input,
+                                                 const skr::Arc<fg::Physics> &physics,
+                                                 const skr::Arc<fg::SceneSimulationState> &simulation)
+    : fr::System(registry), mInput(input), mPhysics(physics), mSimulation(simulation)
 {
 }
 
@@ -37,12 +41,21 @@ void ThirdPersonCameraSystem::Update(float)
             orbit.distance -= mInput->GetAxis(orbit.zoomAxis);
             orbit.distance = std::clamp(orbit.distance, orbit.minDistance, orbit.maxDistance);
 
-            glm::vec3 targetPos = fg::TransformUtil::GetWorldPose(*mRegistry, entity).position;
-            if(orbit.target.id != fr::NullEntity &&
-               mRegistry->HasComponent<fg::TransformComponent>(orbit.target.id))
+            const bool targetValid = orbit.target.id != fr::NullEntity &&
+                                     mRegistry->HasComponent<fg::TransformComponent>(orbit.target.id);
+            const fr::Entity followed = targetValid ? orbit.target.id : entity;
+            glm::vec3 targetPos = fg::TransformUtil::GetWorldPose(*mRegistry, followed).position;
+
+            // The mesh is drawn at the interpolated physics pose while the simulation runs, and
+            // at the ECS pose when paused. Follow the same pose or the camera-to-target distance
+            // changes with the frame's sub-tick phase, which reads as shake.
+            if(mPhysics && mSimulation && mSimulation->IsRunning())
             {
-                targetPos =
-                    fg::TransformUtil::GetWorldPose(*mRegistry, orbit.target.id).position;
+                glm::vec3 presented {};
+                if(mPhysics->GetPresentedPosition(followed, presented))
+                {
+                    targetPos = presented;
+                }
             }
 
             const glm::vec3 pivot = targetPos + orbit.pivotOffset;
