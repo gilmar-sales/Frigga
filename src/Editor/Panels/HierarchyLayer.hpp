@@ -2,6 +2,7 @@
 
 #include "Editor/App/EditorFileDialog.hpp"
 
+#include "Editor/Selection/RotationEditState.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Editor/Ui/MaterialPicker.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
@@ -137,6 +138,7 @@ class HierarchyLayer: public fg::Layer
     skr::Arc<fg::PrimitiveMeshFactory> mPrimitives;
     skr::Arc<fg::AssetRegistry> mAssets;
     skr::Arc<SelectionContext> mSelection;
+    RotationEditState mRotationEdit;
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fra::Window> mWindow;
     skr::Arc<fg::UserComponentRegistry> mUserComponents;

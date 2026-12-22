@@ -27,8 +27,8 @@
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/Components/UserDataComponent.hpp"
-#include "Frigga/ECS/EulerAngles.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
+#include "Frigga/Gui/DragCursorLock.hpp"
 #include "Frigga/Module/FriComponentInspector.hpp"
 #include "Frigga/Module/GameplayTypeIds.hpp"
 #include "Frigga/Rendering/PostProcessCatalog.hpp"
@@ -1982,34 +1982,24 @@ void HierarchyLayer::drawComponents()
 
     mRegistry->TryGetComponents<fg::TransformComponent>(
         selection, [this, selection](fg::TransformComponent &transform) {
-            static fra::Vec3 Rotation;
-
             const bool hasParent = mRegistry->GetParent(selection) != fr::NullEntity;
             const char *header   = hasParent ? "Transform (Local)" : "Transform Component";
 
             if(drawComponentHeader(header, "transform"))
             {
                 bool changed = ImGui::DragFloat3("Position", &transform.position[0], 0.1f);
+                fg::DragCursorLock::HoldForLastItem();
 
-                Rotation = fg::ToEulerAngles(fra::Normalize(transform.rotation)) *
-                           fra::Degrees(1.0f);
-
-                if(ImGui::DragFloat3("Rotation", &Rotation[0], 0.1f))
+                fra::Vec3 &degrees = mRotationEdit.Sync(selection, transform.rotation);
+                const bool rotated = ImGui::DragFloat3("Rotation", &degrees[0], 0.1f);
+                fg::DragCursorLock::HoldForLastItem();
+                if(rotated)
                 {
-                    if(Rotation.y > 90.f)
-                    {
-                        Rotation.x += 180;
-                        Rotation.x += 180;
-                    }
-                    if(Rotation.x > 180)
-                    {
-                        Rotation.x = 360 - Rotation.x;
-                    }
-
-                    transform.rotation = fg::FromEulerAngles(Rotation * fra::Radians(1.0f));
+                    transform.rotation = mRotationEdit.Commit();
                     changed            = true;
                 }
                 changed |= ImGui::DragFloat3("Scale", &transform.scale[0], 0.1f);
+                fg::DragCursorLock::HoldForLastItem();
                 if(changed)
                 {
                     fg::TransformUtil::MarkDirty(*mRegistry, selection);

@@ -40,3 +40,23 @@ TEST(EulerAnglesSpec, IdentityIsZero)
 {
     EXPECT_EQ(fg::ToEulerAngles(fra::Quat::Identity()), fra::Vec3(0.0f));
 }
+
+TEST(EulerAnglesSpec, PreservesRotationAtAndNearGimbalLock)
+{
+    // Float precision costs up to ~0.2 degrees next to the pole; this guards against jumps.
+    for(const float yaw: {-90.0f, -89.999f, -89.99f, 89.99f, 89.999f, 90.0f})
+    {
+        for(int pitch = -180; pitch <= 180; pitch += 15)
+        {
+            for(int roll = -180; roll <= 180; roll += 15)
+            {
+                const fra::Vec3 euler {static_cast<float>(pitch), yaw, static_cast<float>(roll)};
+                const fra::Quat q      = fg::FromEulerAngles(euler * fra::Radians(1.0f));
+                const fra::Quat result = fg::FromEulerAngles(fg::ToEulerAngles(q));
+                const fra::Quat delta  = result * fra::Conjugate(q);
+                EXPECT_NEAR(std::hypot(delta.x, delta.y, delta.z), 0.0f, 5e-3f)
+                    << "pitch " << pitch << " yaw " << yaw << " roll " << roll;
+            }
+        }
+    }
+}

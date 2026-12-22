@@ -1,5 +1,6 @@
 #include <Frigga/Gui/GuiLayer.hpp>
 
+#include <Frigga/Gui/DragCursorLock.hpp>
 #include <Frigga/Gui/Styles/Styles.hpp>
 #include <Frigga/Gui/ImGuiVulkanLifetime.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
@@ -36,6 +37,10 @@ namespace FRIGGA_NAMESPACE
             if(sdl->type >= SDL_EVENT_GAMEPAD_AXIS_MOTION &&
                sdl->type <= SDL_EVENT_GAMEPAD_STEAM_HANDLE_UPDATED &&
                !(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad))
+            {
+                return;
+            }
+            if(DragCursorLock::ProcessEvent(*sdl))
             {
                 return;
             }
@@ -235,6 +240,8 @@ namespace FRIGGA_NAMESPACE
         // FramebufferScale apply twice: soft viewports and mis-scaled UI.
 
         ImGui::Render();
+        DragCursorLock::EndFrame(static_cast<SDL_Window *>(
+            fra::Advanced(*renderer).GetImGuiNativeHandles().window));
 
         // After Freya BeginFrame (possible swapchain/UI-pass rebuild).
         flushPendingPipelineRecreate();
