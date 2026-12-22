@@ -65,7 +65,7 @@ namespace FRIGGA_NAMESPACE::TransformUtil
             }
         };
 
-        void StoreWorld(fr::Registry &registry, fr::Entity entity, const glm::mat4 &parentWorld)
+        void StoreWorld(fr::Registry &registry, fr::Entity entity, const fra::Mat4 &parentWorld)
         {
             registry.TryGetComponents<TransformComponent, WorldTransformComponent>(
                 entity, [&](TransformComponent &local, WorldTransformComponent &world) {
@@ -74,23 +74,23 @@ namespace FRIGGA_NAMESPACE::TransformUtil
         }
     } // namespace
 
-    glm::mat4 LocalMatrix(const TransformComponent &transform)
+    fra::Mat4 LocalMatrix(const TransformComponent &transform)
     {
-        glm::mat4 model = glm::translate(glm::mat4(1.0f), transform.position);
-        model           = model * glm::mat4_cast(transform.rotation);
-        model           = glm::scale(model, transform.scale);
+        fra::Mat4 model = fra::Translate(fra::Mat4(1.0f), transform.position);
+        model           = model * fra::ToMat4(transform.rotation);
+        model           = fra::Scale(model, transform.scale);
         return model;
     }
 
-    Pose Decompose(const glm::mat4 &matrix)
+    Pose Decompose(const fra::Mat4 &matrix)
     {
         Pose pose {};
-        pose.position = glm::vec3(matrix[3]);
+        pose.position = fra::Vec3(matrix[3]);
 
-        glm::vec3 col0(matrix[0]);
-        glm::vec3 col1(matrix[1]);
-        glm::vec3 col2(matrix[2]);
-        pose.scale = {glm::length(col0), glm::length(col1), glm::length(col2)};
+        fra::Vec3 col0(matrix[0]);
+        fra::Vec3 col1(matrix[1]);
+        fra::Vec3 col2(matrix[2]);
+        pose.scale = {fra::Length(col0), fra::Length(col1), fra::Length(col2)};
 
         if(pose.scale.x > 1e-8f)
         {
@@ -117,17 +117,17 @@ namespace FRIGGA_NAMESPACE::TransformUtil
             col2 = {0.0f, 0.0f, 1.0f};
         }
 
-        glm::mat3 rotation(col0, col1, col2);
-        if(glm::determinant(rotation) < 0.0f)
+        fra::Mat3 rotation(col0, col1, col2);
+        if(fra::Determinant(rotation) < 0.0f)
         {
             pose.scale.x = -pose.scale.x;
             rotation[0]  = -rotation[0];
         }
-        pose.rotation = glm::normalize(glm::quat_cast(rotation));
+        pose.rotation = fra::Normalize(fra::ToQuat(rotation));
         return pose;
     }
 
-    void ApplyLocalMatrix(TransformComponent &transform, const glm::mat4 &matrix)
+    void ApplyLocalMatrix(TransformComponent &transform, const fra::Mat4 &matrix)
     {
         const auto pose    = Decompose(matrix);
         transform.position = pose.position;
@@ -140,9 +140,9 @@ namespace FRIGGA_NAMESPACE::TransformUtil
         registry.MarkHierarchyDirty<TransformComponent>(entity);
     }
 
-    glm::mat4 ParentWorldMatrix(fr::Registry &registry, fr::Entity entity)
+    fra::Mat4 ParentWorldMatrix(fr::Registry &registry, fr::Entity entity)
     {
-        glm::mat4 parentWorld(1.0f);
+        fra::Mat4 parentWorld(1.0f);
         const auto parent = registry.GetParent(entity);
         if(parent != fr::NullEntity)
         {
@@ -152,9 +152,9 @@ namespace FRIGGA_NAMESPACE::TransformUtil
         return parentWorld;
     }
 
-    glm::mat4 GetWorldMatrix(fr::Registry &registry, fr::Entity entity)
+    fra::Mat4 GetWorldMatrix(fr::Registry &registry, fr::Entity entity)
     {
-        glm::mat4 local(1.0f);
+        fra::Mat4 local(1.0f);
         registry.TryGetComponents<TransformComponent>(
             entity, [&](TransformComponent &transform) { local = LocalMatrix(transform); });
         return ParentWorldMatrix(registry, entity) * local;
@@ -165,14 +165,14 @@ namespace FRIGGA_NAMESPACE::TransformUtil
         return Decompose(GetWorldMatrix(registry, entity));
     }
 
-    glm::mat4 LocalFromWorld(const glm::mat4 &parentWorld, const glm::mat4 &world)
+    fra::Mat4 LocalFromWorld(const fra::Mat4 &parentWorld, const fra::Mat4 &world)
     {
-        return glm::inverse(parentWorld) * world;
+        return fra::Inverse(parentWorld) * world;
     }
 
-    void SetWorldMatrix(fr::Registry &registry, fr::Entity entity, const glm::mat4 &world)
+    void SetWorldMatrix(fr::Registry &registry, fr::Entity entity, const fra::Mat4 &world)
     {
-        const glm::mat4 local = LocalFromWorld(ParentWorldMatrix(registry, entity), world);
+        const fra::Mat4 local = LocalFromWorld(ParentWorldMatrix(registry, entity), world);
         const bool      written = registry.TryGetComponents<TransformComponent>(
             entity, [&](TransformComponent &transform) { ApplyLocalMatrix(transform, local); });
         if(!written)
@@ -183,17 +183,17 @@ namespace FRIGGA_NAMESPACE::TransformUtil
         MarkDirty(registry, entity);
     }
 
-    void SetWorldPose(fr::Registry &registry, fr::Entity entity, const glm::vec3 &position,
-                      const glm::quat &rotation)
+    void SetWorldPose(fr::Registry &registry, fr::Entity entity, const fra::Vec3 &position,
+                      const fra::Quat &rotation)
     {
         const auto current = GetWorldPose(registry, entity);
-        glm::mat4 world    = glm::translate(glm::mat4(1.0f), position);
-        world              = world * glm::mat4_cast(rotation);
-        world              = glm::scale(world, current.scale);
+        fra::Mat4 world    = fra::Translate(fra::Mat4(1.0f), position);
+        world              = world * fra::ToMat4(rotation);
+        world              = fra::Scale(world, current.scale);
         SetWorldMatrix(registry, entity, world);
     }
 
-    void SetWorldPosition(fr::Registry &registry, fr::Entity entity, const glm::vec3 &position)
+    void SetWorldPosition(fr::Registry &registry, fr::Entity entity, const fra::Vec3 &position)
     {
         const auto current = GetWorldPose(registry, entity);
         SetWorldPose(registry, entity, position, current.rotation);
@@ -204,7 +204,7 @@ namespace FRIGGA_NAMESPACE::TransformUtil
         StoreWorld(registry, entity, ParentWorldMatrix(registry, entity));
         // Pre-order: parent is stored before children read it; parent passed directly.
         registry.ForEachDescendantWithParent(entity, [&](fr::Entity child, fr::Entity parent) {
-            glm::mat4 parentMatrix(1.0f);
+            fra::Mat4 parentMatrix(1.0f);
             registry.TryGetComponents<WorldTransformComponent>(
                 parent, [&](WorldTransformComponent &world) { parentMatrix = world.matrix; });
             StoreWorld(registry, child, parentMatrix);
@@ -239,7 +239,7 @@ namespace FRIGGA_NAMESPACE::TransformUtil
         }
 
         const bool      hasTransform = registry.HasComponent<TransformComponent>(entity);
-        const glm::mat4 world = hasTransform ? GetWorldMatrix(registry, entity) : glm::mat4(1.0f);
+        const fra::Mat4 world = hasTransform ? GetWorldMatrix(registry, entity) : fra::Mat4(1.0f);
 
         const bool linked = parent == fr::NullEntity ? registry.ClearParent(entity)
                                                      : registry.SetParent(entity, parent);
@@ -252,8 +252,8 @@ namespace FRIGGA_NAMESPACE::TransformUtil
         {
             if(preserveWorld)
             {
-                const glm::mat4 parentWorld =
-                    parent == fr::NullEntity ? glm::mat4(1.0f) : GetWorldMatrix(registry, parent);
+                const fra::Mat4 parentWorld =
+                    parent == fr::NullEntity ? fra::Mat4(1.0f) : GetWorldMatrix(registry, parent);
                 registry.TryGetComponents<TransformComponent>(
                     entity, [&](TransformComponent &transform) {
                         ApplyLocalMatrix(transform, LocalFromWorld(parentWorld, world));

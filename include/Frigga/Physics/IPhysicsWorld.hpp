@@ -9,8 +9,7 @@
 #include <cstdint>
 #include <vector>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -32,48 +31,48 @@ namespace FRIGGA_NAMESPACE
         virtual PhysicsBodyHandle CreateBody(const PhysicsBodyDesc &desc) = 0;
         virtual void DestroyBody(PhysicsBodyHandle handle) = 0;
 
-        virtual void SetTransform(PhysicsBodyHandle handle, const glm::vec3 &position,
-                                  const glm::quat &rotation) = 0;
-        virtual void GetTransform(PhysicsBodyHandle handle, glm::vec3 &position,
-                                  glm::quat &rotation) const = 0;
+        virtual void SetTransform(PhysicsBodyHandle handle, const fra::Vec3 &position,
+                                  const fra::Quat &rotation) = 0;
+        virtual void GetTransform(PhysicsBodyHandle handle, fra::Vec3 &position,
+                                  fra::Quat &rotation) const = 0;
         [[nodiscard]] virtual bool GetInterpolatedBodyPose(PhysicsBodyHandle handle, float alpha,
-                                                           glm::vec3 &position,
-                                                           glm::quat &rotation) const = 0;
+                                                           fra::Vec3 &position,
+                                                           fra::Quat &rotation) const = 0;
 
-        virtual void SetLinearVelocity(PhysicsBodyHandle handle, const glm::vec3 &velocity) = 0;
-        [[nodiscard]] virtual glm::vec3 GetLinearVelocity(PhysicsBodyHandle handle) const = 0;
-        virtual void SetAngularVelocity(PhysicsBodyHandle handle, const glm::vec3 &velocity) = 0;
-        [[nodiscard]] virtual glm::vec3 GetAngularVelocity(PhysicsBodyHandle handle) const = 0;
-        virtual void AddImpulse(PhysicsBodyHandle handle, const glm::vec3 &impulse) = 0;
-        virtual void AddForce(PhysicsBodyHandle handle, const glm::vec3 &force) = 0;
-        virtual void AddTorque(PhysicsBodyHandle handle, const glm::vec3 &torque) = 0;
-        virtual void AddAngularImpulse(PhysicsBodyHandle handle, const glm::vec3 &impulse) = 0;
+        virtual void SetLinearVelocity(PhysicsBodyHandle handle, const fra::Vec3 &velocity) = 0;
+        [[nodiscard]] virtual fra::Vec3 GetLinearVelocity(PhysicsBodyHandle handle) const = 0;
+        virtual void SetAngularVelocity(PhysicsBodyHandle handle, const fra::Vec3 &velocity) = 0;
+        [[nodiscard]] virtual fra::Vec3 GetAngularVelocity(PhysicsBodyHandle handle) const = 0;
+        virtual void AddImpulse(PhysicsBodyHandle handle, const fra::Vec3 &impulse) = 0;
+        virtual void AddForce(PhysicsBodyHandle handle, const fra::Vec3 &force) = 0;
+        virtual void AddTorque(PhysicsBodyHandle handle, const fra::Vec3 &torque) = 0;
+        virtual void AddAngularImpulse(PhysicsBodyHandle handle, const fra::Vec3 &impulse) = 0;
 
         virtual PhysicsJointHandle CreateJoint(const PhysicsJointDesc &desc) = 0;
         virtual void DestroyJoint(PhysicsJointHandle handle) = 0;
 
-        [[nodiscard]] virtual RaycastHit Raycast(const glm::vec3 &origin,
-                                                 const glm::vec3 &direction, float maxDistance,
+        [[nodiscard]] virtual RaycastHit Raycast(const fra::Vec3 &origin,
+                                                 const fra::Vec3 &direction, float maxDistance,
                                                  const QueryFilter &filter = {}) const = 0;
-        [[nodiscard]] virtual RaycastHit SphereCast(const glm::vec3 &origin,
-                                                    const glm::vec3 &direction, float radius,
+        [[nodiscard]] virtual RaycastHit SphereCast(const fra::Vec3 &origin,
+                                                    const fra::Vec3 &direction, float radius,
                                                     float maxDistance,
                                                     const QueryFilter &filter = {}) const = 0;
-        [[nodiscard]] virtual RaycastHit CapsuleCast(const glm::vec3 &origin,
-                                                     const glm::vec3 &direction, float radius,
+        [[nodiscard]] virtual RaycastHit CapsuleCast(const fra::Vec3 &origin,
+                                                     const fra::Vec3 &direction, float radius,
                                                      float height, float maxDistance,
                                                      const QueryFilter &filter = {}) const = 0;
         [[nodiscard]] virtual std::vector<OverlapHit> OverlapSphere(
-            const glm::vec3 &center, float radius, const QueryFilter &filter = {}) const = 0;
+            const fra::Vec3 &center, float radius, const QueryFilter &filter = {}) const = 0;
         [[nodiscard]] virtual std::vector<OverlapHit> OverlapBox(
-            const glm::vec3 &center, const glm::vec3 &halfExtents, const glm::quat &rotation,
+            const fra::Vec3 &center, const fra::Vec3 &halfExtents, const fra::Quat &rotation,
             const QueryFilter &filter = {}) const = 0;
 
         [[nodiscard]] virtual std::vector<TriggerEvent> DrainTriggerEvents() = 0;
         [[nodiscard]] virtual std::vector<PhysicsContactEvent> DrainContactEvents() = 0;
 
-        virtual void SetGravity(const glm::vec3 &gravity) = 0;
-        [[nodiscard]] virtual glm::vec3 GetGravity() const = 0;
+        virtual void SetGravity(const fra::Vec3 &gravity) = 0;
+        [[nodiscard]] virtual fra::Vec3 GetGravity() const = 0;
 
         [[nodiscard]] virtual bool IsBodyActive(PhysicsBodyHandle handle) const = 0;
     };

@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <optional>
 
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -24,10 +24,10 @@ namespace FRIGGA_NAMESPACE
         std::optional<fra::TextureHandle> metalness;
         std::optional<fra::TextureHandle> occlusion;
 
-        glm::vec4          albedoFactor { 1.f, 1.f, 1.f, 1.f };
+        fra::Vec4          albedoFactor { 1.f, 1.f, 1.f, 1.f };
         float              roughnessFactor    = 1.f;
         float              metalnessFactor    = 1.f;
-        glm::vec3          emissiveFactor { 1.f, 1.f, 1.f };
+        fra::Vec3          emissiveFactor { 1.f, 1.f, 1.f };
         float              aoFactor           = 1.f;
         float              alphaCutoff        = 0.f;
         fra::AlphaMode     alphaMode          = fra::AlphaMode::Opaque;

@@ -27,6 +27,7 @@
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/Components/UserDataComponent.hpp"
+#include "Frigga/ECS/EulerAngles.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Module/FriComponentInspector.hpp"
 #include "Frigga/Module/GameplayTypeIds.hpp"
@@ -62,9 +63,9 @@ namespace
     constexpr std::string_view kThirdPersonCameraTypeId   = fg::kThirdPersonCameraTypeId;
     constexpr std::string_view kCharacterControllerTypeId = fg::kCharacterControllerTypeId;
 
-    glm::quat LookDown()
+    fra::Quat LookDown()
     {
-        return glm::quatLookAt(glm::vec3{0.0f, -1.0f, 0.0f}, glm::vec3{0.0f, 0.0f, 1.0f});
+        return fra::LookRotation(fra::Vec3{0.0f, -1.0f, 0.0f}, fra::Vec3{0.0f, 0.0f, 1.0f});
     }
 
     [[nodiscard]] std::string ModelSourceFromMesh(fg::AssetRegistry &assets, fr::Entity entity,
@@ -249,21 +250,21 @@ fg::TransformComponent HierarchyLayer::makeDefaultLightTransform(fra::LightType 
               .rotation = LookDown()
         };
     case fra::LightType::Directional: {
-        const glm::vec3 dir = glm::normalize(glm::vec3{-0.4f, -1.0f, -0.3f});
+        const fra::Vec3 dir = fra::Normalize(fra::Vec3{-0.4f, -1.0f, -0.3f});
         return fg::TransformComponent{
             .position = {0.0f, 4.0f, 0.0f},
             .scale    = {1.0f, 1.0f, 1.0f},
-            .rotation = glm::quatLookAt(dir, glm::vec3{0.0f, 1.0f, 0.0f}
+            .rotation = fra::LookRotation(dir, fra::Vec3{0.0f, 1.0f, 0.0f}
               )
         };
     }
     case fra::LightType::Spot: {
-        const glm::vec3 position{2.0f, 4.0f, 2.0f};
-        const glm::vec3 dir = glm::normalize(glm::vec3{0.0f, 0.0f, 0.0f} - position);
+        const fra::Vec3 position{2.0f, 4.0f, 2.0f};
+        const fra::Vec3 dir = fra::Normalize(fra::Vec3{0.0f, 0.0f, 0.0f} - position);
         return fg::TransformComponent{
             .position = position,
             .scale    = {1.0f, 1.0f, 1.0f},
-            .rotation = glm::quatLookAt(dir, glm::vec3{0.0f, 1.0f, 0.0f}
+            .rotation = fra::LookRotation(dir, fra::Vec3{0.0f, 1.0f, 0.0f}
                  )
         };
     }
@@ -1981,7 +1982,7 @@ void HierarchyLayer::drawComponents()
 
     mRegistry->TryGetComponents<fg::TransformComponent>(
         selection, [this, selection](fg::TransformComponent &transform) {
-            static glm::vec3 Rotation;
+            static fra::Vec3 Rotation;
 
             const bool hasParent = mRegistry->GetParent(selection) != fr::NullEntity;
             const char *header   = hasParent ? "Transform (Local)" : "Transform Component";
@@ -1990,7 +1991,8 @@ void HierarchyLayer::drawComponents()
             {
                 bool changed = ImGui::DragFloat3("Position", &transform.position[0], 0.1f);
 
-                Rotation = glm::degrees(glm::eulerAngles(glm::normalize(transform.rotation)));
+                Rotation = fg::ToEulerAngles(fra::Normalize(transform.rotation)) *
+                           fra::Degrees(1.0f);
 
                 if(ImGui::DragFloat3("Rotation", &Rotation[0], 0.1f))
                 {
@@ -2004,9 +2006,7 @@ void HierarchyLayer::drawComponents()
                         Rotation.x = 360 - Rotation.x;
                     }
 
-                    auto radVec = glm::radians(Rotation);
-
-                    transform.rotation = glm::quat(radVec);
+                    transform.rotation = fg::FromEulerAngles(Rotation * fra::Radians(1.0f));
                     changed            = true;
                 }
                 changed |= ImGui::DragFloat3("Scale", &transform.scale[0], 0.1f);

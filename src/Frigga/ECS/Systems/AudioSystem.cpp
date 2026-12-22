@@ -219,7 +219,7 @@ namespace FRIGGA_NAMESPACE
                 {
                     const auto pose = TransformUtil::GetWorldPose(*mRegistry, entity);
                     mAudioEngine->SetEvent3DAttributes(source.instance, pose.position,
-                                                       glm::vec3(0.0f));
+                                                       fra::Vec3(0.0f));
                 }
             });
     }

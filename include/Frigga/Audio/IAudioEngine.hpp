@@ -4,8 +4,7 @@
 
 #include "Frigga/Audio/AudioTypes.hpp"
 
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 #include <filesystem>
 #include <optional>
@@ -57,12 +56,12 @@ namespace FRIGGA_NAMESPACE
                                             float maxDistance) = 0;
         virtual bool SetEventParameter(AudioEventInstance instance, std::string_view name,
                                        float value) = 0;
-        virtual void SetEvent3DAttributes(AudioEventInstance instance, const glm::vec3 &position,
-                                          const glm::vec3 &velocity) = 0;
+        virtual void SetEvent3DAttributes(AudioEventInstance instance, const fra::Vec3 &position,
+                                          const fra::Vec3 &velocity) = 0;
         [[nodiscard]] virtual bool IsEventPlaying(AudioEventInstance instance) const = 0;
         [[nodiscard]] virtual bool IsEventAtEnd(AudioEventInstance instance) const = 0;
 
-        virtual void SetListenerTransform(const glm::vec3 &position, const glm::quat &rotation) = 0;
+        virtual void SetListenerTransform(const fra::Vec3 &position, const fra::Quat &rotation) = 0;
 
         [[nodiscard]] virtual std::vector<AudioBusInfo> GetMixerBuses() const = 0;
         [[nodiscard]] virtual std::vector<AudioVcaInfo> GetMixerVcas() const = 0;

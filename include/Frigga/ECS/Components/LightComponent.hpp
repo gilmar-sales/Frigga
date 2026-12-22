@@ -13,7 +13,7 @@ namespace FRIGGA_NAMESPACE
     struct FRI_API LightComponent
     {
         fra::LightType type = fra::LightType::Point;
-        glm::vec3 color     = {1.0f, 1.0f, 1.0f};
+        fra::Vec3 color     = {1.0f, 1.0f, 1.0f};
         float radius        = 40.0f;
         float intensity     = 30.0f;
         /// Spot cone half-angles in degrees (converted to cosines for Freya).

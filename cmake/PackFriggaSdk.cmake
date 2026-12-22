@@ -2,7 +2,7 @@
 #
 # SDK layout:
 #   Sdk/include/Frigga       Frigga public API
-#   Sdk/include/{Freya,Freyr,Skirnir,glm,simdjson} dependency headers
+#   Sdk/include/{Freya,Freyr,Skirnir,simdjson} dependency headers
 #   Sdk/cmake/FriggaSdk.cmake shared gameplay-module CMake API
 #   Sdk/Modules              bundled example modules
 
@@ -10,10 +10,9 @@ set(FRIGGA_SDK_DIR "${CMAKE_BINARY_DIR}/Sdk")
 
 set(_FRIGGA_SDK_FREYR "${CMAKE_BINARY_DIR}/_deps/freyr-src")
 set(_FRIGGA_SDK_SKIRNIR "${CMAKE_BINARY_DIR}/_deps/skirnir-src")
-set(_FRIGGA_SDK_GLM "${CMAKE_BINARY_DIR}/_deps/glm-src")
 set(_FRIGGA_SDK_SIMDJSON "${CMAKE_BINARY_DIR}/_deps/simdjson-src")
 set(_FRIGGA_SDK_FREYA "${CMAKE_BINARY_DIR}/_deps/freya-src")
-foreach(_dep IN ITEMS FREYR SKIRNIR GLM SIMDJSON FREYA)
+foreach(_dep IN ITEMS FREYR SKIRNIR SIMDJSON FREYA)
     string(TOLOWER "${_dep}" _dep_name)
     if(DEFINED ${_dep_name}_SOURCE_DIR)
         set(_FRIGGA_SDK_${_dep} "${${_dep_name}_SOURCE_DIR}")
@@ -29,7 +28,6 @@ endif()
 foreach(_required IN ITEMS
         "${_FRIGGA_SDK_FREYR}/include/Freyr"
         "${_FRIGGA_SDK_SKIRNIR}/include/Skirnir"
-        "${_FRIGGA_SDK_GLM}/glm"
         "${_FRIGGA_SDK_SIMDJSON}/include/simdjson.h"
         "${_FRIGGA_SDK_FREYA}/include/Freya/Config.hpp")
     if(NOT EXISTS "${_required}")
@@ -47,8 +45,6 @@ file(COPY "${CMAKE_SOURCE_DIR}/include/Frigga"
 file(COPY "${_FRIGGA_SDK_FREYR}/include/Freyr"
      DESTINATION "${FRIGGA_SDK_DIR}/include")
 file(COPY "${_FRIGGA_SDK_SKIRNIR}/include/Skirnir"
-     DESTINATION "${FRIGGA_SDK_DIR}/include")
-file(COPY "${_FRIGGA_SDK_GLM}/glm"
      DESTINATION "${FRIGGA_SDK_DIR}/include")
 file(COPY "${_FRIGGA_SDK_SIMDJSON}/include/simdjson.h"
           "${_FRIGGA_SDK_SIMDJSON}/include/simdjson"
@@ -136,7 +132,6 @@ file(MAKE_DIRECTORY "${FRIGGA_SDK_DIR}/lib")
 # Best-effort configure-time seed; FriggaSdkLibraries refreshes after build.
 foreach(_library IN ITEMS
         "${CMAKE_BINARY_DIR}/_deps/freya-build/libFreya.a"
-        "${CMAKE_BINARY_DIR}/_deps/glm-build/glm/libglm.a"
         "${CMAKE_BINARY_DIR}/_deps/assimp-build/lib/libassimp.a"
         "${CMAKE_BINARY_DIR}/_deps/assimp-build/contrib/zlib/libzlibstatic.a"
         "${CMAKE_BINARY_DIR}/_deps/meshoptimizer-build/libmeshoptimizer.a"

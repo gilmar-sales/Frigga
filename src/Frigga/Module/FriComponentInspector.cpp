@@ -26,7 +26,7 @@ namespace FRIGGA_NAMESPACE
         ImGui::DragFloat(label, &value, speed, min, max);
     }
 
-    void FriComponentInspector::DragFloat3(const char *label, glm::vec3 &value, float speed)
+    void FriComponentInspector::DragFloat3(const char *label, fra::Vec3 &value, float speed)
     {
         ImGui::DragFloat3(label, &value[0], speed);
     }

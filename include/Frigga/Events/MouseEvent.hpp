@@ -22,7 +22,7 @@ namespace FRIGGA_NAMESPACE
             return m_mouseY;
         }
 
-        inline glm::vec2 getMousePos() const
+        inline fra::Vec2 getMousePos() const
         {
             return {m_mouseX, m_mouseY};
         }

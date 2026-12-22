@@ -63,15 +63,15 @@ namespace FRIGGA_NAMESPACE
                 return info;
             }
 
-            glm::vec3 position {};
-            glm::quat rotation {1.0f, 0.0f, 0.0f, 0.0f};
+            fra::Vec3 position {};
+            fra::Quat rotation {0.0f, 0.0f, 0.0f, 1.0f};
             world->GetTransform(rb.body, position, rotation);
             info.position = position;
 
             const float halfHeight = CharacterHalfHeight(rb);
             const float radius     = CharacterProbeRadius(rb);
             const float skin       = 0.08f;
-            const glm::vec3 origin = position + glm::vec3 {0.0f, 0.05f, 0.0f};
+            const fra::Vec3 origin = position + fra::Vec3 {0.0f, 0.05f, 0.0f};
             const float maxDist    = halfHeight + skin + 0.05f;
 
             QueryFilter filter {};
@@ -98,7 +98,7 @@ namespace FRIGGA_NAMESPACE
                 info.velocity = world->GetLinearVelocity(hit.body);
             }
             const float maxSlopeRad =
-                glm::radians(std::clamp(maxSlopeDegrees, 1.0f, 89.0f));
+                fra::Radians(std::clamp(maxSlopeDegrees, 1.0f, 89.0f));
             const float minY = std::cos(maxSlopeRad);
             if(hit.normal.y >= minY)
             {
@@ -121,8 +121,8 @@ namespace FRIGGA_NAMESPACE
 
     Physics::~Physics() = default;
 
-    void Physics::SetKinematicPose(fr::Entity entity, const glm::vec3 &position,
-                                   const glm::quat &rotation)
+    void Physics::SetKinematicPose(fr::Entity entity, const fra::Vec3 &position,
+                                   const fra::Quat &rotation)
     {
         if(!mRegistry || !mWorld)
         {
@@ -138,7 +138,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void Physics::SetLinearVelocity(fr::Entity entity, const glm::vec3 &velocity)
+    void Physics::SetLinearVelocity(fr::Entity entity, const fra::Vec3 &velocity)
     {
         if(!mWorld)
         {
@@ -151,7 +151,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    glm::vec3 Physics::GetLinearVelocity(fr::Entity entity) const
+    fra::Vec3 Physics::GetLinearVelocity(fr::Entity entity) const
     {
         if(!mWorld)
         {
@@ -165,7 +165,7 @@ namespace FRIGGA_NAMESPACE
         return mWorld->GetLinearVelocity(handle);
     }
 
-    void Physics::SetAngularVelocity(fr::Entity entity, const glm::vec3 &velocity)
+    void Physics::SetAngularVelocity(fr::Entity entity, const fra::Vec3 &velocity)
     {
         if(!mWorld)
         {
@@ -178,7 +178,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    glm::vec3 Physics::GetAngularVelocity(fr::Entity entity) const
+    fra::Vec3 Physics::GetAngularVelocity(fr::Entity entity) const
     {
         if(!mWorld)
         {
@@ -192,7 +192,7 @@ namespace FRIGGA_NAMESPACE
         return mWorld->GetAngularVelocity(handle);
     }
 
-    void Physics::AddImpulse(fr::Entity entity, const glm::vec3 &impulse)
+    void Physics::AddImpulse(fr::Entity entity, const fra::Vec3 &impulse)
     {
         if(!mWorld)
         {
@@ -205,7 +205,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void Physics::AddForce(fr::Entity entity, const glm::vec3 &force)
+    void Physics::AddForce(fr::Entity entity, const fra::Vec3 &force)
     {
         if(!mWorld)
         {
@@ -218,7 +218,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void Physics::AddTorque(fr::Entity entity, const glm::vec3 &torque)
+    void Physics::AddTorque(fr::Entity entity, const fra::Vec3 &torque)
     {
         if(!mWorld)
         {
@@ -231,7 +231,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void Physics::AddAngularImpulse(fr::Entity entity, const glm::vec3 &impulse)
+    void Physics::AddAngularImpulse(fr::Entity entity, const fra::Vec3 &impulse)
     {
         if(!mWorld)
         {
@@ -244,19 +244,19 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void Physics::MoveCharacter(fr::Entity entity, const glm::vec3 &desiredWorldVelocity)
+    void Physics::MoveCharacter(fr::Entity entity, const fra::Vec3 &desiredWorldVelocity)
     {
         SetLinearVelocity(entity, desiredWorldVelocity);
     }
 
-    void Physics::TeleportCharacter(fr::Entity entity, const glm::vec3 &worldPosition)
+    void Physics::TeleportCharacter(fr::Entity entity, const fra::Vec3 &worldPosition)
     {
         if(!mRegistry || !mWorld)
         {
             return;
         }
 
-        glm::quat rotation {1.0f, 0.0f, 0.0f, 0.0f};
+        fra::Quat rotation {0.0f, 0.0f, 0.0f, 1.0f};
         if(mRegistry->HasComponent<TransformComponent>(entity))
         {
             rotation = TransformUtil::GetWorldPose(*mRegistry, entity).rotation;
@@ -272,7 +272,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void Physics::SetCharacterFacing(fr::Entity entity, const glm::quat &worldRotation)
+    void Physics::SetCharacterFacing(fr::Entity entity, const fra::Quat &worldRotation)
     {
         if(!mRegistry || !mWorld)
         {
@@ -280,10 +280,10 @@ namespace FRIGGA_NAMESPACE
         }
 
         const auto handle = BodyHandle(mRegistry, entity);
-        glm::vec3  position {};
+        fra::Vec3  position {};
         if(handle.IsValid())
         {
-            glm::quat ignored {1.0f, 0.0f, 0.0f, 0.0f};
+            fra::Quat ignored {0.0f, 0.0f, 0.0f, 1.0f};
             mWorld->GetTransform(handle, position, ignored);
         }
 
@@ -308,7 +308,7 @@ namespace FRIGGA_NAMESPACE
         return GetCharacterGroundInfo(entity).grounded;
     }
 
-    glm::vec3 Physics::GetCharacterVelocity(fr::Entity entity) const
+    fra::Vec3 Physics::GetCharacterVelocity(fr::Entity entity) const
     {
         return GetLinearVelocity(entity);
     }
@@ -328,7 +328,7 @@ namespace FRIGGA_NAMESPACE
     }
 
     bool Physics::SetCharacterShape(fr::Entity entity, float radius, float height,
-                                    const glm::vec3 &centerOffset)
+                                    const fra::Vec3 &centerOffset)
     {
         if(!mRegistry)
         {
@@ -415,9 +415,9 @@ namespace FRIGGA_NAMESPACE
     }
 
     PhysicsJointHandle Physics::CreateJoint(fr::Entity entityA, fr::Entity entityB,
-                                            PhysicsJointType type, const glm::vec3 &localAnchorA,
-                                            const glm::vec3 &localAnchorB,
-                                            const glm::vec3 &hingeAxisLocalA)
+                                            PhysicsJointType type, const fra::Vec3 &localAnchorA,
+                                            const fra::Vec3 &localAnchorB,
+                                            const fra::Vec3 &hingeAxisLocalA)
     {
         if(!mWorld)
         {
@@ -447,7 +447,7 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    RaycastHit Physics::Raycast(const glm::vec3 &origin, const glm::vec3 &direction,
+    RaycastHit Physics::Raycast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                 float maxDistance, const QueryFilter &filter) const
     {
         if(!mWorld)
@@ -457,7 +457,7 @@ namespace FRIGGA_NAMESPACE
         return mWorld->Raycast(origin, direction, maxDistance, filter);
     }
 
-    RaycastHit Physics::SphereCast(const glm::vec3 &origin, const glm::vec3 &direction,
+    RaycastHit Physics::SphereCast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                    float radius, float maxDistance,
                                    const QueryFilter &filter) const
     {
@@ -468,7 +468,7 @@ namespace FRIGGA_NAMESPACE
         return mWorld->SphereCast(origin, direction, radius, maxDistance, filter);
     }
 
-    RaycastHit Physics::CapsuleCast(const glm::vec3 &origin, const glm::vec3 &direction,
+    RaycastHit Physics::CapsuleCast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                     float radius, float height, float maxDistance,
                                     const QueryFilter &filter) const
     {
@@ -479,7 +479,7 @@ namespace FRIGGA_NAMESPACE
         return mWorld->CapsuleCast(origin, direction, radius, height, maxDistance, filter);
     }
 
-    std::vector<OverlapHit> Physics::OverlapSphere(const glm::vec3 &center, float radius,
+    std::vector<OverlapHit> Physics::OverlapSphere(const fra::Vec3 &center, float radius,
                                                    const QueryFilter &filter) const
     {
         if(!mWorld)
@@ -489,9 +489,9 @@ namespace FRIGGA_NAMESPACE
         return mWorld->OverlapSphere(center, radius, filter);
     }
 
-    std::vector<OverlapHit> Physics::OverlapBox(const glm::vec3 &center,
-                                                const glm::vec3 &halfExtents,
-                                                const glm::quat &rotation,
+    std::vector<OverlapHit> Physics::OverlapBox(const fra::Vec3 &center,
+                                                const fra::Vec3 &halfExtents,
+                                                const fra::Quat &rotation,
                                                 const QueryFilter &filter) const
     {
         if(!mWorld)
@@ -536,7 +536,7 @@ namespace FRIGGA_NAMESPACE
         return ComputePresentationAlpha(mRegistry->GetPipelineAccumulator(*simulationId), step);
     }
 
-    bool Physics::GetPresentedPosition(fr::Entity entity, glm::vec3 &position) const
+    bool Physics::GetPresentedPosition(fr::Entity entity, fra::Vec3 &position) const
     {
         if(!mRegistry || !mWorld)
         {
@@ -554,7 +554,7 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
 
-        glm::quat rotation {1.0f, 0.0f, 0.0f, 0.0f};
+        fra::Quat rotation {0.0f, 0.0f, 0.0f, 1.0f};
         return mWorld->GetInterpolatedBodyPose(handle, GetInterpolationAlpha(), position, rotation);
     }
 

@@ -10,7 +10,7 @@ namespace FRIGGA_NAMESPACE
             float     edgeNormalScale = 2.0f;
             float     strength        = 1.0f;
             float     reverseZ        = 0.0f;
-            glm::vec4 edgeColor {0.02f, 0.02f, 0.04f, 1.0f};
+            fra::Vec4 edgeColor {0.02f, 0.02f, 0.04f, 1.0f};
             float     edgeWidth = 1.0f;
             float     _pad0     = 0.0f;
             float     _pad1     = 0.0f;
@@ -23,8 +23,8 @@ namespace FRIGGA_NAMESPACE
             float     saturation = 1.15f;
             float     exposure   = 0.0f;
             float     vignette   = 0.35f;
-            glm::vec4 lift {0.0f};
-            glm::vec4 gain {1.0f, 1.0f, 1.0f, 1.0f};
+            fra::Vec4 lift {0.0f};
+            fra::Vec4 gain {1.0f, 1.0f, 1.0f, 1.0f};
         };
 
         struct UnderwaterPush
@@ -33,7 +33,7 @@ namespace FRIGGA_NAMESPACE
             float     strength     = 1.0f;
             float     tintStrength = 0.55f;
             float     fogDensity   = 1.8f;
-            glm::vec4 tintColor {0.15f, 0.45f, 0.55f, 1.0f};
+            fra::Vec4 tintColor {0.15f, 0.45f, 0.55f, 1.0f};
             float     reverseZ = 0.0f;
             float     maxDepth = 0.85f;
             float     _pad0    = 0.0f;
@@ -54,7 +54,7 @@ namespace FRIGGA_NAMESPACE
             float     radius    = 8.0f;
             float     fill      = 0.25f;
             float     reverseZ  = 0.0f;
-            glm::vec4 color {1.0f, 0.85f, 0.25f, 1.0f};
+            fra::Vec4 color {1.0f, 0.85f, 0.25f, 1.0f};
         };
 
         struct MuGlowPush
@@ -75,7 +75,7 @@ namespace FRIGGA_NAMESPACE
             float     edgeDepthScale  = 80.0f;
             float     edgeNormalScale = 2.0f;
             float     strength        = 1.0f;
-            glm::vec4 edgeColor {0.02f, 0.02f, 0.04f, 1.0f};
+            fra::Vec4 edgeColor {0.02f, 0.02f, 0.04f, 1.0f};
             float     reverseZ   = 0.0f;
             float     shadowLift = 0.22f;
             float     edgeWidth  = 1.0f;

@@ -115,18 +115,18 @@ TEST(FriModule, ComponentGizmosUseLiveRadiusAndWorldCenter)
         mutable int count   = 0;
         mutable int markers = 0;
 
-        void Marker(glm::vec4) const override
+        void Marker(fra::Vec4) const override
         {
             ++markers;
         }
-        mutable glm::vec3 last{};
+        mutable fra::Vec3 last{};
 
-        void Line(glm::vec3 a, glm::vec3 b, glm::vec4 color) const override
+        void Line(fra::Vec3 a, fra::Vec3 b, fra::Vec4 color) const override
         {
             if(count > 0) EXPECT_EQ(a, last);
             EXPECT_FLOAT_EQ(a.y, position.y);
-            EXPECT_NEAR(glm::distance(a, position), 8.0f, 1e-5f);
-            EXPECT_EQ(color, glm::vec4(1));
+            EXPECT_NEAR(fra::Distance(a, position), 8.0f, 1e-5f);
+            EXPECT_EQ(color, fra::Vec4(1));
             last = b;
             ++count;
         }
@@ -150,9 +150,9 @@ TEST(FriModule, ComponentGizmosUseLiveRadiusAndWorldCenter)
     fg::FriModuleBuilder builder(module, host);
     builder.Component<ProbeComponent>("Spawn", "Spawn", nullptr,
                                       [](const ProbeComponent &spawn, const fg::FriGizmos &g) {
-                                          g.Marker(glm::vec4(1));
+                                          g.Marker(fra::Vec4(1));
                                           if(g.selected)
-                                              g.CircleXZ(g.position, spawn.value, glm::vec4(1));
+                                              g.CircleXZ(g.position, spawn.value, fra::Vec4(1));
                                       });
     registry->CreateEntity(ProbeComponent{8.0f});
     registry->ExecuteTasks();
@@ -170,7 +170,7 @@ TEST(FriModule, ComponentGizmosUseLiveRadiusAndWorldCenter)
     }
     EXPECT_EQ(capture.markers, 2);
     EXPECT_EQ(capture.count, 64);
-    EXPECT_EQ(capture.last, glm::vec3(10, 3, 4));
+    EXPECT_EQ(capture.last, fra::Vec3(10, 3, 4));
     catalog.DetachAll(*registry);
     EXPECT_TRUE(catalog.GetTypesRef().empty());
 }

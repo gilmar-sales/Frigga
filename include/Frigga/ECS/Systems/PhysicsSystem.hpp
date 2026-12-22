@@ -20,7 +20,7 @@ namespace FRIGGA_NAMESPACE
     /// Writes a simulated world pose into the local transform (keeps world scale). Only reads
     /// other entities, so it is safe from EachAsync; call MarkDynamicBodiesDirty afterwards.
     FRI_API void WriteBodyPose(fr::Registry &registry, fr::Entity entity, TransformComponent &transform,
-                       const glm::vec3 &position, const glm::quat &rotation);
+                       const fra::Vec3 &position, const fra::Quat &rotation);
     /// Marks every dynamic body written back by physics as hierarchy-dirty (single thread).
     FRI_API void MarkDynamicBodiesDirty(fr::Registry &registry);
 
@@ -41,8 +41,8 @@ namespace FRIGGA_NAMESPACE
         {
             fr::EntityHandle entity;
             PhysicsBodyHandle body;
-            glm::vec3 position{};
-            glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+            fra::Vec3 position{};
+            fra::Quat rotation{0.0f, 0.0f, 0.0f, 1.0f};
             std::uint16_t depth = 0;
         };
 

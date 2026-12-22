@@ -3,7 +3,7 @@
 #include <Freya/Config.hpp>
 #include <Freya/Asset/SkinnedModel.hpp>
 #include <assimp/scene.h>
-#include <glm/gtc/type_ptr.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace fg::detail
 {
@@ -15,7 +15,7 @@ namespace fg::detail
             auto &out        = nodes.emplace_back();
             out.name         = node.mName.C_Str();
             out.parent       = parent;
-            out.restLocal    = glm::transpose(glm::make_mat4(&node.mTransformation.a1));
+            out.restLocal    = fra::Transpose(fra::MakeMat4(&node.mTransformation.a1));
             for(unsigned i = 0; i < node.mNumMeshes; ++i)
                 out.submeshes.push_back(base + node.mMeshes[i]);
             for(unsigned i = 0; i < node.mNumChildren; ++i) self(self, *node.mChildren[i], index);

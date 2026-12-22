@@ -41,7 +41,7 @@ class GameplayLayer: public fg::Layer
     void drawDebugOverlays(const ImVec2 &imageMin, const ImVec2 &imageSize);
     void syncMouseCapture();
     void syncFreyaUiPointer();
-    bool computeActiveCamera(glm::mat4 &viewOut, glm::mat4 &projectionOut);
+    bool computeActiveCamera(fra::Mat4 &viewOut, fra::Mat4 &projectionOut);
 
     skr::Arc<fra::Renderer> mRenderer;
     skr::Arc<fr::Registry> mRegistry;

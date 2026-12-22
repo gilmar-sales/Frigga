@@ -76,7 +76,7 @@ void MaterialPicker::ensurePreviewSetup()
     }
 
     mPreview = std::make_unique<fra::UiModelPreview>(
-        mServices, *mTexturePool, glm::uvec2 {kThumbPx, kThumbPx});
+        mServices, *mTexturePool, fra::UVec2 {kThumbPx, kThumbPx});
     mRenderer->AddModelPreview(mPreview.get());
 
     // One sphere, re-assigned a material per thumbnail.
@@ -88,16 +88,16 @@ void MaterialPicker::ensurePreviewSetup()
 
     // The preview starts with no lights: add a key and a soft fill.
     auto &lights = mPreview->Lights();
-    lights.AddLight(fra::MakeDirectionalLight(glm::normalize(glm::vec3(-0.45f, -0.55f, -0.7f)),
-                                              glm::vec3(1.0f), 2.2f));
-    lights.AddLight(fra::MakeDirectionalLight(glm::normalize(glm::vec3(0.6f, 0.2f, 0.5f)),
-                                              glm::vec3(0.6f, 0.7f, 1.0f), 0.35f));
+    lights.AddLight(fra::MakeDirectionalLight(fra::Normalize(fra::Vec3(-0.45f, -0.55f, -0.7f)),
+                                              fra::Vec3(1.0f), 2.2f));
+    lights.AddLight(fra::MakeDirectionalLight(fra::Normalize(fra::Vec3(0.6f, 0.2f, 0.5f)),
+                                              fra::Vec3(0.6f, 0.7f, 1.0f), 0.35f));
 
     // Static framing: no mouse orbit, no auto-rotate.
     auto orbit          = mPreview->Orbit();
     orbit.enabled       = false;
     orbit.autoRotate    = false;
-    orbit.target        = glm::vec3(0.0f);
+    orbit.target        = fra::Vec3(0.0f);
     orbit.distance      = 2.4f;
     orbit.yawDeg        = 0.0f;
     orbit.pitchDeg      = -10.0f;
@@ -140,7 +140,7 @@ void MaterialPicker::updateThumbnails(const std::vector<std::uint32_t> &material
         }
 
         Thumbnail thumb {};
-        thumb.snapshot = mPreview->CaptureSnapshot(*mTexturePool, glm::uvec2 {kThumbPx, kThumbPx});
+        thumb.snapshot = mPreview->CaptureSnapshot(*mTexturePool, fra::UVec2 {kThumbPx, kThumbPx});
         // Only bind a snapshot the pool can still vouch for, with both a view and a sampler.
         // ImGui_ImplVulkan_AddTexture dereferences the sampler, so a null one crashes the editor;
         // such a thumbnail stays a placeholder instead.

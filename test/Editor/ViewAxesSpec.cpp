@@ -3,12 +3,12 @@
 
 TEST(ViewAxes, AllSixViewsFacePivotAndExposeOppositeView)
 {
-    for(const auto &axis: EditorViewport::ViewAxes(glm::quat(1, 0, 0, 0)))
+    for(const auto &axis: EditorViewport::ViewAxes(fra::Quat(0, 0, 0, 1)))
     {
-        glm::vec3 direction(0);
+        fra::Vec3 direction(0);
         direction[axis.index] = static_cast<float>(axis.sign);
         const auto rotation   = EditorViewport::AxisRotation(direction);
-        EXPECT_LT(glm::length(rotation * glm::vec3(0, 0, -1) + direction), 1e-5f);
+        EXPECT_LT(fra::Length(rotation * fra::Vec3(0, 0, -1) + direction), 1e-5f);
         const auto axes = EditorViewport::ViewAxes(rotation);
         EXPECT_EQ(axes.back().index, axis.index);
         EXPECT_EQ(axes.back().sign, axis.sign);

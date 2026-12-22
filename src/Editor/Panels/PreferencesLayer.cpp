@@ -414,7 +414,7 @@ void PreferencesLayer::drawLightingTab()
 
         if(ambientChanged)
         {
-            const glm::vec3 color(ambientColor[0], ambientColor[1], ambientColor[2]);
+            const fra::Vec3 color(ambientColor[0], ambientColor[1], ambientColor[2]);
             mRenderer->SetAmbient(color, ambientIntensity);
             mFreyaOptions->ambientColor     = color;
             mFreyaOptions->ambientIntensity = ambientIntensity;

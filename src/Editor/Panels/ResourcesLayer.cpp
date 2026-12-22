@@ -1187,9 +1187,9 @@ void ResourcesLayer::spawnModel(const std::filesystem::path &relativePath)
 
     const bool skinned =
         model->skinned && !model->clips.empty() && model->skeleton.JointCount() > 0;
-    const glm::vec3 rootScale = model->label.find("Fox") != std::string::npos
-                                    ? glm::vec3(0.02f)
-                                    : glm::vec3(1.0f);
+    const fra::Vec3 rootScale = model->label.find("Fox") != std::string::npos
+                                    ? fra::Vec3(0.02f)
+                                    : fra::Vec3(1.0f);
 
     const auto root = mRegistry->CreateEntity(fg::NameComponent{.name = model->label},
                                               fg::TransformComponent{.scale = rootScale});
@@ -1200,7 +1200,7 @@ void ResourcesLayer::spawnModel(const std::filesystem::path &relativePath)
                                                              .previewInEdit = true});
     }
 
-    const auto localTransform = [](const glm::mat4 &matrix) {
+    const auto localTransform = [](const fra::Mat4 &matrix) {
         const auto pose = fg::TransformUtil::Decompose(matrix);
         return fg::TransformComponent{
             .position = pose.position, .scale = pose.scale, .rotation = pose.rotation};
@@ -1213,7 +1213,7 @@ void ResourcesLayer::spawnModel(const std::filesystem::path &relativePath)
     };
 
     std::vector<fr::Entity> entities;
-    std::vector<glm::mat4> rest;
+    std::vector<fra::Mat4> rest;
     for(const auto &node: model->nodes)
     {
         const auto parent = node.parent < 0 ? root : entities[node.parent];
@@ -1234,8 +1234,8 @@ void ResourcesLayer::spawnModel(const std::filesystem::path &relativePath)
             }
 
             // The skin palette already produces model-space positions.
-            const auto transform = deformed && glm::determinant(rest.back()) != 0.0f
-                                       ? localTransform(glm::inverse(rest.back()))
+            const auto transform = deformed && fra::Determinant(fra::ToMat3(rest.back())) != 0.0f
+                                       ? localTransform(fra::Inverse(rest.back()))
                                        : fg::TransformComponent{};
             const auto child     = mRegistry->CreateEntity(
                 fg::NameComponent{.name = std::format("{} ({})", name, index)}, transform);

@@ -60,14 +60,14 @@ namespace
             .SetFullscreen(graphics.fullscreen)
             .SetVSync(graphics.vSync)
             .SetFrameCount(graphics.frameCount)
-            .SetClearColor(glm::vec4{
+            .SetClearColor(fra::Vec4{
                 static_cast<float>(graphics.clearColorR), static_cast<float>(graphics.clearColorG),
                 static_cast<float>(graphics.clearColorB), static_cast<float>(graphics.clearColorA)})
             .SetDrawDistance(static_cast<float>(graphics.drawDistance))
             .SetMaxLights(graphics.maxLights)
             .SetIblIntensity(static_cast<float>(graphics.iblIntensity))
             .SetExposure(static_cast<float>(graphics.exposure))
-            .SetAmbient(glm::vec3(static_cast<float>(graphics.ambientColorR),
+            .SetAmbient(fra::Vec3(static_cast<float>(graphics.ambientColorR),
                                   static_cast<float>(graphics.ambientColorG),
                                   static_cast<float>(graphics.ambientColorB)),
                         static_cast<float>(graphics.ambientIntensity))

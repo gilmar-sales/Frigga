@@ -59,7 +59,7 @@ typedef struct FriModuleApi
  * changes; the Editor refuses to load a module whose revision differs, instead of running
  * code built against other offsets.
  */
-#define FRIGGA_MODULE_ABI_VERSION 7u
+#define FRIGGA_MODULE_ABI_VERSION 8u
 
 /** Exported entry point resolved via dlsym / GetProcAddress. */
 FRI_MODULE_API const FriModuleApi *fri_module_api(void);

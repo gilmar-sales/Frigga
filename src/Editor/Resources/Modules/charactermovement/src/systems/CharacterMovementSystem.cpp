@@ -8,26 +8,25 @@
 #include <Frigga/ECS/TransformUtil.hpp>
 
 #include <cmath>
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace
 {
-    constexpr glm::vec3 WorldUp{0.0f, 1.0f, 0.0f};
-    constexpr glm::vec3 WorldForward{0.0f, 0.0f, -1.0f};
+    constexpr fra::Vec3 WorldUp{0.0f, 1.0f, 0.0f};
+    constexpr fra::Vec3 WorldForward{0.0f, 0.0f, -1.0f};
 
-    glm::vec3 CalculatePlanarMovement(float horizontal, float vertical, float speed,
-                                      const glm::quat &cameraRotation, bool hasCamera)
+    fra::Vec3 CalculatePlanarMovement(float horizontal, float vertical, float speed,
+                                      const fra::Quat &cameraRotation, bool hasCamera)
     {
-        glm::vec3 direction;
+        fra::Vec3 direction;
         if(hasCamera)
         {
-            const glm::vec3 forward = cameraRotation * WorldForward;
-            glm::vec3 flatForward{forward.x, 0.0f, forward.z};
-            if(glm::dot(flatForward, flatForward) >= 1e-8f)
+            const fra::Vec3 forward = cameraRotation * WorldForward;
+            fra::Vec3 flatForward{forward.x, 0.0f, forward.z};
+            if(fra::Dot(flatForward, flatForward) >= 1e-8f)
             {
-                flatForward           = glm::normalize(flatForward);
-                const glm::vec3 right = glm::normalize(glm::cross(flatForward, WorldUp));
+                flatForward           = fra::Normalize(flatForward);
+                const fra::Vec3 right = fra::Normalize(fra::Cross(flatForward, WorldUp));
                 direction             = right * horizontal + flatForward * vertical;
             }
             else
@@ -40,10 +39,10 @@ namespace
             direction = {horizontal, 0.0f, -vertical};
         }
 
-        const float lengthSquared = glm::dot(direction, direction);
+        const float lengthSquared = fra::Dot(direction, direction);
         if(lengthSquared > 1.0f)
         {
-            direction *= glm::inversesqrt(lengthSquared);
+            direction *= 1.0f / std::sqrt(lengthSquared);
         }
         return direction * speed;
     }
@@ -66,7 +65,7 @@ void CharacterMovementSystem::Update(float)
     const float horizontal = mInput->GetAxis("Horizontal");
     const float vertical   = mInput->GetAxis("Vertical");
     const bool jump        = mInput->WasPressed("Jump");
-    glm::quat cameraRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    fra::Quat cameraRotation{0.0f, 0.0f, 0.0f, 1.0f};
     bool hasCamera = false;
     mRegistry->CreateMutation()->Each(
         [&](fr::Entity entity, fg::NameComponent &name, fg::TransformComponent &) {
@@ -90,7 +89,7 @@ void CharacterMovementSystem::Update(float)
             return;
         }
 
-        glm::vec3 desired = CalculatePlanarMovement(horizontal, vertical, controller.movementSpeed,
+        fra::Vec3 desired = CalculatePlanarMovement(horizontal, vertical, controller.movementSpeed,
                                                     cameraRotation, hasCamera);
         const bool grounded = mPhysics->IsCharacterGrounded(entity);
         if(grounded)
@@ -106,14 +105,14 @@ void CharacterMovementSystem::Update(float)
             desired.y = controller.jumpSpeed;
         }
 
-        const glm::vec3 planar{desired.x, 0.0f, desired.z};
-        if(glm::dot(planar, planar) > 1e-6f)
+        const fra::Vec3 planar{desired.x, 0.0f, desired.z};
+        if(fra::Dot(planar, planar) > 1e-6f)
         {
-            const glm::vec3 dir    = glm::normalize(planar);
-            const glm::quat facing = glm::quatLookAt(dir, glm::vec3{0.0f, 1.0f, 0.0f});
+            const fra::Vec3 dir    = fra::Normalize(planar);
+            const fra::Quat facing = fra::LookRotation(dir, fra::Vec3{0.0f, 1.0f, 0.0f});
             // Only turn when the heading actually changes; the ECS pose is the last facing we set.
-            const glm::quat current = fg::TransformUtil::GetWorldPose(*mRegistry, entity).rotation;
-            if(std::abs(glm::dot(current, facing)) < 1.0f - 1e-6f)
+            const fra::Quat current = fg::TransformUtil::GetWorldPose(*mRegistry, entity).rotation;
+            if(std::abs(fra::Dot(current, facing)) < 1.0f - 1e-6f)
             {
                 mPhysics->SetCharacterFacing(entity, facing);
             }

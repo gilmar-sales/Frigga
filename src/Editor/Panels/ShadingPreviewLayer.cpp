@@ -131,23 +131,23 @@ void ShadingPreviewLayer::syncPreviewMaterial()
 
 void ShadingPreviewLayer::syncCamera()
 {
-    const float yaw   = glm::radians(mYawDegrees);
-    const float pitch = glm::radians(mPitchDegrees);
-    const glm::vec3 offset {std::cos(pitch) * std::sin(yaw), std::sin(pitch),
+    const float yaw   = fra::Radians(mYawDegrees);
+    const float pitch = fra::Radians(mPitchDegrees);
+    const fra::Vec3 offset {std::cos(pitch) * std::sin(yaw), std::sin(pitch),
                             std::cos(pitch) * std::cos(yaw)};
 
     auto &camera              = mScene->GetPreviewCamera();
     camera.transform.position = mPivot + offset * mDistance;
-    const glm::vec3 toTarget  = glm::normalize(mPivot - camera.transform.position);
-    const glm::vec3 worldUp {0.0f, 1.0f, 0.0f};
-    glm::vec3 right           = glm::cross(toTarget, worldUp);
-    if(glm::dot(right, right) < 1.0e-8f)
+    const fra::Vec3 toTarget  = fra::Normalize(mPivot - camera.transform.position);
+    const fra::Vec3 worldUp {0.0f, 1.0f, 0.0f};
+    fra::Vec3 right           = fra::Cross(toTarget, worldUp);
+    if(fra::Dot(right, right) < 1.0e-8f)
     {
-        right = glm::vec3(1.0f, 0.0f, 0.0f);
+        right = fra::Vec3(1.0f, 0.0f, 0.0f);
     }
-    right                     = glm::normalize(right);
-    const glm::vec3 up        = glm::normalize(glm::cross(right, toTarget));
-    camera.transform.rotation = glm::quatLookAt(toTarget, up);
+    right                     = fra::Normalize(right);
+    const fra::Vec3 up        = fra::Normalize(fra::Cross(right, toTarget));
+    camera.transform.rotation = fra::LookRotation(toTarget, up);
     camera.fovDegrees         = mFovDegrees;
     camera.nearPlane          = std::max(mMinDistance * 0.01f, 0.01f);
     camera.farPlane           = std::max(mMaxDistance * 4.0f, camera.nearPlane + 10.0f);

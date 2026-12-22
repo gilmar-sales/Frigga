@@ -7,7 +7,7 @@
 
 namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 {
-    bool ReadVec3(const std::vector<float> &values, glm::vec3 &out)
+    bool ReadVec3(const std::vector<float> &values, fra::Vec3 &out)
     {
         if(values.size() == 3)
         {
@@ -24,24 +24,25 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         return false;
     }
 
-    bool ReadQuat(const std::vector<float> &values, glm::quat &out)
+    bool ReadQuat(const std::vector<float> &values, fra::Quat &out)
     {
         if(values.size() == 4)
         {
-            out = glm::quat(values[0], values[1], values[2], values[3]); // wxyz
+            // Files store wxyz; fra::Quat takes xyzw.
+            out = fra::Quat(values[1], values[2], values[3], values[0]);
             return true;
         }
         if(values.size() >= 8 && values.size() % 4 == 0)
         {
             const auto base = values.size() - 4;
-            out = glm::quat(values[base], values[base + 1], values[base + 2],
-                            values[base + 3]);
+            out = fra::Quat(values[base + 1], values[base + 2], values[base + 3],
+                            values[base]);
             return true;
         }
         return false;
     }
 
-    bool ReadVec4(const std::vector<float> &values, glm::vec4 &out)
+    bool ReadVec4(const std::vector<float> &values, fra::Vec4 &out)
     {
         if(values.size() == 4)
         {
@@ -57,7 +58,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         return false;
     }
 
-    bool ReadVec2(const std::vector<float> &values, glm::vec2 &out)
+    bool ReadVec2(const std::vector<float> &values, fra::Vec2 &out)
     {
         if(values.size() == 2)
         {

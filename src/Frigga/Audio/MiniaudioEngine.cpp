@@ -14,14 +14,14 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        glm::vec3 ForwardFromQuat(const glm::quat &rotation)
+        fra::Vec3 ForwardFromQuat(const fra::Quat &rotation)
         {
-            return rotation * glm::vec3(0.0f, 0.0f, -1.0f);
+            return rotation * fra::Vec3(0.0f, 0.0f, -1.0f);
         }
 
-        glm::vec3 UpFromQuat(const glm::quat &rotation)
+        fra::Vec3 UpFromQuat(const fra::Quat &rotation)
         {
-            return rotation * glm::vec3(0.0f, 1.0f, 0.0f);
+            return rotation * fra::Vec3(0.0f, 1.0f, 0.0f);
         }
 
         [[nodiscard]] std::filesystem::path NormalizeBankKey(const std::filesystem::path &path)
@@ -543,8 +543,8 @@ namespace FRIGGA_NAMESPACE
     }
 
     void MiniaudioEngine::SetEvent3DAttributes(AudioEventInstance instance,
-                                               const glm::vec3 &position,
-                                               const glm::vec3 & /*velocity*/)
+                                               const fra::Vec3 &position,
+                                               const fra::Vec3 & /*velocity*/)
     {
         auto *entry = TryGetInstance(instance);
         if(entry == nullptr || !entry->soundReady || !entry->sound)
@@ -588,8 +588,8 @@ namespace FRIGGA_NAMESPACE
         return cursor + 1 >= length;
     }
 
-    void MiniaudioEngine::SetListenerTransform(const glm::vec3 &position,
-                                               const glm::quat &rotation)
+    void MiniaudioEngine::SetListenerTransform(const fra::Vec3 &position,
+                                               const fra::Quat &rotation)
     {
         if(!mInitialized || mEngine == nullptr)
         {
@@ -597,8 +597,8 @@ namespace FRIGGA_NAMESPACE
         }
 
         auto *engine = static_cast<ma_engine *>(mEngine);
-        const glm::vec3 forward = glm::normalize(ForwardFromQuat(rotation));
-        const glm::vec3 up      = glm::normalize(UpFromQuat(rotation));
+        const fra::Vec3 forward = fra::Normalize(ForwardFromQuat(rotation));
+        const fra::Vec3 up      = fra::Normalize(UpFromQuat(rotation));
 
         ma_engine_listener_set_position(engine, 0, position.x, position.y, position.z);
         ma_engine_listener_set_direction(engine, 0, forward.x, forward.y, forward.z);

@@ -55,13 +55,13 @@ namespace FRIGGA_NAMESPACE
                                     float maxDistance) override;
         bool SetEventParameter(AudioEventInstance instance, std::string_view name,
                                float value) override;
-        void SetEvent3DAttributes(AudioEventInstance instance, const glm::vec3 &position,
-                                  const glm::vec3 &velocity) override;
+        void SetEvent3DAttributes(AudioEventInstance instance, const fra::Vec3 &position,
+                                  const fra::Vec3 &velocity) override;
         [[nodiscard]] bool IsEventPlaying(AudioEventInstance instance) const override;
         [[nodiscard]] bool IsEventAtEnd(AudioEventInstance instance) const override;
 
-        void SetListenerTransform(const glm::vec3 &position,
-                                  const glm::quat &rotation) override;
+        void SetListenerTransform(const fra::Vec3 &position,
+                                  const fra::Quat &rotation) override;
 
         [[nodiscard]] std::vector<AudioBusInfo> GetMixerBuses() const override;
         [[nodiscard]] std::vector<AudioVcaInfo> GetMixerVcas() const override;

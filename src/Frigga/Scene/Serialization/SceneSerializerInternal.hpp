@@ -42,13 +42,13 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     [[nodiscard]] std::string MigrateSceneJson(std::string json);
 
     // ---- Math
-    bool ReadVec3(const std::vector<float> &values, glm::vec3 &out);
+    bool ReadVec3(const std::vector<float> &values, fra::Vec3 &out);
 
-    bool ReadQuat(const std::vector<float> &values, glm::quat &out);
+    bool ReadQuat(const std::vector<float> &values, fra::Quat &out);
 
-    bool ReadVec4(const std::vector<float> &values, glm::vec4 &out);
+    bool ReadVec4(const std::vector<float> &values, fra::Vec4 &out);
 
-    bool ReadVec2(const std::vector<float> &values, glm::vec2 &out);
+    bool ReadVec2(const std::vector<float> &values, fra::Vec2 &out);
 
     // ---- Enums
     const char *PropertyKindToString(PropertyKind kind);

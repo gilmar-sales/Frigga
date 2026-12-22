@@ -17,7 +17,7 @@
 #include <Freya/Debug/GpuAnimDebug.hpp>
 #include <Freyr/Concurrency/UnboundedMPMCQueue.hpp>
 #include <Freyr/Freyr.hpp>
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -86,13 +86,13 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] const fra::AnimationClip *resolveClip(const ModelAsset &model,
                                                             const std::string &clipName) const;
 
-        [[nodiscard]] glm::vec3 cameraPosition() const;
+        [[nodiscard]] fra::Vec3 cameraPosition() const;
 
         /// Returns true when a pose/clip tick is due; writes wall-clock advance
         /// amount (LOD interval or frame delta) into @p outAdvanceDt.
         [[nodiscard]] bool consumeAnimationTick(float deltaTime, AnimatorComponent &animator,
-                                                const glm::vec3 &actorPosition,
-                                                const glm::vec3 &cameraPos, bool ticking,
+                                                const fra::Vec3 &actorPosition,
+                                                const fra::Vec3 &cameraPos, bool ticking,
                                                 float &outAdvanceDt);
 
         /// Serial pass before the async evaluation: gives every skinned animator a palette range

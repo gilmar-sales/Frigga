@@ -14,17 +14,17 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        glm::mat4 FlipYProjection(const glm::mat4 &vulkanProjection)
+        fra::Mat4 FlipYProjection(const fra::Mat4 &vulkanProjection)
         {
-            glm::mat4 projection = vulkanProjection;
+            fra::Mat4 projection = vulkanProjection;
             projection[1][1] *= -1.0f;
             return projection;
         }
 
-        bool Project(const glm::vec3 &world, const glm::mat4 &viewProj, const ImVec2 &imageMin,
+        bool Project(const fra::Vec3 &world, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
                      const ImVec2 &imageSize, ImVec2 &out)
         {
-            const glm::vec4 clip = viewProj * glm::vec4(world, 1.0f);
+            const fra::Vec4 clip = viewProj * fra::Vec4(world, 1.0f);
             if(clip.w <= 1e-4f)
             {
                 return false;
@@ -38,8 +38,8 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
-        void DrawSegment(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
-                         const ImVec2 &imageSize, const glm::vec3 &a, const glm::vec3 &b,
+        void DrawSegment(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
+                         const ImVec2 &imageSize, const fra::Vec3 &a, const fra::Vec3 &b,
                          ImU32 color, float thickness)
         {
             ImVec2 sa {};
@@ -52,19 +52,19 @@ namespace FRIGGA_NAMESPACE
             drawList->AddLine(sa, sb, color, thickness);
         }
 
-        std::array<glm::vec3, 4> FrustumCornersLocal(float zDist, float fovYRadians, float aspect)
+        std::array<fra::Vec3, 4> FrustumCornersLocal(float zDist, float fovYRadians, float aspect)
         {
             const float hy = std::tan(fovYRadians * 0.5f) * zDist;
             const float hx = hy * aspect;
             return {
-                glm::vec3 { hx,  hy, -zDist},
-                glm::vec3 {-hx,  hy, -zDist},
-                glm::vec3 {-hx, -hy, -zDist},
-                glm::vec3 { hx, -hy, -zDist},
+                fra::Vec3 { hx,  hy, -zDist},
+                fra::Vec3 {-hx,  hy, -zDist},
+                fra::Vec3 {-hx, -hy, -zDist},
+                fra::Vec3 { hx, -hy, -zDist},
             };
         }
 
-        void DrawFrustum(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
+        void DrawFrustum(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
                          const ImVec2 &imageSize, const TransformComponent &transform,
                          const CameraComponent &camera, float aspect, ImU32 color, float thickness)
         {
@@ -72,15 +72,15 @@ namespace FRIGGA_NAMESPACE
             // Keep the far plane readable in the default scene (far=1000 is huge on screen).
             const float farZ =
                 std::clamp(camera.farPlane, nearZ + 1e-2f, std::max(nearZ + 1.0f, 25.0f));
-            const float fovY = glm::radians(std::clamp(camera.fovDegrees, 1.0f, 179.0f));
+            const float fovY = fra::Radians(std::clamp(camera.fovDegrees, 1.0f, 179.0f));
             const float safeAspect =
                 aspect > 1e-3f ? aspect : (16.0f / 9.0f);
 
             const auto nearLocal = FrustumCornersLocal(nearZ, fovY, safeAspect);
             const auto farLocal  = FrustumCornersLocal(farZ, fovY, safeAspect);
 
-            std::array<glm::vec3, 4> nearW {};
-            std::array<glm::vec3, 4> farW {};
+            std::array<fra::Vec3, 4> nearW {};
+            std::array<fra::Vec3, 4> farW {};
             for(int i = 0; i < 4; ++i)
             {
                 nearW[i] = transform.position + transform.rotation * nearLocal[i];
@@ -98,20 +98,20 @@ namespace FRIGGA_NAMESPACE
                             thickness);
             }
 
-            const glm::vec3 forward =
-                glm::normalize(transform.rotation * glm::vec3 {0.0f, 0.0f, -1.0f});
-            if(glm::dot(forward, forward) > 1e-6f)
+            const fra::Vec3 forward =
+                fra::Normalize(transform.rotation * fra::Vec3 {0.0f, 0.0f, -1.0f});
+            if(fra::Dot(forward, forward) > 1e-6f)
             {
-                const glm::vec3 tip = transform.position + forward * (nearZ * 0.5f);
+                const fra::Vec3 tip = transform.position + forward * (nearZ * 0.5f);
                 DrawSegment(drawList, viewProj, imageMin, imageSize, transform.position, tip, color,
                             thickness + 0.5f);
 
                 // Eye cross at the camera position.
                 const float s = nearZ * 0.35f;
-                const glm::vec3 right =
-                    glm::normalize(transform.rotation * glm::vec3 {1.0f, 0.0f, 0.0f});
-                const glm::vec3 up =
-                    glm::normalize(transform.rotation * glm::vec3 {0.0f, 1.0f, 0.0f});
+                const fra::Vec3 right =
+                    fra::Normalize(transform.rotation * fra::Vec3 {1.0f, 0.0f, 0.0f});
+                const fra::Vec3 up =
+                    fra::Normalize(transform.rotation * fra::Vec3 {0.0f, 1.0f, 0.0f});
                 DrawSegment(drawList, viewProj, imageMin, imageSize,
                             transform.position - right * s, transform.position + right * s, color,
                             thickness);
@@ -122,7 +122,7 @@ namespace FRIGGA_NAMESPACE
     } // namespace
 
     void CameraDebugDraw::Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
-                               const glm::mat4 &view, const glm::mat4 &vulkanProjection,
+                               const fra::Mat4 &view, const fra::Mat4 &vulkanProjection,
                                const ImVec2 &imageMin, const ImVec2 &imageSize,
                                fr::Entity selectedEntity, fr::Entity mainCameraEntity)
     {
@@ -131,7 +131,7 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        const glm::mat4 viewProj = FlipYProjection(vulkanProjection) * view;
+        const fra::Mat4 viewProj = FlipYProjection(vulkanProjection) * view;
         const float aspect       = imageSize.x / imageSize.y;
 
         // Draw every scene camera so gizmos are visible and pickable; highlight selection.
@@ -172,8 +172,8 @@ namespace FRIGGA_NAMESPACE
     }
 
     std::optional<fr::Entity> CameraDebugDraw::HitTest(const skr::Arc<fr::Registry> &registry,
-                                                       const glm::mat4 &view,
-                                                       const glm::mat4 &vulkanProjection,
+                                                       const fra::Mat4 &view,
+                                                       const fra::Mat4 &vulkanProjection,
                                                        const ImVec2 &imageMin,
                                                        const ImVec2 &imageSize, const ImVec2 &mouse,
                                                        float pixelRadius)
@@ -183,7 +183,7 @@ namespace FRIGGA_NAMESPACE
             return std::nullopt;
         }
 
-        const glm::mat4 viewProj = FlipYProjection(vulkanProjection) * view;
+        const fra::Mat4 viewProj = FlipYProjection(vulkanProjection) * view;
         const float scaledRadius = EditorIconBillboard::Dpi(pixelRadius);
         const float radiusSq     = scaledRadius * scaledRadius;
 
@@ -199,14 +199,14 @@ namespace FRIGGA_NAMESPACE
                 worldXf.rotation           = pose.rotation;
                 // Hit the eye and the near-plane center (both drawn as gizmos).
                 const float nearZ = std::max(camera.nearPlane, 1e-3f);
-                const glm::vec3 forward =
-                    glm::normalize(worldXf.rotation * glm::vec3 {0.0f, 0.0f, -1.0f});
-                const glm::vec3 nearCenter =
-                    glm::dot(forward, forward) > 1e-6f
+                const fra::Vec3 forward =
+                    fra::Normalize(worldXf.rotation * fra::Vec3 {0.0f, 0.0f, -1.0f});
+                const fra::Vec3 nearCenter =
+                    fra::Dot(forward, forward) > 1e-6f
                         ? worldXf.position + forward * nearZ
                         : worldXf.position;
 
-                const glm::vec3 candidates[] = {worldXf.position, nearCenter};
+                const fra::Vec3 candidates[] = {worldXf.position, nearCenter};
                 for(const auto &world : candidates)
                 {
                     ImVec2 screen {};

@@ -39,7 +39,7 @@
 #include <utility>
 #include <vector>
 
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 JPH_SUPPRESS_WARNINGS
 
@@ -271,10 +271,10 @@ namespace FRIGGA_NAMESPACE
 
         struct BodyPoseSample
         {
-            glm::vec3 prevPosition {0.0f};
-            glm::vec3 currPosition {0.0f};
-            glm::quat prevRotation {1.0f, 0.0f, 0.0f, 0.0f};
-            glm::quat currRotation {1.0f, 0.0f, 0.0f, 0.0f};
+            fra::Vec3 prevPosition {0.0f};
+            fra::Vec3 currPosition {0.0f};
+            fra::Quat prevRotation {0.0f, 0.0f, 0.0f, 1.0f};
+            fra::Quat currRotation {0.0f, 0.0f, 0.0f, 1.0f};
         };
 
         struct ActiveTriggerContact
@@ -284,15 +284,15 @@ namespace FRIGGA_NAMESPACE
         };
 
         template <typename VecT>
-        [[nodiscard]] glm::vec3 ToGlmVec(const VecT &v)
+        [[nodiscard]] fra::Vec3 ToFraVec(const VecT &v)
         {
             return {static_cast<float>(v.GetX()), static_cast<float>(v.GetY()),
                     static_cast<float>(v.GetZ())};
         }
 
-        [[nodiscard]] glm::quat ToGlmQuat(JPH::QuatArg q)
+        [[nodiscard]] fra::Quat ToFraQuat(JPH::QuatArg q)
         {
-            return {q.GetW(), q.GetX(), q.GetY(), q.GetZ()};
+            return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()};
         }
 
         void HashFloatBits(std::uint64_t &hash, float value)
@@ -308,8 +308,8 @@ namespace FRIGGA_NAMESPACE
 
         /// Content key for the convex-hull cache: point count + scaled-relevant
         /// inputs (raw points and body scale; the hull is cooked from scaled points).
-        [[nodiscard]] std::uint64_t HashHullPoints(const std::vector<glm::vec3> &points,
-                                                  const glm::vec3 &scale)
+        [[nodiscard]] std::uint64_t HashHullPoints(const std::vector<fra::Vec3> &points,
+                                                  const fra::Vec3 &scale)
         {
             std::uint64_t hash = 14695981039346656037ull;
             const auto count   = static_cast<std::uint64_t>(points.size());
@@ -363,10 +363,10 @@ namespace FRIGGA_NAMESPACE
             return tShape;
         }
 
-        [[nodiscard]] JPH::RefConst<JPH::Shape> SharedBoxShape(const glm::vec3 &halfExtents)
+        [[nodiscard]] JPH::RefConst<JPH::Shape> SharedBoxShape(const fra::Vec3 &halfExtents)
         {
             thread_local JPH::RefConst<JPH::Shape> tShape;
-            thread_local glm::vec3 tHalf {-1.0f, -1.0f, -1.0f};
+            thread_local fra::Vec3 tHalf {-1.0f, -1.0f, -1.0f};
             const JPH::Vec3 half {std::max(halfExtents.x, 0.001f),
                                   std::max(halfExtents.y, 0.001f),
                                   std::max(halfExtents.z, 0.001f)};
@@ -489,11 +489,11 @@ namespace FRIGGA_NAMESPACE
                 return;
             }
 
-            const glm::vec3 point =
+            const fra::Vec3 point =
                 manifold.mRelativeContactPointsOn1.empty()
-                    ? ToGlmVec(manifold.mBaseOffset)
-                    : ToGlmVec(manifold.GetWorldSpaceContactPointOn1(0));
-            const glm::vec3 normal = ToGlmVec(manifold.mWorldSpaceNormal);
+                    ? ToFraVec(manifold.mBaseOffset)
+                    : ToFraVec(manifold.GetWorldSpaceContactPointOn1(0));
+            const fra::Vec3 normal = ToFraVec(manifold.mWorldSpaceNormal);
             const float     pen    = manifold.mPenetrationDepth;
 
             std::lock_guard lock(eventMutex);
@@ -682,9 +682,9 @@ namespace FRIGGA_NAMESPACE
             if(it == mImpl->bodyPoses.end())
             {
                 BodyPoseSample sample;
-                sample.prevPosition = ToGlmVec(pos);
+                sample.prevPosition = ToFraVec(pos);
                 sample.currPosition = sample.prevPosition;
-                sample.prevRotation = ToGlmQuat(rot);
+                sample.prevRotation = ToFraQuat(rot);
                 sample.currRotation = sample.prevRotation;
                 mImpl->bodyPoses.emplace(key, sample);
                 continue;
@@ -692,8 +692,8 @@ namespace FRIGGA_NAMESPACE
 
             it->second.prevPosition = it->second.currPosition;
             it->second.prevRotation = it->second.currRotation;
-            it->second.currPosition = ToGlmVec(pos);
-            it->second.currRotation = ToGlmQuat(rot);
+            it->second.currPosition = ToFraVec(pos);
+            it->second.currRotation = ToFraQuat(rot);
         }
     }
 
@@ -831,7 +831,7 @@ namespace FRIGGA_NAMESPACE
         }
         }
 
-        const glm::vec3 scaledOffset {desc.centerOffset.x * desc.scale.x,
+        const fra::Vec3 scaledOffset {desc.centerOffset.x * desc.scale.x,
                                       desc.centerOffset.y * desc.scale.y,
                                       desc.centerOffset.z * desc.scale.z};
         if(scaledOffset.x != 0.0f || scaledOffset.y != 0.0f || scaledOffset.z != 0.0f)
@@ -907,8 +907,8 @@ namespace FRIGGA_NAMESPACE
         bodyInterface.DestroyBody(id);
     }
 
-    void JoltPhysicsWorld::SetTransform(PhysicsBodyHandle handle, const glm::vec3 &position,
-                                        const glm::quat &rotation)
+    void JoltPhysicsWorld::SetTransform(PhysicsBodyHandle handle, const fra::Vec3 &position,
+                                        const fra::Quat &rotation)
     {
         if(!handle.IsValid())
         {
@@ -923,7 +923,7 @@ namespace FRIGGA_NAMESPACE
         // samples: that would step the body at the simulation rate while it moves.
         constexpr float kSameSpotEpsilon = 1e-3f;
         const bool      sameSpot =
-            glm::distance(ToGlmVec(bodyInterface.GetPosition(id)), position) < kSameSpotEpsilon;
+            fra::Distance(ToFraVec(bodyInterface.GetPosition(id)), position) < kSameSpotEpsilon;
         if(sameSpot)
         {
             bodyInterface.SetRotation(id, joltRotation, JPH::EActivation::Activate);
@@ -948,8 +948,8 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void JoltPhysicsWorld::GetTransform(PhysicsBodyHandle handle, glm::vec3 &position,
-                                        glm::quat &rotation) const
+    void JoltPhysicsWorld::GetTransform(PhysicsBodyHandle handle, fra::Vec3 &position,
+                                        fra::Quat &rotation) const
     {
         if(!handle.IsValid())
         {
@@ -961,12 +961,12 @@ namespace FRIGGA_NAMESPACE
         JPH::RVec3 pos;
         JPH::Quat rot;
         bodyInterface.GetPositionAndRotation(id, pos, rot);
-        position = ToGlmVec(pos);
-        rotation = ToGlmQuat(rot);
+        position = ToFraVec(pos);
+        rotation = ToFraQuat(rot);
     }
 
     bool JoltPhysicsWorld::GetInterpolatedBodyPose(PhysicsBodyHandle handle, float alpha,
-                                                   glm::vec3 &position, glm::quat &rotation) const
+                                                   fra::Vec3 &position, fra::Quat &rotation) const
     {
         if(!handle.IsValid())
         {
@@ -980,12 +980,12 @@ namespace FRIGGA_NAMESPACE
         }
 
         const float t = std::clamp(alpha, 0.0f, 1.0f);
-        position      = glm::mix(it->second.prevPosition, it->second.currPosition, t);
-        rotation      = glm::slerp(it->second.prevRotation, it->second.currRotation, t);
+        position      = fra::Mix(it->second.prevPosition, it->second.currPosition, t);
+        rotation      = fra::Slerp(it->second.prevRotation, it->second.currRotation, t);
         return true;
     }
 
-    void JoltPhysicsWorld::SetLinearVelocity(PhysicsBodyHandle handle, const glm::vec3 &velocity)
+    void JoltPhysicsWorld::SetLinearVelocity(PhysicsBodyHandle handle, const fra::Vec3 &velocity)
     {
         if(!handle.IsValid())
         {
@@ -997,7 +997,7 @@ namespace FRIGGA_NAMESPACE
         bodyInterface.SetLinearVelocity(id, JPH::Vec3(velocity.x, velocity.y, velocity.z));
     }
 
-    glm::vec3 JoltPhysicsWorld::GetLinearVelocity(PhysicsBodyHandle handle) const
+    fra::Vec3 JoltPhysicsWorld::GetLinearVelocity(PhysicsBodyHandle handle) const
     {
         if(!handle.IsValid())
         {
@@ -1006,10 +1006,10 @@ namespace FRIGGA_NAMESPACE
 
         const JPH::BodyID id(handle.id);
         auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
-        return ToGlmVec(bodyInterface.GetLinearVelocity(id));
+        return ToFraVec(bodyInterface.GetLinearVelocity(id));
     }
 
-    void JoltPhysicsWorld::SetAngularVelocity(PhysicsBodyHandle handle, const glm::vec3 &velocity)
+    void JoltPhysicsWorld::SetAngularVelocity(PhysicsBodyHandle handle, const fra::Vec3 &velocity)
     {
         if(!handle.IsValid())
         {
@@ -1021,7 +1021,7 @@ namespace FRIGGA_NAMESPACE
         bodyInterface.SetAngularVelocity(id, JPH::Vec3(velocity.x, velocity.y, velocity.z));
     }
 
-    glm::vec3 JoltPhysicsWorld::GetAngularVelocity(PhysicsBodyHandle handle) const
+    fra::Vec3 JoltPhysicsWorld::GetAngularVelocity(PhysicsBodyHandle handle) const
     {
         if(!handle.IsValid())
         {
@@ -1030,10 +1030,10 @@ namespace FRIGGA_NAMESPACE
 
         const JPH::BodyID id(handle.id);
         auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
-        return ToGlmVec(bodyInterface.GetAngularVelocity(id));
+        return ToFraVec(bodyInterface.GetAngularVelocity(id));
     }
 
-    void JoltPhysicsWorld::AddImpulse(PhysicsBodyHandle handle, const glm::vec3 &impulse)
+    void JoltPhysicsWorld::AddImpulse(PhysicsBodyHandle handle, const fra::Vec3 &impulse)
     {
         if(!handle.IsValid())
         {
@@ -1045,7 +1045,7 @@ namespace FRIGGA_NAMESPACE
         bodyInterface.AddImpulse(id, JPH::Vec3(impulse.x, impulse.y, impulse.z));
     }
 
-    void JoltPhysicsWorld::AddForce(PhysicsBodyHandle handle, const glm::vec3 &force)
+    void JoltPhysicsWorld::AddForce(PhysicsBodyHandle handle, const fra::Vec3 &force)
     {
         if(!handle.IsValid())
         {
@@ -1057,7 +1057,7 @@ namespace FRIGGA_NAMESPACE
         bodyInterface.AddForce(id, JPH::Vec3(force.x, force.y, force.z));
     }
 
-    void JoltPhysicsWorld::AddTorque(PhysicsBodyHandle handle, const glm::vec3 &torque)
+    void JoltPhysicsWorld::AddTorque(PhysicsBodyHandle handle, const fra::Vec3 &torque)
     {
         if(!handle.IsValid())
         {
@@ -1069,7 +1069,7 @@ namespace FRIGGA_NAMESPACE
         bodyInterface.AddTorque(id, JPH::Vec3(torque.x, torque.y, torque.z));
     }
 
-    void JoltPhysicsWorld::AddAngularImpulse(PhysicsBodyHandle handle, const glm::vec3 &impulse)
+    void JoltPhysicsWorld::AddAngularImpulse(PhysicsBodyHandle handle, const fra::Vec3 &impulse)
     {
         if(!handle.IsValid())
         {
@@ -1186,7 +1186,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         [[nodiscard]] RaycastHit FillHitFromBody(JPH::PhysicsSystem &system, JPH::BodyID bodyId,
-                                                 const glm::vec3 &point, const glm::vec3 &normal,
+                                                 const fra::Vec3 &point, const fra::Vec3 &normal,
                                                  float fraction, float distance)
         {
             RaycastHit hit;
@@ -1201,7 +1201,7 @@ namespace FRIGGA_NAMESPACE
         }
     } // namespace
 
-    RaycastHit JoltPhysicsWorld::Raycast(const glm::vec3 &origin, const glm::vec3 &direction,
+    RaycastHit JoltPhysicsWorld::Raycast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                          float maxDistance, const QueryFilter &filter) const
     {
         using namespace JPH;
@@ -1211,8 +1211,8 @@ namespace FRIGGA_NAMESPACE
             return MakeMiss();
         }
 
-        glm::vec3 dir = direction;
-        const float dirLenSq = glm::dot(dir, dir);
+        fra::Vec3 dir = direction;
+        const float dirLenSq = fra::Dot(dir, dir);
         if(dirLenSq < 1.0e-12f)
         {
             return MakeMiss();
@@ -1243,11 +1243,11 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
-        return FillHitFromBody(mImpl->physicsSystem, castHit.mBodyID, ToGlmVec(hitPoint), ToGlmVec(normal),
+        return FillHitFromBody(mImpl->physicsSystem, castHit.mBodyID, ToFraVec(hitPoint), ToFraVec(normal),
                                castHit.mFraction, castHit.mFraction * maxDistance);
     }
 
-    RaycastHit JoltPhysicsWorld::SphereCast(const glm::vec3 &origin, const glm::vec3 &direction,
+    RaycastHit JoltPhysicsWorld::SphereCast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                             float radius, float maxDistance,
                                             const QueryFilter &filter) const
     {
@@ -1258,8 +1258,8 @@ namespace FRIGGA_NAMESPACE
             return MakeMiss();
         }
 
-        glm::vec3 dir = direction;
-        const float dirLenSq = glm::dot(dir, dir);
+        fra::Vec3 dir = direction;
+        const float dirLenSq = fra::Dot(dir, dir);
         if(dirLenSq < 1.0e-12f)
         {
             return MakeMiss();
@@ -1294,11 +1294,11 @@ namespace FRIGGA_NAMESPACE
             normal = Vec3::sAxisY();
         }
 
-        return FillHitFromBody(mImpl->physicsSystem, result.mBodyID2, ToGlmVec(result.mContactPointOn2),
-                               ToGlmVec(normal), result.mFraction, result.mFraction * maxDistance);
+        return FillHitFromBody(mImpl->physicsSystem, result.mBodyID2, ToFraVec(result.mContactPointOn2),
+                               ToFraVec(normal), result.mFraction, result.mFraction * maxDistance);
     }
 
-    RaycastHit JoltPhysicsWorld::CapsuleCast(const glm::vec3 &origin, const glm::vec3 &direction,
+    RaycastHit JoltPhysicsWorld::CapsuleCast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                              float radius, float height, float maxDistance,
                                              const QueryFilter &filter) const
     {
@@ -1309,8 +1309,8 @@ namespace FRIGGA_NAMESPACE
             return MakeMiss();
         }
 
-        glm::vec3 dir = direction;
-        const float dirLenSq = glm::dot(dir, dir);
+        fra::Vec3 dir = direction;
+        const float dirLenSq = fra::Dot(dir, dir);
         if(dirLenSq < 1.0e-12f)
         {
             return MakeMiss();
@@ -1345,11 +1345,11 @@ namespace FRIGGA_NAMESPACE
             normal = Vec3::sAxisY();
         }
 
-        return FillHitFromBody(mImpl->physicsSystem, result.mBodyID2, ToGlmVec(result.mContactPointOn2),
-                               ToGlmVec(normal), result.mFraction, result.mFraction * maxDistance);
+        return FillHitFromBody(mImpl->physicsSystem, result.mBodyID2, ToFraVec(result.mContactPointOn2),
+                               ToFraVec(normal), result.mFraction, result.mFraction * maxDistance);
     }
 
-    std::vector<OverlapHit> JoltPhysicsWorld::OverlapSphere(const glm::vec3 &center, float radius,
+    std::vector<OverlapHit> JoltPhysicsWorld::OverlapSphere(const fra::Vec3 &center, float radius,
                                                             const QueryFilter &filter) const
     {
         using namespace JPH;
@@ -1378,9 +1378,9 @@ namespace FRIGGA_NAMESPACE
         return hits;
     }
 
-    std::vector<OverlapHit> JoltPhysicsWorld::OverlapBox(const glm::vec3 &center,
-                                                         const glm::vec3 &halfExtents,
-                                                         const glm::quat &rotation,
+    std::vector<OverlapHit> JoltPhysicsWorld::OverlapBox(const fra::Vec3 &center,
+                                                         const fra::Vec3 &halfExtents,
+                                                         const fra::Quat &rotation,
                                                          const QueryFilter &filter) const
     {
         using namespace JPH;
@@ -1427,14 +1427,14 @@ namespace FRIGGA_NAMESPACE
         return events;
     }
 
-    void JoltPhysicsWorld::SetGravity(const glm::vec3 &gravity)
+    void JoltPhysicsWorld::SetGravity(const fra::Vec3 &gravity)
     {
         mImpl->physicsSystem.SetGravity(JPH::Vec3(gravity.x, gravity.y, gravity.z));
     }
 
-    glm::vec3 JoltPhysicsWorld::GetGravity() const
+    fra::Vec3 JoltPhysicsWorld::GetGravity() const
     {
-        return ToGlmVec(mImpl->physicsSystem.GetGravity());
+        return ToFraVec(mImpl->physicsSystem.GetGravity());
     }
 
     bool JoltPhysicsWorld::IsBodyActive(PhysicsBodyHandle handle) const

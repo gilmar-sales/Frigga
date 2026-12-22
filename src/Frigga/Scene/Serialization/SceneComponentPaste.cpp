@@ -187,7 +187,7 @@ namespace FRIGGA_NAMESPACE
             {
                 return false;
             }
-            glm::vec3 color {1.0f, 1.0f, 1.0f};
+            fra::Vec3 color {1.0f, 1.0f, 1.0f};
             if(!lightDto.color.empty() && !ReadVec3(lightDto.color, color))
             {
                 return false;

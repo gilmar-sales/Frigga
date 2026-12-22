@@ -7,7 +7,7 @@
 #include "Frigga/Physics/IPhysicsWorld.hpp"
 
 #include <Freyr/Freyr.hpp>
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 #include <imgui.h>
 
 namespace FRIGGA_NAMESPACE
@@ -17,8 +17,8 @@ namespace FRIGGA_NAMESPACE
     {
       public:
         static void Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
-                         const skr::Arc<PrimitiveMeshFactory> &primitives, const glm::mat4 &view,
-                         const glm::mat4 &vulkanProjection, const ImVec2 &imageMin,
+                         const skr::Arc<PrimitiveMeshFactory> &primitives, const fra::Mat4 &view,
+                         const fra::Mat4 &vulkanProjection, const ImVec2 &imageMin,
                          const ImVec2 &imageSize,
                          fr::Entity selectedEntity = static_cast<fr::Entity>(-1),
                          const skr::Arc<IPhysicsWorld> &physicsWorld = {},

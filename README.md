@@ -28,7 +28,7 @@ Personal C++ game engine and ImGui editor built on [Freyr](https://github.com/gi
 | **CMake**          | ≥ 3.29                                                                                                                                            |
 | **C++26 compiler** | Reflection support required — **GCC 16+** or **Clang 22+**                                                                                        |
 | **Vulkan SDK**     | Headers + loader; `glslc` on `PATH` (Freya compiles shaders)                                                                                      |
-| **Git + network**  | First configure pulls Freyr, Freya, ImGui, ImGuizmo, Jolt, and Freya’s transitive deps (SDL3, glm, Assimp, Skirnir, simdjson, …) via FetchContent |
+| **Git + network**  | First configure pulls Freyr, Freya, ImGui, ImGuizmo, Jolt, and Freya’s transitive deps (SDL3, Assimp, Skirnir, simdjson, …) via FetchContent |
 | **GPU / drivers**  | Vulkan-capable GPU and up-to-date drivers                                                                                                         |
 
 The engine currently supports and validates desktop Linux and Windows builds in CI. macOS
@@ -61,7 +61,7 @@ está preparado na interface de transporte, mas ainda não é exposto. Consulte
 
 Project files use a versioned `frigga.project` format (currently v5). Scene/prefab data
 uses a versioned JSON format (currently v5). The gameplay SDK exposes an explicit ABI
-version (currently 3) and rejects projects configured with an incompatible SDK ABI.
+version (currently 13) and rejects projects configured with an incompatible SDK ABI.
 Imported models, textures and audio resources receive persistent IDs in
 `Resources/.frigga-assets.json`.
 Projects from older formats are migrated by **File → Migrate Project Files** when the

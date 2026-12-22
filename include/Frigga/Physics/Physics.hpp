@@ -11,8 +11,7 @@
 
 #include <vector>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -38,27 +37,27 @@ namespace FRIGGA_NAMESPACE
 
         // --- Rigid bodies ---
 
-        void SetKinematicPose(fr::Entity entity, const glm::vec3 &position,
-                              const glm::quat &rotation);
-        void SetLinearVelocity(fr::Entity entity, const glm::vec3 &velocity);
-        [[nodiscard]] glm::vec3 GetLinearVelocity(fr::Entity entity) const;
-        void SetAngularVelocity(fr::Entity entity, const glm::vec3 &velocity);
-        [[nodiscard]] glm::vec3 GetAngularVelocity(fr::Entity entity) const;
-        void AddImpulse(fr::Entity entity, const glm::vec3 &impulse);
-        void AddForce(fr::Entity entity, const glm::vec3 &force);
-        void AddTorque(fr::Entity entity, const glm::vec3 &torque);
-        void AddAngularImpulse(fr::Entity entity, const glm::vec3 &impulse);
+        void SetKinematicPose(fr::Entity entity, const fra::Vec3 &position,
+                              const fra::Quat &rotation);
+        void SetLinearVelocity(fr::Entity entity, const fra::Vec3 &velocity);
+        [[nodiscard]] fra::Vec3 GetLinearVelocity(fr::Entity entity) const;
+        void SetAngularVelocity(fr::Entity entity, const fra::Vec3 &velocity);
+        [[nodiscard]] fra::Vec3 GetAngularVelocity(fr::Entity entity) const;
+        void AddImpulse(fr::Entity entity, const fra::Vec3 &impulse);
+        void AddForce(fr::Entity entity, const fra::Vec3 &force);
+        void AddTorque(fr::Entity entity, const fra::Vec3 &torque);
+        void AddAngularImpulse(fr::Entity entity, const fra::Vec3 &impulse);
 
         // --- Character controllers (Dynamic RigidBody locomotion helpers) ---
 
-        void MoveCharacter(fr::Entity entity, const glm::vec3 &desiredWorldVelocity);
-        void TeleportCharacter(fr::Entity entity, const glm::vec3 &worldPosition);
-        void SetCharacterFacing(fr::Entity entity, const glm::quat &worldRotation);
+        void MoveCharacter(fr::Entity entity, const fra::Vec3 &desiredWorldVelocity);
+        void TeleportCharacter(fr::Entity entity, const fra::Vec3 &worldPosition);
+        void SetCharacterFacing(fr::Entity entity, const fra::Quat &worldRotation);
         [[nodiscard]] bool IsCharacterGrounded(fr::Entity entity) const;
-        [[nodiscard]] glm::vec3 GetCharacterVelocity(fr::Entity entity) const;
+        [[nodiscard]] fra::Vec3 GetCharacterVelocity(fr::Entity entity) const;
         [[nodiscard]] CharacterGroundInfo GetCharacterGroundInfo(fr::Entity entity) const;
         bool SetCharacterShape(fr::Entity entity, float radius, float height,
-                               const glm::vec3 &centerOffset = {});
+                               const fra::Vec3 &centerOffset = {});
 
         /// Create the Jolt body from RigidBodyComponent + Transform if missing (mid-play spawns).
         bool EnsureBody(fr::Entity entity, bool lockRotation = false);
@@ -68,27 +67,27 @@ namespace FRIGGA_NAMESPACE
 
         PhysicsJointHandle CreateJoint(fr::Entity entityA, fr::Entity entityB,
                                        PhysicsJointType type,
-                                       const glm::vec3 &localAnchorA = {},
-                                       const glm::vec3 &localAnchorB = {},
-                                       const glm::vec3 &hingeAxisLocalA = {0.0f, 1.0f, 0.0f});
+                                       const fra::Vec3 &localAnchorA = {},
+                                       const fra::Vec3 &localAnchorB = {},
+                                       const fra::Vec3 &hingeAxisLocalA = {0.0f, 1.0f, 0.0f});
         void DestroyJoint(PhysicsJointHandle handle);
 
         // --- Queries ---
 
-        [[nodiscard]] RaycastHit Raycast(const glm::vec3 &origin, const glm::vec3 &direction,
+        [[nodiscard]] RaycastHit Raycast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                          float maxDistance,
                                          const QueryFilter &filter = {}) const;
-        [[nodiscard]] RaycastHit SphereCast(const glm::vec3 &origin, const glm::vec3 &direction,
+        [[nodiscard]] RaycastHit SphereCast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                             float radius, float maxDistance,
                                             const QueryFilter &filter = {}) const;
-        [[nodiscard]] RaycastHit CapsuleCast(const glm::vec3 &origin, const glm::vec3 &direction,
+        [[nodiscard]] RaycastHit CapsuleCast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                              float radius, float height, float maxDistance,
                                              const QueryFilter &filter = {}) const;
-        [[nodiscard]] std::vector<OverlapHit> OverlapSphere(const glm::vec3 &center, float radius,
+        [[nodiscard]] std::vector<OverlapHit> OverlapSphere(const fra::Vec3 &center, float radius,
                                                             const QueryFilter &filter = {}) const;
-        [[nodiscard]] std::vector<OverlapHit> OverlapBox(const glm::vec3 &center,
-                                                         const glm::vec3 &halfExtents,
-                                                         const glm::quat &rotation,
+        [[nodiscard]] std::vector<OverlapHit> OverlapBox(const fra::Vec3 &center,
+                                                         const fra::Vec3 &halfExtents,
+                                                         const fra::Quat &rotation,
                                                          const QueryFilter &filter = {}) const;
 
         // --- Events (previous fixed-step batch) ---
@@ -103,7 +102,7 @@ namespace FRIGGA_NAMESPACE
         /// Position a dynamic body is drawn at this frame, blended with the same alpha the
         /// renderer uses. Followers (cameras) read this so they match the mesh. Returns false when
         /// the entity has no dynamic body; the caller then keeps the ECS pose.
-        [[nodiscard]] bool GetPresentedPosition(fr::Entity entity, glm::vec3 &position) const;
+        [[nodiscard]] bool GetPresentedPosition(fr::Entity entity, fra::Vec3 &position) const;
 
       private:
         skr::Arc<fr::Registry> mRegistry;

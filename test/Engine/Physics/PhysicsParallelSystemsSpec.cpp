@@ -16,8 +16,7 @@
 #include <Skirnir/Skirnir.hpp>
 #include <gtest/gtest.h>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 #include <cstdint>
 #include <mutex>
@@ -59,9 +58,9 @@ namespace
 
         ImpulseTarget impulseTarget = ImpulseTarget::OwnBodyViaFacade;
         bool impulsesPending        = false;
-        std::unordered_map<fr::Entity, glm::vec3> impulses;
+        std::unordered_map<fr::Entity, fra::Vec3> impulses;
         fg::PhysicsBodyHandle sharedTarget{};
-        glm::vec3 sharedImpulse{1.0f, 0.0f, 0.0f};
+        fra::Vec3 sharedImpulse{1.0f, 0.0f, 0.0f};
 
         int frame = 0;
 
@@ -133,9 +132,9 @@ namespace
         {
         }
 
-        static glm::vec3 PoseAt(const glm::vec3 &base, int frame)
+        static fra::Vec3 PoseAt(const fra::Vec3 &base, int frame)
         {
-            return base + glm::vec3{0.0f, 0.1f * static_cast<float>(frame), 0.0f};
+            return base + fra::Vec3{0.0f, 0.1f * static_cast<float>(frame), 0.0f};
         }
 
         void PreUpdate(float) override
@@ -149,7 +148,7 @@ namespace
                         return;
                     }
                     ctx->NoteThread();
-                    const auto base    = glm::vec3{static_cast<float>(entity) * 2.0f, 1.0f, 0.0f};
+                    const auto base    = fra::Vec3{static_cast<float>(entity) * 2.0f, 1.0f, 0.0f};
                     transform.position = PoseAt(base, ctx->frame);
                     ctx->world->SetTransform(rb.body, transform.position, transform.rotation);
                 });
@@ -182,8 +181,8 @@ namespace
                         return;
                     }
                     ctx->NoteThread();
-                    glm::vec3 position{};
-                    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+                    fra::Vec3 position{};
+                    fra::Quat rotation{0.0f, 0.0f, 0.0f, 1.0f};
                     ctx->world->GetTransform(rb.body, position, rotation);
                     fg::WriteBodyPose(*registry, entity, transform, position, rotation);
                 });
@@ -243,10 +242,10 @@ namespace
                 {
                     return;
                 }
-                glm::vec3 velocity{4.0f, 0.0f, 0.0f};
+                fra::Vec3 velocity{4.0f, 0.0f, 0.0f};
                 velocity.y = ctx->physics->GetCharacterVelocity(entity).y;
                 ctx->physics->SetCharacterFacing(
-                    entity, glm::quatLookAt(glm::vec3{-1.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f}));
+                    entity, fra::LookRotation(fra::Vec3{-1.0f, 0.0f, 0.0f}, fra::Vec3{0.0f, 1.0f, 0.0f}));
                 ctx->physics->MoveCharacter(entity, velocity);
             });
         }
@@ -264,7 +263,7 @@ namespace
         skr::Arc<ParallelContext> context;
         std::int32_t pipeline = -1;
 
-        static ParallelHarness Create(const glm::vec3 &gravity)
+        static ParallelHarness Create(const fra::Vec3 &gravity)
         {
             ParallelHarness harness;
             harness.app = skr::ApplicationBuilder()
@@ -379,10 +378,10 @@ namespace
         return descs;
     }
 
-    glm::vec3 BodyPosition(const fg::IPhysicsWorld &world, fg::PhysicsBodyHandle body)
+    fra::Vec3 BodyPosition(const fg::IPhysicsWorld &world, fg::PhysicsBodyHandle body)
     {
-        glm::vec3 position{};
-        glm::quat rotation{};
+        fra::Vec3 position{};
+        fra::Quat rotation{};
         world.GetTransform(body, position, rotation);
         return position;
     }
@@ -395,9 +394,9 @@ namespace
         return body;
     }
 
-    glm::vec3 TransformPosition(fr::Registry &registry, fr::Entity entity)
+    fra::Vec3 TransformPosition(fr::Registry &registry, fr::Entity entity)
     {
-        glm::vec3 position{};
+        fra::Vec3 position{};
         registry.TryGetComponents<fg::TransformComponent>(
             entity, [&](fg::TransformComponent &transform) { position = transform.position; });
         return position;
@@ -416,7 +415,7 @@ TEST(PhysicsParallelSystems, ImpulsesFromWorkerThreadsMatchSerialSimulation)
     auto descs    = MakeBoxGrid(kBodies, 5.0f);
     auto entities = harness.Spawn(descs);
 
-    std::vector<glm::vec3> impulses(kBodies);
+    std::vector<fra::Vec3> impulses(kBodies);
     for(std::size_t i = 0; i < kBodies; ++i)
     {
         impulses[i]                            = {0.0f, 0.5f + 0.01f * static_cast<float>(i),
@@ -535,7 +534,7 @@ TEST(PhysicsParallelSystems, KinematicPosesPushedFromWorkersReachPhysicsWorld)
 
     for(const auto entity: entities)
     {
-        const auto base     = glm::vec3{static_cast<float>(entity) * 2.0f, 1.0f, 0.0f};
+        const auto base     = fra::Vec3{static_cast<float>(entity) * 2.0f, 1.0f, 0.0f};
         const auto expected = ParallelKinematicDriverSystem::PoseAt(base, kFrames);
         const auto actual =
             BodyPosition(*harness.context->world, BodyOf(*harness.registry, entity));

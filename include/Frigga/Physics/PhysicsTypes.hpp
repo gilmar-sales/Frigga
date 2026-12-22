@@ -9,8 +9,7 @@
 #include <limits>
 #include <vector>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -63,15 +62,15 @@ namespace FRIGGA_NAMESPACE
         BodyMotionType motion = BodyMotionType::Dynamic;
         ColliderShape  shape  = ColliderShape::Box;
 
-        glm::vec3 position {0.0f};
-        glm::quat rotation {1.0f, 0.0f, 0.0f, 0.0f};
-        glm::vec3 scale {1.0f, 1.0f, 1.0f};
+        fra::Vec3 position {0.0f};
+        fra::Quat rotation {0.0f, 0.0f, 0.0f, 1.0f};
+        fra::Vec3 scale {1.0f, 1.0f, 1.0f};
 
-        glm::vec3 halfExtents {0.5f, 0.5f, 0.5f};
+        fra::Vec3 halfExtents {0.5f, 0.5f, 0.5f};
         float     radius = 0.5f;
         float     height = 1.0f; // Capsule cylinder height (excluding hemispheres)
         /// Local-space offset of the collider relative to body position/rotation.
-        glm::vec3 centerOffset {0.0f, 0.0f, 0.0f};
+        fra::Vec3 centerOffset {0.0f, 0.0f, 0.0f};
 
         float mass        = 1.0f;
         float friction    = 0.5f;
@@ -91,7 +90,7 @@ namespace FRIGGA_NAMESPACE
         bool lockRotationY = false;
         bool lockRotationZ = false;
 
-        std::vector<glm::vec3> meshPoints; // Used when shape == Mesh
+        std::vector<fra::Vec3> meshPoints; // Used when shape == Mesh
     };
 
     /// Capsule dimensions for create / runtime resize (crouch).
@@ -100,13 +99,13 @@ namespace FRIGGA_NAMESPACE
         float radius = 0.5f;
         float height = 1.0f; // Capsule cylinder height (excluding hemispheres)
         /// Local offset added on top of automatic feet lift (0, height/2+radius, 0).
-        glm::vec3 centerOffset {0.0f, 0.0f, 0.0f};
+        fra::Vec3 centerOffset {0.0f, 0.0f, 0.0f};
     };
 
     struct FRI_API PhysicsCharacterDesc
     {
-        glm::vec3 position {0.0f};
-        glm::quat rotation {1.0f, 0.0f, 0.0f, 0.0f};
+        fra::Vec3 position {0.0f};
+        fra::Quat rotation {0.0f, 0.0f, 0.0f, 1.0f};
 
         /// Capsule shape — typically copied from the entity's RigidBodyComponent.
         float radius          = 0.5f;
@@ -117,7 +116,7 @@ namespace FRIGGA_NAMESPACE
         float maxStrength = 100.0f;
 
         /// Local offset added on top of automatic feet lift (0, height/2+radius, 0).
-        glm::vec3 centerOffset {0.0f, 0.0f, 0.0f};
+        fra::Vec3 centerOffset {0.0f, 0.0f, 0.0f};
 
         /// ExtendedUpdate: project down onto floor within this distance. 0 disables stick-to-floor.
         float stickToFloorDistance = 0.5f;
@@ -138,9 +137,9 @@ namespace FRIGGA_NAMESPACE
     {
         CharacterGroundState state = CharacterGroundState::InAir;
         bool                 grounded = false;
-        glm::vec3            position {0.0f};
-        glm::vec3            normal {0.0f, 1.0f, 0.0f};
-        glm::vec3            velocity {0.0f};
+        fra::Vec3            position {0.0f};
+        fra::Vec3            normal {0.0f, 1.0f, 0.0f};
+        fra::Vec3            velocity {0.0f};
         PhysicsBodyHandle    groundBody {};
     };
 
@@ -154,8 +153,8 @@ namespace FRIGGA_NAMESPACE
     struct FRI_API RaycastHit
     {
         bool              hit = false;
-        glm::vec3         point {0.0f};
-        glm::vec3         normal {0.0f, 1.0f, 0.0f};
+        fra::Vec3         point {0.0f};
+        fra::Vec3         normal {0.0f, 1.0f, 0.0f};
         float             fraction = 0.0f;
         float             distance = 0.0f;
         PhysicsBodyHandle body {};
@@ -180,8 +179,8 @@ namespace FRIGGA_NAMESPACE
         PhysicsContactKind kind = PhysicsContactKind::BodyBody;
         std::uint64_t      entityA = 0;
         std::uint64_t      entityB = 0;
-        glm::vec3          point {0.0f};
-        glm::vec3          normal {0.0f, 1.0f, 0.0f};
+        fra::Vec3          point {0.0f};
+        fra::Vec3          normal {0.0f, 1.0f, 0.0f};
         float              penetration = 0.0f;
     };
 
@@ -190,10 +189,10 @@ namespace FRIGGA_NAMESPACE
         PhysicsJointType type = PhysicsJointType::Fixed;
         PhysicsBodyHandle bodyA {};
         PhysicsBodyHandle bodyB {};
-        glm::vec3 localAnchorA {0.0f};
-        glm::vec3 localAnchorB {0.0f};
+        fra::Vec3 localAnchorA {0.0f};
+        fra::Vec3 localAnchorB {0.0f};
         /// Hinge axis in body A local space.
-        glm::vec3 hingeAxisLocalA {0.0f, 1.0f, 0.0f};
+        fra::Vec3 hingeAxisLocalA {0.0f, 1.0f, 0.0f};
     };
 
 } // namespace FRIGGA_NAMESPACE

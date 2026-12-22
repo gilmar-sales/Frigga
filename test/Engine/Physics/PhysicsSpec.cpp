@@ -11,7 +11,7 @@
 #include <Freyr/Freyr.hpp>
 #include <gtest/gtest.h>
 
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 #include <cstdint>
 #include <unordered_map>
@@ -57,8 +57,8 @@ namespace
             bodies.erase(handle.id);
         }
 
-        void SetTransform(fg::PhysicsBodyHandle handle, const glm::vec3 &position,
-                          const glm::quat &rotation) override
+        void SetTransform(fg::PhysicsBodyHandle handle, const fra::Vec3 &position,
+                          const fra::Quat &rotation) override
         {
             auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -70,8 +70,8 @@ namespace
             ++setTransformCalls;
         }
 
-        void GetTransform(fg::PhysicsBodyHandle handle, glm::vec3 &position,
-                          glm::quat &rotation) const override
+        void GetTransform(fg::PhysicsBodyHandle handle, fra::Vec3 &position,
+                          fra::Quat &rotation) const override
         {
             const auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -83,8 +83,8 @@ namespace
         }
 
         [[nodiscard]] bool GetInterpolatedBodyPose(fg::PhysicsBodyHandle handle, float,
-                                                   glm::vec3 &position,
-                                                   glm::quat &rotation) const override
+                                                   fra::Vec3 &position,
+                                                   fra::Quat &rotation) const override
         {
             const auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -96,7 +96,7 @@ namespace
             return true;
         }
 
-        void SetLinearVelocity(fg::PhysicsBodyHandle handle, const glm::vec3 &velocity) override
+        void SetLinearVelocity(fg::PhysicsBodyHandle handle, const fra::Vec3 &velocity) override
         {
             auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -107,7 +107,7 @@ namespace
             ++setVelocityCalls;
         }
 
-        [[nodiscard]] glm::vec3 GetLinearVelocity(fg::PhysicsBodyHandle handle) const override
+        [[nodiscard]] fra::Vec3 GetLinearVelocity(fg::PhysicsBodyHandle handle) const override
         {
             const auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -117,7 +117,7 @@ namespace
             return it->second.linearVelocity;
         }
 
-        void SetAngularVelocity(fg::PhysicsBodyHandle handle, const glm::vec3 &velocity) override
+        void SetAngularVelocity(fg::PhysicsBodyHandle handle, const fra::Vec3 &velocity) override
         {
             auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -128,7 +128,7 @@ namespace
             ++setAngularVelocityCalls;
         }
 
-        [[nodiscard]] glm::vec3 GetAngularVelocity(fg::PhysicsBodyHandle handle) const override
+        [[nodiscard]] fra::Vec3 GetAngularVelocity(fg::PhysicsBodyHandle handle) const override
         {
             const auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -138,7 +138,7 @@ namespace
             return it->second.angularVelocity;
         }
 
-        void AddImpulse(fg::PhysicsBodyHandle handle, const glm::vec3 &impulse) override
+        void AddImpulse(fg::PhysicsBodyHandle handle, const fra::Vec3 &impulse) override
         {
             auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -149,7 +149,7 @@ namespace
             ++impulseCalls;
         }
 
-        void AddForce(fg::PhysicsBodyHandle handle, const glm::vec3 &force) override
+        void AddForce(fg::PhysicsBodyHandle handle, const fra::Vec3 &force) override
         {
             auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -160,7 +160,7 @@ namespace
             ++forceCalls;
         }
 
-        void AddTorque(fg::PhysicsBodyHandle handle, const glm::vec3 &torque) override
+        void AddTorque(fg::PhysicsBodyHandle handle, const fra::Vec3 &torque) override
         {
             auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -171,7 +171,7 @@ namespace
             ++torqueCalls;
         }
 
-        void AddAngularImpulse(fg::PhysicsBodyHandle handle, const glm::vec3 &impulse) override
+        void AddAngularImpulse(fg::PhysicsBodyHandle handle, const fra::Vec3 &impulse) override
         {
             auto it = bodies.find(handle.id);
             if(it == bodies.end())
@@ -197,7 +197,7 @@ namespace
             ++destroyJointCalls;
         }
 
-        [[nodiscard]] fg::RaycastHit Raycast(const glm::vec3 &origin, const glm::vec3 &direction,
+        [[nodiscard]] fg::RaycastHit Raycast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                              float maxDistance,
                                              const fg::QueryFilter &filter) const override
         {
@@ -209,7 +209,7 @@ namespace
             return cannedRaycastHit;
         }
 
-        [[nodiscard]] fg::RaycastHit SphereCast(const glm::vec3 &origin, const glm::vec3 &direction,
+        [[nodiscard]] fg::RaycastHit SphereCast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                                 float radius, float maxDistance,
                                                 const fg::QueryFilter &filter) const override
         {
@@ -222,20 +222,20 @@ namespace
             return cannedSphereCastHit;
         }
 
-        [[nodiscard]] fg::RaycastHit CapsuleCast(const glm::vec3 &, const glm::vec3 &, float, float,
+        [[nodiscard]] fg::RaycastHit CapsuleCast(const fra::Vec3 &, const fra::Vec3 &, float, float,
                                                  float, const fg::QueryFilter &) const override
         {
             return {};
         }
 
         [[nodiscard]] std::vector<fg::OverlapHit> OverlapSphere(
-            const glm::vec3 &, float, const fg::QueryFilter &) const override
+            const fra::Vec3 &, float, const fg::QueryFilter &) const override
         {
             return {};
         }
 
-        [[nodiscard]] std::vector<fg::OverlapHit> OverlapBox(const glm::vec3 &, const glm::vec3 &,
-                                                             const glm::quat &,
+        [[nodiscard]] std::vector<fg::OverlapHit> OverlapBox(const fra::Vec3 &, const fra::Vec3 &,
+                                                             const fra::Quat &,
                                                              const fg::QueryFilter &) const override
         {
             return {};
@@ -257,12 +257,12 @@ namespace
             return events;
         }
 
-        void SetGravity(const glm::vec3 &g) override
+        void SetGravity(const fra::Vec3 &g) override
         {
             gravity = g;
         }
 
-        [[nodiscard]] glm::vec3 GetGravity() const override
+        [[nodiscard]] fra::Vec3 GetGravity() const override
         {
             return gravity;
         }
@@ -274,31 +274,31 @@ namespace
 
         struct BodyState
         {
-            glm::vec3 position {0.0f};
-            glm::quat rotation {1.0f, 0.0f, 0.0f, 0.0f};
-            glm::vec3 linearVelocity {0.0f};
-            glm::vec3 angularVelocity {0.0f};
-            glm::vec3 impulse {0.0f};
-            glm::vec3 force {0.0f};
-            glm::vec3 torque {0.0f};
-            glm::vec3 angularImpulse {0.0f};
+            fra::Vec3 position {0.0f};
+            fra::Quat rotation {0.0f, 0.0f, 0.0f, 1.0f};
+            fra::Vec3 linearVelocity {0.0f};
+            fra::Vec3 angularVelocity {0.0f};
+            fra::Vec3 impulse {0.0f};
+            fra::Vec3 force {0.0f};
+            fra::Vec3 torque {0.0f};
+            fra::Vec3 angularImpulse {0.0f};
         };
 
         std::unordered_map<std::uint32_t, BodyState> bodies;
         std::unordered_map<std::uint32_t, fg::PhysicsJointDesc> joints;
         std::uint32_t nextBody  = 1;
         std::uint32_t nextJoint = 1;
-        glm::vec3 gravity {0.0f, -9.81f, 0.0f};
+        fra::Vec3 gravity {0.0f, -9.81f, 0.0f};
 
-        mutable glm::vec3 lastRayOrigin {0.0f};
-        mutable glm::vec3 lastRayDirection {0.0f};
+        mutable fra::Vec3 lastRayOrigin {0.0f};
+        mutable fra::Vec3 lastRayDirection {0.0f};
         mutable float lastRayMaxDistance = 0.0f;
         mutable fg::QueryFilter lastRayFilter {};
         mutable int raycastCalls = 0;
         fg::RaycastHit cannedRaycastHit {};
 
-        mutable glm::vec3 lastSphereOrigin {0.0f};
-        mutable glm::vec3 lastSphereDirection {0.0f};
+        mutable fra::Vec3 lastSphereOrigin {0.0f};
+        mutable fra::Vec3 lastSphereDirection {0.0f};
         mutable float lastSphereRadius      = 0.0f;
         mutable float lastSphereMaxDistance = 0.0f;
         mutable fg::QueryFilter lastSphereFilter {};
@@ -351,7 +351,7 @@ namespace
         }
 
         fr::Entity CreateDynamicCharacter(const char *name,
-                                          const glm::vec3 &position = {},
+                                          const fra::Vec3 &position = {},
                                           float radius = 0.5f, float height = 1.0f)
         {
             auto entity = registry->CreateEntity(
@@ -375,7 +375,7 @@ namespace
                     desc.mass           = 70.0f;
                     desc.collisionLayer = 1;
                     rb.body             = world->CreateBody(desc);
-                    world->SetTransform(rb.body, position, {1.0f, 0.0f, 0.0f, 0.0f});
+                    world->SetTransform(rb.body, position, {0.0f, 0.0f, 0.0f, 1.0f});
                 });
             registry->ExecuteTasks();
             return entity;
@@ -383,7 +383,7 @@ namespace
     };
 
     fg::PhysicsBodyDesc MakeFloorDesc(float y = -0.5f, float halfY = 0.5f,
-                                      const glm::vec3 &halfXZ = {10.0f, 0.5f, 10.0f})
+                                      const fra::Vec3 &halfXZ = {10.0f, 0.5f, 10.0f})
     {
         fg::PhysicsBodyDesc floor {};
         floor.motion         = fg::BodyMotionType::Static;
@@ -394,7 +394,7 @@ namespace
         return floor;
     }
 
-    fg::PhysicsBodyDesc MakeDynamicCapsule(const glm::vec3 &position, std::uint64_t entityId = 0)
+    fg::PhysicsBodyDesc MakeDynamicCapsule(const fra::Vec3 &position, std::uint64_t entityId = 0)
     {
         fg::PhysicsBodyDesc desc {};
         desc.motion            = fg::BodyMotionType::Dynamic;
@@ -445,8 +445,8 @@ TEST(PhysicsFacade, SetKinematicPoseUpdatesTransformAndWorld)
         });
     harness.registry->ExecuteTasks();
 
-    const glm::vec3 pos {4.0f, 5.0f, 6.0f};
-    const glm::quat rot {1.0f, 0.0f, 0.0f, 0.0f};
+    const fra::Vec3 pos {4.0f, 5.0f, 6.0f};
+    const fra::Quat rot {0.0f, 0.0f, 0.0f, 1.0f};
     harness.physics->SetKinematicPose(entity, pos, rot);
 
     harness.registry->TryGetComponents<fg::TransformComponent>(
@@ -494,7 +494,7 @@ TEST(PhysicsFacade, TeleportCharacterUpdatesTransformAndWorld)
     auto entity  = harness.CreateDynamicCharacter("Hero", {1.0f, 0.0f, 0.0f});
     const int transformsBefore = harness.world->setTransformCalls;
 
-    const glm::vec3 dest {9.0f, 2.0f, -3.0f};
+    const fra::Vec3 dest {9.0f, 2.0f, -3.0f};
     harness.physics->TeleportCharacter(entity, dest);
 
     EXPECT_GT(harness.world->setTransformCalls, transformsBefore);
@@ -517,7 +517,7 @@ TEST(PhysicsFacade, SetCharacterFacingUpdatesTransformAndWorld)
     auto entity  = harness.CreateDynamicCharacter("Hero");
     const int transformsBefore = harness.world->setTransformCalls;
 
-    const glm::quat facing = glm::angleAxis(glm::radians(90.0f), glm::vec3 {0.0f, 1.0f, 0.0f});
+    const fra::Quat facing = fra::AngleAxis(fra::Radians(90.0f), fra::Vec3 {0.0f, 1.0f, 0.0f});
     harness.physics->SetCharacterFacing(entity, facing);
 
     EXPECT_GT(harness.world->setTransformCalls, transformsBefore);
@@ -595,8 +595,8 @@ TEST(JoltPhysics, StepAppliesGravityToDynamicCharacter)
     const auto velocity = world->GetLinearVelocity(body);
     EXPECT_LT(velocity.y, -0.5f) << "dynamic character body should fall under gravity";
 
-    glm::vec3 position {};
-    glm::quat rotation {};
+    fra::Vec3 position {};
+    fra::Quat rotation {};
     world->GetTransform(body, position, rotation);
     EXPECT_LT(position.y, 2.0f) << "dynamic character body should move downward";
 }
@@ -609,13 +609,13 @@ TEST(JoltPhysics, TeleportAndFacingOnDynamicCharacter)
     const auto body = world->CreateBody(MakeDynamicCapsule({0.0f, 1.0f, 0.0f}));
     ASSERT_TRUE(body.IsValid());
 
-    const glm::quat facing = glm::angleAxis(glm::radians(45.0f), glm::vec3 {0.0f, 1.0f, 0.0f});
+    const fra::Quat facing = fra::AngleAxis(fra::Radians(45.0f), fra::Vec3 {0.0f, 1.0f, 0.0f});
     world->SetTransform(body, {3.0f, 1.0f, -2.0f}, facing);
     world->SetLinearVelocity(body, {});
     world->SetAngularVelocity(body, {});
 
-    glm::vec3 position {};
-    glm::quat rotation {};
+    fra::Vec3 position {};
+    fra::Quat rotation {};
     world->GetTransform(body, position, rotation);
     EXPECT_FLOAT_EQ(position.x, 3.0f);
     EXPECT_FLOAT_EQ(position.z, -2.0f);
@@ -675,8 +675,8 @@ TEST(PhysicsFacade, RaycastForwards)
     harness.world->cannedRaycastHit.distance = 4.0f;
     harness.world->cannedRaycastHit.fraction = 0.4f;
 
-    const glm::vec3 origin {0.0f, 5.0f, 0.0f};
-    const glm::vec3 direction {0.0f, -1.0f, 0.0f};
+    const fra::Vec3 origin {0.0f, 5.0f, 0.0f};
+    const fra::Vec3 direction {0.0f, -1.0f, 0.0f};
     const auto hit = harness.physics->Raycast(origin, direction, 10.0f);
 
     EXPECT_EQ(harness.world->raycastCalls, 1);
@@ -715,9 +715,9 @@ TEST(PhysicsFacade, CreateJointForwards)
         });
     harness.registry->ExecuteTasks();
 
-    const glm::vec3 anchorA {0.0f, 0.5f, 0.0f};
-    const glm::vec3 anchorB {0.0f, -0.5f, 0.0f};
-    const glm::vec3 hingeAxis {1.0f, 0.0f, 0.0f};
+    const fra::Vec3 anchorA {0.0f, 0.5f, 0.0f};
+    const fra::Vec3 anchorB {0.0f, -0.5f, 0.0f};
+    const fra::Vec3 hingeAxis {1.0f, 0.0f, 0.0f};
     const auto joint = harness.physics->CreateJoint(entityA, entityB, fg::PhysicsJointType::Hinge,
                                                     anchorA, anchorB, hingeAxis);
 
@@ -784,7 +784,7 @@ TEST(JoltPhysics, AngularVelocityAfterTorque)
     world->StepFixed(1);
 
     const auto angular = world->GetAngularVelocity(body);
-    EXPECT_GT(glm::length(angular), 1e-3f) << "torque should produce angular velocity";
+    EXPECT_GT(fra::Length(angular), 1e-3f) << "torque should produce angular velocity";
 }
 
 TEST(JoltPhysics, DynamicCapsuleIsHitByRaycast)
@@ -818,13 +818,13 @@ TEST(JoltPhysics, DynamicCapsulesDoNotTunnelThroughEachOther)
     world->SetLinearVelocity(right, {-6.0f, 0.0f, 0.0f});
     world->StepFixed(30);
 
-    glm::vec3 leftPos {};
-    glm::vec3 rightPos {};
-    glm::quat rot {};
+    fra::Vec3 leftPos {};
+    fra::Vec3 rightPos {};
+    fra::Quat rot {};
     world->GetTransform(left, leftPos, rot);
     world->GetTransform(right, rightPos, rot);
 
     const float separation =
-        glm::length(glm::vec3 {rightPos.x - leftPos.x, 0.0f, rightPos.z - leftPos.z});
+        fra::Length(fra::Vec3 {rightPos.x - leftPos.x, 0.0f, rightPos.z - leftPos.z});
     EXPECT_GE(separation, 0.85f) << "dynamic capsules should not fully overlap";
 }

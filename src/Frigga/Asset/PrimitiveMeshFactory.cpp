@@ -13,29 +13,29 @@ namespace FRIGGA_NAMESPACE
 
     namespace
     {
-        fra::Vertex makeVertex(const glm::vec3 &position, const glm::vec3 &normal,
-                               const glm::vec2 &uv,
-                               const glm::vec3 &color = glm::vec3(0.55f))
+        fra::Vertex makeVertex(const fra::Vec3 &position, const fra::Vec3 &normal,
+                               const fra::Vec2 &uv,
+                               const fra::Vec3 &color = fra::Vec3(0.55f))
         {
-            glm::vec3 tangent = glm::cross(normal, glm::vec3(0.0f, 1.0f, 0.0f));
-            if(glm::dot(tangent, tangent) < 1e-6f)
+            fra::Vec3 tangent = fra::Cross(normal, fra::Vec3(0.0f, 1.0f, 0.0f));
+            if(fra::Dot(tangent, tangent) < 1e-6f)
             {
-                tangent = glm::cross(normal, glm::vec3(1.0f, 0.0f, 0.0f));
+                tangent = fra::Cross(normal, fra::Vec3(1.0f, 0.0f, 0.0f));
             }
-            tangent = glm::normalize(tangent);
+            tangent = fra::Normalize(tangent);
 
             return fra::Vertex {
                 .position = position,
                 .color    = color,
-                .normal   = glm::normalize(normal),
+                .normal   = fra::Normalize(normal),
                 .tangent  = tangent,
                 .texCoord = uv,
             };
         }
 
         void pushQuad(std::vector<fra::Vertex> &vertices, std::vector<std::uint32_t> &indices,
-                      const glm::vec3 &p0, const glm::vec3 &p1, const glm::vec3 &p2,
-                      const glm::vec3 &p3, const glm::vec3 &normal)
+                      const fra::Vec3 &p0, const fra::Vec3 &p1, const fra::Vec3 &p2,
+                      const fra::Vec3 &p3, const fra::Vec3 &normal)
         {
             const auto base = static_cast<std::uint32_t>(vertices.size());
             vertices.push_back(makeVertex(p0, normal, {0.0f, 1.0f}));
@@ -225,7 +225,7 @@ namespace FRIGGA_NAMESPACE
         return false;
     }
 
-    std::vector<glm::vec3> PrimitiveMeshFactory::GetColliderHullPoints(PrimitiveType type)
+    std::vector<fra::Vec3> PrimitiveMeshFactory::GetColliderHullPoints(PrimitiveType type)
     {
         switch(type)
         {
@@ -235,7 +235,7 @@ namespace FRIGGA_NAMESPACE
                     {0.5f, 0.5f, 0.5f},   {-0.5f, 0.5f, 0.5f}};
         case PrimitiveType::Sphere:
         {
-            std::vector<glm::vec3> points;
+            std::vector<fra::Vec3> points;
             constexpr int stacks = 8;
             constexpr int slices = 12;
             for(int y = 0; y <= stacks; ++y)
@@ -255,7 +255,7 @@ namespace FRIGGA_NAMESPACE
         }
         case PrimitiveType::Capsule:
         {
-            std::vector<glm::vec3> points;
+            std::vector<fra::Vec3> points;
             constexpr int slices = 12;
             for(int i = 0; i < slices; ++i)
             {
@@ -273,7 +273,7 @@ namespace FRIGGA_NAMESPACE
         }
         case PrimitiveType::Cylinder:
         {
-            std::vector<glm::vec3> points;
+            std::vector<fra::Vec3> points;
             constexpr int slices = 16;
             for(int i = 0; i < slices; ++i)
             {
@@ -287,7 +287,7 @@ namespace FRIGGA_NAMESPACE
         }
         case PrimitiveType::Cone:
         {
-            std::vector<glm::vec3> points;
+            std::vector<fra::Vec3> points;
             points.emplace_back(0.0f, 0.5f, 0.0f);
             constexpr int slices = 16;
             for(int i = 0; i < slices; ++i)
@@ -315,12 +315,12 @@ namespace FRIGGA_NAMESPACE
                 {0.5f, 0.5f, 0.5f},   {-0.5f, 0.5f, 0.5f}};
     }
 
-    std::span<const glm::vec3> PrimitiveMeshFactory::GetColliderHullPointsRef(PrimitiveType type)
+    std::span<const fra::Vec3> PrimitiveMeshFactory::GetColliderHullPointsRef(PrimitiveType type)
     {
-        static const std::array<std::vector<glm::vec3>,
+        static const std::array<std::vector<fra::Vec3>,
                                 static_cast<std::size_t>(PrimitiveType::Count)>
             kCached = [] {
-                std::array<std::vector<glm::vec3>,
+                std::array<std::vector<fra::Vec3>,
                            static_cast<std::size_t>(PrimitiveType::Count)>
                     out {};
                 for(std::size_t i = 0; i < out.size(); ++i)
@@ -375,7 +375,7 @@ namespace FRIGGA_NAMESPACE
             {
                 const float u     = static_cast<float>(segment) / static_cast<float>(segments);
                 const float theta = u * 2.0f * pi;
-                const glm::vec3 normal {std::cos(theta) * sinPhi, cosPhi,
+                const fra::Vec3 normal {std::cos(theta) * sinPhi, cosPhi,
                                         std::sin(theta) * sinPhi};
                 vertices.push_back(makeVertex(normal * 0.5f, normal, {u, v}));
             }
@@ -417,9 +417,9 @@ namespace FRIGGA_NAMESPACE
             {
                 const float u     = static_cast<float>(segment) / static_cast<float>(segments);
                 const float theta = u * 2.0f * pi;
-                const glm::vec3 normal {std::cos(theta) * sinPhi, cosPhi,
+                const fra::Vec3 normal {std::cos(theta) * sinPhi, cosPhi,
                                         std::sin(theta) * sinPhi};
-                const glm::vec3 position {normal.x * radius, y + normal.y * radius,
+                const fra::Vec3 position {normal.x * radius, y + normal.y * radius,
                                           normal.z * radius};
                 vertices.push_back(makeVertex(position, normal, {u, v}));
             }
@@ -431,8 +431,8 @@ namespace FRIGGA_NAMESPACE
             {
                 const float u     = static_cast<float>(segment) / static_cast<float>(segments);
                 const float theta = u * 2.0f * pi;
-                const glm::vec3 normal {std::cos(theta), 0.0f, std::sin(theta)};
-                const glm::vec3 position {normal.x * radius, y, normal.z * radius};
+                const fra::Vec3 normal {std::cos(theta), 0.0f, std::sin(theta)};
+                const fra::Vec3 position {normal.x * radius, y, normal.z * radius};
                 vertices.push_back(makeVertex(position, normal, {u, v}));
             }
             ++ringCount;
@@ -487,7 +487,7 @@ namespace FRIGGA_NAMESPACE
             const float theta = u * 2.0f * pi;
             const float x     = std::cos(theta) * radius;
             const float z     = std::sin(theta) * radius;
-            const glm::vec3 normal {std::cos(theta), 0.0f, std::sin(theta)};
+            const fra::Vec3 normal {std::cos(theta), 0.0f, std::sin(theta)};
 
             vertices.push_back(makeVertex({x, -halfH, z}, normal, {u, 1.0f}));
             vertices.push_back(makeVertex({x, halfH, z}, normal, {u, 0.0f}));
@@ -515,10 +515,10 @@ namespace FRIGGA_NAMESPACE
         {
             const float theta0 = (static_cast<float>(segment) / segments) * 2.0f * pi;
             const float theta1 = (static_cast<float>(segment + 1) / segments) * 2.0f * pi;
-            const glm::vec3 p0 {std::cos(theta0) * radius, halfH, std::sin(theta0) * radius};
-            const glm::vec3 p1 {std::cos(theta1) * radius, halfH, std::sin(theta1) * radius};
-            const glm::vec3 p2 {std::cos(theta0) * radius, -halfH, std::sin(theta0) * radius};
-            const glm::vec3 p3 {std::cos(theta1) * radius, -halfH, std::sin(theta1) * radius};
+            const fra::Vec3 p0 {std::cos(theta0) * radius, halfH, std::sin(theta0) * radius};
+            const fra::Vec3 p1 {std::cos(theta1) * radius, halfH, std::sin(theta1) * radius};
+            const fra::Vec3 p2 {std::cos(theta0) * radius, -halfH, std::sin(theta0) * radius};
+            const fra::Vec3 p3 {std::cos(theta1) * radius, -halfH, std::sin(theta1) * radius};
 
             const auto t0 = static_cast<std::uint32_t>(vertices.size());
             vertices.push_back(makeVertex(p0, {0.0f, 1.0f, 0.0f},
@@ -554,15 +554,15 @@ namespace FRIGGA_NAMESPACE
         constexpr float radius = 0.5f;
         constexpr float halfH  = 0.5f;
 
-        const glm::vec3 apex {0.0f, halfH, 0.0f};
+        const fra::Vec3 apex {0.0f, halfH, 0.0f};
         for(std::uint32_t segment = 0; segment < segments; ++segment)
         {
             const float theta0 = (static_cast<float>(segment) / segments) * 2.0f * pi;
             const float theta1 = (static_cast<float>(segment + 1) / segments) * 2.0f * pi;
-            const glm::vec3 p0 {std::cos(theta0) * radius, -halfH, std::sin(theta0) * radius};
-            const glm::vec3 p1 {std::cos(theta1) * radius, -halfH, std::sin(theta1) * radius};
+            const fra::Vec3 p0 {std::cos(theta0) * radius, -halfH, std::sin(theta0) * radius};
+            const fra::Vec3 p1 {std::cos(theta1) * radius, -halfH, std::sin(theta1) * radius};
 
-            const glm::vec3 normal = glm::normalize(glm::cross(p1 - apex, p0 - apex));
+            const fra::Vec3 normal = fra::Normalize(fra::Cross(p1 - apex, p0 - apex));
             const auto base        = static_cast<std::uint32_t>(vertices.size());
             vertices.push_back(makeVertex(apex, normal, {0.5f, 0.0f}));
             vertices.push_back(makeVertex(p0, normal, {0.0f, 1.0f}));
@@ -579,8 +579,8 @@ namespace FRIGGA_NAMESPACE
         {
             const float theta0 = (static_cast<float>(segment) / segments) * 2.0f * pi;
             const float theta1 = (static_cast<float>(segment + 1) / segments) * 2.0f * pi;
-            const glm::vec3 p0 {std::cos(theta0) * radius, -halfH, std::sin(theta0) * radius};
-            const glm::vec3 p1 {std::cos(theta1) * radius, -halfH, std::sin(theta1) * radius};
+            const fra::Vec3 p0 {std::cos(theta0) * radius, -halfH, std::sin(theta0) * radius};
+            const fra::Vec3 p1 {std::cos(theta1) * radius, -halfH, std::sin(theta1) * radius};
             const auto b0 = static_cast<std::uint32_t>(vertices.size());
             vertices.push_back(makeVertex(p0, {0.0f, -1.0f, 0.0f},
                                           {std::cos(theta0) * 0.5f + 0.5f,

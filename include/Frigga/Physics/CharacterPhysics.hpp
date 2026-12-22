@@ -8,7 +8,7 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -32,9 +32,9 @@ namespace FRIGGA_NAMESPACE
         return fallback;
     }
 
-    [[nodiscard]] inline glm::vec3 PropertyVec3(const UserComponentInstance &instance,
+    [[nodiscard]] inline fra::Vec3 PropertyVec3(const UserComponentInstance &instance,
                                                 const std::string_view name,
-                                                const glm::vec3 &fallback)
+                                                const fra::Vec3 &fallback)
     {
         const auto *property = FindProperty(instance, name);
         if(property == nullptr || property->value.kind != PropertyKind::Vec3)
@@ -80,11 +80,11 @@ namespace FRIGGA_NAMESPACE
         return desc;
     }
 
-    [[nodiscard]] inline glm::vec3 CapsuleCenterLocalFromDesc(const PhysicsCharacterDesc &desc)
+    [[nodiscard]] inline fra::Vec3 CapsuleCenterLocalFromDesc(const PhysicsCharacterDesc &desc)
     {
         const float radius     = std::max(desc.radius, 0.001f);
         const float halfHeight = std::max(0.5f * desc.height, 0.001f);
-        return desc.centerOffset + glm::vec3 {0.0f, halfHeight + radius, 0.0f};
+        return desc.centerOffset + fra::Vec3 {0.0f, halfHeight + radius, 0.0f};
     }
 
     [[nodiscard]] inline bool EntityHasCharacterController(fr::Registry &registry,

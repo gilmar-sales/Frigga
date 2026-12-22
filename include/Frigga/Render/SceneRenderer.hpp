@@ -9,8 +9,7 @@
 
 #include <Freya/Advanced.hpp>
 #include <Freyr/Freyr.hpp>
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 #include <optional>
 #include <string>
@@ -50,7 +49,7 @@ namespace FRIGGA_NAMESPACE
 
       private:
         void updateCamera();
-        void applyCameraPose(const glm::vec3 &position, const glm::quat &rotation, float fovDegrees,
+        void applyCameraPose(const fra::Vec3 &position, const fra::Quat &rotation, float fovDegrees,
                              float nearPlane, float farPlane);
         void syncLights();
         void drawMeshes();
@@ -77,7 +76,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<SceneSimulationState> mSimulation;
 
         /// Original world matrices overwritten by the current presentation, in write order.
-        std::vector<std::pair<fr::Entity, glm::mat4>> mPresentedWorlds;
+        std::vector<std::pair<fr::Entity, fra::Mat4>> mPresentedWorlds;
         struct PostProcessSlot
         {
             skr::Arc<fra::PostProcess> effect;

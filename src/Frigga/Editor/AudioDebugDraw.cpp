@@ -11,17 +11,17 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        glm::mat4 FlipYProjection(const glm::mat4 &vulkanProjection)
+        fra::Mat4 FlipYProjection(const fra::Mat4 &vulkanProjection)
         {
-            glm::mat4 projection = vulkanProjection;
+            fra::Mat4 projection = vulkanProjection;
             projection[1][1] *= -1.0f;
             return projection;
         }
 
-        bool Project(const glm::vec3 &world, const glm::mat4 &viewProj, const ImVec2 &imageMin,
+        bool Project(const fra::Vec3 &world, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
                      const ImVec2 &imageSize, ImVec2 &out)
         {
-            const glm::vec4 clip = viewProj * glm::vec4(world, 1.0f);
+            const fra::Vec4 clip = viewProj * fra::Vec4(world, 1.0f);
             if(clip.w <= 1e-4f)
             {
                 return false;
@@ -35,7 +35,7 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
-        void ConsiderHit(fr::Entity entity, const glm::vec3 &world, const glm::mat4 &viewProj,
+        void ConsiderHit(fr::Entity entity, const fra::Vec3 &world, const fra::Mat4 &viewProj,
                          const ImVec2 &imageMin, const ImVec2 &imageSize, const ImVec2 &mouse,
                          float radiusSq, fr::Entity &bestEntity, float &bestDistSq, bool &found)
         {
@@ -58,7 +58,7 @@ namespace FRIGGA_NAMESPACE
     } // namespace
 
     void AudioDebugDraw::Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
-                              const glm::mat4 &view, const glm::mat4 &vulkanProjection,
+                              const fra::Mat4 &view, const fra::Mat4 &vulkanProjection,
                               const ImVec2 &imageMin, const ImVec2 &imageSize,
                               fr::Entity selectedEntity)
     {
@@ -67,7 +67,7 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        const glm::mat4 viewProj = FlipYProjection(vulkanProjection) * view;
+        const fra::Mat4 viewProj = FlipYProjection(vulkanProjection) * view;
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, AudioSourceComponent &) {
@@ -103,8 +103,8 @@ namespace FRIGGA_NAMESPACE
     }
 
     std::optional<fr::Entity> AudioDebugDraw::HitTest(const skr::Arc<fr::Registry> &registry,
-                                                      const glm::mat4 &view,
-                                                      const glm::mat4 &vulkanProjection,
+                                                      const fra::Mat4 &view,
+                                                      const fra::Mat4 &vulkanProjection,
                                                       const ImVec2 &imageMin,
                                                       const ImVec2 &imageSize, const ImVec2 &mouse,
                                                       float pixelRadius)
@@ -114,7 +114,7 @@ namespace FRIGGA_NAMESPACE
             return std::nullopt;
         }
 
-        const glm::mat4 viewProj = FlipYProjection(vulkanProjection) * view;
+        const fra::Mat4 viewProj = FlipYProjection(vulkanProjection) * view;
         const float scaledRadius = EditorIconBillboard::Dpi(pixelRadius);
         const float radiusSq     = scaledRadius * scaledRadius;
 

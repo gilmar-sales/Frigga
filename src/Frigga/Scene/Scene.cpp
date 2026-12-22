@@ -18,15 +18,15 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        TransformComponent makeLookAtTransform(const glm::vec3 &position, const glm::vec3 &target,
-                                               const glm::vec3 &worldUp = {0.0f, 1.0f, 0.0f})
+        TransformComponent makeLookAtTransform(const fra::Vec3 &position, const fra::Vec3 &target,
+                                               const fra::Vec3 &worldUp = {0.0f, 1.0f, 0.0f})
         {
-            const glm::vec3 forward = glm::normalize(target - position);
+            const fra::Vec3 forward = fra::Normalize(target - position);
             // Match Freya/OpenGL: camera looks along local -Z.
             return TransformComponent {
                 .position = position,
                 .scale    = {1.0f, 1.0f, 1.0f},
-                .rotation = glm::quatLookAt(forward, worldUp),
+                .rotation = fra::LookRotation(forward, worldUp),
             };
         }
     } // namespace
@@ -86,7 +86,7 @@ namespace FRIGGA_NAMESPACE
             NameComponent {.name = "Ground"},
             TransformComponent {.position = {0.0f, -0.1f, 0.0f},
                                 .scale    = {20.0f, 0.2f, 20.0f},
-                                .rotation = {1.0f, 0.0f, 0.0f, 0.0f}},
+                                .rotation = {0.0f, 0.0f, 0.0f, 1.0f}},
             MeshComponent {.meshId = mPrimitives->GetMesh(PrimitiveType::Cube)},
             MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()},
             RigidBodyComponent {.motion         = BodyMotionType::Static,
@@ -105,13 +105,13 @@ namespace FRIGGA_NAMESPACE
             NameComponent {.name = "Player"},
             TransformComponent {.position = {0.0f, 0.0f, 2.0f},
                                 .scale    = {1.0f, 1.0f, 1.0f},
-                                .rotation = {1.0f, 0.0f, 0.0f, 0.0f}},
+                                .rotation = {0.0f, 0.0f, 0.0f, 1.0f}},
             MeshComponent {.meshId = mPrimitives->GetMesh(PrimitiveType::Capsule)},
             MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
 
         // Blender-like default framing: elevated 3/4 view looking at the unit cube.
-        constexpr glm::vec3 cubeCenter {0.0f, 0.0f, 0.0f};
-        constexpr glm::vec3 cameraPosition {4.0f, 3.0f, 4.0f};
+        constexpr fra::Vec3 cubeCenter {0.0f, 0.0f, 0.0f};
+        constexpr fra::Vec3 cameraPosition {4.0f, 3.0f, 4.0f};
         const auto          lookAt = makeLookAtTransform(cameraPosition, cubeCenter);
 
         mEditorCamera = EditorCamera {
@@ -134,8 +134,8 @@ namespace FRIGGA_NAMESPACE
             NameComponent {.name = "Point Light"},
             TransformComponent {.position = {4.0f, 6.0f, 2.0f},
                                 .scale    = {1.0f, 1.0f, 1.0f},
-                                .rotation = glm::quatLookAt(glm::vec3 {0.0f, -1.0f, 0.0f},
-                                                            glm::vec3 {0.0f, 0.0f, 1.0f})},
+                                .rotation = fra::LookRotation(fra::Vec3 {0.0f, -1.0f, 0.0f},
+                                                              fra::Vec3 {0.0f, 0.0f, 1.0f})},
             LightComponent {.type      = fra::LightType::Point,
                             .color     = {1.0f, 1.0f, 1.0f},
                             .radius    = 40.0f,
@@ -151,7 +151,7 @@ namespace FRIGGA_NAMESPACE
             NameComponent {.name = "Ground"},
             TransformComponent {.position = {0.0f, -0.05f, 0.0f},
                                 .scale    = {8.0f, 0.1f, 8.0f},
-                                .rotation = {1.0f, 0.0f, 0.0f, 0.0f}},
+                                .rotation = {0.0f, 0.0f, 0.0f, 1.0f}},
             MeshComponent {.meshId = mPrimitives->GetMesh(PrimitiveType::Cube)},
             MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()},
             RigidBodyComponent {.motion         = BodyMotionType::Static,
@@ -163,12 +163,12 @@ namespace FRIGGA_NAMESPACE
             NameComponent {.name = "Player"},
             TransformComponent {.position = {0.0f, 0.0f, 0.0f},
                                 .scale    = {0.75f, 0.75f, 0.75f},
-                                .rotation = {1.0f, 0.0f, 0.0f, 0.0f}},
+                                .rotation = {0.0f, 0.0f, 0.0f, 1.0f}},
             MeshComponent {.meshId = mPrimitives->GetMesh(PrimitiveType::Quad)},
             MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
 
-        constexpr glm::vec3 lookTarget {0.0f, 0.0f, 0.0f};
-        constexpr glm::vec3 cameraPosition {0.0f, 12.0f, 0.01f};
+        constexpr fra::Vec3 lookTarget {0.0f, 0.0f, 0.0f};
+        constexpr fra::Vec3 cameraPosition {0.0f, 12.0f, 0.01f};
         const auto          lookAt = makeLookAtTransform(cameraPosition, lookTarget);
 
         mEditorCamera = EditorCamera {
@@ -190,8 +190,8 @@ namespace FRIGGA_NAMESPACE
             NameComponent {.name = "Sun"},
             TransformComponent {.position = {0.0f, 8.0f, 0.0f},
                                 .scale    = {1.0f, 1.0f, 1.0f},
-                                .rotation = glm::quatLookAt(glm::vec3 {0.0f, -1.0f, 0.0f},
-                                                            glm::vec3 {0.0f, 0.0f, 1.0f})},
+                                .rotation = fra::LookRotation(fra::Vec3 {0.0f, -1.0f, 0.0f},
+                                                              fra::Vec3 {0.0f, 0.0f, 1.0f})},
             LightComponent {.type      = fra::LightType::Directional,
                             .color     = {1.0f, 1.0f, 1.0f},
                             .radius    = 0.0f,

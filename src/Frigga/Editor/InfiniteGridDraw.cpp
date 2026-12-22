@@ -11,14 +11,14 @@ namespace FRIGGA_NAMESPACE
     {
         constexpr float kNearW = 1e-4f;
 
-        glm::mat4 FlipYProjection(const glm::mat4 &vulkanProjection)
+        fra::Mat4 FlipYProjection(const fra::Mat4 &vulkanProjection)
         {
-            glm::mat4 projection = vulkanProjection;
+            fra::Mat4 projection = vulkanProjection;
             projection[1][1] *= -1.0f;
             return projection;
         }
 
-        ImVec2 ClipToScreen(const glm::vec4 &clip, const ImVec2 &imageMin, const ImVec2 &imageSize)
+        ImVec2 ClipToScreen(const fra::Vec4 &clip, const ImVec2 &imageMin, const ImVec2 &imageSize)
         {
             const float invW = 1.0f / clip.w;
             const float ndcX = clip.x * invW;
@@ -28,7 +28,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         /// Clip a homogeneous segment to clip.w >= kNearW (in front of the camera).
-        bool ClipNearHomogeneous(glm::vec4 &a, glm::vec4 &b)
+        bool ClipNearHomogeneous(fra::Vec4 &a, fra::Vec4 &b)
         {
             const bool aFront = a.w >= kNearW;
             const bool bFront = b.w >= kNearW;
@@ -42,7 +42,7 @@ namespace FRIGGA_NAMESPACE
             }
 
             const float t = (kNearW - a.w) / (b.w - a.w);
-            const glm::vec4 clipped = a + t * (b - a);
+            const fra::Vec4 clipped = a + t * (b - a);
             if(!aFront)
             {
                 a = clipped;
@@ -54,7 +54,7 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
-        bool IntersectGround(const glm::vec3 &origin, const glm::vec3 &dir, glm::vec3 &hit)
+        bool IntersectGround(const fra::Vec3 &origin, const fra::Vec3 &dir, fra::Vec3 &hit)
         {
             if(std::abs(dir.y) < 1e-5f)
             {
@@ -69,7 +69,7 @@ namespace FRIGGA_NAMESPACE
             return std::isfinite(hit.x) && std::isfinite(hit.z);
         }
 
-        bool SegmentGroundHit(const glm::vec3 &a, const glm::vec3 &b, glm::vec3 &hit)
+        bool SegmentGroundHit(const fra::Vec3 &a, const fra::Vec3 &b, fra::Vec3 &hit)
         {
             const float ay = a.y;
             const float by = b.y;
@@ -108,12 +108,12 @@ namespace FRIGGA_NAMESPACE
             return std::ceil(value / step) * step;
         }
 
-        void DrawSegment(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
-                         const ImVec2 &imageSize, const glm::vec3 &a, const glm::vec3 &b,
+        void DrawSegment(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
+                         const ImVec2 &imageSize, const fra::Vec3 &a, const fra::Vec3 &b,
                          ImU32 color, float thickness)
         {
-            glm::vec4 ca = viewProj * glm::vec4(a, 1.0f);
-            glm::vec4 cb = viewProj * glm::vec4(b, 1.0f);
+            fra::Vec4 ca = viewProj * fra::Vec4(a, 1.0f);
+            fra::Vec4 cb = viewProj * fra::Vec4(b, 1.0f);
             if(!ClipNearHomogeneous(ca, cb))
             {
                 return;
@@ -122,16 +122,16 @@ namespace FRIGGA_NAMESPACE
                               ClipToScreen(cb, imageMin, imageSize), color, thickness);
         }
 
-        bool CollectVisibleGroundBounds(const glm::mat4 &view, const glm::mat4 &flipProj,
+        bool CollectVisibleGroundBounds(const fra::Mat4 &view, const fra::Mat4 &flipProj,
                                         float &outMinX, float &outMaxX, float &outMinZ,
                                         float &outMaxZ)
         {
-            const glm::mat4 invView     = glm::inverse(view);
-            const glm::vec3 camPos      = glm::vec3(invView[3]);
-            const glm::mat4 invViewProj = glm::inverse(flipProj * view);
+            const fra::Mat4 invView     = fra::Inverse(view);
+            const fra::Vec3 camPos      = fra::Vec3(invView[3]);
+            const fra::Mat4 invViewProj = fra::Inverse(flipProj * view);
 
-            auto unproject = [&](float ndcX, float ndcY, float ndcZ) -> glm::vec3 {
-                glm::vec4 world = invViewProj * glm::vec4(ndcX, ndcY, ndcZ, 1.0f);
+            auto unproject = [&](float ndcX, float ndcY, float ndcZ) -> fra::Vec3 {
+                fra::Vec4 world = invViewProj * fra::Vec4(ndcX, ndcY, ndcZ, 1.0f);
                 if(std::abs(world.w) < 1e-8f)
                 {
                     return camPos;
@@ -140,10 +140,10 @@ namespace FRIGGA_NAMESPACE
                 return {world.x, world.y, world.z};
             };
 
-            std::vector<glm::vec3> hits;
+            std::vector<fra::Vec3> hits;
             hits.reserve(48);
 
-            auto addHit = [&](const glm::vec3 &h) {
+            auto addHit = [&](const fra::Vec3 &h) {
                 if(std::isfinite(h.x) && std::isfinite(h.z))
                 {
                     hits.push_back({h.x, 0.0f, h.z});
@@ -151,7 +151,7 @@ namespace FRIGGA_NAMESPACE
             };
 
             // Frustum corners (covers reverse-Z and standard-Z via ndc Z={0,1}).
-            std::array<glm::vec3, 8> corners {};
+            std::array<fra::Vec3, 8> corners {};
             int cornerIdx = 0;
             for(float z: {0.0f, 1.0f})
             {
@@ -172,7 +172,7 @@ namespace FRIGGA_NAMESPACE
             };
             for(const auto &e: kEdges)
             {
-                glm::vec3 hit {};
+                fra::Vec3 hit {};
                 if(SegmentGroundHit(corners[static_cast<size_t>(e[0])],
                                     corners[static_cast<size_t>(e[1])], hit))
                 {
@@ -187,20 +187,20 @@ namespace FRIGGA_NAMESPACE
             {
                 for(float nx: kSamples)
                 {
-                    const glm::vec3 p0  = unproject(nx, ny, 0.0f);
-                    const glm::vec3 p1  = unproject(nx, ny, 1.0f);
-                    glm::vec3 dir       = p1 - p0;
-                    if(glm::dot(dir, dir) < 1e-12f)
+                    const fra::Vec3 p0  = unproject(nx, ny, 0.0f);
+                    const fra::Vec3 p1  = unproject(nx, ny, 1.0f);
+                    fra::Vec3 dir       = p1 - p0;
+                    if(fra::Dot(dir, dir) < 1e-12f)
                     {
                         dir = p0 - camPos;
                     }
-                    if(glm::dot(dir, dir) < 1e-12f)
+                    if(fra::Dot(dir, dir) < 1e-12f)
                     {
                         continue;
                     }
-                    dir = glm::normalize(dir);
+                    dir = fra::Normalize(dir);
 
-                    glm::vec3 hit {};
+                    fra::Vec3 hit {};
                     if(IntersectGround(camPos, dir, hit))
                     {
                         addHit(hit);
@@ -250,8 +250,8 @@ namespace FRIGGA_NAMESPACE
         }
     } // namespace
 
-    void InfiniteGridDraw::Draw(ImDrawList *drawList, const glm::mat4 &view,
-                                const glm::mat4 &vulkanProjection, const ImVec2 &imageMin,
+    void InfiniteGridDraw::Draw(ImDrawList *drawList, const fra::Mat4 &view,
+                                const fra::Mat4 &vulkanProjection, const ImVec2 &imageMin,
                                 const ImVec2 &imageSize, float minorStep, float majorStep)
     {
         if(drawList == nullptr || imageSize.x < 1.0f || imageSize.y < 1.0f)
@@ -263,8 +263,8 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        const glm::mat4 flipProj = FlipYProjection(vulkanProjection);
-        const glm::mat4 viewProj = flipProj * view;
+        const fra::Mat4 flipProj = FlipYProjection(vulkanProjection);
+        const fra::Mat4 viewProj = flipProj * view;
 
         float minX = 0.0f;
         float maxX = 0.0f;

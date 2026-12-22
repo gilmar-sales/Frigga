@@ -12,7 +12,7 @@
 class ComponentGizmos final: public fg::FriGizmos
 {
   public:
-    ComponentGizmos(glm::mat4 viewProjection, ImVec2 origin, ImVec2 size)
+    ComponentGizmos(fra::Mat4 viewProjection, ImVec2 origin, ImVec2 size)
         : mViewProjection(viewProjection), mOrigin(origin), mSize(size)
     {
     }
@@ -45,13 +45,13 @@ class ComponentGizmos final: public fg::FriGizmos
         return mHovered;
     }
 
-    void Marker(glm::vec4 color) const override
+    void Marker(fra::Vec4 color) const override
     {
-        const auto p = mViewProjection * glm::vec4(position, 1);
+        const auto p = mViewProjection * fra::Vec4(position, 1);
         if(p.w <= 0 || p.z < 0 || p.z > p.w) return;
 
         const ImVec2 point = screen(p);
-        const auto rgba    = ImGui::ColorConvertFloat4ToU32({color.r, color.g, color.b, color.a});
+        const auto rgba    = ImGui::ColorConvertFloat4ToU32({color.x, color.y, color.z, color.w});
         fg::EditorIconBillboard::Draw(ImGui::GetWindowDrawList(), point, ICON_BTSP_GEOALT, rgba,
                                       selected);
 
@@ -67,28 +67,28 @@ class ComponentGizmos final: public fg::FriGizmos
         }
     }
 
-    void Line(glm::vec3 start, glm::vec3 end, glm::vec4 color) const override
+    void Line(fra::Vec3 start, fra::Vec3 end, fra::Vec4 color) const override
     {
-        auto a = mViewProjection * glm::vec4(start, 1);
-        auto b = mViewProjection * glm::vec4(end, 1);
+        auto a = mViewProjection * fra::Vec4(start, 1);
+        auto b = mViewProjection * fra::Vec4(end, 1);
 
         // Clip before perspective division. Vulkan depth runs from zero to w.
         const auto clip = [&](float da, float db) {
             if(da < 0 && db < 0) return false;
             if(da < 0)
-                a = glm::mix(a, b, da / (da - db));
+                a = fra::Mix(a, b, da / (da - db));
             else if(db < 0)
-                b = glm::mix(b, a, db / (db - da));
+                b = fra::Mix(b, a, db / (db - da));
             return true;
         };
         if(!clip(a.z, b.z) || !clip(a.w - a.z, b.w - b.z) || a.w <= 0 || b.w <= 0) return;
 
-        const auto rgba = ImGui::ColorConvertFloat4ToU32({color.r, color.g, color.b, color.a});
+        const auto rgba = ImGui::ColorConvertFloat4ToU32({color.x, color.y, color.z, color.w});
         ImGui::GetWindowDrawList()->AddLine(screen(a), screen(b), rgba, EditorUiScale::S(1.5f));
     }
 
   private:
-    ImVec2 screen(glm::vec4 p) const
+    ImVec2 screen(fra::Vec4 p) const
     {
         return ImVec2(mOrigin.x + (p.x / p.w + 1) * mSize.x * 0.5f,
                       mOrigin.y + (p.y / p.w + 1) * mSize.y * 0.5f);
@@ -96,7 +96,7 @@ class ComponentGizmos final: public fg::FriGizmos
 
     mutable std::optional<fr::Entity> mHovered;
     mutable float mClosest = 0;
-    glm::mat4 mViewProjection;
+    fra::Mat4 mViewProjection;
     ImVec2 mOrigin;
     ImVec2 mSize;
 };

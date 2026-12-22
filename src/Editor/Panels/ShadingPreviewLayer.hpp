@@ -57,7 +57,7 @@ class ShadingPreviewLayer: public fg::Layer
     ImVec2 mLayoutAvail {};
     bool mViewportHovered        = false;
 
-    glm::vec3 mPivot {0.0f, 0.75f, 0.0f};
+    fra::Vec3 mPivot {0.0f, 0.75f, 0.0f};
     float mDistance         = 2.8f;
     float mMinDistance      = 0.5f;
     float mMaxDistance      = 12.0f;

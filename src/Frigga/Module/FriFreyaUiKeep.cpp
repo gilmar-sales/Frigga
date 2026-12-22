@@ -11,7 +11,7 @@ namespace FRIGGA_NAMESPACE
     void FriKeepFreyaUiSymbols()
     {
         using Ui = fra::UiContext;
-        volatile auto begin          = static_cast<void (Ui::*)(float, glm::uvec2)>(&Ui::Begin);
+        volatile auto begin          = static_cast<void (Ui::*)(float, fra::UVec2)>(&Ui::Begin);
         volatile auto end            = &Ui::End;
         volatile auto beginAnchor    = &Ui::BeginAnchor;
         volatile auto endAnchor      = &Ui::EndAnchor;

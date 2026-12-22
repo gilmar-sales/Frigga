@@ -556,7 +556,7 @@ namespace FRIGGA_NAMESPACE
             .SetFullscreen(config.fullscreen)
             .SetVSync(config.vSync)
             .SetFrameCount(config.frameCount)
-            .SetClearColor(glm::vec4 {static_cast<float>(config.clearColorR),
+            .SetClearColor(fra::Vec4 {static_cast<float>(config.clearColorR),
                                       static_cast<float>(config.clearColorG),
                                       static_cast<float>(config.clearColorB),
                                       static_cast<float>(config.clearColorA)})
@@ -564,7 +564,7 @@ namespace FRIGGA_NAMESPACE
             .SetMaxLights(config.maxLights)
             .SetIblIntensity(static_cast<float>(config.iblIntensity))
             .SetExposure(static_cast<float>(config.exposure))
-            .SetAmbient(glm::vec3(static_cast<float>(config.ambientColorR),
+            .SetAmbient(fra::Vec3(static_cast<float>(config.ambientColorR),
                                   static_cast<float>(config.ambientColorG),
                                   static_cast<float>(config.ambientColorB)),
                         static_cast<float>(config.ambientIntensity))

@@ -16,11 +16,11 @@ namespace FRIGGA_NAMESPACE
         BodyMotionType motion = BodyMotionType::Dynamic;
         ColliderShape shape   = ColliderShape::Box;
 
-        glm::vec3 halfExtents{0.5f, 0.5f, 0.5f};
+        fra::Vec3 halfExtents{0.5f, 0.5f, 0.5f};
         float radius = 0.5f;
         float height = 1.0f;
         /// Local-space offset of the collider relative to the entity transform.
-        glm::vec3 centerOffset{0.0f, 0.0f, 0.0f};
+        fra::Vec3 centerOffset{0.0f, 0.0f, 0.0f};
 
         float mass        = 1.0f;
         float friction    = 0.5f;

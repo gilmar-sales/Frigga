@@ -14,17 +14,17 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        glm::mat4 FlipYProjection(const glm::mat4 &vulkanProjection)
+        fra::Mat4 FlipYProjection(const fra::Mat4 &vulkanProjection)
         {
-            glm::mat4 projection = vulkanProjection;
+            fra::Mat4 projection = vulkanProjection;
             projection[1][1] *= -1.0f;
             return projection;
         }
 
-        bool Project(const glm::vec3 &world, const glm::mat4 &viewProj, const ImVec2 &imageMin,
+        bool Project(const fra::Vec3 &world, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
                      const ImVec2 &imageSize, ImVec2 &out)
         {
-            const glm::vec4 clip = viewProj * glm::vec4(world, 1.0f);
+            const fra::Vec4 clip = viewProj * fra::Vec4(world, 1.0f);
             if(clip.w <= 1e-4f)
             {
                 return false;
@@ -38,8 +38,8 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
-        void DrawSegment(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
-                         const ImVec2 &imageSize, const glm::vec3 &a, const glm::vec3 &b,
+        void DrawSegment(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
+                         const ImVec2 &imageSize, const fra::Vec3 &a, const fra::Vec3 &b,
                          ImU32 color, float thickness = 1.5f)
         {
             ImVec2 sa {};
@@ -52,29 +52,29 @@ namespace FRIGGA_NAMESPACE
             drawList->AddLine(sa, sb, color, thickness);
         }
 
-        ImU32 ColorFromLight(const glm::vec3 &color, bool selected)
+        ImU32 ColorFromLight(const fra::Vec3 &color, bool selected)
         {
-            const int r = static_cast<int>(std::clamp(color.r, 0.0f, 1.0f) * 255.0f);
-            const int g = static_cast<int>(std::clamp(color.g, 0.0f, 1.0f) * 255.0f);
-            const int b = static_cast<int>(std::clamp(color.b, 0.0f, 1.0f) * 255.0f);
+            const int r = static_cast<int>(std::clamp(color.x, 0.0f, 1.0f) * 255.0f);
+            const int g = static_cast<int>(std::clamp(color.y, 0.0f, 1.0f) * 255.0f);
+            const int b = static_cast<int>(std::clamp(color.z, 0.0f, 1.0f) * 255.0f);
             return IM_COL32(r, g, b, selected ? 255 : 220);
         }
 
-        void DrawCross(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
-                       const ImVec2 &imageSize, const glm::vec3 &center, float size, ImU32 color,
+        void DrawCross(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
+                       const ImVec2 &imageSize, const fra::Vec3 &center, float size, ImU32 color,
                        float thickness)
         {
-            DrawSegment(drawList, viewProj, imageMin, imageSize, center + glm::vec3 {-size, 0, 0},
-                        center + glm::vec3 {size, 0, 0}, color, thickness);
-            DrawSegment(drawList, viewProj, imageMin, imageSize, center + glm::vec3 {0, -size, 0},
-                        center + glm::vec3 {0, size, 0}, color, thickness);
-            DrawSegment(drawList, viewProj, imageMin, imageSize, center + glm::vec3 {0, 0, -size},
-                        center + glm::vec3 {0, 0, size}, color, thickness);
+            DrawSegment(drawList, viewProj, imageMin, imageSize, center + fra::Vec3 {-size, 0, 0},
+                        center + fra::Vec3 {size, 0, 0}, color, thickness);
+            DrawSegment(drawList, viewProj, imageMin, imageSize, center + fra::Vec3 {0, -size, 0},
+                        center + fra::Vec3 {0, size, 0}, color, thickness);
+            DrawSegment(drawList, viewProj, imageMin, imageSize, center + fra::Vec3 {0, 0, -size},
+                        center + fra::Vec3 {0, 0, size}, color, thickness);
         }
 
-        void DrawCircle(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
-                        const ImVec2 &imageSize, const glm::vec3 &center, const glm::vec3 &axisX,
-                        const glm::vec3 &axisY, float radius, ImU32 color, float thickness,
+        void DrawCircle(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
+                        const ImVec2 &imageSize, const fra::Vec3 &center, const fra::Vec3 &axisX,
+                        const fra::Vec3 &axisY, float radius, ImU32 color, float thickness,
                         int segments = 24)
         {
             for(int i = 0; i < segments; ++i)
@@ -83,33 +83,33 @@ namespace FRIGGA_NAMESPACE
                     (static_cast<float>(i) / segments) * 2.0f * std::numbers::pi_v<float>;
                 const float a1 =
                     (static_cast<float>(i + 1) / segments) * 2.0f * std::numbers::pi_v<float>;
-                const glm::vec3 p0 =
+                const fra::Vec3 p0 =
                     center + axisX * (std::cos(a0) * radius) + axisY * (std::sin(a0) * radius);
-                const glm::vec3 p1 =
+                const fra::Vec3 p1 =
                     center + axisX * (std::cos(a1) * radius) + axisY * (std::sin(a1) * radius);
                 DrawSegment(drawList, viewProj, imageMin, imageSize, p0, p1, color, thickness);
             }
         }
 
-        void DrawCone(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
-                      const ImVec2 &imageSize, const glm::vec3 &origin, const glm::vec3 &direction,
+        void DrawCone(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
+                      const ImVec2 &imageSize, const fra::Vec3 &origin, const fra::Vec3 &direction,
                       float length, float angleRad, ImU32 color, float thickness)
         {
-            const glm::vec3 dir = glm::normalize(direction);
-            glm::vec3 up        = std::abs(dir.y) < 0.99f ? glm::vec3 {0, 1, 0} : glm::vec3 {1, 0, 0};
-            const glm::vec3 right = glm::normalize(glm::cross(dir, up));
-            up                    = glm::normalize(glm::cross(right, dir));
+            const fra::Vec3 dir = fra::Normalize(direction);
+            fra::Vec3 up        = std::abs(dir.y) < 0.99f ? fra::Vec3 {0, 1, 0} : fra::Vec3 {1, 0, 0};
+            const fra::Vec3 right = fra::Normalize(fra::Cross(dir, up));
+            up                    = fra::Normalize(fra::Cross(right, dir));
 
             const float radius = length * std::tan(angleRad);
-            const glm::vec3 tip  = origin;
-            const glm::vec3 base = origin + dir * length;
+            const fra::Vec3 tip  = origin;
+            const fra::Vec3 base = origin + dir * length;
 
             constexpr int spokes = 8;
             for(int i = 0; i < spokes; ++i)
             {
                 const float a =
                     (static_cast<float>(i) / spokes) * 2.0f * std::numbers::pi_v<float>;
-                const glm::vec3 edge =
+                const fra::Vec3 edge =
                     base + right * (std::cos(a) * radius) + up * (std::sin(a) * radius);
                 DrawSegment(drawList, viewProj, imageMin, imageSize, tip, edge, color, thickness);
             }
@@ -117,26 +117,26 @@ namespace FRIGGA_NAMESPACE
                        thickness);
         }
 
-        void DrawRect(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
-                      const ImVec2 &imageSize, const glm::vec3 &center, const glm::vec3 &normal,
-                      const glm::vec3 &tangent, float halfWidth, float halfHeight, ImU32 color,
+        void DrawRect(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
+                      const ImVec2 &imageSize, const fra::Vec3 &center, const fra::Vec3 &normal,
+                      const fra::Vec3 &tangent, float halfWidth, float halfHeight, ImU32 color,
                       float thickness)
         {
-            const glm::vec3 n = glm::normalize(normal);
-            glm::vec3 t       = tangent - n * glm::dot(tangent, n);
-            if(glm::dot(t, t) < 1e-8f)
+            const fra::Vec3 n = fra::Normalize(normal);
+            fra::Vec3 t       = tangent - n * fra::Dot(tangent, n);
+            if(fra::Dot(t, t) < 1e-8f)
             {
-                const glm::vec3 up =
-                    std::abs(n.y) < 0.99f ? glm::vec3 {0, 1, 0} : glm::vec3 {1, 0, 0};
-                t = glm::cross(up, n);
+                const fra::Vec3 up =
+                    std::abs(n.y) < 0.99f ? fra::Vec3 {0, 1, 0} : fra::Vec3 {1, 0, 0};
+                t = fra::Cross(up, n);
             }
-            t                   = glm::normalize(t);
-            const glm::vec3 bit = glm::normalize(glm::cross(n, t));
+            t                   = fra::Normalize(t);
+            const fra::Vec3 bit = fra::Normalize(fra::Cross(n, t));
 
-            const glm::vec3 c0 = center + t * halfWidth + bit * halfHeight;
-            const glm::vec3 c1 = center - t * halfWidth + bit * halfHeight;
-            const glm::vec3 c2 = center - t * halfWidth - bit * halfHeight;
-            const glm::vec3 c3 = center + t * halfWidth - bit * halfHeight;
+            const fra::Vec3 c0 = center + t * halfWidth + bit * halfHeight;
+            const fra::Vec3 c1 = center - t * halfWidth + bit * halfHeight;
+            const fra::Vec3 c2 = center - t * halfWidth - bit * halfHeight;
+            const fra::Vec3 c3 = center + t * halfWidth - bit * halfHeight;
 
             DrawSegment(drawList, viewProj, imageMin, imageSize, c0, c1, color, thickness);
             DrawSegment(drawList, viewProj, imageMin, imageSize, c1, c2, color, thickness);
@@ -146,18 +146,18 @@ namespace FRIGGA_NAMESPACE
                         thickness);
         }
 
-        void DrawLightGizmo(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
+        void DrawLightGizmo(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
                             const ImVec2 &imageSize, const TransformComponent &transform,
                             const LightComponent &light, bool selected)
         {
             const ImU32 color     = ColorFromLight(light.color, selected);
             const float thickness = selected ? 3.0f : 1.75f;
-            const glm::vec3 pos   = transform.position;
-            const glm::vec3 direction =
-                glm::normalize(transform.rotation * glm::vec3 {0.0f, 0.0f, -1.0f});
-            const glm::vec3 safeDir =
-                glm::dot(direction, direction) > 1e-6f ? direction : glm::vec3 {0.0f, -1.0f, 0.0f};
-            const glm::vec3 tangent = transform.rotation * glm::vec3 {1.0f, 0.0f, 0.0f};
+            const fra::Vec3 pos   = transform.position;
+            const fra::Vec3 direction =
+                fra::Normalize(transform.rotation * fra::Vec3 {0.0f, 0.0f, -1.0f});
+            const fra::Vec3 safeDir =
+                fra::Dot(direction, direction) > 1e-6f ? direction : fra::Vec3 {0.0f, -1.0f, 0.0f};
+            const fra::Vec3 tangent = transform.rotation * fra::Vec3 {1.0f, 0.0f, 0.0f};
 
             DrawCross(drawList, viewProj, imageMin, imageSize, pos, selected ? 0.28f : 0.2f, color,
                       thickness);
@@ -194,7 +194,7 @@ namespace FRIGGA_NAMESPACE
             {
                 const float length = std::clamp(light.radius * 0.25f, 0.75f, 3.0f);
                 DrawCone(drawList, viewProj, imageMin, imageSize, pos, safeDir, length,
-                         glm::radians(std::max(light.outerAngleDegrees, 1.0f)), color, thickness);
+                         fra::Radians(std::max(light.outerAngleDegrees, 1.0f)), color, thickness);
                 break;
             }
             case fra::LightType::Area:
@@ -207,7 +207,7 @@ namespace FRIGGA_NAMESPACE
     } // namespace
 
     void LightDebugDraw::Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
-                              const glm::mat4 &view, const glm::mat4 &vulkanProjection,
+                              const fra::Mat4 &view, const fra::Mat4 &vulkanProjection,
                               const ImVec2 &imageMin, const ImVec2 &imageSize,
                               fr::Entity selectedEntity)
     {
@@ -216,7 +216,7 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        const glm::mat4 viewProj = FlipYProjection(vulkanProjection) * view;
+        const fra::Mat4 viewProj = FlipYProjection(vulkanProjection) * view;
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &transform, LightComponent &light) {
@@ -231,8 +231,8 @@ namespace FRIGGA_NAMESPACE
     }
 
     std::optional<fr::Entity> LightDebugDraw::HitTest(const skr::Arc<fr::Registry> &registry,
-                                                      const glm::mat4 &view,
-                                                      const glm::mat4 &vulkanProjection,
+                                                      const fra::Mat4 &view,
+                                                      const fra::Mat4 &vulkanProjection,
                                                       const ImVec2 &imageMin,
                                                       const ImVec2 &imageSize, const ImVec2 &mouse,
                                                       float pixelRadius)
@@ -242,7 +242,7 @@ namespace FRIGGA_NAMESPACE
             return std::nullopt;
         }
 
-        const glm::mat4 viewProj = FlipYProjection(vulkanProjection) * view;
+        const fra::Mat4 viewProj = FlipYProjection(vulkanProjection) * view;
         const float scaledRadius = EditorIconBillboard::Dpi(pixelRadius);
         const float radiusSq     = scaledRadius * scaledRadius;
 

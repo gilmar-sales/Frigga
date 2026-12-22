@@ -2,8 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -33,7 +32,7 @@ namespace
     }
 
     /// Unit cube (1 m side). Inertia about any axis = m * (1^2 + 1^2) / 12 = m / 6.
-    fg::PhysicsBodyDesc MakeBox(const glm::vec3 &position, float mass = 2.0f,
+    fg::PhysicsBodyDesc MakeBox(const fra::Vec3 &position, float mass = 2.0f,
                                 std::uint64_t entityId = 0)
     {
         fg::PhysicsBodyDesc desc{};
@@ -47,7 +46,7 @@ namespace
         return desc;
     }
 
-    fg::PhysicsBodyDesc MakeSphere(const glm::vec3 &position, float radius,
+    fg::PhysicsBodyDesc MakeSphere(const fra::Vec3 &position, float radius,
                                    std::uint64_t entityId = 0)
     {
         fg::PhysicsBodyDesc desc{};
@@ -61,10 +60,10 @@ namespace
         return desc;
     }
 
-    glm::vec3 PositionOf(const fg::JoltPhysicsWorld &world, fg::PhysicsBodyHandle body)
+    fra::Vec3 PositionOf(const fg::JoltPhysicsWorld &world, fg::PhysicsBodyHandle body)
     {
-        glm::vec3 position{};
-        glm::quat rotation{};
+        fra::Vec3 position{};
+        fra::Quat rotation{};
         world.GetTransform(body, position, rotation);
         return position;
     }
@@ -217,9 +216,9 @@ TEST(JoltPhysicsForces, StaticAndKinematicBodiesIgnoreForcesAndImpulses)
     }
     world.StepFixed(10);
 
-    EXPECT_NEAR(glm::length(world.GetLinearVelocity(floor)), 0.0f, 1e-6f);
-    EXPECT_NEAR(glm::length(world.GetLinearVelocity(kinematic)), 0.0f, 1e-6f);
-    EXPECT_NEAR(glm::length(world.GetAngularVelocity(kinematic)), 0.0f, 1e-6f);
+    EXPECT_NEAR(fra::Length(world.GetLinearVelocity(floor)), 0.0f, 1e-6f);
+    EXPECT_NEAR(fra::Length(world.GetLinearVelocity(kinematic)), 0.0f, 1e-6f);
+    EXPECT_NEAR(fra::Length(world.GetAngularVelocity(kinematic)), 0.0f, 1e-6f);
 
     const auto kinematicPos = PositionOf(world, kinematic);
     EXPECT_NEAR(kinematicPos.x, 0.0f, 1e-5f);
@@ -429,7 +428,7 @@ TEST(JoltPhysicsCollision, FallingBoxComesToRestOnFloor)
     world.StepFixed(120);
 
     EXPECT_NEAR(PositionOf(world, box).y, 0.5f, 0.05f) << "box half extent above the floor top";
-    EXPECT_LT(glm::length(world.GetLinearVelocity(box)), 0.1f);
+    EXPECT_LT(fra::Length(world.GetLinearVelocity(box)), 0.1f);
 }
 
 TEST(JoltPhysicsCollision, RestingBodyFallsAsleepAndImpulseWakesIt)
@@ -459,8 +458,8 @@ TEST(JoltPhysicsCollision, DestroyedBodyIsNotActive)
     world.DestroyBody(box);
 
     EXPECT_FALSE(world.IsBodyActive(box));
-    glm::vec3 position{};
-    glm::quat rotation{};
+    fra::Vec3 position{};
+    fra::Quat rotation{};
     EXPECT_FALSE(world.GetInterpolatedBodyPose(box, 0.5f, position, rotation));
 }
 

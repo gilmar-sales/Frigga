@@ -10,15 +10,15 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace fg
 {
-    /// View (glm::lookAt) + Vulkan Y-flipped projection for a scene camera.
+    /// View (fra::LookAt) + Vulkan Y-flipped projection for a scene camera.
     struct ViewportCameraMatrices
     {
-        glm::mat4 view{1.0f};
-        glm::mat4 projection{1.0f};
+        fra::Mat4 view{1.0f};
+        fra::Mat4 projection{1.0f};
     };
 
     /// Thick wrapper around Freya v0.46's renderer-owned offscreen viewport.
@@ -252,24 +252,24 @@ namespace fg
         /// Compute view/projection for a camera pose using the renderer's
         /// projection convention (Y-flipped, Freya -Z forward).
         static ViewportCameraMatrices Compute(const skr::Arc<fra::Renderer> &renderer,
-                                              const glm::vec3 &position, const glm::quat &rotation,
+                                              const fra::Vec3 &position, const fra::Quat &rotation,
                                               float fovDegrees, float nearPlane, float farPlane,
                                               float aspect)
         {
-            const glm::vec3 forward = glm::dot(rotation * glm::vec3(0.0f, 0.0f, -1.0f),
-                                               rotation * glm::vec3(0.0f, 0.0f, -1.0f)) > 1e-6f
-                                          ? glm::normalize(rotation * glm::vec3(0.0f, 0.0f, -1.0f))
-                                          : glm::vec3(0.0f, 0.0f, -1.0f);
-            const glm::vec3 up      = glm::dot(rotation * glm::vec3(0.0f, 1.0f, 0.0f),
-                                               rotation * glm::vec3(0.0f, 1.0f, 0.0f)) > 1e-6f
-                                          ? glm::normalize(rotation * glm::vec3(0.0f, 1.0f, 0.0f))
-                                          : glm::vec3(0.0f, 1.0f, 0.0f);
+            const fra::Vec3 forward = fra::Dot(rotation * fra::Vec3(0.0f, 0.0f, -1.0f),
+                                               rotation * fra::Vec3(0.0f, 0.0f, -1.0f)) > 1e-6f
+                                          ? fra::Normalize(rotation * fra::Vec3(0.0f, 0.0f, -1.0f))
+                                          : fra::Vec3(0.0f, 0.0f, -1.0f);
+            const fra::Vec3 up      = fra::Dot(rotation * fra::Vec3(0.0f, 1.0f, 0.0f),
+                                               rotation * fra::Vec3(0.0f, 1.0f, 0.0f)) > 1e-6f
+                                          ? fra::Normalize(rotation * fra::Vec3(0.0f, 1.0f, 0.0f))
+                                          : fra::Vec3(0.0f, 1.0f, 0.0f);
 
             ViewportCameraMatrices out;
-            out.view       = glm::lookAt(position, position + forward, up);
-            out.projection = renderer ? renderer->MakeProjection(glm::radians(fovDegrees), aspect,
+            out.view       = fra::LookAt(position, position + forward, up);
+            out.projection = renderer ? renderer->MakeProjection(fra::Radians(fovDegrees), aspect,
                                                                  nearPlane, farPlane)
-                                      : glm::identity<glm::mat4>();
+                                      : fra::Mat4::Identity();
             return out;
         }
 

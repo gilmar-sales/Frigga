@@ -12,20 +12,20 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        void WriteLocalBodyPose(TransformComponent &transform, const glm::mat4 &parentWorld,
-                                const glm::vec3 &position, const glm::quat &rotation)
+        void WriteLocalBodyPose(TransformComponent &transform, const fra::Mat4 &parentWorld,
+                                const fra::Vec3 &position, const fra::Quat &rotation)
         {
             const auto scale =
                 TransformUtil::Decompose(parentWorld * TransformUtil::LocalMatrix(transform)).scale;
-            const auto world = glm::translate(glm::mat4(1.0f), position) *
-                               glm::mat4_cast(rotation) * glm::scale(glm::mat4(1.0f), scale);
+            const auto world = fra::Translate(fra::Mat4(1.0f), position) *
+                               fra::ToMat4(rotation) * fra::Scale(fra::Mat4(1.0f), scale);
             TransformUtil::ApplyLocalMatrix(transform,
                                             TransformUtil::LocalFromWorld(parentWorld, world));
         }
 
-        glm::mat4 CurrentParentWorld(fr::Registry &registry, fr::Entity entity)
+        fra::Mat4 CurrentParentWorld(fr::Registry &registry, fr::Entity entity)
         {
-            glm::mat4 world(1.0f);
+            fra::Mat4 world(1.0f);
             for(auto parent = registry.GetParent(entity); parent != fr::NullEntity;
                 parent      = registry.GetParent(parent))
             {
@@ -39,7 +39,7 @@ namespace FRIGGA_NAMESPACE
     } // namespace
 
     void WriteBodyPose(fr::Registry &registry, fr::Entity entity, TransformComponent &transform,
-                       const glm::vec3 &position, const glm::quat &rotation)
+                       const fra::Vec3 &position, const fra::Quat &rotation)
     {
         WriteLocalBodyPose(transform, TransformUtil::ParentWorldMatrix(registry, entity), position,
                            rotation);

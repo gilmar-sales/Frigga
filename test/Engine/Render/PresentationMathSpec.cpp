@@ -2,15 +2,13 @@
 
 #include <gtest/gtest.h>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace
 {
-    glm::mat4 Trs(const glm::vec3 &position, const glm::vec3 &scale)
+    fra::Mat4 Trs(const fra::Vec3 &position, const fra::Vec3 &scale)
     {
-        return glm::translate(glm::mat4(1.0f), position) * glm::scale(glm::mat4(1.0f), scale);
+        return fra::Translate(fra::Mat4(1.0f), position) * fra::Scale(fra::Mat4(1.0f), scale);
     }
 } // namespace
 
@@ -29,30 +27,30 @@ TEST(PresentationAlpha, NonPositiveStepShowsCurrentPose)
 
 TEST(PresentedWorldMatrix, KeepsSimulationScaleAndUsesInterpolatedPose)
 {
-    const glm::mat4 simulation = Trs({1.0f, 2.0f, 3.0f}, {2.0f, 2.0f, 2.0f});
-    const glm::vec3 position {4.0f, 5.0f, 6.0f};
-    const glm::quat rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3(0.0f, 1.0f, 0.0f));
+    const fra::Mat4 simulation = Trs({1.0f, 2.0f, 3.0f}, {2.0f, 2.0f, 2.0f});
+    const fra::Vec3 position {4.0f, 5.0f, 6.0f};
+    const fra::Quat rotation = fra::AngleAxis(fra::HalfPi, fra::Vec3(0.0f, 1.0f, 0.0f));
 
-    const glm::mat4 presented = fg::PresentedWorldMatrix(position, rotation, simulation);
+    const fra::Mat4 presented = fg::PresentedWorldMatrix(position, rotation, simulation);
 
     EXPECT_NEAR(presented[3].x, 4.0f, 1e-5f);
     EXPECT_NEAR(presented[3].y, 5.0f, 1e-5f);
     EXPECT_NEAR(presented[3].z, 6.0f, 1e-5f);
-    EXPECT_NEAR(glm::length(glm::vec3(presented[0])), 2.0f, 1e-5f);
-    EXPECT_NEAR(glm::length(glm::vec3(presented[2])), 2.0f, 1e-5f);
+    EXPECT_NEAR(fra::Length(fra::Vec3(presented[0])), 2.0f, 1e-5f);
+    EXPECT_NEAR(fra::Length(fra::Vec3(presented[2])), 2.0f, 1e-5f);
 }
 
 TEST(PresentedWorldMatrix, VisualDeltaMapsSimulationWorldToPresentedWorld)
 {
-    const glm::mat4 simulation = Trs({1.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f});
-    const glm::mat4 presented  = Trs({1.5f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f});
+    const fra::Mat4 simulation = Trs({1.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f});
+    const fra::Mat4 presented  = Trs({1.5f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f});
 
-    glm::mat4 delta(1.0f);
+    fra::Mat4 delta(1.0f);
     ASSERT_TRUE(fg::TryComputeVisualDelta(presented, simulation, delta));
 
-    const glm::mat4 child = Trs({0.0f, 2.0f, 0.0f}, {1.0f, 1.0f, 1.0f});
-    const glm::mat4 moved = delta * (simulation * child);
-    const glm::mat4 expected = presented * child;
+    const fra::Mat4 child = Trs({0.0f, 2.0f, 0.0f}, {1.0f, 1.0f, 1.0f});
+    const fra::Mat4 moved = delta * (simulation * child);
+    const fra::Mat4 expected = presented * child;
     for(int c = 0; c < 4; ++c)
     {
         for(int r = 0; r < 4; ++r)
@@ -64,7 +62,7 @@ TEST(PresentedWorldMatrix, VisualDeltaMapsSimulationWorldToPresentedWorld)
 
 TEST(PresentedWorldMatrix, DegenerateSimulationWorldHasNoDelta)
 {
-    const glm::mat4 flat = glm::scale(glm::mat4(1.0f), {1.0f, 0.0f, 1.0f});
-    glm::mat4       delta(1.0f);
-    EXPECT_FALSE(fg::TryComputeVisualDelta(glm::mat4(1.0f), flat, delta));
+    const fra::Mat4 flat = fra::Scale(fra::Mat4(1.0f), {1.0f, 0.0f, 1.0f});
+    fra::Mat4       delta(1.0f);
+    EXPECT_FALSE(fg::TryComputeVisualDelta(fra::Mat4(1.0f), flat, delta));
 }

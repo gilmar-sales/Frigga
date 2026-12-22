@@ -7,7 +7,7 @@
 
 #include <Freyr/Freyr.hpp>
 
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 #include <string_view>
 #include <vector>
 
@@ -43,7 +43,7 @@ namespace FRIGGA_NAMESPACE
         void StopPreview();
 
         /// One-shot 3D clip at a world position (no AudioSourceComponent required).
-        bool PlayOneShotAt(std::string_view eventPath, const glm::vec3 &position,
+        bool PlayOneShotAt(std::string_view eventPath, const fra::Vec3 &position,
                            float volume = 1.0f);
 
         /// Prune finished one-shot voices. Call from AudioSystem each frame.
@@ -61,7 +61,7 @@ namespace FRIGGA_NAMESPACE
         struct FRI_API OneShotVoice
         {
             AudioEventInstance instance {};
-            glm::vec3          position {0.0f};
+            fra::Vec3          position {0.0f};
         };
 
         skr::Arc<fr::Registry> mRegistry;

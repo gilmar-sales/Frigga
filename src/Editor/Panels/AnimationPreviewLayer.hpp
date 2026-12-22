@@ -31,7 +31,7 @@ class AnimationPreviewLayer: public fg::Layer
   private:
     struct FrameBounds
     {
-        glm::vec3 center {0.0f};
+        fra::Vec3 center {0.0f};
         float     radius = 1.0f;
     };
 
@@ -59,7 +59,7 @@ class AnimationPreviewLayer: public fg::Layer
     bool mViewportHovered          = false;
 
     fr::Entity mFramedEntity = SelectionContext::Invalid;
-    glm::vec3 mPivot {0.0f, 0.0f, 0.0f};
+    fra::Vec3 mPivot {0.0f, 0.0f, 0.0f};
     float mDistance         = 3.0f;
     float mMinDistance      = 0.2f;
     float mMaxDistance      = 50.0f;

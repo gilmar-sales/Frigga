@@ -45,10 +45,10 @@ namespace FRIGGA_NAMESPACE
         fra::Light MakeGpuLight(const TransformUtil::Pose &pose, const LightComponent &light)
         {
             // Match Freya/OpenGL: entity local -Z is the aimed light direction / area normal.
-            const glm::vec3 direction =
-                glm::normalize(pose.rotation * glm::vec3(0.0f, 0.0f, -1.0f));
-            const glm::vec3 safeDirection =
-                glm::dot(direction, direction) > 1e-6f ? direction : glm::vec3(0.0f, -1.0f, 0.0f);
+            const fra::Vec3 direction =
+                fra::Normalize(pose.rotation * fra::Vec3(0.0f, 0.0f, -1.0f));
+            const fra::Vec3 safeDirection =
+                fra::Dot(direction, direction) > 1e-6f ? direction : fra::Vec3(0.0f, -1.0f, 0.0f);
 
             fra::Light gpuLight{};
             switch(light.type)
@@ -64,11 +64,11 @@ namespace FRIGGA_NAMESPACE
             case fra::LightType::Spot:
                 gpuLight = fra::MakeSpotLight(
                     pose.position, safeDirection, light.color, light.radius,
-                    glm::radians(std::max(light.innerAngleDegrees, 0.0f)),
-                    glm::radians(std::max(light.outerAngleDegrees, 0.0f)), light.intensity);
+                    fra::Radians(std::max(light.innerAngleDegrees, 0.0f)),
+                    fra::Radians(std::max(light.outerAngleDegrees, 0.0f)), light.intensity);
                 break;
             case fra::LightType::Area: {
-                const glm::vec3 tangent = pose.rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+                const fra::Vec3 tangent = pose.rotation * fra::Vec3(1.0f, 0.0f, 0.0f);
                 gpuLight =
                     fra::MakeAreaLight(pose.position, safeDirection, tangent, light.halfWidth,
                                        light.halfHeight, light.color, light.intensity);
@@ -146,8 +146,8 @@ namespace FRIGGA_NAMESPACE
         struct Body
         {
             fr::Entity entity;
-            glm::mat4  simulationWorld;
-            glm::mat4  presentedWorld;
+            fra::Mat4  simulationWorld;
+            fra::Mat4  presentedWorld;
         };
         std::vector<Body>                      bodies;
         std::unordered_map<fr::Entity, bool>   isBody;
@@ -158,8 +158,8 @@ namespace FRIGGA_NAMESPACE
                 {
                     return;
                 }
-                glm::vec3 position;
-                glm::quat rotation;
+                fra::Vec3 position;
+                fra::Quat rotation;
                 if(!mPhysicsWorld->GetInterpolatedBodyPose(rigidBody.body, alpha, position,
                                                            rotation))
                 {
@@ -170,7 +170,7 @@ namespace FRIGGA_NAMESPACE
                 isBody[entity] = true;
             });
 
-        auto write = [this](fr::Entity entity, const glm::mat4 &matrix) {
+        auto write = [this](fr::Entity entity, const fra::Mat4 &matrix) {
             mRegistry->TryGetComponents<WorldTransformComponent>(
                 entity, [&](WorldTransformComponent &world) {
                     mPresentedWorlds.emplace_back(entity, world.matrix);
@@ -181,13 +181,13 @@ namespace FRIGGA_NAMESPACE
         // Children are moved by their nearest dynamic ancestor's visual delta, so the hierarchy
         // is composed once: each non-body entity is written exactly once. Subtrees of other
         // bodies are left to those bodies.
-        auto presentChildren = [&](auto &&self, fr::Entity parent, const glm::mat4 &delta) -> void {
+        auto presentChildren = [&](auto &&self, fr::Entity parent, const fra::Mat4 &delta) -> void {
             mRegistry->ForEachChild(parent, [&](fr::Entity child) {
                 if(isBody.contains(child))
                 {
                     return;
                 }
-                glm::mat4 current(1.0f);
+                fra::Mat4 current(1.0f);
                 if(!mRegistry->TryGetComponents<WorldTransformComponent>(
                        child, [&](const WorldTransformComponent &world) { current = world.matrix; }))
                 {
@@ -200,7 +200,7 @@ namespace FRIGGA_NAMESPACE
 
         for(const auto &body : bodies)
         {
-            glm::mat4 delta;
+            fra::Mat4 delta;
             if(!TryComputeVisualDelta(body.presentedWorld, body.simulationWorld, delta))
             {
                 continue;
@@ -224,27 +224,27 @@ namespace FRIGGA_NAMESPACE
         mPresentedWorlds.clear();
     }
 
-    void SceneRenderer::applyCameraPose(const glm::vec3 &position, const glm::quat &rotation,
+    void SceneRenderer::applyCameraPose(const fra::Vec3 &position, const fra::Quat &rotation,
                                        float fovDegrees, float nearPlane, float farPlane)
     {
         // Freya/OpenGL convention: camera looks along local -Z. UpdateCamera must
         // run every frame (the camera header is read by the GPU), so a degenerate
         // or non-finite rotation falls back to the default basis instead of skipping.
-        const glm::vec3 rawForward = rotation * glm::vec3(0.0f, 0.0f, -1.0f);
-        const glm::vec3 rawUp      = rotation * glm::vec3(0.0f, 1.0f, 0.0f);
-        const float forwardLen2    = glm::dot(rawForward, rawForward);
-        const float upLen2         = glm::dot(rawUp, rawUp);
+        const fra::Vec3 rawForward = rotation * fra::Vec3(0.0f, 0.0f, -1.0f);
+        const fra::Vec3 rawUp      = rotation * fra::Vec3(0.0f, 1.0f, 0.0f);
+        const float forwardLen2    = fra::Dot(rawForward, rawForward);
+        const float upLen2         = fra::Dot(rawUp, rawUp);
         // NaN fails both comparisons, so it takes the fallback too.
         const bool usable = forwardLen2 >= 1e-6f && forwardLen2 < 1e12f && upLen2 >= 1e-6f &&
                             upLen2 < 1e12f;
-        const glm::vec3 forward = usable ? glm::normalize(rawForward) : glm::vec3(0.0f, 0.0f, -1.0f);
-        const glm::vec3 up      = usable ? glm::normalize(rawUp) : glm::vec3(0.0f, 1.0f, 0.0f);
+        const fra::Vec3 forward = usable ? fra::Normalize(rawForward) : fra::Vec3(0.0f, 0.0f, -1.0f);
+        const fra::Vec3 up      = usable ? fra::Normalize(rawUp) : fra::Vec3(0.0f, 1.0f, 0.0f);
 
         const float safeNear = std::max(nearPlane, 1.0e-3f);
         const float safeFar  = std::max(farPlane, safeNear + 1.0e-2f);
         const float safeFov  = std::clamp(fovDegrees, 1.0f, 179.0f);
 
-        mRenderer->UpdateCamera(position, position + forward, up, glm::radians(safeFov), safeNear,
+        mRenderer->UpdateCamera(position, position + forward, up, fra::Radians(safeFov), safeNear,
                                 safeFar);
 
         // Feed ambient from options so the deferred pass keeps its intensity.
@@ -604,7 +604,7 @@ namespace FRIGGA_NAMESPACE
                 {
                     emitter.spawnRate = 0.0f;
                 }
-                emitter.origin       = glm::vec3(world.matrix[3]);
+                emitter.origin       = fra::Vec3(world.matrix[3]);
                 emitter.textureIndex = textureHeapIndex(source.textureId);
                 emitter.Tick(deltaTime, mRenderer->GetBillboardDraw());
                 emitter.spawnRate = authored;

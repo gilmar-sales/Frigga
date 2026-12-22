@@ -149,7 +149,7 @@ namespace FRIGGA_NAMESPACE
                                           const fra::AnimationClip &clip, float timeSec, bool loop,
                                           std::uint32_t boneOffset,
                                           std::uint32_t jointCount,
-                                          std::uint32_t skeletonSlot, const glm::mat4 &modelWorld,
+                                          std::uint32_t skeletonSlot, const fra::Mat4 &modelWorld,
                                           fra::GpuAnimationSystem &gpu, GpuClipStreamQueue &misses)
         {
             const auto slot = ResolveClipSlot(gpu, misses, model, clip);
@@ -176,7 +176,7 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] bool TryPackGraphGpu(
             fra::GpuAnimInstance &instance, fra::AnimGraph &graph, const ModelAsset &model,
             std::uint32_t boneOffset, std::uint32_t jointCount, std::uint32_t skeletonSlot,
-            const glm::mat4 &modelWorld, bool loop,
+            const fra::Mat4 &modelWorld, bool loop,
             const std::function<std::uint32_t(const fra::AnimationClip *)> &clipSlot)
         {
             fra::AnimLocoGpuSample loco{};
@@ -319,7 +319,7 @@ namespace FRIGGA_NAMESPACE
         return &model.clips.front();
     }
 
-    glm::vec3 AnimationSystem::cameraPosition() const
+    fra::Vec3 AnimationSystem::cameraPosition() const
     {
         if(mScene->IsUsingEditorCamera())
         {
@@ -330,7 +330,7 @@ namespace FRIGGA_NAMESPACE
             return mScene->GetPreviewCamera().transform.position;
         }
 
-        glm::vec3 position = mScene->GetEditorCamera().transform.position;
+        fra::Vec3 position = mScene->GetEditorCamera().transform.position;
         fr::Entity primary = fr::NullEntity;
         fr::Entity first   = fr::NullEntity;
 
@@ -349,18 +349,18 @@ namespace FRIGGA_NAMESPACE
         const fr::Entity chosen = primary != fr::NullEntity ? primary : first;
         if(chosen != fr::NullEntity && !mRegistry->TryGetComponents<WorldTransformComponent>(
                                            chosen, [&](const WorldTransformComponent &world) {
-                                               position = glm::vec3(world.matrix[3]);
+                                               position = fra::Vec3(world.matrix[3]);
                                            }))
         {
-            position = glm::vec3(TransformUtil::GetWorldMatrix(*mRegistry, chosen)[3]);
+            position = fra::Vec3(TransformUtil::GetWorldMatrix(*mRegistry, chosen)[3]);
         }
 
         return position;
     }
 
     bool AnimationSystem::consumeAnimationTick(float deltaTime, AnimatorComponent &animator,
-                                               const glm::vec3 &actorPosition,
-                                               const glm::vec3 &cameraPos, bool ticking,
+                                               const fra::Vec3 &actorPosition,
+                                               const fra::Vec3 &cameraPos, bool ticking,
                                                float &outAdvanceDt)
     {
         outAdvanceDt = 0.0f;
@@ -375,7 +375,7 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
-        const float dist = glm::length(actorPosition - cameraPos);
+        const float dist = fra::Length(actorPosition - cameraPos);
         fra::UpdateAnimLodTier(*mOptions, animator.lodTier, dist);
         const float hz = fra::AnimLodHz(*mOptions, animator.lodTier);
         return detail::ConsumeAnimationTick(animator.lodAccum, deltaTime, hz, outAdvanceDt);
@@ -427,7 +427,7 @@ namespace FRIGGA_NAMESPACE
         mBonePalette.EndFrame();
 
         // Pass 2: allocate.
-        std::vector<glm::mat4> bindPose;
+        std::vector<fra::Mat4> bindPose;
         std::size_t failed = 0;
         for(const auto &request : pending)
         {
@@ -445,7 +445,7 @@ namespace FRIGGA_NAMESPACE
                 });
             // A reused range still holds its previous owner's pose: start from the identity
             // palette, like a never-used range, until this animator uploads its own pose.
-            bindPose.assign(request.jointCount, glm::mat4(1.0f));
+            bindPose.assign(request.jointCount, fra::Mat4(1.0f));
             mRenderer->UploadBoneMatrixUploads(*offset, bindPose);
         }
 
@@ -720,7 +720,7 @@ namespace FRIGGA_NAMESPACE
     void AnimationSystem::Update(float deltaTime)
     {
         const bool animLod     = mOptions && fra::HasFlag(mOptions->animFlags, fra::AnimFlags::Lod);
-        const glm::vec3 camPos = animLod ? cameraPosition() : glm::vec3(0.0f);
+        const fra::Vec3 camPos = animLod ? cameraPosition() : fra::Vec3(0.0f);
 
         auto &gpu = fra::Advanced(*mRenderer).GpuAnimation();
         gpu.SetEnabled(false);
@@ -764,13 +764,13 @@ namespace FRIGGA_NAMESPACE
 
             // LOD uses the committed world transform. The render inputs use the
             // current world transform after physics writeback and propagation.
-            glm::vec3 actorPos(0.0f);
+            fra::Vec3 actorPos(0.0f);
             if(animLod && !mRegistry->TryGetComponents<WorldTransformComponent>(
                               entity, [&](const WorldTransformComponent &world) {
-                                  actorPos = glm::vec3(world.matrix[3]);
+                                  actorPos = fra::Vec3(world.matrix[3]);
                               }))
             {
-                actorPos = glm::vec3(TransformUtil::GetWorldMatrix(*mRegistry, entity)[3]);
+                actorPos = fra::Vec3(TransformUtil::GetWorldMatrix(*mRegistry, entity)[3]);
             }
             float advanceDt            = 0.0f;
             const bool mustEval =
@@ -805,16 +805,16 @@ namespace FRIGGA_NAMESPACE
                 if(g != nullptr)
                 {
                     return TryPackGraphGpu(probe, *g, *model, boneOffset, jointCount,
-                                           skeletonSlot, glm::mat4(1.0f), animator.loop,
+                                           skeletonSlot, fra::Mat4(1.0f), animator.loop,
                                            ClipSlotResolver(gpu, mGpuMisses, *model));
                 }
                 return c != nullptr &&
                        TryPackClipGpu(probe, *model, *c, animator.timeSec, animator.loop,
-                                      boneOffset, jointCount, skeletonSlot, glm::mat4(1.0f),
+                                      boneOffset, jointCount, skeletonSlot, fra::Mat4(1.0f),
                                       gpu, mGpuMisses);
             };
 
-            auto uploadCpuSkin = [&](std::span<const glm::mat4> skin) {
+            auto uploadCpuSkin = [&](std::span<const fra::Mat4> skin) {
                 if(skin.empty())
                 {
                     return;
@@ -906,7 +906,7 @@ namespace FRIGGA_NAMESPACE
                 return;
             }
 
-            std::vector<glm::mat4> skin;
+            std::vector<fra::Mat4> skin;
             if(crossFading)
             {
                 const auto *fromClip = resolveClip(*model, runtime->fromClip);
@@ -977,7 +977,7 @@ namespace FRIGGA_NAMESPACE
                         continue;
                     }
 
-                    const glm::mat4 modelWorld = TransformUtil::GetWorldMatrix(*mRegistry, entity);
+                    const fra::Mat4 modelWorld = TransformUtil::GetWorldMatrix(*mRegistry, entity);
 
                     fra::GpuAnimInstance gpuInst{};
                     bool packed = false;

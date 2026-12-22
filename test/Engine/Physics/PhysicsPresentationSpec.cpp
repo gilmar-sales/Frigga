@@ -2,12 +2,11 @@
 
 #include <gtest/gtest.h>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace
 {
-    fg::PhysicsBodyDesc MakeFreeBox(const glm::vec3 &position)
+    fg::PhysicsBodyDesc MakeFreeBox(const fra::Vec3 &position)
     {
         fg::PhysicsBodyDesc desc {};
         desc.motion         = fg::BodyMotionType::Dynamic;
@@ -29,17 +28,17 @@ TEST(PhysicsPresentation, AlphaBlendsBetweenTheLastTwoTicks)
     world.StepFixed(1); // first sample: prev == curr
     world.StepFixed(1); // prev = tick N-1, curr = tick N
 
-    glm::vec3 prev {}, curr {};
-    glm::quat rotation {};
+    fra::Vec3 prev {}, curr {};
+    fra::Quat rotation {};
     ASSERT_TRUE(world.GetInterpolatedBodyPose(body, 0.0f, prev, rotation));
     world.GetTransform(body, curr, rotation);
 
-    glm::vec3 mid {};
+    fra::Vec3 mid {};
     ASSERT_TRUE(world.GetInterpolatedBodyPose(body, 0.5f, mid, rotation));
     EXPECT_NEAR(mid.x, 0.5f * (prev.x + curr.x), 1e-4f);
     EXPECT_GT(curr.x, prev.x);
 
-    glm::vec3 latest {};
+    fra::Vec3 latest {};
     ASSERT_TRUE(world.GetInterpolatedBodyPose(body, 1.0f, latest, rotation));
     EXPECT_NEAR(latest.x, curr.x, 1e-4f);
 }
@@ -51,11 +50,11 @@ TEST(PhysicsPresentation, TeleportCollapsesSamplesToTheNewPose)
     world.SetLinearVelocity(body, {6.0f, 0.0f, 0.0f});
     world.StepFixed(2);
 
-    const glm::vec3 target {-20.0f, 50.0f, 3.0f};
-    world.SetTransform(body, target, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+    const fra::Vec3 target {-20.0f, 50.0f, 3.0f};
+    world.SetTransform(body, target, fra::Quat(0.0f, 0.0f, 0.0f, 1.0f));
 
-    glm::vec3 position {};
-    glm::quat rotation {};
+    fra::Vec3 position {};
+    fra::Quat rotation {};
     ASSERT_TRUE(world.GetInterpolatedBodyPose(body, 0.5f, position, rotation));
     EXPECT_NEAR(position.x, target.x, 1e-5f);
     EXPECT_NEAR(position.y, target.y, 1e-5f);
@@ -70,22 +69,22 @@ TEST(PhysicsPresentation, TurnInPlaceKeepsPositionInterpolation)
     world.StepFixed(1);
     world.StepFixed(1); // prev = tick N-1, curr = tick N
 
-    glm::vec3 current {};
-    glm::quat rotation {};
+    fra::Vec3 current {};
+    fra::Quat rotation {};
     world.GetTransform(body, current, rotation);
 
-    glm::vec3 before {};
+    fra::Vec3 before {};
     ASSERT_TRUE(world.GetInterpolatedBodyPose(body, 0.5f, before, rotation));
 
     // Facing change at the same spot: must not collapse the position samples.
-    const glm::quat turned = glm::angleAxis(glm::radians(90.0f), glm::vec3 {0.0f, 1.0f, 0.0f});
+    const fra::Quat turned = fra::AngleAxis(fra::Radians(90.0f), fra::Vec3 {0.0f, 1.0f, 0.0f});
     world.SetTransform(body, current, turned);
 
-    glm::vec3 after {};
-    glm::quat presentedRotation {};
+    fra::Vec3 after {};
+    fra::Quat presentedRotation {};
     ASSERT_TRUE(world.GetInterpolatedBodyPose(body, 0.5f, after, presentedRotation));
     EXPECT_NEAR(after.x, before.x, 1e-4f);
     EXPECT_NEAR(after.y, before.y, 1e-4f);
     EXPECT_NEAR(after.z, before.z, 1e-4f);
-    EXPECT_NEAR(glm::dot(presentedRotation, turned), 1.0f, 1e-4f);
+    EXPECT_NEAR(fra::Dot(presentedRotation, turned), 1.0f, 1e-4f);
 }

@@ -20,7 +20,7 @@ endif()
 option(FRIGGA_MODULES_LINK_GAME
        "Deprecated: gameplay modules always link Frigga.dll"
        OFF)
-set(FRIGGA_SDK_EXPECTED_ABI_VERSION "12")
+set(FRIGGA_SDK_EXPECTED_ABI_VERSION "13")
 if(DEFINED FRIGGA_SDK_ABI_VERSION AND
    NOT FRIGGA_SDK_ABI_VERSION STREQUAL FRIGGA_SDK_EXPECTED_ABI_VERSION)
     message(FATAL_ERROR
@@ -45,12 +45,10 @@ if(DEFINED FRIGGA_BUILD AND NOT FRIGGA_BUILD STREQUAL "" AND
     set(_FRIGGA_DEPS_INCLUDE "${FRIGGA_BUILD}/_deps/freyr-src/include")
     set(_FRIGGA_SKIRNIR_INCLUDE "${FRIGGA_BUILD}/_deps/skirnir-src/include")
     set(_FRIGGA_FREYA_INCLUDE "${FRIGGA_BUILD}/_deps/freya-src/include")
-    set(_FRIGGA_GLM_INCLUDE "${FRIGGA_BUILD}/_deps/glm-src")
     set(_FRIGGA_SIMDJSON_INCLUDE "${FRIGGA_BUILD}/_deps/simdjson-src/include")
 else()
     set(_FRIGGA_SKIRNIR_INCLUDE "${_FRIGGA_DEPS_INCLUDE}")
     set(_FRIGGA_FREYA_INCLUDE "${_FRIGGA_DEPS_INCLUDE}")
-    set(_FRIGGA_GLM_INCLUDE "${_FRIGGA_DEPS_INCLUDE}")
     set(_FRIGGA_SIMDJSON_INCLUDE "${_FRIGGA_DEPS_INCLUDE}")
 endif()
 
@@ -115,7 +113,6 @@ if(_FRIGGA_ENGINE_FILE)
             "${_FRIGGA_DEPS_INCLUDE}"
             "${_FRIGGA_SKIRNIR_INCLUDE}"
             "${_FRIGGA_FREYA_INCLUDE}"
-            "${_FRIGGA_GLM_INCLUDE}"
             "${_FRIGGA_SIMDJSON_INCLUDE}")
     list(REMOVE_DUPLICATES _FRIGGA_INTERFACE_INCLUDES)
     if(_FRIGGA_ENGINE_IMPLIB)
@@ -127,7 +124,7 @@ if(_FRIGGA_ENGINE_FILE)
             INTERFACE_COMPILE_FEATURES cxx_std_26)
     # Stems match packaged filenames; target aliases are always lowercase.
     # meshoptimizer/assimp/shaderc_combined are Freya transitive deps required when linking games.
-    foreach(_dependency IN ITEMS Freya shaderc_combined meshoptimizer glm assimp freyr imgui simdjson skirnir Jolt SDL3 perfetto)
+    foreach(_dependency IN ITEMS Freya shaderc_combined meshoptimizer assimp freyr imgui simdjson skirnir Jolt SDL3 perfetto)
         string(TOLOWER "${_dependency}" _dependency_lower)
         # Freya and Skirnir ship as shared libraries (import lib + runtime DLL).
         if(_dependency MATCHES "^(Freya|skirnir|SDL3|freyr|imgui)$")
@@ -167,7 +164,7 @@ if(_FRIGGA_ENGINE_FILE)
                 advapi32 setupapi shell32 dinput8 cfgmgr32)
     endif()
     set(_FRIGGA_ENGINE_LIBS)
-    foreach(_dependency IN ITEMS freya shaderc_combined meshoptimizer glm assimp freyr perfetto imgui skirnir simdjson jolt sdl3)
+    foreach(_dependency IN ITEMS freya shaderc_combined meshoptimizer assimp freyr perfetto imgui skirnir simdjson jolt sdl3)
         if(TARGET "Frigga::${_dependency}")
             list(APPEND _FRIGGA_ENGINE_LIBS "Frigga::${_dependency}")
         endif()
@@ -442,7 +439,6 @@ function(_frigga_configure_sdk_target TARGET)
             "${_FRIGGA_DEPS_INCLUDE}"
             "${_FRIGGA_SKIRNIR_INCLUDE}"
             "${_FRIGGA_FREYA_INCLUDE}"
-            "${_FRIGGA_GLM_INCLUDE}"
             "${_FRIGGA_SIMDJSON_INCLUDE}")
     if(UNIX AND NOT APPLE)
         # Frigga symbols resolve against libFrigga.so; --allow-shlib-undefined only covers the

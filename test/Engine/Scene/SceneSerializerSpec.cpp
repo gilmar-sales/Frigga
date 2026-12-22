@@ -41,7 +41,7 @@
 #include <latch>
 #include <thread>
 #include <filesystem>
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -59,19 +59,19 @@ namespace
 #endif
     }
 
-    void ExpectVec3Near(const glm::vec3 &actual, const glm::vec3 &expected)
+    void ExpectVec3Near(const fra::Vec3 &actual, const fra::Vec3 &expected)
     {
         EXPECT_NEAR(actual.x, expected.x, kEpsilon);
         EXPECT_NEAR(actual.y, expected.y, kEpsilon);
         EXPECT_NEAR(actual.z, expected.z, kEpsilon);
     }
 
-    void ExpectQuatNear(const glm::quat &actual, const glm::quat &expected)
+    void ExpectQuatNear(const fra::Quat &actual, const fra::Quat &expected)
     {
         const float dot =
             actual.w * expected.w + actual.x * expected.x + actual.y * expected.y +
             actual.z * expected.z;
-        const glm::quat aligned = dot < 0.0f ? -actual : actual;
+        const fra::Quat aligned = dot < 0.0f ? -actual : actual;
         EXPECT_NEAR(aligned.w, expected.w, kEpsilon);
         EXPECT_NEAR(aligned.x, expected.x, kEpsilon);
         EXPECT_NEAR(aligned.y, expected.y, kEpsilon);
@@ -221,7 +221,7 @@ struct SpecHealth
 struct SpecOrbit
 {
     fg::EntityRef target {};
-    glm::vec3     pivotOffset {0.0f, 1.4f, 0.0f};
+    fra::Vec3     pivotOffset {0.0f, 1.4f, 0.0f};
     float         distance = 6.0f;
     float         yaw      = 0.0f;
     float         pitch    = 18.0f;
@@ -326,7 +326,7 @@ TEST_F(SceneSerializerSpec, PhysicsPublishesParentAndChildPosesFromTheSameStep)
 {
     auto services = mApp->GetRootServiceProvider();
     auto world    = skr::MakeArc<fg::JoltPhysicsWorld>();
-    world->SetGravity(glm::vec3(0.0f));
+    world->SetGravity(fra::Vec3(0.0f));
     services->AddSingleton<fg::IPhysicsWorld>(world);
     auto logger =
         skr::MakeArc<skr::Logger<fg::SceneSimulationState>>(skr::MakeArc<skr::LoggerOptions>());
@@ -362,8 +362,8 @@ TEST_F(SceneSerializerSpec, PhysicsPublishesParentAndChildPosesFromTheSameStep)
     world->SetLinearVelocity(parentBody, {6.0f, 0.0f, 0.0f});
     mRegistry->Update(dt);
 
-    glm::vec3 position;
-    glm::quat rotation;
+    fra::Vec3 position;
+    fra::Quat rotation;
     world->GetTransform(childBody, position, rotation);
     ASSERT_TRUE(mRegistry->TryGetComponents<fg::WorldTransformComponent>(
         child, [&](const fg::WorldTransformComponent &transform) {
@@ -942,7 +942,7 @@ TEST_F(SceneSerializerSpec, RoundTrip_BillboardParticlesAndCellEffect)
             EXPECT_EQ(fx.scope, fg::PostProcessScope::Camera);
             EXPECT_EQ(fx.order, -7);
             EXPECT_NEAR(fx.fogDensity, 0.7f, kEpsilon);
-            EXPECT_NEAR(fx.glowColor.g, 0.3f, kEpsilon);
+            EXPECT_NEAR(fx.glowColor.y, 0.3f, kEpsilon);
             EXPECT_NEAR(fx.bands, 6.0f, kEpsilon);
             EXPECT_NEAR(fx.edgeWidth, 2.0f, kEpsilon);
             EXPECT_EQ(fx.fragment, "Cell/cell.frag.spv");

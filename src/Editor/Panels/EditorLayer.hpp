@@ -13,7 +13,7 @@
 
 #include <Frigga/Frigga.hpp>
 
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 #include <optional>
 
 #include <ImGuizmo.h>
@@ -54,15 +54,15 @@ class EditorLayer: public fg::Layer
     void handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
                        std::optional<fr::Entity> markerHit);
     void consumePickResult();
-    [[nodiscard]] bool computeActiveCamera(glm::mat4 &viewOut, glm::mat4 &projectionOut) const;
-    [[nodiscard]] static glm::mat4 gizmoProjection(const glm::mat4 &vulkanProjection);
+    [[nodiscard]] bool computeActiveCamera(fra::Mat4 &viewOut, fra::Mat4 &projectionOut) const;
+    [[nodiscard]] static fra::Mat4 gizmoProjection(const fra::Mat4 &vulkanProjection);
     void syncOrbitPivot(const fg::TransformComponent &camera);
     void applyYawPitch(fg::TransformComponent &camera, float yawDegrees, float pitchDegrees) const;
     void extractYawPitch(const fg::TransformComponent &camera, float &yawDegrees,
                          float &pitchDegrees) const;
-    [[nodiscard]] static glm::vec3 cameraForward(const fg::TransformComponent &camera);
-    [[nodiscard]] static glm::vec3 cameraRight(const fg::TransformComponent &camera);
-    [[nodiscard]] static glm::vec3 cameraUp(const fg::TransformComponent &camera);
+    [[nodiscard]] static fra::Vec3 cameraForward(const fg::TransformComponent &camera);
+    [[nodiscard]] static fra::Vec3 cameraRight(const fg::TransformComponent &camera);
+    [[nodiscard]] static fra::Vec3 cameraUp(const fg::TransformComponent &camera);
 
     skr::Arc<fra::Renderer> mRenderer;
     skr::Arc<fr::Registry> mRegistry;
@@ -93,7 +93,7 @@ class EditorLayer: public fg::Layer
     bool mHighlightCollider        = true;
 
     NavMode mNavMode           = NavMode::None;
-    glm::vec3 mOrbitPivot {0.0f, 0.0f, 0.0f};
+    fra::Vec3 mOrbitPivot {0.0f, 0.0f, 0.0f};
     float mOrbitDistance       = 8.0f;
     float mFlyYawDegrees       = 0.0f;
     float mFlyPitchDegrees     = 0.0f;

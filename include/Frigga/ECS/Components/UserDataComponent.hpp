@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -36,9 +36,9 @@ namespace FRIGGA_NAMESPACE
         std::int64_t intValue    = 0;
         float        floatValue  = 0.0f;
         std::string  stringValue {};
-        glm::vec2    vec2Value {0.0f};
-        glm::vec3    vec3Value {0.0f};
-        glm::vec4    vec4Value {0.0f};
+        fra::Vec2    vec2Value {0.0f};
+        fra::Vec3    vec3Value {0.0f};
+        fra::Vec4    vec4Value {0.0f};
     };
 
     struct FRI_API NamedProperty

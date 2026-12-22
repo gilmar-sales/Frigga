@@ -1,6 +1,6 @@
 #pragma once
 
-#include <glm/gtc/quaternion.hpp>
+#include <Freya/Math/Math.hpp>
 
 #include <algorithm>
 #include <array>
@@ -11,20 +11,20 @@ namespace EditorViewport
     {
         int index;
         int sign;
-        glm::vec3 local;
+        fra::Vec3 local;
 
-        glm::vec3 direction() const
+        fra::Vec3 direction() const
         {
-            glm::vec3 axis(0.0f);
+            fra::Vec3 axis(0.0f);
             axis[index] = static_cast<float>(sign);
             // Clicking the facing end again exposes the opposite view.
             return local.z > 0.99999f ? -axis : axis;
         }
     };
 
-    inline std::array<ViewAxis, 6> ViewAxes(const glm::quat &rotation)
+    inline std::array<ViewAxis, 6> ViewAxes(const fra::Quat &rotation)
     {
-        const auto view = glm::transpose(glm::mat3_cast(rotation));
+        const auto view = fra::Transpose(fra::ToMat3(rotation));
         std::array<ViewAxis, 6> axes{};
         for(int i = 0; i < 3; ++i)
         {
@@ -35,10 +35,10 @@ namespace EditorViewport
         return axes;
     }
 
-    inline glm::quat AxisRotation(glm::vec3 direction)
+    inline fra::Quat AxisRotation(fra::Vec3 direction)
     {
-        const glm::vec3 up =
-            direction.y == 0.0f ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, -direction.y);
-        return glm::quatLookAt(-direction, up);
+        const fra::Vec3 up =
+            direction.y == 0.0f ? fra::Vec3(0, 1, 0) : fra::Vec3(0, 0, -direction.y);
+        return fra::LookRotation(-direction, up);
     }
 } // namespace EditorViewport

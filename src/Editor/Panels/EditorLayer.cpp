@@ -21,7 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <glm/gtc/type_ptr.hpp>
+#include <Freya/Math/Math.hpp>
 #include <imgui.h>
 
 #include <Freya/Advanced.hpp>
@@ -196,8 +196,8 @@ void EditorLayer::onGuiEnd()
             }
             handleNavigation();
 
-            glm::mat4 view;
-            glm::mat4 projection;
+            fra::Mat4 view;
+            fra::Mat4 projection;
             const bool hasCamera = computeActiveCamera(view, projection);
 
             const bool navigating = mNavMode != NavMode::None;
@@ -494,8 +494,8 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
     }
 
     // Prefer light/camera gizmos (screen-space) over GPU mesh pick.
-    glm::mat4 view;
-    glm::mat4 projection;
+    fra::Mat4 view;
+    fra::Mat4 projection;
     if(computeActiveCamera(view, projection))
     {
         if(const auto cameraHit = fg::CameraDebugDraw::HitTest(
@@ -593,11 +593,11 @@ void EditorLayer::handleNavigation()
 
         const float boost       = io.KeyShift ? 3.0f : 1.0f;
         const float speed       = mMoveSpeed * boost * dt;
-        const glm::vec3 forward = cameraForward(camera);
-        const glm::vec3 right   = cameraRight(camera);
-        const glm::vec3 up {0.0f, 1.0f, 0.0f};
+        const fra::Vec3 forward = cameraForward(camera);
+        const fra::Vec3 right   = cameraRight(camera);
+        const fra::Vec3 up {0.0f, 1.0f, 0.0f};
 
-        glm::vec3 move {0.0f};
+        fra::Vec3 move {0.0f};
         if(ImGui::IsKeyDown(ImGuiKey_W))
         {
             move += forward;
@@ -623,9 +623,9 @@ void EditorLayer::handleNavigation()
             move -= up;
         }
 
-        if(glm::dot(move, move) > 1e-6f)
+        if(fra::Dot(move, move) > 1e-6f)
         {
-            camera.position += glm::normalize(move) * speed;
+            camera.position += fra::Normalize(move) * speed;
         }
 
         mOrbitPivot = camera.position + cameraForward(camera) * mOrbitDistance;
@@ -647,9 +647,9 @@ void EditorLayer::handleNavigation()
     else if(mNavMode == NavMode::Pan)
     {
         const float panScale  = std::max(mOrbitDistance, 1.0f) * 0.0025f;
-        const glm::vec3 right = cameraRight(camera);
-        const glm::vec3 up    = cameraUp(camera);
-        const glm::vec3 delta =
+        const fra::Vec3 right = cameraRight(camera);
+        const fra::Vec3 up    = cameraUp(camera);
+        const fra::Vec3 delta =
             (-right * mouseDelta.x + up * mouseDelta.y) * panScale;
         camera.position += delta;
         mOrbitPivot += delta;
@@ -662,76 +662,76 @@ void EditorLayer::syncOrbitPivot(const fg::TransformComponent &camera)
        mRegistry->HasComponent<fg::TransformComponent>(mSelection->Get()))
     {
         mOrbitPivot =
-            glm::vec3(fg::TransformUtil::GetWorldMatrix(*mRegistry, mSelection->Get())[3]);
-        mOrbitDistance = std::max(kMinOrbitDistance, glm::length(camera.position - mOrbitPivot));
+            fra::Vec3(fg::TransformUtil::GetWorldMatrix(*mRegistry, mSelection->Get())[3]);
+        mOrbitDistance = std::max(kMinOrbitDistance, fra::Length(camera.position - mOrbitPivot));
         return;
     }
 
-    const glm::vec3 forward = cameraForward(camera);
+    const fra::Vec3 forward = cameraForward(camera);
     mOrbitPivot             = camera.position + forward * mOrbitDistance;
 }
 
 void EditorLayer::applyYawPitch(fg::TransformComponent &camera, float yawDegrees,
                                 float pitchDegrees) const
 {
-    const float yaw   = glm::radians(yawDegrees);
-    const float pitch = glm::radians(pitchDegrees);
+    const float yaw   = fra::Radians(yawDegrees);
+    const float pitch = fra::Radians(pitchDegrees);
 
-    const glm::vec3 forward {
+    const fra::Vec3 forward {
         std::sin(yaw) * std::cos(pitch),
         std::sin(pitch),
         -std::cos(yaw) * std::cos(pitch),
     };
 
-    glm::vec3 safeForward = forward;
-    if(glm::dot(safeForward, safeForward) < 1e-6f)
+    fra::Vec3 safeForward = forward;
+    if(fra::Dot(safeForward, safeForward) < 1e-6f)
     {
         safeForward = {0.0f, 0.0f, -1.0f};
     }
     else
     {
-        safeForward = glm::normalize(safeForward);
+        safeForward = fra::Normalize(safeForward);
     }
 
-    camera.rotation = glm::quatLookAt(safeForward, glm::vec3 {0.0f, 1.0f, 0.0f});
+    camera.rotation = fra::LookRotation(safeForward, fra::Vec3 {0.0f, 1.0f, 0.0f});
 }
 
 void EditorLayer::extractYawPitch(const fg::TransformComponent &camera, float &yawDegrees,
                                   float &pitchDegrees) const
 {
-    const glm::vec3 forward = cameraForward(camera);
+    const fra::Vec3 forward = cameraForward(camera);
     pitchDegrees =
-        glm::degrees(std::asin(std::clamp(forward.y, -1.0f, 1.0f)));
+        fra::Degrees(std::asin(std::clamp(forward.y, -1.0f, 1.0f)));
     const auto right = cameraRight(camera);
-    yawDegrees       = glm::degrees(std::atan2(right.z, right.x));
+    yawDegrees       = fra::Degrees(std::atan2(right.z, right.x));
 }
 
-glm::vec3 EditorLayer::cameraForward(const fg::TransformComponent &camera)
+fra::Vec3 EditorLayer::cameraForward(const fg::TransformComponent &camera)
 {
-    const glm::vec3 forward =
-        glm::normalize(camera.rotation * glm::vec3(0.0f, 0.0f, -1.0f));
-    if(glm::dot(forward, forward) < 1e-6f)
+    const fra::Vec3 forward =
+        fra::Normalize(camera.rotation * fra::Vec3(0.0f, 0.0f, -1.0f));
+    if(fra::Dot(forward, forward) < 1e-6f)
     {
         return {0.0f, 0.0f, -1.0f};
     }
     return forward;
 }
 
-glm::vec3 EditorLayer::cameraRight(const fg::TransformComponent &camera)
+fra::Vec3 EditorLayer::cameraRight(const fg::TransformComponent &camera)
 {
-    const glm::vec3 right =
-        glm::normalize(camera.rotation * glm::vec3(1.0f, 0.0f, 0.0f));
-    if(glm::dot(right, right) < 1e-6f)
+    const fra::Vec3 right =
+        fra::Normalize(camera.rotation * fra::Vec3(1.0f, 0.0f, 0.0f));
+    if(fra::Dot(right, right) < 1e-6f)
     {
         return {1.0f, 0.0f, 0.0f};
     }
     return right;
 }
 
-glm::vec3 EditorLayer::cameraUp(const fg::TransformComponent &camera)
+fra::Vec3 EditorLayer::cameraUp(const fg::TransformComponent &camera)
 {
-    const glm::vec3 up = glm::normalize(camera.rotation * glm::vec3(0.0f, 1.0f, 0.0f));
-    if(glm::dot(up, up) < 1e-6f)
+    const fra::Vec3 up = fra::Normalize(camera.rotation * fra::Vec3(0.0f, 1.0f, 0.0f));
+    if(fra::Dot(up, up) < 1e-6f)
     {
         return {0.0f, 1.0f, 0.0f};
     }
@@ -745,16 +745,16 @@ void EditorLayer::drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bo
         return;
     }
 
-    glm::mat4 viewVulkan;
-    glm::mat4 projectionVulkan;
+    fra::Mat4 viewVulkan;
+    fra::Mat4 projectionVulkan;
     if(!computeActiveCamera(viewVulkan, projectionVulkan))
     {
         return;
     }
     // Match Freya view; undo Vulkan Y-flip so ImGuizmo's OpenGL NDC mapping lines up
     // with the ImGui image (see ImGuizmo::worldToPos `trans.y = 1.f - trans.y`).
-    const glm::mat4 view = viewVulkan;
-    const glm::mat4 proj = gizmoProjection(projectionVulkan);
+    const fra::Mat4 view = viewVulkan;
+    const fra::Mat4 proj = gizmoProjection(projectionVulkan);
 
     ImGuizmo::SetOrthographic(false);
     ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
@@ -780,10 +780,10 @@ void EditorLayer::drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bo
 
     mRegistry->TryGetComponents<fg::TransformComponent>(
         selected, [this, &view, &proj, selected](fg::TransformComponent &) {
-            glm::mat4 model = fg::TransformUtil::GetWorldMatrix(*mRegistry, selected);
+            fra::Mat4 model = fg::TransformUtil::GetWorldMatrix(*mRegistry, selected);
 
-            ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj), mOperation, mMode,
-                                 glm::value_ptr(model));
+            ImGuizmo::Manipulate(&view[0].x, &proj[0].x, mOperation, mMode,
+                                 &model[0].x);
 
             if(ImGuizmo::IsUsing())
             {
@@ -792,14 +792,14 @@ void EditorLayer::drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bo
         });
 }
 
-glm::mat4 EditorLayer::gizmoProjection(const glm::mat4 &vulkanProjection)
+fra::Mat4 EditorLayer::gizmoProjection(const fra::Mat4 &vulkanProjection)
 {
-    glm::mat4 projection = vulkanProjection;
+    fra::Mat4 projection = vulkanProjection;
     projection[1][1] *= -1.0f;
     return projection;
 }
 
-bool EditorLayer::computeActiveCamera(glm::mat4 &viewOut, glm::mat4 &projectionOut) const
+bool EditorLayer::computeActiveCamera(fra::Mat4 &viewOut, fra::Mat4 &projectionOut) const
 {
     const fg::EditorCamera &camera =
         mScene->IsUsingPreviewCamera() ? mScene->GetPreviewCamera() : mScene->GetEditorCamera();

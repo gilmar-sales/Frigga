@@ -15,7 +15,7 @@ namespace FRIGGA_NAMESPACE
     void TransformPolicy::Propagate(fr::ComponentManager &components, fr::Entity parent,
                                     fr::Entity child) const
     {
-        glm::mat4 parentWorld(1.0f);
+        fra::Mat4 parentWorld(1.0f);
         components.TryGetComponents<World>(parent,
                                            [&](World &world) { parentWorld = world.matrix; });
         components.TryGetComponents<Local, World>(child, [&](Local &local, World &world) {

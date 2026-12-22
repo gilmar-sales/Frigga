@@ -34,5 +34,5 @@ controls visibility independently of colliders. The game view skips this pass.
 - Colors use RGBA channels from 0 to 1. Lines overlay scene geometry.
 
 Keep callbacks read-only and do not retain the arguments. If using a custom detach
-policy, pass it after the gizmo function. Rebuild gameplay modules for SDK ABI 11
-and module ABI 7.
+policy, pass it after the gizmo function. Rebuild gameplay modules for SDK ABI 13
+and module ABI 8.

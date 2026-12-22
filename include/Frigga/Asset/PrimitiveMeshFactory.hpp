@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -58,7 +58,7 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] bool TryFindPrimitive(std::uint32_t meshId, PrimitiveType &outType) const;
         [[nodiscard]] static const char *GetDisplayName(PrimitiveType type);
         [[nodiscard]] static bool TryParsePrimitive(std::string_view name, PrimitiveType &outType);
-        [[nodiscard]] static std::vector<glm::vec3> GetColliderHullPoints(PrimitiveType type);
+        [[nodiscard]] static std::vector<fra::Vec3> GetColliderHullPoints(PrimitiveType type);
         /// Allocation-free view over cached hull points (same content as
         /// GetColliderHullPoints). Prefer this on hot paths; the span stays valid
         /// for the process lifetime.
@@ -69,7 +69,7 @@ namespace FRIGGA_NAMESPACE
         static constexpr std::string_view DefaultRoughnessTexturePath =
             "Textures/default_roughness.png";
 
-        [[nodiscard]] static std::span<const glm::vec3> GetColliderHullPointsRef(
+        [[nodiscard]] static std::span<const fra::Vec3> GetColliderHullPointsRef(
             PrimitiveType type);
 
       private:

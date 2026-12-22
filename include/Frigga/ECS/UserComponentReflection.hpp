@@ -7,7 +7,7 @@
 
 #include <Freyr/Freyr.hpp>
 
-#include <glm/glm.hpp>
+#include <Freya/Math/Math.hpp>
 
 #include <concepts>
 #include <cstdint>
@@ -34,13 +34,13 @@ namespace FRIGGA_NAMESPACE
         concept IsString = std::same_as<std::remove_cvref_t<T>, std::string>;
 
         template <typename T>
-        concept IsVec2 = std::same_as<std::remove_cvref_t<T>, glm::vec2>;
+        concept IsVec2 = std::same_as<std::remove_cvref_t<T>, fra::Vec2>;
 
         template <typename T>
-        concept IsVec3 = std::same_as<std::remove_cvref_t<T>, glm::vec3>;
+        concept IsVec3 = std::same_as<std::remove_cvref_t<T>, fra::Vec3>;
 
         template <typename T>
-        concept IsVec4 = std::same_as<std::remove_cvref_t<T>, glm::vec4>;
+        concept IsVec4 = std::same_as<std::remove_cvref_t<T>, fra::Vec4>;
 
         template <typename T>
         concept IsEntityRef = std::same_as<std::remove_cvref_t<T>, EntityRef>;

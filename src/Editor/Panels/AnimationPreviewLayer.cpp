@@ -186,10 +186,10 @@ AnimationPreviewLayer::FrameBounds AnimationPreviewLayer::computeSelectionBounds
     }
 
     const auto &mesh = mMeshPool->GetMesh(fg::AsMeshHandle(meshId));
-    const glm::mat4 model = glm::translate(glm::mat4(1.0f), transform.position) *
-                            glm::mat4_cast(transform.rotation) * glm::scale(glm::mat4(1.0f), transform.scale);
+    const fra::Mat4 model = fra::Translate(fra::Mat4(1.0f), transform.position) *
+                            fra::ToMat4(transform.rotation) * fra::Scale(fra::Mat4(1.0f), transform.scale);
 
-    const glm::vec3 corners[8] = {
+    const fra::Vec3 corners[8] = {
         {mesh.aabbMin.x, mesh.aabbMin.y, mesh.aabbMin.z},
         {mesh.aabbMax.x, mesh.aabbMin.y, mesh.aabbMin.z},
         {mesh.aabbMin.x, mesh.aabbMax.y, mesh.aabbMin.z},
@@ -200,17 +200,17 @@ AnimationPreviewLayer::FrameBounds AnimationPreviewLayer::computeSelectionBounds
         {mesh.aabbMax.x, mesh.aabbMax.y, mesh.aabbMax.z},
     };
 
-    glm::vec3 worldMin(std::numeric_limits<float>::max());
-    glm::vec3 worldMax(std::numeric_limits<float>::lowest());
-    for(const glm::vec3 &local : corners)
+    fra::Vec3 worldMin(std::numeric_limits<float>::max());
+    fra::Vec3 worldMax(std::numeric_limits<float>::lowest());
+    for(const fra::Vec3 &local : corners)
     {
-        const glm::vec3 world = glm::vec3(model * glm::vec4(local, 1.0f));
-        worldMin              = glm::min(worldMin, world);
-        worldMax              = glm::max(worldMax, world);
+        const fra::Vec3 world = fra::Vec3(model * fra::Vec4(local, 1.0f));
+        worldMin              = fra::Min(worldMin, world);
+        worldMax              = fra::Max(worldMax, world);
     }
 
     bounds.center = (worldMin + worldMax) * 0.5f;
-    bounds.radius = std::max(glm::length(worldMax - worldMin) * 0.5f, 0.05f);
+    bounds.radius = std::max(fra::Length(worldMax - worldMin) * 0.5f, 0.05f);
     return bounds;
 }
 
@@ -218,7 +218,7 @@ void AnimationPreviewLayer::applyFrame(const FrameBounds &bounds, bool resetOrbi
 {
     mPivot = bounds.center;
 
-    const float halfFov = glm::radians(mFovDegrees * 0.5f);
+    const float halfFov = fra::Radians(mFovDegrees * 0.5f);
     const float fitDistance =
         (bounds.radius * kFitPadding) / std::max(std::tan(halfFov), 1.0e-3f);
 
@@ -263,25 +263,25 @@ void AnimationPreviewLayer::syncCameraToSelection()
     applyFrame(bounds, entity != mFramedEntity);
     mFramedEntity = entity;
 
-    const float yaw   = glm::radians(mYawDegrees);
-    const float pitch = glm::radians(mPitchDegrees);
+    const float yaw   = fra::Radians(mYawDegrees);
+    const float pitch = fra::Radians(mPitchDegrees);
     // Orbit on unit sphere: yaw around Y, pitch elevation (positive = above).
-    const glm::vec3 offset {std::cos(pitch) * std::sin(yaw), std::sin(pitch),
+    const fra::Vec3 offset {std::cos(pitch) * std::sin(yaw), std::sin(pitch),
                             std::cos(pitch) * std::cos(yaw)};
 
     auto &camera              = mScene->GetPreviewCamera();
     camera.transform.position = mPivot + offset * mDistance;
     // Freya camera looks along local -Z; quatLookAt(dir) aims -Z toward dir.
-    const glm::vec3 toTarget = glm::normalize(mPivot - camera.transform.position);
-    const glm::vec3 worldUp {0.0f, 1.0f, 0.0f};
-    glm::vec3 right = glm::cross(toTarget, worldUp);
-    if(glm::dot(right, right) < 1.0e-8f)
+    const fra::Vec3 toTarget = fra::Normalize(mPivot - camera.transform.position);
+    const fra::Vec3 worldUp {0.0f, 1.0f, 0.0f};
+    fra::Vec3 right = fra::Cross(toTarget, worldUp);
+    if(fra::Dot(right, right) < 1.0e-8f)
     {
-        right = glm::vec3(1.0f, 0.0f, 0.0f);
+        right = fra::Vec3(1.0f, 0.0f, 0.0f);
     }
-    right                     = glm::normalize(right);
-    const glm::vec3 up        = glm::normalize(glm::cross(right, toTarget));
-    camera.transform.rotation = glm::quatLookAt(toTarget, up);
+    right                     = fra::Normalize(right);
+    const fra::Vec3 up        = fra::Normalize(fra::Cross(right, toTarget));
+    camera.transform.rotation = fra::LookRotation(toTarget, up);
     camera.fovDegrees         = mFovDegrees;
     camera.nearPlane          = std::max(mMinDistance * 0.01f, 0.01f);
     camera.farPlane           = std::max(mMaxDistance * 4.0f, camera.nearPlane + 10.0f);

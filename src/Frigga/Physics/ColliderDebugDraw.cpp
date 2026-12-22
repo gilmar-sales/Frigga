@@ -8,7 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/matrix_transform.hpp>
+#include <Freya/Math/Math.hpp>
 #include <numbers>
 #include <span>
 #include <vector>
@@ -17,20 +17,20 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        glm::mat4 FlipYProjection(const glm::mat4 &vulkanProjection)
+        fra::Mat4 FlipYProjection(const fra::Mat4 &vulkanProjection)
         {
-            glm::mat4 projection = vulkanProjection;
+            fra::Mat4 projection = vulkanProjection;
             projection[1][1] *= -1.0f;
             return projection;
         }
 
         /// Project a segment, clipping against the near plane when one endpoint is behind.
-        void DrawSegment(ImDrawList *drawList, const glm::mat4 &viewProj, const ImVec2 &imageMin,
-                         const ImVec2 &imageSize, const glm::vec3 &a, const glm::vec3 &b,
+        void DrawSegment(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
+                         const ImVec2 &imageSize, const fra::Vec3 &a, const fra::Vec3 &b,
                          ImU32 color, float thickness)
         {
-            glm::vec4 ca = viewProj * glm::vec4(a, 1.0f);
-            glm::vec4 cb = viewProj * glm::vec4(b, 1.0f);
+            fra::Vec4 ca = viewProj * fra::Vec4(a, 1.0f);
+            fra::Vec4 cb = viewProj * fra::Vec4(b, 1.0f);
             constexpr float kNearW = 1e-4f;
 
             if(ca.w <= kNearW && cb.w <= kNearW)
@@ -41,7 +41,7 @@ namespace FRIGGA_NAMESPACE
             if(ca.w <= kNearW || cb.w <= kNearW)
             {
                 const float t = (kNearW - ca.w) / (cb.w - ca.w);
-                const glm::vec4 clipped = ca + t * (cb - ca);
+                const fra::Vec4 clipped = ca + t * (cb - ca);
                 if(ca.w <= kNearW)
                 {
                     ca = clipped;
@@ -89,11 +89,11 @@ namespace FRIGGA_NAMESPACE
             return color;
         }
 
-        void DrawBox(ImDrawList *drawList, const glm::mat4 &model, const glm::mat4 &viewProj,
-                     const ImVec2 &imageMin, const ImVec2 &imageSize, const glm::vec3 &halfExtents,
+        void DrawBox(ImDrawList *drawList, const fra::Mat4 &model, const fra::Mat4 &viewProj,
+                     const ImVec2 &imageMin, const ImVec2 &imageSize, const fra::Vec3 &halfExtents,
                      ImU32 color, float thickness)
         {
-            const glm::vec3 corners[8] = {
+            const fra::Vec3 corners[8] = {
                 {-halfExtents.x, -halfExtents.y, -halfExtents.z},
                 { halfExtents.x, -halfExtents.y, -halfExtents.z},
                 { halfExtents.x,  halfExtents.y, -halfExtents.z},
@@ -104,10 +104,10 @@ namespace FRIGGA_NAMESPACE
                 {-halfExtents.x,  halfExtents.y,  halfExtents.z},
             };
 
-            glm::vec3 world[8];
+            fra::Vec3 world[8];
             for(int i = 0; i < 8; ++i)
             {
-                world[i] = glm::vec3(model * glm::vec4(corners[i], 1.0f));
+                world[i] = fra::Vec3(model * fra::Vec4(corners[i], 1.0f));
             }
 
             static constexpr int edges[12][2] = {
@@ -121,7 +121,7 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
-        void DrawSphere(ImDrawList *drawList, const glm::mat4 &model, const glm::mat4 &viewProj,
+        void DrawSphere(ImDrawList *drawList, const fra::Mat4 &model, const fra::Mat4 &viewProj,
                         const ImVec2 &imageMin, const ImVec2 &imageSize, float radius, ImU32 color,
                         float thickness)
         {
@@ -134,8 +134,8 @@ namespace FRIGGA_NAMESPACE
                         (static_cast<float>(i) / segments) * 2.0f * std::numbers::pi_v<float>;
                     const float a1 =
                         (static_cast<float>(i + 1) / segments) * 2.0f * std::numbers::pi_v<float>;
-                    glm::vec3 p0 {};
-                    glm::vec3 p1 {};
+                    fra::Vec3 p0 {};
+                    fra::Vec3 p1 {};
                     if(axis == 0)
                     {
                         p0 = {0.0f, radius * std::cos(a0), radius * std::sin(a0)};
@@ -152,13 +152,13 @@ namespace FRIGGA_NAMESPACE
                         p1 = {radius * std::cos(a1), radius * std::sin(a1), 0.0f};
                     }
                     DrawSegment(drawList, viewProj, imageMin, imageSize,
-                                glm::vec3(model * glm::vec4(p0, 1.0f)),
-                                glm::vec3(model * glm::vec4(p1, 1.0f)), color, thickness);
+                                fra::Vec3(model * fra::Vec4(p0, 1.0f)),
+                                fra::Vec3(model * fra::Vec4(p1, 1.0f)), color, thickness);
                 }
             }
         }
 
-        void DrawCapsule(ImDrawList *drawList, const glm::mat4 &model, const glm::mat4 &viewProj,
+        void DrawCapsule(ImDrawList *drawList, const fra::Mat4 &model, const fra::Mat4 &viewProj,
                          const ImVec2 &imageMin, const ImVec2 &imageSize, float radius, float height,
                          ImU32 color, float thickness)
         {
@@ -171,27 +171,27 @@ namespace FRIGGA_NAMESPACE
                     (static_cast<float>(i) / segments) * 2.0f * std::numbers::pi_v<float>;
                 const float a1 =
                     (static_cast<float>(i + 1) / segments) * 2.0f * std::numbers::pi_v<float>;
-                const glm::vec3 top0 {radius * std::cos(a0), halfCylinder, radius * std::sin(a0)};
-                const glm::vec3 top1 {radius * std::cos(a1), halfCylinder, radius * std::sin(a1)};
-                const glm::vec3 bot0 {radius * std::cos(a0), -halfCylinder, radius * std::sin(a0)};
-                const glm::vec3 bot1 {radius * std::cos(a1), -halfCylinder, radius * std::sin(a1)};
+                const fra::Vec3 top0 {radius * std::cos(a0), halfCylinder, radius * std::sin(a0)};
+                const fra::Vec3 top1 {radius * std::cos(a1), halfCylinder, radius * std::sin(a1)};
+                const fra::Vec3 bot0 {radius * std::cos(a0), -halfCylinder, radius * std::sin(a0)};
+                const fra::Vec3 bot1 {radius * std::cos(a1), -halfCylinder, radius * std::sin(a1)};
 
                 DrawSegment(drawList, viewProj, imageMin, imageSize,
-                            glm::vec3(model * glm::vec4(top0, 1.0f)),
-                            glm::vec3(model * glm::vec4(top1, 1.0f)), color, thickness);
+                            fra::Vec3(model * fra::Vec4(top0, 1.0f)),
+                            fra::Vec3(model * fra::Vec4(top1, 1.0f)), color, thickness);
                 DrawSegment(drawList, viewProj, imageMin, imageSize,
-                            glm::vec3(model * glm::vec4(bot0, 1.0f)),
-                            glm::vec3(model * glm::vec4(bot1, 1.0f)), color, thickness);
+                            fra::Vec3(model * fra::Vec4(bot0, 1.0f)),
+                            fra::Vec3(model * fra::Vec4(bot1, 1.0f)), color, thickness);
             }
 
             for(int i = 0; i < 4; ++i)
             {
                 const float a = (static_cast<float>(i) / 4.0f) * 2.0f * std::numbers::pi_v<float>;
-                const glm::vec3 top {radius * std::cos(a), halfCylinder, radius * std::sin(a)};
-                const glm::vec3 bot {radius * std::cos(a), -halfCylinder, radius * std::sin(a)};
+                const fra::Vec3 top {radius * std::cos(a), halfCylinder, radius * std::sin(a)};
+                const fra::Vec3 bot {radius * std::cos(a), -halfCylinder, radius * std::sin(a)};
                 DrawSegment(drawList, viewProj, imageMin, imageSize,
-                            glm::vec3(model * glm::vec4(top, 1.0f)),
-                            glm::vec3(model * glm::vec4(bot, 1.0f)), color, thickness);
+                            fra::Vec3(model * fra::Vec4(top, 1.0f)),
+                            fra::Vec3(model * fra::Vec4(bot, 1.0f)), color, thickness);
             }
 
             for(int hemi = 0; hemi < 2; ++hemi)
@@ -206,8 +206,8 @@ namespace FRIGGA_NAMESPACE
                             (static_cast<float>(i) / (segments / 2)) * std::numbers::pi_v<float>;
                         const float a1 = (static_cast<float>(i + 1) / (segments / 2)) *
                                          std::numbers::pi_v<float>;
-                        glm::vec3 p0 {};
-                        glm::vec3 p1 {};
+                        fra::Vec3 p0 {};
+                        fra::Vec3 p1 {};
                         if(plane == 0)
                         {
                             p0 = {radius * std::sin(a0), yBase + ySign * radius * std::cos(a0),
@@ -223,39 +223,39 @@ namespace FRIGGA_NAMESPACE
                                   radius * std::sin(a1)};
                         }
                         DrawSegment(drawList, viewProj, imageMin, imageSize,
-                                    glm::vec3(model * glm::vec4(p0, 1.0f)),
-                                    glm::vec3(model * glm::vec4(p1, 1.0f)), color, thickness);
+                                    fra::Vec3(model * fra::Vec4(p0, 1.0f)),
+                                    fra::Vec3(model * fra::Vec4(p1, 1.0f)), color, thickness);
                     }
                 }
             }
         }
 
-        void DrawMeshHull(ImDrawList *drawList, const glm::mat4 &model, const glm::mat4 &viewProj,
+        void DrawMeshHull(ImDrawList *drawList, const fra::Mat4 &model, const fra::Mat4 &viewProj,
                           const ImVec2 &imageMin, const ImVec2 &imageSize,
-                          std::span<const glm::vec3> points, ImU32 color, float thickness)
+                          std::span<const fra::Vec3> points, ImU32 color, float thickness)
         {
             if(points.size() < 2)
             {
                 return;
             }
 
-            glm::vec3 minP = points[0];
-            glm::vec3 maxP = points[0];
+            fra::Vec3 minP = points[0];
+            fra::Vec3 maxP = points[0];
             for(const auto &p : points)
             {
-                minP = glm::min(minP, p);
-                maxP = glm::max(maxP, p);
+                minP = fra::Min(minP, p);
+                maxP = fra::Max(maxP, p);
             }
-            const glm::vec3 half   = 0.5f * (maxP - minP);
-            const glm::vec3 center = 0.5f * (maxP + minP);
-            glm::mat4 centered     = model * glm::translate(glm::mat4(1.0f), center);
+            const fra::Vec3 half   = 0.5f * (maxP - minP);
+            const fra::Vec3 center = 0.5f * (maxP + minP);
+            fra::Mat4 centered     = model * fra::Translate(fra::Mat4(1.0f), center);
             DrawBox(drawList, centered, viewProj, imageMin, imageSize, half, color, thickness);
         }
     } // namespace
 
     void ColliderDebugDraw::Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
                                  const skr::Arc<PrimitiveMeshFactory> &primitives,
-                                 const glm::mat4 &view, const glm::mat4 &vulkanProjection,
+                                 const fra::Mat4 &view, const fra::Mat4 &vulkanProjection,
                                  const ImVec2 &imageMin, const ImVec2 &imageSize,
                                  fr::Entity selectedEntity,
                                  const skr::Arc<IPhysicsWorld> &physicsWorld,
@@ -267,8 +267,8 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        const glm::mat4 proj     = FlipYProjection(vulkanProjection);
-        const glm::mat4 viewProj = proj * view;
+        const fra::Mat4 proj     = FlipYProjection(vulkanProjection);
+        const fra::Mat4 viewProj = proj * view;
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, RigidBodyComponent &rigidBody) {
@@ -284,11 +284,11 @@ namespace FRIGGA_NAMESPACE
                 const ImU32 color =
                     AdjustColor(ColorForMotion(rigidBody.motion), selected, inactive);
                 const float thickness = selected ? 3.0f : 1.5f;
-                glm::mat4 model       = TransformUtil::GetWorldMatrix(*registry, entity);
+                fra::Mat4 model       = TransformUtil::GetWorldMatrix(*registry, entity);
                 if(rigidBody.centerOffset.x != 0.0f || rigidBody.centerOffset.y != 0.0f ||
                    rigidBody.centerOffset.z != 0.0f)
                 {
-                    model = model * glm::translate(glm::mat4(1.0f), rigidBody.centerOffset);
+                    model = model * fra::Translate(fra::Mat4(1.0f), rigidBody.centerOffset);
                 }
 
                 switch(rigidBody.shape)
@@ -353,10 +353,10 @@ namespace FRIGGA_NAMESPACE
                     const float thickness = selected ? 3.0f : 1.5f;
                     const float radius    = std::max(desc.radius, 0.001f);
                     const auto pose       = TransformUtil::GetWorldPose(*registry, entity);
-                    const glm::vec3 center =
+                    const fra::Vec3 center =
                         pose.position + pose.rotation * CapsuleCenterLocalFromDesc(desc);
-                    glm::mat4 model = glm::translate(glm::mat4(1.0f), center);
-                    model           = model * glm::mat4_cast(pose.rotation);
+                    fra::Mat4 model = fra::Translate(fra::Mat4(1.0f), center);
+                    model           = model * fra::ToMat4(pose.rotation);
                     DrawCapsule(drawList, model, viewProj, imageMin, imageSize, radius, desc.height,
                                 color, thickness);
                 });

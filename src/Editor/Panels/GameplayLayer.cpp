@@ -319,8 +319,8 @@ void GameplayLayer::drawColliders(const ImVec2 &imageMin, const ImVec2 &imageSiz
         return;
     }
 
-    glm::mat4 view;
-    glm::mat4 projection;
+    fra::Mat4 view;
+    fra::Mat4 projection;
     if(!computeActiveCamera(view, projection))
     {
         return;
@@ -335,8 +335,8 @@ void GameplayLayer::drawColliders(const ImVec2 &imageMin, const ImVec2 &imageSiz
 
 void GameplayLayer::drawDebugOverlays(const ImVec2 &imageMin, const ImVec2 &imageSize)
 {
-    glm::mat4 view;
-    glm::mat4 projection;
+    fra::Mat4 view;
+    fra::Mat4 projection;
     if(!computeActiveCamera(view, projection))
     {
         return;
@@ -352,12 +352,12 @@ void GameplayLayer::drawDebugOverlays(const ImVec2 &imageMin, const ImVec2 &imag
                              imageSize, selected);
 }
 
-bool GameplayLayer::computeActiveCamera(glm::mat4 &viewOut, glm::mat4 &projectionOut)
+bool GameplayLayer::computeActiveCamera(fra::Mat4 &viewOut, fra::Mat4 &projectionOut)
 {
     const fr::Entity camera = mScene->GetMainCameraEntity();
 
-    glm::vec3 position {0.0f};
-    glm::quat rotation {1.0f, 0.0f, 0.0f, 0.0f};
+    fra::Vec3 position {0.0f};
+    fra::Quat rotation {0.0f, 0.0f, 0.0f, 1.0f};
     float      fovDegrees = 60.0f;
     float      nearPlane  = 0.1f;
     float      farPlane   = 1000.0f;

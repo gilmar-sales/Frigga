@@ -141,7 +141,7 @@ namespace FRIGGA_NAMESPACE
         mPreview.instance = {};
     }
 
-    bool AudioController::PlayOneShotAt(std::string_view eventPath, const glm::vec3 &position,
+    bool AudioController::PlayOneShotAt(std::string_view eventPath, const fra::Vec3 &position,
                                         float volume)
     {
         if(eventPath.empty())
@@ -158,7 +158,7 @@ namespace FRIGGA_NAMESPACE
         mAudioEngine->SetEventVolume(instance, volume);
         mAudioEngine->SetEventLoop(instance, false);
         mAudioEngine->SetEventSpatialization(instance, true);
-        mAudioEngine->SetEvent3DAttributes(instance, position, glm::vec3(0.0f));
+        mAudioEngine->SetEvent3DAttributes(instance, position, fra::Vec3(0.0f));
         if(!mAudioEngine->StartEvent(instance))
         {
             mAudioEngine->ReleaseEventInstance(instance);

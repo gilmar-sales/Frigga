@@ -74,7 +74,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             break;
         case PropertyKind::Vec2:
         {
-            glm::vec2 vec {0.0f};
+            fra::Vec2 vec {0.0f};
             if(dto.vec && !dto.vec->empty() && !ReadVec2(*dto.vec, vec))
             {
                 return false;
@@ -84,7 +84,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         }
         case PropertyKind::Vec3:
         {
-            glm::vec3 vec {0.0f};
+            fra::Vec3 vec {0.0f};
             if(dto.vec && !dto.vec->empty() && !ReadVec3(*dto.vec, vec))
             {
                 return false;
@@ -94,7 +94,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         }
         case PropertyKind::Vec4:
         {
-            glm::vec4 vec {0.0f};
+            fra::Vec4 vec {0.0f};
             if(dto.vec && !dto.vec->empty() && !ReadVec4(*dto.vec, vec))
             {
                 return false;
@@ -140,7 +140,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 
         if(dto.rotation.empty())
         {
-            transform.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+            transform.rotation = fra::Quat(0.0f, 0.0f, 0.0f, 1.0f);
         }
         else if(!ReadQuat(dto.rotation, transform.rotation))
         {
