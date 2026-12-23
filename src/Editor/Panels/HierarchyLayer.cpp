@@ -33,6 +33,7 @@
 #include "Frigga/Module/GameplayTypeIds.hpp"
 #include "Frigga/Rendering/PostProcessCatalog.hpp"
 #include "Frigga/Scene/Prefab.hpp"
+#include "Frigga/Scene/SceneSerializer.hpp"
 
 #include <SDL3/SDL_dialog.h>
 
@@ -433,6 +434,51 @@ void HierarchyLayer::processPendingEntityParents()
     for(const auto &[entity, parent]: pending)
     {
         fg::TransformUtil::Reparent(*mRegistry, entity, parent, false);
+    }
+}
+
+void HierarchyLayer::duplicateEntity(fr::Entity entity)
+{
+    if(mSimulation->IsPlaying() || !mRegistry->IsAlive(entity))
+    {
+        return;
+    }
+    // Deferred: creating entities while the tree is being drawn would move ECS storage.
+    mPendingDuplicate = mRegistry->HandleOf(entity);
+}
+
+void HierarchyLayer::processPendingDuplicate()
+{
+    if(!mPendingDuplicate)
+    {
+        return;
+    }
+
+    const auto handle = *mPendingDuplicate;
+    mPendingDuplicate.reset();
+    if(mSimulation->IsPlaying() || !mRegistry->IsAlive(handle))
+    {
+        return;
+    }
+
+    fr::Entity copy = fr::NullEntity;
+    if(fg::SceneSerializer::DuplicateEntity(*mScene, handle.entity, copy))
+    {
+        mSelection->Select(copy);
+    }
+}
+
+void HierarchyLayer::handleHierarchyInput()
+{
+    const ImGuiIO &io = ImGui::GetIO();
+    if(!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || io.WantTextInput ||
+       !mSelection->HasSelection())
+    {
+        return;
+    }
+    if(io.KeyCtrl && !io.KeyShift && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_D, false))
+    {
+        duplicateEntity(mSelection->Get());
     }
 }
 
@@ -1194,6 +1240,7 @@ void HierarchyLayer::onUpdate()
     processPendingTextureImport();
     processPendingPrefabSave();
     processPendingEntityParents();
+    processPendingDuplicate();
 }
 
 void HierarchyLayer::drawEntityAndComponentMenus()
@@ -1416,6 +1463,7 @@ void HierarchyLayer::onGui()
     const auto componentsTitle = EditorDock::WindowId("Components");
 
     ImGui::Begin(hierarchyTitle.c_str());
+    handleHierarchyInput();
 
     // Clear empty-space selection on release so mouse-down can start a drag without
     // wiping the Components panel target mid-gesture.
@@ -1821,6 +1869,11 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
         ImGui::Separator();
         const bool locked     = isEntityLocked(entity);
         const bool playLocked = mSimulation->IsPlaying();
+
+        if(ImGui::MenuItem("Duplicate", "Ctrl+D", false, !playLocked))
+        {
+            duplicateEntity(entity);
+        }
 
         if(ImGui::MenuItem("Delete", nullptr, false, !locked && !playLocked))
         {

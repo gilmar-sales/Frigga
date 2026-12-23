@@ -36,7 +36,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     }
 
     void AssignEntityRefIndices(const std::vector<fr::Entity> &entities,
-                                std::vector<SceneEntityDto> &dtos)
+                                std::vector<SceneEntityDto> &dtos, bool keepExternalRefs)
     {
         std::unordered_map<fr::Entity, int64_t> indexByEntity;
         indexByEntity.reserve(entities.size());
@@ -80,7 +80,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                     }
                     else
                     {
-                        propertyDto.intValue = -1;
+                        propertyDto.intValue = keepExternalRefs ? -(raw + 2) : -1;
                     }
                 }
             }
@@ -94,6 +94,12 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         {
             if(property.value.kind != PropertyKind::Entity)
             {
+                continue;
+            }
+            if(property.value.intValue < -1)
+            {
+                // External reference kept by AssignEntityRefIndices.
+                property.value.intValue = -property.value.intValue - 2;
                 continue;
             }
             if(property.value.intValue < 0 ||

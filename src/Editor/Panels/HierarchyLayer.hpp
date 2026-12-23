@@ -68,6 +68,8 @@ class HierarchyLayer: public fg::Layer
     [[nodiscard]] bool hasUserComponentType(std::string_view typeId) const;
     void parentNewEntity(fr::Entity entity);
     void createPrefabFromSelection();
+    /// Queues a copy of `entity` and its children; the copy is created and selected in onUpdate.
+    void duplicateEntity(fr::Entity entity);
     void drawEntityAndComponentMenus();
     /// `path` is a stable key (names + duplicate index from the root) used to keep the
     /// expanded state across Play/Stop, which recreates every entity with a new id.
@@ -129,6 +131,8 @@ class HierarchyLayer: public fg::Layer
     void processPendingTextureImport();
     void processPendingPrefabSave();
     void processPendingEntityParents();
+    void processPendingDuplicate();
+    void handleHierarchyInput();
     void requestSavePrefabDialog(fr::Entity entity);
     static void onTextureDialog(void *userdata, const std::filesystem::path &path);
     static void onPrefabSaveDialog(void *userdata, const std::filesystem::path &path);
@@ -173,6 +177,7 @@ class HierarchyLayer: public fg::Layer
         fr::Entity parent;
     };
     std::vector<PendingEntityParent> mPendingEntityParents;
+    std::optional<fr::EntityHandle> mPendingDuplicate;
 
     /// Cache of texture id -> display label for drawTextureSlot. Cleared
     /// whenever the texture catalog size changes (import/remove).

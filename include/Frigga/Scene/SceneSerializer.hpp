@@ -51,6 +51,12 @@ namespace FRIGGA_NAMESPACE
         /// When `prefabSource` is set, the root receives a PrefabComponent.
         static bool InstantiatePrefab(Scene &scene, std::string_view json, fr::Entity parent,
                                       fr::Entity &outRoot, std::string_view prefabSource = {});
+
+        /// Copy `source` and its descendants next to `source` (same parent, same local pose).
+        /// Entity references inside the subtree point at the copies; references to other
+        /// entities are kept. Copied cameras are neither primary nor locked. The new root gets
+        /// a name that is unique among its siblings ("Enemy" -> "Enemy (1)").
+        static bool DuplicateEntity(Scene &scene, fr::Entity source, fr::Entity &outRoot);
     };
 
 } // namespace FRIGGA_NAMESPACE

@@ -123,8 +123,12 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     void AssignChildOfIndices(fr::Registry &registry, const std::vector<fr::Entity> &entities,
                              std::vector<SceneEntityDto> &dtos);
 
+    /// Entity properties become indices into @p entities. References to other entities become
+    /// null (-1), or, with @p keepExternalRefs, the live id encoded as -(id + 2). Encoded ids
+    /// are only valid in this process: never persist such a document.
     void AssignEntityRefIndices(const std::vector<fr::Entity> &entities,
-                                std::vector<SceneEntityDto> &dtos);
+                                std::vector<SceneEntityDto> &dtos,
+                                bool keepExternalRefs = false);
 
     void RemapEntityPropertiesToEntities(UserComponentInstance &instance,
                                          const std::vector<fr::Entity> &createdEntities);

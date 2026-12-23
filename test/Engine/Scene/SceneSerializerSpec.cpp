@@ -1354,3 +1354,98 @@ TEST_F(SceneSerializerSpec, ReloadingGradeKeepsOneComponentAndOriginalExposure)
     std::error_code ec;
     std::filesystem::remove(path, ec);
 }
+
+TEST_F(SceneSerializerSpec, DuplicateEntity_CopiesSubtreeBesideSource)
+{
+    fg::FriRegisterUserComponent<SpecOrbit>(*mRegistry, *mUserComponents, "Orbit");
+
+    const auto parent = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Parent"},
+        fg::TransformComponent {.position = {10.0f, 0.0f, 0.0f}, .scale = {2.0f, 2.0f, 2.0f}});
+    const auto outside =
+        mRegistry->CreateEntity(fg::NameComponent {.name = "Outside"}, fg::TransformComponent {});
+    const auto child = mRegistry->CreateEntity(fg::NameComponent {.name = "Child"},
+                                               fg::TransformComponent {.position = {0, 3, 0}});
+    const auto source = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Enemy"}, fg::TransformComponent {.position = {1, 2, 3}},
+        fg::PrefabComponent {.source = "Prefabs/Enemy.prefab"},
+        SpecOrbit {.target = {child}, .distance = 9.0f});
+    mRegistry->ExecuteTasks();
+    mRegistry->AddComponents(child, SpecOrbit {.target = {outside}});
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(fg::TransformUtil::Reparent(*mRegistry, source, parent, false));
+    ASSERT_TRUE(fg::TransformUtil::Reparent(*mRegistry, child, source, false));
+
+    fr::Entity copy = fr::NullEntity;
+    ASSERT_TRUE(fg::SceneSerializer::DuplicateEntity(*mScene, source, copy));
+    ASSERT_NE(copy, source);
+    EXPECT_EQ(mRegistry->GetParent(copy), parent);
+    const auto children = mRegistry->Children(copy);
+    ASSERT_EQ(children.size(), 1u);
+    const auto childCopy = children.front();
+    EXPECT_NE(childCopy, child);
+    EXPECT_EQ(mRegistry->Children(source).size(), 1u);
+
+    EXPECT_TRUE((mRegistry->TryGetComponents<fg::NameComponent, fg::TransformComponent,
+                                             fg::PrefabComponent, SpecOrbit>(
+        copy, [&](fg::NameComponent &name, fg::TransformComponent &transform,
+                  fg::PrefabComponent &prefab, SpecOrbit &orbit) {
+            EXPECT_EQ(name.name, "Enemy (1)");
+            EXPECT_NEAR(transform.position.x, 1.0f, 1e-4f);
+            EXPECT_NEAR(transform.position.y, 2.0f, 1e-4f);
+            EXPECT_NEAR(transform.scale.x, 1.0f, 1e-4f);
+            EXPECT_EQ(prefab.source, "Prefabs/Enemy.prefab");
+            EXPECT_EQ(orbit.target.id, childCopy);
+            EXPECT_FLOAT_EQ(orbit.distance, 9.0f);
+        })));
+    EXPECT_TRUE(mRegistry->TryGetComponents<SpecOrbit>(
+        childCopy, [&](SpecOrbit &orbit) { EXPECT_EQ(orbit.target.id, outside); }));
+
+    // Duplicating the copy continues the numbering instead of nesting suffixes.
+    fr::Entity second = fr::NullEntity;
+    ASSERT_TRUE(fg::SceneSerializer::DuplicateEntity(*mScene, copy, second));
+    mRegistry->TryGetComponents<fg::NameComponent>(
+        second, [](fg::NameComponent &name) { EXPECT_EQ(name.name, "Enemy (2)"); });
+}
+
+TEST_F(SceneSerializerSpec, DuplicateEntity_CopiedCameraIsNotMain)
+{
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, R"({
+        "version": 9,
+        "editorCamera": {"transform": {"position": [0,0,0], "scale": [1,1,1], "rotation": [1,0,0,0]},
+                         "fovDegrees": 60.0, "nearPlane": 0.1, "farPlane": 100.0},
+        "entities": [{"name": "Main Camera",
+            "transform": {"position": [0,0,0], "scale": [1,1,1], "rotation": [1,0,0,0]},
+            "camera": {"fovDegrees": 45.0, "nearPlane": 0.1, "farPlane": 100.0,
+                       "primary": true, "locked": true}}]
+    })"));
+    const auto main = mScene->GetMainCameraEntity();
+
+    fr::Entity copy = fr::NullEntity;
+    ASSERT_TRUE(fg::SceneSerializer::DuplicateEntity(*mScene, main, copy));
+    EXPECT_EQ(mScene->GetMainCameraEntity(), main);
+    EXPECT_TRUE(mRegistry->TryGetComponents<fg::CameraComponent>(
+        copy, [](fg::CameraComponent &camera) {
+            EXPECT_FALSE(camera.primary);
+            EXPECT_FALSE(camera.locked);
+            EXPECT_FLOAT_EQ(camera.fovDegrees, 45.0f);
+        }));
+}
+
+TEST_F(SceneSerializerSpec, DuplicateEntity_KeepsLiveMaterialAndRejectsNull)
+{
+    const auto material = mAssets->DuplicateMaterial(mPrimitives->GetDefaultMaterial(), "Unique");
+    const auto source   = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Box"}, fg::TransformComponent {},
+        fg::MeshComponent {.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Cube)},
+        fg::MaterialComponent {.materialId = material});
+    mRegistry->ExecuteTasks();
+
+    fr::Entity copy = fr::NullEntity;
+    ASSERT_TRUE(fg::SceneSerializer::DuplicateEntity(*mScene, source, copy));
+    EXPECT_TRUE(mRegistry->TryGetComponents<fg::MaterialComponent>(
+        copy, [&](fg::MaterialComponent &component) { EXPECT_EQ(component.materialId, material); }));
+
+    EXPECT_FALSE(fg::SceneSerializer::DuplicateEntity(*mScene, fr::NullEntity, copy));
+    EXPECT_EQ(copy, fr::NullEntity);
+}
