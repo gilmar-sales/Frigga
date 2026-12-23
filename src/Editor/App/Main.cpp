@@ -170,6 +170,7 @@ int main(int argc, char *argv[])
             return skr::MakeArc<EditorStartup>(startup);
         })
         .AddSingleton<SelectionContext>()
+        .AddSingleton<diagnostics::FrameStatsHistory>()
         .AddSingleton<MaterialSelectionContext>()
         .AddSingleton<publish::IProcessRunner, publish::SystemProcessRunner>()
         .AddSingleton<publish::IAssetService, publish::DefaultAssetService>()

@@ -6,6 +6,15 @@
 #include "Editor/Theme/BootstrapIconsFont.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
 
+namespace
+{
+    float ElapsedMs(std::chrono::steady_clock::time_point start)
+    {
+        return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start)
+            .count();
+    }
+} // namespace
+
 EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &serviceProvider)
     : AbstractApplication(serviceProvider), mRegistry(serviceProvider->GetService<fr::Registry>()),
       mSystemManager(serviceProvider->GetService<fr::SystemManager>()),
@@ -15,7 +24,8 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
            GetMainServiceProvider()->GetService<fg::Scene>(), mSimulation, mInput,
            GetMainServiceProvider()->GetService<fra::Renderer>(),
            serviceProvider->GetService<skr::LoggerOptions>(),
-           serviceProvider->GetService<skr::Logger<EditorMcpService>>())
+           serviceProvider->GetService<skr::Logger<EditorMcpService>>()),
+      mFrameStats(serviceProvider->GetService<diagnostics::FrameStatsHistory>())
 {
     mStartupProject = serviceProvider->GetService<EditorStartup>()->project;
 
@@ -79,12 +89,39 @@ void EditorApplication::RenderScene()
     {
         mInput->BeginFrame(mWindow->GetDeltaTime());
     }
+    const auto systemsStart = Clock::now();
     mRegistry->ExecuteTasks();
     mRegistry->Update(mWindow->GetDeltaTime());
+    mFrameSample.systemsMs = ElapsedMs(systemsStart);
+}
+
+void EditorApplication::recordFrameStats()
+{
+    // Like the wait times collected below, the window's delta time describes the previous frame.
+    const auto sample  = std::exchange(mFrameSample, {});
+    const bool playing = mSimulation && mSimulation->IsPlaying();
+    if(playing && mStatsPlaying)
+    {
+        auto finished    = sample;
+        finished.frameMs = mWindow->GetDeltaTime() * 1000.0f;
+        fra::FrameGpuTimingSample gpu;
+        if(mRenderer->PollFrameGpuTiming(gpu) && gpu.enabled)
+        {
+            finished.gpuMs = gpu.totalGpuMs;
+        }
+        mFrameStats->Record(finished);
+    }
+    else if(playing)
+    {
+        // The previous frame belongs to Edit mode or to the switch into Play.
+        mFrameStats->Clear();
+    }
+    mStatsPlaying = playing;
 }
 
 void EditorApplication::Update()
 {
+    recordFrameStats();
     if(const auto project = std::exchange(mStartupProject, std::nullopt))
     {
         const auto session = GetMainServiceProvider()->GetService<ProjectSession>();
@@ -129,6 +166,7 @@ void EditorApplication::Update()
         mSimulation->SetDeferModeChanges(true);
     }
     AbstractApplication::Update();
+    mFrameSample.waitMs += ElapsedMs(mWaitStart); // Present
     if(mSimulation)
     {
         mSimulation->SetDeferModeChanges(false);
@@ -140,11 +178,19 @@ void EditorApplication::Update()
 void EditorApplication::OnAfterGuiLayout()
 {
     EditorViewportHost::ApplyClaims();
+    // BeginFrame follows: it waits for a free frame slot and a swapchain image.
+    mWaitStart = Clock::now();
 }
 
 void EditorApplication::OnAfterBeginFrame()
 {
+    mFrameSample.waitMs += ElapsedMs(mWaitStart);
     EditorViewportHost::ReassertActiveClaim();
+}
+
+void EditorApplication::OnBeforePresent()
+{
+    mWaitStart = Clock::now();
 }
 
 bool EditorApplication::ShouldBootstrapViewportFallback() const

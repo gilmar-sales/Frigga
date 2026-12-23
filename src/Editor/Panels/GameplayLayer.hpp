@@ -2,6 +2,7 @@
 
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
+#include "Editor/Ui/FrameStatsOverlay.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Editor/Viewport/ViewportTarget.hpp"
 
@@ -25,7 +26,9 @@ class GameplayLayer: public fg::Layer
                   skr::Arc<fg::IPhysicsWorld> physicsWorld,
                   skr::Arc<fg::UserComponentRegistry> userComponents,
                   skr::Arc<EditorPreferences> preferences, skr::Arc<fg::Input> input,
-                  skr::Arc<fra::Window> window);
+                  skr::Arc<fra::Window> window,
+                  skr::Arc<diagnostics::FrameStatsHistory> frameStats,
+                  skr::Arc<fra::TexturePool> textures, skr::Arc<fra::LightService> lights);
     ~GameplayLayer() override = default;
 
     void onAttach() override;
@@ -55,6 +58,7 @@ class GameplayLayer: public fg::Layer
     skr::Arc<fg::Input> mInput;
     skr::Arc<fra::Window> mWindow;
     fg::ViewportTarget mViewport;
+    FrameStatsOverlay mFrameStats;
     EditorViewport::AppliedQualityCache mQualityCache {};
     std::uint32_t mPendingWidth    = 1280;
     std::uint32_t mPendingHeight   = 720;

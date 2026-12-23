@@ -30,14 +30,19 @@ GameplayLayer::GameplayLayer(skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Regi
                              skr::Arc<fg::IPhysicsWorld> physicsWorld,
                              skr::Arc<fg::UserComponentRegistry> userComponents,
                              skr::Arc<EditorPreferences> preferences,
-                             skr::Arc<fg::Input> input, skr::Arc<fra::Window> window)
+                             skr::Arc<fg::Input> input, skr::Arc<fra::Window> window,
+                             skr::Arc<diagnostics::FrameStatsHistory> frameStats,
+                             skr::Arc<fra::TexturePool> textures,
+                             skr::Arc<fra::LightService> lights)
     : fg::Layer("Gameplay"), mRenderer(std::move(renderer)), mRegistry(std::move(registry)),
       mScene(std::move(scene)), mPrimitives(std::move(primitives)),
       mSimulation(std::move(simulation)), mSelection(std::move(selection)),
       mPhysicsWorld(std::move(physicsWorld)), mUserComponents(std::move(userComponents)),
       mPreferences(std::move(preferences)),
       mInput(std::move(input)), mWindow(std::move(window)),
-      mViewport(mRenderer)
+      mViewport(mRenderer),
+      mFrameStats(std::move(frameStats), mRenderer, mRegistry, std::move(textures),
+                  std::move(lights))
 {
 }
 
@@ -125,6 +130,7 @@ void GameplayLayer::onGuiBegin()
             mMouseGrabbed = false;
         }
         mCursorLocked = false;
+        mFrameStats.Reset();
         EditorViewportHost::Request({&mViewport, 0, 0, false});
         return;
     }
@@ -197,6 +203,8 @@ void GameplayLayer::onGuiEnd()
             // Colliders first, so the component icons stay on top.
             drawColliders(mLayoutImageMin, mLayoutAvail);
             drawDebugOverlays(mLayoutImageMin, mLayoutAvail);
+            mFrameStats.Draw(mLayoutImageMin, mLayoutAvail, mViewport.Width(),
+                             mViewport.Height());
         }
         else
         {
@@ -411,7 +419,9 @@ void GameplayLayer::syncFreyaUiPointer()
        mPendingHeight > 0 && mLayoutAvail.x > 0.0f && mLayoutAvail.y > 0.0f)
     {
         const ImVec2 mouse = ImGui::GetMousePos();
-        if(!fg::ViewportTarget::MapScreenToFramebuffer(
+        // The statistics overlay covers the game HUD: do not click through it.
+        if(mFrameStats.Contains(mouse) ||
+           !fg::ViewportTarget::MapScreenToFramebuffer(
                mouse, mLayoutImageMin, mLayoutAvail, mPendingWidth, mPendingHeight, fbX,
                fbY))
         {

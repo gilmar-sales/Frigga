@@ -47,6 +47,10 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
+        /// Called when the frame is fully recorded, right before Renderer::Present (which may
+        /// block on the display).
+        virtual void OnBeforePresent() {}
+
         /// Bind Frigga UI / LayerStack to Freya's main window scope (not a sibling).
         void createScope();
 

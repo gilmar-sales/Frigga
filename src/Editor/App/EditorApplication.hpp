@@ -12,8 +12,11 @@
 #include "Panels/PreferencesLayer.hpp"
 #include "Panels/ResourcesLayer.hpp"
 #include "Mcp/EditorMcpService.hpp"
+#include "Diagnostics/FrameStatsHistory.hpp"
 #include "EditorStartup.hpp"
 #include "ProjectSession.hpp"
+
+#include <chrono>
 
 class EditorApplication final: public fg::AbstractApplication
 {
@@ -25,10 +28,12 @@ class EditorApplication final: public fg::AbstractApplication
     void Update() override;
     void OnAfterGuiLayout() override;
     void OnAfterBeginFrame() override;
+    void OnBeforePresent() override;
     [[nodiscard]] bool ShouldBootstrapViewportFallback() const override;
 
   private:
     void syncPlayPipelines();
+    void recordFrameStats();
 
     skr::Arc<fr::Registry> mRegistry;
     skr::Arc<fr::SystemManager> mSystemManager;
@@ -39,4 +44,12 @@ class EditorApplication final: public fg::AbstractApplication
     /// Throttle MCP polling to ~30 Hz (Poll every frame wastes a mutex + queue
     /// swap at display rate; MCP clients tolerate 33 ms latency).
     float mMcpPollAccum = 0.0f;
+
+    using Clock = std::chrono::steady_clock;
+    skr::Arc<diagnostics::FrameStatsHistory> mFrameStats;
+    /// Timings of the frame being built; recorded at the start of the next one, when its
+    /// total duration is known.
+    diagnostics::FrameSample mFrameSample {};
+    Clock::time_point mWaitStart {};
+    bool mStatsPlaying = false;
 };

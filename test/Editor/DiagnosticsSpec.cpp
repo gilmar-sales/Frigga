@@ -1,3 +1,4 @@
+#include "Editor/Diagnostics/FrameStatsHistory.hpp"
 #include "Editor/Diagnostics/ImageFile.hpp"
 #include "Editor/Diagnostics/JsonText.hpp"
 #include "Editor/Diagnostics/LogHistory.hpp"
@@ -149,4 +150,61 @@ TEST(DiagnosticsSpec, DebugViewNamesRoundTrip)
     EXPECT_EQ(diagnostics::ParseDebugView("Shadows"), fra::DeferredDebugView::Shadows);
     EXPECT_EQ(diagnostics::DebugViewName(fra::DeferredDebugView::SsrRaw), "SsrRaw");
     EXPECT_FALSE(diagnostics::ParseDebugView("shadowz").has_value());
+}
+
+TEST(DiagnosticsSpec, FrameStatsSeparateCpuWorkFromWaiting)
+{
+    diagnostics::FrameStatsHistory history;
+    EXPECT_EQ(history.Summarize().frames, 0u);
+
+    history.Record({.frameMs = 0.0f});
+    for(int i = 0; i < 10; ++i)
+    {
+        history.Record({.frameMs = 20.0f, .waitMs = 15.0f, .systemsMs = 2.0f, .gpuMs = 19.0f});
+    }
+    const auto summary = history.Summarize();
+    EXPECT_EQ(summary.frames, 10u);
+    EXPECT_FLOAT_EQ(summary.fps, 50.0f);
+    EXPECT_FLOAT_EQ(summary.average.CpuMs(), 5.0f);
+    EXPECT_FLOAT_EQ(summary.average.systemsMs, 2.0f);
+    ASSERT_TRUE(summary.average.gpuMs.has_value());
+    EXPECT_FLOAT_EQ(*summary.average.gpuMs, 19.0f);
+    EXPECT_EQ(summary.limiter, diagnostics::FrameLimiter::Gpu);
+
+    history.Clear();
+    EXPECT_TRUE(history.FrameTimes().empty());
+}
+
+TEST(DiagnosticsSpec, FrameStatsKeepHitchesAfterTheyLeaveTheAverage)
+{
+    diagnostics::FrameStatsHistory history;
+    for(std::size_t i = 0; i < diagnostics::FrameStatsHistory::kCapacity; ++i)
+    {
+        history.Record({.frameMs = i == 100 ? 100.0f : 10.0f});
+    }
+    const auto summary = history.Summarize();
+    EXPECT_FLOAT_EQ(summary.average.frameMs, 10.0f);
+    EXPECT_FALSE(summary.average.gpuMs.has_value());
+    EXPECT_FLOAT_EQ(summary.maxMs, 100.0f);
+    // Slowest 1% = 6 frames: one of 100 ms and five of 10 ms.
+    EXPECT_FLOAT_EQ(summary.onePctLow, 40.0f);
+
+    for(int i = 0; i < 101; ++i)
+    {
+        history.Record({.frameMs = 10.0f});
+    }
+    EXPECT_EQ(history.FrameTimes().size(), diagnostics::FrameStatsHistory::kCapacity);
+    EXPECT_FLOAT_EQ(history.Summarize().maxMs, 10.0f);
+}
+
+TEST(DiagnosticsSpec, FrameLimiterNeedsGpuTimesToBlameTheDisplay)
+{
+    using diagnostics::ClassifyFrameLimiter;
+    using diagnostics::FrameLimiter;
+    EXPECT_EQ(ClassifyFrameLimiter({}), FrameLimiter::Unknown);
+    EXPECT_EQ(ClassifyFrameLimiter({.frameMs = 16.0f, .waitMs = 1.0f, .gpuMs = 5.0f}),
+              FrameLimiter::Cpu);
+    EXPECT_EQ(ClassifyFrameLimiter({.frameMs = 16.0f, .waitMs = 12.0f, .gpuMs = 5.0f}),
+              FrameLimiter::Presentation);
+    EXPECT_EQ(ClassifyFrameLimiter({.frameMs = 16.0f, .waitMs = 12.0f}), FrameLimiter::Unknown);
 }

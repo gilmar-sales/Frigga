@@ -145,6 +145,7 @@ namespace FRIGGA_NAMESPACE
         }
         guiLayer->end();
 
+        OnBeforePresent();
         mRenderer->Present();
     }
 

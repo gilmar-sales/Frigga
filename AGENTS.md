@@ -26,6 +26,11 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 
 - Before `ctest`, build **all** targets, not just `FriggaTests`: `RuntimeSmoke*` asserts that
   `Resources/**/*.spv` and SDK artifacts exist in the build dir.
+- **Always build in `build/`. Never create another build directory** (`build-foo/`, `/tmp/...`, a
+  worktree with its own build): each one recompiles every dependency and takes many GB of disk. This
+  holds even while the user is building or running the Editor from `build/`: wait for a competing
+  build to finish (next item) instead of configuring elsewhere. On Linux, check with
+  `pgrep -a 'ninja|cmake'`.
 - `build/` is shared with CLion, which configures/builds in that same directory. **Before any
   `cmake` configure or `cmake --build` (and ideally before `ctest`), check for a competing
   build:** `Get-Process -Name ninja,cmake -ErrorAction SilentlyContinue`. If anything is
