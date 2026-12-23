@@ -194,8 +194,9 @@ void GameplayLayer::onGuiEnd()
                 mInput->SetGameplayViewportHovered(mViewportHovered);
             }
             syncMouseCapture();
-            drawDebugOverlays(mLayoutImageMin, mLayoutAvail);
+            // Colliders first, so the component icons stay on top.
             drawColliders(mLayoutImageMin, mLayoutAvail);
+            drawDebugOverlays(mLayoutImageMin, mLayoutAvail);
         }
         else
         {

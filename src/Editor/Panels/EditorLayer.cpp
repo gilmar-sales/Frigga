@@ -203,12 +203,26 @@ void EditorLayer::onGuiEnd()
             const bool navigating = mNavMode != NavMode::None;
             ImGuizmo::Enable(!navigating);
             const bool toolClick = overTools && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-            drawGizmos(mLayoutImageMin, mLayoutAvail, !navigating && !toolClick);
             std::optional<fr::Entity> markerHit;
+            // Back to front: grid, colliders, component icons, then the transform gizmo.
             if(hasCamera)
             {
                 const fr::Entity selected = mSelection->HasSelection() ? mSelection->Get()
                                                                        : SelectionContext::Invalid;
+                if(mDrawGrid && mLayoutAvail.x >= 1.0f && mLayoutAvail.y >= 1.0f)
+                {
+                    // Infinite Y=0 grid clipped to the visible ground region (soft contrast).
+                    fg::InfiniteGridDraw::Draw(ImGui::GetWindowDrawList(), view, projection,
+                                               mLayoutImageMin, mLayoutAvail);
+                }
+                if(mSimulation->GetShowColliders())
+                {
+                    fg::ColliderDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, mPrimitives,
+                                                view, projection, mLayoutImageMin, mLayoutAvail,
+                                                mHighlightCollider ? selected
+                                                                   : SelectionContext::Invalid,
+                                                {}, false, mUserComponents);
+                }
                 fg::LightDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, view, projection,
                                          mLayoutImageMin, mLayoutAvail, selected);
                 fg::CameraDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, view, projection,
@@ -222,15 +236,8 @@ void EditorLayer::onGuiEnd()
                     gizmos.Draw(*mRegistry, *mUserComponents, selected);
                     markerHit = gizmos.HoveredMarker();
                 }
-                if(mSimulation->GetShowColliders())
-                {
-                    fg::ColliderDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, mPrimitives,
-                                                view, projection, mLayoutImageMin, mLayoutAvail,
-                                                mHighlightCollider ? selected
-                                                                   : SelectionContext::Invalid,
-                                                {}, false, mUserComponents);
-                }
             }
+            drawGizmos(mLayoutImageMin, mLayoutAvail, !navigating && !toolClick);
             handlePicking(mLayoutImageMin, mLayoutAvail, markerHit);
             if(showTools)
             {
@@ -759,13 +766,6 @@ void EditorLayer::drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bo
     ImGuizmo::SetOrthographic(false);
     ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
     ImGuizmo::SetRect(imageMin.x, imageMin.y, imageSize.x, imageSize.y);
-
-    if(mDrawGrid)
-    {
-        // Infinite Y=0 grid clipped to the visible ground region (soft contrast).
-        fg::InfiniteGridDraw::Draw(ImGui::GetWindowDrawList(), view, projectionVulkan,
-                                   imageMin, imageSize);
-    }
 
     if(!allowManipulate || !mSelection->HasSelection())
     {
