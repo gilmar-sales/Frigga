@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -108,6 +109,10 @@ namespace FRIGGA_NAMESPACE
         if(!playing || !running)
         {
             mCursorLocked = false;
+            if(!playing)
+            {
+                mSimulatedFrames = 0;
+            }
             for(auto &[name, state] : mActions)
             {
                 state.pressed  = false;
@@ -125,9 +130,11 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
+        const bool simulated = mSimulatedFrames > 0;
         for(const auto &[name, binding] : mMap.actions)
         {
-            const bool raw = evaluateAction(binding);
+            const bool raw =
+                evaluateAction(binding) || (simulated && mSimulatedActions.contains(name));
             auto &state    = mActions[name];
             state.pressed  = raw && !state.down;
             state.released = !raw && state.down;
@@ -137,6 +144,15 @@ namespace FRIGGA_NAMESPACE
         for(const auto &[name, binding] : mMap.axes)
         {
             mAxes[name] = evaluateAxis(binding, dt);
+        }
+
+        if(simulated)
+        {
+            for(const auto &[name, value] : mSimulatedAxes)
+            {
+                mAxes[name] = value;
+            }
+            --mSimulatedFrames;
         }
 
         mMouseDeltaX = 0.0f;
@@ -231,6 +247,19 @@ namespace FRIGGA_NAMESPACE
     void Input::InjectMouseScroll(float scroll)
     {
         mMouseScroll += scroll;
+    }
+
+    void Input::Simulate(std::unordered_map<std::string, float> axes,
+                         std::unordered_set<std::string> actions, std::uint32_t frames)
+    {
+        mSimulatedAxes    = std::move(axes);
+        mSimulatedActions = std::move(actions);
+        mSimulatedFrames  = frames;
+    }
+
+    std::uint32_t Input::GetSimulatedFramesLeft() const
+    {
+        return mSimulatedFrames;
     }
 
     bool Input::keyboardMouseAllowed() const

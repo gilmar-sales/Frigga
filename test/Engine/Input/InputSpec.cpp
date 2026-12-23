@@ -164,6 +164,38 @@ TEST(Input, EdgesAndAxes)
     EXPECT_FLOAT_EQ(input.GetAxis("Horizontal"), 0.0f);
 }
 
+TEST(Input, SimulateOverridesAxesAndActionsForSomeFrames)
+{
+    auto harness = InputHarness::Create();
+    auto &input  = *harness.input;
+    harness.simulation->Play();
+
+    input.Simulate({{"LookX", 3.0f}}, {"Jump"}, 2);
+    input.BeginFrame();
+    EXPECT_FLOAT_EQ(input.GetAxis("LookX"), 3.0f);
+    EXPECT_TRUE(input.WasPressed("Jump"));
+
+    // Paused frames do not use up the simulation.
+    harness.simulation->Pause();
+    input.BeginFrame();
+    EXPECT_FLOAT_EQ(input.GetAxis("LookX"), 0.0f);
+    EXPECT_EQ(input.GetSimulatedFramesLeft(), 1u);
+    harness.simulation->Resume();
+
+    input.BeginFrame();
+    EXPECT_FLOAT_EQ(input.GetAxis("LookX"), 3.0f);
+    EXPECT_TRUE(input.IsDown("Jump"));
+
+    input.BeginFrame();
+    EXPECT_FLOAT_EQ(input.GetAxis("LookX"), 0.0f);
+    EXPECT_TRUE(input.WasReleased("Jump"));
+
+    input.Simulate({{"LookX", 3.0f}}, {}, 10);
+    harness.simulation->Stop();
+    input.BeginFrame();
+    EXPECT_EQ(input.GetSimulatedFramesLeft(), 0u);
+}
+
 TEST(Input, MouseLookAxes)
 {
     auto harness = InputHarness::Create();

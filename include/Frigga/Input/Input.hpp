@@ -7,6 +7,7 @@
 
 #include <Skirnir/Skirnir.hpp>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -67,6 +68,13 @@ namespace FRIGGA_NAMESPACE
         void InjectMouseDelta(float deltaX, float deltaY);
         void InjectMouseScroll(float scroll);
 
+        /// Tooling: for the next `frames` running frames, hold `actions` down and make GetAxis
+        /// return `axes`, whatever the devices and the viewport focus say. Replaces a previous
+        /// simulation; zero frames cancels it. Ends when play stops.
+        void Simulate(std::unordered_map<std::string, float> axes,
+                      std::unordered_set<std::string> actions, std::uint32_t frames);
+        [[nodiscard]] std::uint32_t GetSimulatedFramesLeft() const;
+
         [[nodiscard]] const InputMap &GetBindings() const
         {
             return mMap;
@@ -117,6 +125,11 @@ namespace FRIGGA_NAMESPACE
 
         bool mGameplayViewportHovered = false;
         bool mCursorLocked            = false;
+
+        // Keep last: gameplay modules inline accessors of the members above.
+        std::unordered_map<std::string, float> mSimulatedAxes;
+        std::unordered_set<std::string> mSimulatedActions;
+        std::uint32_t mSimulatedFrames = 0;
     };
 
 } // namespace FRIGGA_NAMESPACE

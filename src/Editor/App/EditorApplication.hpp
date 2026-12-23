@@ -12,6 +12,7 @@
 #include "Panels/PreferencesLayer.hpp"
 #include "Panels/ResourcesLayer.hpp"
 #include "Mcp/EditorMcpService.hpp"
+#include "EditorStartup.hpp"
 #include "ProjectSession.hpp"
 
 class EditorApplication final: public fg::AbstractApplication
@@ -34,6 +35,7 @@ class EditorApplication final: public fg::AbstractApplication
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fg::Input> mInput;
     EditorMcpService mMcp;
+    std::optional<std::filesystem::path> mStartupProject;
     /// Throttle MCP polling to ~30 Hz (Poll every frame wastes a mutex + queue
     /// swap at display rate; MCP clients tolerate 33 ms latency).
     float mMcpPollAccum = 0.0f;

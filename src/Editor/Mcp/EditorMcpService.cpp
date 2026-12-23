@@ -1,5 +1,9 @@
 #include "EditorMcpService.hpp"
 
+#include "Editor/Diagnostics/ImageFile.hpp"
+#include "Editor/Diagnostics/JsonText.hpp"
+
+#include <Freya/Advanced.hpp>
 #include <Frigga/Asset/AssetManifest.hpp>
 #include <Frigga/Asset/AssetCooker.hpp>
 #include <Frigga/Input/InputMapIO.hpp>
@@ -7,12 +11,18 @@
 
 #include <simdjson.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <cmath>
+#include <format>
 #include <fstream>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <system_error>
+#include <unordered_map>
+#include <unordered_set>
 
 #if defined(_WIN32)
 #    ifndef NOMINMAX
@@ -93,36 +103,7 @@ bool WaitForSocket(Socket socket, bool writing, const std::atomic<bool> &running
     return false;
 }
 
-std::string JsonEscape(std::string_view value)
-{
-    std::string result;
-    result.reserve(value.size() + 2);
-    for(const char ch : value)
-    {
-        switch(ch)
-        {
-        case '"':
-            result += "\\\"";
-            break;
-        case '\\':
-            result += "\\\\";
-            break;
-        case '\n':
-            result += "\\n";
-            break;
-        case '\r':
-            result += "\\r";
-            break;
-        case '\t':
-            result += "\\t";
-            break;
-        default:
-            result += ch;
-            break;
-        }
-    }
-    return result;
-}
+using diagnostics::JsonEscape;
 
 std::string Field(std::string_view json, std::string_view name)
 {
@@ -288,6 +269,108 @@ std::string OkResult(std::string_view data = "{}")
     return "{\"ok\":true,\"data\":" + std::string(data) + "}";
 }
 
+/// Typed access to the "params" object of a request line. Missing or mistyped fields give the
+/// fallback.
+class RequestParams
+{
+  public:
+    explicit RequestParams(std::string_view request)
+    {
+        simdjson::dom::element root;
+        if(mParser.parse(request.data(), request.size()).get(root) == simdjson::SUCCESS)
+        {
+            mValid = root["params"].get(mParams) == simdjson::SUCCESS;
+        }
+    }
+
+    RequestParams(const RequestParams &)            = delete;
+    RequestParams &operator=(const RequestParams &) = delete;
+
+    [[nodiscard]] std::uint64_t Unsigned(std::string_view name, std::uint64_t fallback) const
+    {
+        std::uint64_t value = 0;
+        return mValid && mParams[name].get(value) == simdjson::SUCCESS ? value : fallback;
+    }
+
+    [[nodiscard]] bool Bool(std::string_view name) const
+    {
+        bool value = false;
+        return mValid && mParams[name].get(value) == simdjson::SUCCESS && value;
+    }
+
+    [[nodiscard]] std::string String(std::string_view name) const
+    {
+        std::string_view value;
+        return mValid && mParams[name].get(value) == simdjson::SUCCESS ? std::string(value)
+                                                                       : std::string {};
+    }
+
+    /// Empty when absent, nullopt when the field has another shape.
+    [[nodiscard]] std::optional<std::unordered_map<std::string, float>> Numbers(
+        std::string_view name) const
+    {
+        std::unordered_map<std::string, float> result;
+        simdjson::dom::element field;
+        if(!mValid || mParams[name].get(field) != simdjson::SUCCESS)
+        {
+            return result;
+        }
+        simdjson::dom::object object;
+        if(field.get(object) != simdjson::SUCCESS)
+        {
+            return std::nullopt;
+        }
+        for(const auto &[key, element] : object)
+        {
+            double value = 0.0;
+            if(element.get(value) != simdjson::SUCCESS)
+            {
+                return std::nullopt;
+            }
+            result.emplace(std::string(key), static_cast<float>(value));
+        }
+        return result;
+    }
+
+    /// Empty when absent, nullopt when the field has another shape.
+    [[nodiscard]] std::optional<std::unordered_set<std::string>> Strings(
+        std::string_view name) const
+    {
+        std::unordered_set<std::string> result;
+        simdjson::dom::element field;
+        if(!mValid || mParams[name].get(field) != simdjson::SUCCESS)
+        {
+            return result;
+        }
+        simdjson::dom::array array;
+        if(field.get(array) != simdjson::SUCCESS)
+        {
+            return std::nullopt;
+        }
+        for(const auto element : array)
+        {
+            std::string_view value;
+            if(element.get(value) != simdjson::SUCCESS)
+            {
+                return std::nullopt;
+            }
+            result.emplace(value);
+        }
+        return result;
+    }
+
+  private:
+    simdjson::dom::parser mParser;
+    simdjson::dom::object mParams;
+    bool mValid = false;
+};
+
+std::string Response(std::string_view id, std::string_view result)
+{
+    return diagnostics::ToSingleLine("{\"id\":" + std::string(id) +
+                                     ",\"result\":" + std::string(result) + "}");
+}
+
 std::string ReadLine(Socket socket, const std::atomic<bool> &running)
 {
     std::string line;
@@ -354,13 +437,21 @@ EditorMcpService::EditorMcpService(skr::Arc<ProjectSession> session,
                                    skr::Arc<fg::Scene> scene,
                                    skr::Arc<fg::SceneSimulationState> simulation,
                                    skr::Arc<fg::Input> input,
+                                   skr::Arc<fra::Renderer> renderer,
+                                   const skr::Arc<skr::LoggerOptions> &loggerOptions,
                                    skr::Arc<skr::Logger<EditorMcpService>> logger)
     : mSession(std::move(session)),
       mScene(std::move(scene)),
       mSimulation(std::move(simulation)),
       mInput(std::move(input)),
-      mLogger(std::move(logger))
+      mRenderer(std::move(renderer)),
+      mLogger(std::move(logger)),
+      mLogs(skr::MakeArc<diagnostics::LogHistory>())
 {
+    if(loggerOptions)
+    {
+        loggerOptions->AddSink(mLogs);
+    }
     mEndpointFile = std::filesystem::temp_directory_path() / "frigga-editor-mcp.endpoint";
 }
 
@@ -576,6 +667,11 @@ void EditorMcpService::Poll()
     {
         auto request = std::move(requests.front());
         requests.pop();
+        if(request->method == "viewport.capture")
+        {
+            BeginViewportCapture(request);
+            continue;
+        }
         request->response.set_value(Dispatch(*request));
     }
 }
@@ -640,10 +736,16 @@ std::string EditorMcpService::Dispatch(const Request &request)
     else if(request.method == "modules.set_enabled")
         result = HandleModulesSetEnabled(request.params);
     else if(request.method == "logs.recent")
-        result = HandleLogsRecent();
+        result = HandleLogsRecent(request.params);
+    else if(request.method == "render.stats")
+        result = HandleRenderStats(request.params);
+    else if(request.method == "render.debug_view")
+        result = HandleRenderDebugView(request.params);
+    else if(request.method == "input.simulate")
+        result = HandleInputSimulate(request.params);
     else
         result = ErrorResult("Unknown Editor MCP method", "method_not_found");
-    return "{\"id\":" + request.id + ",\"result\":" + result + "}";
+    return Response(request.id, result);
 }
 
 std::string EditorMcpService::ProjectInspect() const
@@ -872,10 +974,174 @@ std::string EditorMcpService::HandleAssetsCook(std::string_view params) const
                     "\",\"copied\":" + std::to_string(result.copied.size()) + "}");
 }
 
-std::string EditorMcpService::HandleLogsRecent() const
+std::string EditorMcpService::HandleLogsRecent(std::string_view request) const
 {
+    diagnostics::LogHistory::Query query;
+    const RequestParams params(request);
+    query.lines = std::clamp<std::size_t>(params.Unsigned("lines", query.lines), 1, 500);
+    query.contains = params.String("contains");
+    if(const auto name = params.String("level"); !name.empty())
+    {
+        const auto level = diagnostics::ParseLogLevel(name);
+        if(!level)
+        {
+            return ErrorResult("level must be trace, debug, information, warning, error or fatal");
+        }
+        query.minLevel = *level;
+    }
     return OkResult("{\"status\":\"" + JsonEscape(mSession->GetStatusMessage()) +
-                    "\",\"error\":\"" + JsonEscape(mSession->GetLastError()) + "\"}");
+                    "\",\"error\":\"" + JsonEscape(mSession->GetLastError()) +
+                    "\",\"entries\":" + mLogs->ToJson(query) + "}");
+}
+
+std::string EditorMcpService::HandleRenderStats(std::string_view request)
+{
+    if(!mRenderer)
+    {
+        return ErrorResult("The renderer is not available", "renderer_unavailable");
+    }
+    const RequestParams params(request);
+    const auto frames = std::clamp<std::size_t>(params.Unsigned("frames", 300), 1,
+                                                diagnostics::RenderStatsHistory::kCapacity);
+
+    std::string stages = "[";
+    float totalGpuMs   = 0.0f;
+    fra::FrameGpuTimingSample timing;
+    if(mRenderer->PollFrameGpuTiming(timing) && timing.enabled)
+    {
+        totalGpuMs       = timing.totalGpuMs;
+        const auto count = std::min<std::size_t>(timing.stageCount, timing.stages.size());
+        for(std::size_t i = 0; i < count; ++i)
+        {
+            stages += std::format("{}{{\"name\":\"{}\",\"ms\":{:.3f}}}", i ? "," : "",
+                                  JsonEscape(timing.stages[i].name), timing.stages[i].gpuMs);
+        }
+    }
+    stages += ']';
+
+    const auto vsm = mRenderer->GetVsmSettings();
+    return OkResult(std::format(
+        "{{\"playing\":{},\"debug_view\":\"{}\",\"shadow_quality\":{},"
+        "\"vsm_settings\":{{\"physical_pages\":{},\"resolution_scale\":{:.3f}}},"
+        "\"gpu\":{{\"total_ms\":{:.3f},\"stages\":{}}},\"vsm\":{}}}",
+        mSimulation->IsPlaying(), diagnostics::DebugViewName(mRenderer->GetDeferredDebugView()),
+        static_cast<int>(mRenderer->GetShadowQuality()), vsm.physicalPages, vsm.resolutionScale,
+        totalGpuMs, stages, mRenderStats.ToJson(frames, params.Bool("samples"))));
+}
+
+std::string EditorMcpService::HandleRenderDebugView(std::string_view request)
+{
+    if(!mRenderer)
+    {
+        return ErrorResult("The renderer is not available", "renderer_unavailable");
+    }
+    const auto previous = mRenderer->GetDeferredDebugView();
+    if(const auto name = RequestParams(request).String("view"); !name.empty())
+    {
+        const auto view = diagnostics::ParseDebugView(name);
+        if(!view)
+        {
+            return ErrorResult("Unknown view; use one of " + diagnostics::DebugViewNamesJson());
+        }
+        mRenderer->SetDeferredDebugView(*view);
+    }
+    return OkResult(std::format(
+        "{{\"view\":\"{}\",\"previous\":\"{}\",\"available\":{}}}",
+        diagnostics::DebugViewName(mRenderer->GetDeferredDebugView()),
+        diagnostics::DebugViewName(previous), diagnostics::DebugViewNamesJson()));
+}
+
+std::string EditorMcpService::HandleInputSimulate(std::string_view request)
+{
+    if(!mSimulation->IsRunning())
+    {
+        return ErrorResult("input.simulate needs Play mode, not paused", "not_playing");
+    }
+    const RequestParams params(request);
+    const auto axes    = params.Numbers("axes");
+    const auto actions = params.Strings("actions");
+    const auto frames  = std::min<std::uint64_t>(params.Unsigned("frames", 60), 3600);
+    if(!axes || !actions)
+    {
+        return ErrorResult("axes must map names to numbers and actions must list names");
+    }
+    const auto &bindings = mInput->GetBindings();
+    for(const auto &[name, value] : *axes)
+    {
+        if(!bindings.axes.contains(name) || !std::isfinite(value))
+        {
+            return ErrorResult("Unknown axis or invalid value: " + name, "unknown_axis");
+        }
+    }
+    for(const auto &name : *actions)
+    {
+        if(!bindings.actions.contains(name))
+        {
+            return ErrorResult("Unknown action: " + name, "unknown_action");
+        }
+    }
+    mInput->Simulate(*axes, *actions, static_cast<std::uint32_t>(frames));
+    return OkResult(std::format("{{\"started\":{},\"frames\":{}}}", frames > 0, frames));
+}
+
+void EditorMcpService::RecordFrame(float deltaTime)
+{
+    if(mRenderer)
+    {
+        mRenderStats.Record(deltaTime, mRenderer->GetVsmStats());
+    }
+    CompleteViewportCapture();
+}
+
+void EditorMcpService::BeginViewportCapture(const skr::Arc<Request> &request)
+{
+    if(!mRenderer || !fra::Advanced(*mRenderer).RequestViewportCapture())
+    {
+        request->response.set_value(Response(
+            request->id, ErrorResult("No viewport is being rendered", "viewport_unavailable")));
+        return;
+    }
+    // The bridge has one connection and waits for each answer, so captures never overlap.
+    mCaptureRequest    = request;
+    mCaptureMaxWidth   = static_cast<std::uint32_t>(std::clamp<std::uint64_t>(
+        RequestParams(request->params).Unsigned("max_width", 1280), 64, 4096));
+    mCaptureFramesLeft = 240;
+}
+
+void EditorMcpService::CompleteViewportCapture()
+{
+    if(!mCaptureRequest)
+    {
+        return;
+    }
+    std::string result;
+    fra::ViewportCapture capture;
+    if(fra::Advanced(*mRenderer).TryConsumeViewportCapture(capture))
+    {
+        const auto path =
+            std::filesystem::temp_directory_path() / "frigga-editor-viewport.ppm";
+        const auto written = diagnostics::WritePpm(path, capture.rgba,
+                                                   {capture.width, capture.height},
+                                                   mCaptureMaxWidth);
+        result = written.width == 0
+                     ? ErrorResult("Unable to write the capture", "capture_failed")
+                     : OkResult(std::format(
+                           "{{\"path\":\"{}\",\"width\":{},\"height\":{},"
+                           "\"viewport_width\":{},\"viewport_height\":{},\"debug_view\":\"{}\"}}",
+                           JsonEscape(path.generic_string()), written.width, written.height,
+                           capture.width, capture.height,
+                           diagnostics::DebugViewName(mRenderer->GetDeferredDebugView())));
+    }
+    else if(--mCaptureFramesLeft == 0)
+    {
+        result = ErrorResult("The viewport stopped rendering", "capture_timeout");
+    }
+    else
+    {
+        return;
+    }
+    const auto request = std::exchange(mCaptureRequest, nullptr);
+    request->response.set_value(Response(request->id, result));
 }
 
 std::string EditorMcpService::HandleRuntime(std::string_view method)

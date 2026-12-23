@@ -1,7 +1,8 @@
 # Frigga Editor.
 #
 #   FriggaEditorServices  headless editor services (project files, scaffolding,
-#                         migration, publish pipeline, paths, preferences).
+#                         migration, publish pipeline, paths, preferences,
+#                         MCP diagnostics).
 #                         No ImGui; unit tests link it directly.
 #                         Must not include anything from the UI directories.
 #   Editor                ImGui application: App/ (entry point, layers, session),
@@ -9,7 +10,7 @@
 
 # NOTE: globs use CONFIGURE_DEPENDS so `cmake --build` picks up new files
 # (Ninja re-globs automatically on the next build).
-set(_editor_service_dirs Project Publish Paths Preferences)
+set(_editor_service_dirs Project Publish Paths Preferences Diagnostics)
 
 set(_editor_service_src)
 foreach (_dir IN LISTS _editor_service_dirs)

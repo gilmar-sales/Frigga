@@ -13,8 +13,12 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
       mInput(GetMainServiceProvider()->GetService<fg::Input>()),
       mMcp(GetMainServiceProvider()->GetService<ProjectSession>(),
            GetMainServiceProvider()->GetService<fg::Scene>(), mSimulation, mInput,
+           GetMainServiceProvider()->GetService<fra::Renderer>(),
+           serviceProvider->GetService<skr::LoggerOptions>(),
            serviceProvider->GetService<skr::Logger<EditorMcpService>>())
 {
+    mStartupProject = serviceProvider->GetService<EditorStartup>()->project;
+
     PushLayer(mScope->GetServiceProvider()->GetService<HomeLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MainLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MaterialPicker>());
@@ -81,6 +85,16 @@ void EditorApplication::RenderScene()
 
 void EditorApplication::Update()
 {
+    if(const auto project = std::exchange(mStartupProject, std::nullopt))
+    {
+        const auto session = GetMainServiceProvider()->GetService<ProjectSession>();
+        if(!session->OpenProject(*project))
+        {
+            std::fprintf(stderr, "Unable to open %s: %s\n", project->string().c_str(),
+                         session->GetLastError().c_str());
+        }
+    }
+    mMcp.RecordFrame(mWindow ? mWindow->GetDeltaTime() : 0.0f);
     mMcpPollAccum += mWindow ? mWindow->GetDeltaTime() : 0.0f;
     if(mMcpPollAccum >= 1.0f / 30.0f)
     {

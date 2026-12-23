@@ -11,7 +11,7 @@ instância do Editor por um socket TCP restrito a `127.0.0.1`.
 1. Compile o Editor.
 2. Configure o MCP do workspace com `.cursor/mcp.json` (Cursor) ou
    `opencode.json` (OpenCode) — ambos usam o mesmo bridge stdio.
-3. Inicie `Editor` e abra um projeto.
+3. Inicie `Editor` e abra um projeto (ou `Editor --project <pasta ou frigga.project>`).
 4. Use as ferramentas MCP; o bridge sobe sem o Editor e conecta sob demanda.
 
 O Editor grava temporariamente o endpoint autenticado em
@@ -63,7 +63,13 @@ No Windows, o mesmo protocolo usa loopback TCP; o caminho do endpoint segue a
 - `modules.build` (async cmake; optional `target`; `dry_run`)
 - `modules.reload`
 - `modules.set_enabled`
-- `logs.recent`
+- `logs.recent` (últimas entradas do log do Editor; filtros `lines`, `level` e `contains`)
+- `render.stats` (contadores das sombras virtuais nos últimos `frames`, tempos de GPU por
+  estágio; `samples` inclui uma linha por frame)
+- `render.debug_view` (`Shadows`, `Normal`, ...; `None` volta à imagem normal; não altera as
+  preferências)
+- `viewport.capture` (imagem PNG do viewport ativo, sem os painéis; `max_width`)
+- `input.simulate` (só em Play: força `axes` e segura `actions` por `frames` frames)
 - `editor.invoke` com ações allowlisted (`save_scene`, `play`, `stop`,
   `validate_assets`, `build_modules`, `reload_modules`, `create_module`)
 
@@ -78,6 +84,19 @@ reflete o que o Play mode usa após abrir o projeto ou após um replace.
 
 `modules.create` só gera o stub `FRI_MODULE` vazio — o código de systems /
 components ainda é escrito no projeto (ou pelo agente) depois do scaffold.
+
+## Depurar um problema visual
+
+Exemplo: sombras que falham ao girar a câmera.
+
+1. `runtime.start`.
+2. `input.simulate` com `{"axes": {"LookX": 3}, "frames": 300}`. A chamada retorna na hora; o
+   valor é o que `Input::GetAxis` devolve em cada frame.
+3. Depois do giro, `render.stats` com `{"frames": 300}`. `frames_with_failed_allocations` maior
+   que zero indica páginas de sombra faltando; `lod_bias_max` acima de zero indica que o Freya
+   reduziu a resolução das sombras para caber no pool.
+4. `render.debug_view` com `Shadows` isola o termo de sombra no viewport, e `viewport.capture`
+   devolve a imagem. Capturas durante o giro mostram defeitos que somem com a câmera parada.
 
 ## Transporte futuro
 

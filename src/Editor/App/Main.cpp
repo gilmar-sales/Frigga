@@ -1,3 +1,4 @@
+#include "EditorStartup.hpp"
 #include "EditorApplication.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
 #include "HomeLayer.hpp"
@@ -164,6 +165,10 @@ int main(int argc, char *argv[])
     appBuilder.GetServiceCollection()
         ->AddSingleton<EditorPreferences>(
             [startupPreferences](skr::ServiceProvider &) { return startupPreferences; })
+        .AddSingleton<EditorStartup>([startup = EditorStartup::Parse(argc, argv)](
+                                         skr::ServiceProvider &) {
+            return skr::MakeArc<EditorStartup>(startup);
+        })
         .AddSingleton<SelectionContext>()
         .AddSingleton<MaterialSelectionContext>()
         .AddSingleton<publish::IProcessRunner, publish::SystemProcessRunner>()

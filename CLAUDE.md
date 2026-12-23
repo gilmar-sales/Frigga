@@ -55,7 +55,7 @@ and install/CPack (`FriggaPackaging`). Each target lives in its own `CMakeLists.
 **Build targets.** `Frigga` (shared engine lib from `src/Frigga` + `include/Frigga`:
 `Frigga.dll` + `libFrigga.dll.a` on Windows, `libFrigga.so` elsewhere; alias `Frigga::Frigga`, legacy
 `frigga::frigga`), `FriggaEditorServices` (alias `Frigga::EditorServices`: the headless editor
-code in `src/Editor/{Project,Publish,Paths,Preferences}` — no ImGui, unit-tested) and `Editor`
+code in `src/Editor/{Project,Publish,Paths,Preferences,Diagnostics}` — no ImGui, unit-tested) and `Editor`
 (the rest of `src/Editor`). Frigga, Freyr, Freya, Skirnir, ImGui and SDL3 are all shared
 libraries, so each one's process-global state (ECS registries, `GImGui`, DI type registry, ...)
 exists once for the Editor, the game host and every gameplay module. Never link their static
