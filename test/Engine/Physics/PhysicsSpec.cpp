@@ -1,10 +1,12 @@
 #include "EmptyApp.hpp"
 
+#include <Frigga/ECS/Components/MeshComponent.hpp>
 #include <Frigga/ECS/Components/NameComponent.hpp>
 #include <Frigga/ECS/Components/RigidBodyComponent.hpp>
 #include <Frigga/ECS/Components/TransformComponent.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 #include <Frigga/Physics/JoltPhysicsWorld.hpp>
+#include <Frigga/Physics/MeshColliderHull.hpp>
 #include <Frigga/Physics/Physics.hpp>
 #include <Frigga/Physics/PhysicsJointHandle.hpp>
 
@@ -13,6 +15,7 @@
 
 #include <Freya/Math/Math.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -45,10 +48,11 @@ namespace
             return 0.0f;
         }
 
-        fg::PhysicsBodyHandle CreateBody(const fg::PhysicsBodyDesc &) override
+        fg::PhysicsBodyHandle CreateBody(const fg::PhysicsBodyDesc &desc) override
         {
             fg::PhysicsBodyHandle handle {.id = nextBody++};
             bodies[handle.id] = BodyState {};
+            lastBodyDesc      = desc;
             return handle;
         }
 
@@ -285,6 +289,7 @@ namespace
         };
 
         std::unordered_map<std::uint32_t, BodyState> bodies;
+        fg::PhysicsBodyDesc lastBodyDesc;
         std::unordered_map<std::uint32_t, fg::PhysicsJointDesc> joints;
         std::uint32_t nextBody  = 1;
         std::uint32_t nextJoint = 1;
@@ -338,6 +343,7 @@ namespace
                         freyr.WithComponent<fg::NameComponent>()
                             .WithComponent<fg::TransformComponent>()
                             .WithComponent<fg::RigidBodyComponent>()
+                            .WithComponent<fg::MeshComponent>()
                             .WithPipeline([](fr::PipelineBuilder &pipeline) {
                                 pipeline.WithName("Simulation");
                             });
@@ -827,4 +833,84 @@ TEST(JoltPhysics, DynamicCapsulesDoNotTunnelThroughEachOther)
     const float separation =
         fra::Length(fra::Vec3 {rightPos.x - leftPos.x, 0.0f, rightPos.z - leftPos.z});
     EXPECT_GE(separation, 0.85f) << "dynamic capsules should not fully overlap";
+}
+
+TEST(PhysicsFacade, EnsureBodyPassesTheMeshHull)
+{
+    auto harness = PhysicsHarness::Create();
+    constexpr std::uint32_t kMeshId = 900'001;
+    fg::RegisterMeshHulls({kMeshId}, [] {
+        return std::vector<std::vector<fra::Vec3>> {
+            {{0.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f}, {0.0f, 3.0f, 0.0f}, {0.0f, 0.0f, 3.0f}}};
+    });
+    const auto entity = harness.registry->CreateEntity(
+        fg::TransformComponent {}, fg::MeshComponent {.meshId = kMeshId},
+        fg::RigidBodyComponent {.shape = fg::ColliderShape::Mesh});
+    harness.registry->ExecuteTasks();
+
+    ASSERT_TRUE(harness.physics->EnsureBody(entity));
+    ASSERT_EQ(harness.world->bodies.size(), 1u);
+    EXPECT_EQ(harness.world->lastBodyDesc.meshPoints.size(), 4u);
+}
+
+TEST(PhysicsFacade, MeshHullEnclosesDescendantMeshes)
+{
+    auto harness   = PhysicsHarness::Create();
+    auto &registry = *harness.registry;
+    constexpr std::uint32_t kCubeId = 900'002;
+    fg::RegisterMeshHulls({kCubeId}, [] {
+        std::vector<fra::Vec3> cube;
+        for(int i = 0; i < 8; ++i)
+        {
+            cube.push_back({(i & 1) ? 0.5f : -0.5f, (i & 2) ? 0.5f : -0.5f, (i & 4) ? 0.5f : -0.5f});
+        }
+        return std::vector<std::vector<fra::Vec3>>(1, cube);
+    });
+    const auto extentX = [&](fr::Entity entity, bool keepCooked = false) {
+        const auto hull = fg::MeshColliderHull(registry, entity, keepCooked);
+        fra::Vec2 range {1e9f, -1e9f};
+        for(const auto &p: hull->points)
+        {
+            range.x = std::min(range.x, p.x);
+            range.y = std::max(range.y, p.x);
+        }
+        return range;
+    };
+
+    // The root has no mesh; its own pose and scale must not leak into the local-space hull.
+    const auto root  = registry.CreateEntity(fg::TransformComponent {.position = {50.0f, 0.0f, 0.0f},
+                                                                    .scale    = fra::Vec3(3.0f)},
+                                            fg::RigidBodyComponent {.shape = fg::ColliderShape::Mesh});
+    const auto left  = registry.CreateEntity(fg::TransformComponent {.position = {-2.0f, 0.0f, 0.0f}},
+                                            fg::MeshComponent {.meshId = kCubeId});
+    const auto group = registry.CreateEntity(fg::TransformComponent {.position = {2.0f, 0.0f, 0.0f},
+                                                                     .scale    = fra::Vec3(2.0f)});
+    const auto deep  = registry.CreateEntity(fg::TransformComponent {.position = {1.0f, 0.0f, 0.0f}},
+                                            fg::MeshComponent {.meshId = kCubeId});
+    // Separate body: neither it nor its child belongs to the root's hull.
+    const auto other = registry.CreateEntity(fg::TransformComponent {.position = {90.0f, 0.0f, 0.0f}},
+                                             fg::MeshComponent {.meshId = kCubeId},
+                                             fg::RigidBodyComponent {});
+    const auto otherChild = registry.CreateEntity(fg::TransformComponent {},
+                                                  fg::MeshComponent {.meshId = kCubeId});
+    registry.ExecuteTasks();
+    ASSERT_TRUE(registry.SetParent(left, root));
+    ASSERT_TRUE(registry.SetParent(group, root));
+    ASSERT_TRUE(registry.SetParent(deep, group));
+    ASSERT_TRUE(registry.SetParent(other, root));
+    ASSERT_TRUE(registry.SetParent(otherChild, other));
+    registry.ExecuteTasks();
+
+    EXPECT_NEAR(extentX(root).x, -2.5f, 1e-3f);
+    EXPECT_NEAR(extentX(root).y, 5.0f, 1e-3f); // 2 + 2 * (1 + 0.5)
+    EXPECT_EQ(fg::MeshColliderHull(registry, root), fg::MeshColliderHull(registry, root));
+
+    registry.TryGetComponents<fg::TransformComponent>(
+        left, [](fg::TransformComponent &t) { t.position.x = -4.0f; });
+    EXPECT_NEAR(extentX(root, true).x, -2.5f, 1e-3f) << "a live body keeps its shape";
+    EXPECT_NEAR(extentX(root).x, -4.5f, 1e-3f);
+
+    ASSERT_TRUE(harness.physics->EnsureBody(root));
+    EXPECT_EQ(harness.world->lastBodyDesc.meshPoints.size(),
+              fg::MeshColliderHull(registry, root)->points.size());
 }

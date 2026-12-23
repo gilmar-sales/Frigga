@@ -1,4 +1,5 @@
 #include <Frigga/Asset/PrimitiveMeshFactory.hpp>
+#include "Frigga/Physics/MeshColliderHull.hpp"
 #include <Frigga/Asset/FreyaHandles.hpp>
 
 #include <algorithm>
@@ -49,6 +50,14 @@ namespace FRIGGA_NAMESPACE
                             static_cast<std::uint32_t>(base + 3)});
         }
 
+        void registerHull(std::uint32_t meshId, PrimitiveType type)
+        {
+            RegisterMeshHulls({meshId}, [type] {
+                return std::vector<std::vector<fra::Vec3>>(
+                    1, PrimitiveMeshFactory::GetColliderHullPoints(type));
+            });
+        }
+
         void invertTriangles(std::vector<std::uint32_t> &indices)
         {
             for(std::size_t i = 0; i + 2 < indices.size(); i += 3)
@@ -72,6 +81,7 @@ namespace FRIGGA_NAMESPACE
         {
             mMeshes[i]  = static_cast<std::uint32_t>(i + 1);
             mCreated[i] = true;
+            registerHull(mMeshes[i], static_cast<PrimitiveType>(i));
         }
         mDefaultMaterial = 1;
         CatalogRegisterMaterial(1, {});
@@ -171,6 +181,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         mCreated[index] = true;
+        registerHull(mMeshes[index], type);
         return mMeshes[index];
     }
 
@@ -256,19 +267,26 @@ namespace FRIGGA_NAMESPACE
         case PrimitiveType::Capsule:
         {
             std::vector<fra::Vec3> points;
+            // Must match createCapsule(): radius 0.5, cylinder height 1, hemispherical caps.
             constexpr int slices = 12;
-            for(int i = 0; i < slices; ++i)
+            constexpr int rings  = 4;
+            for(const float side: {-1.0f, 1.0f})
             {
-                const float a = (static_cast<float>(i) / slices) * 2.0f * std::numbers::pi_v<float>;
-                const float x = 0.5f * std::cos(a);
-                const float z = 0.5f * std::sin(a);
-                points.emplace_back(x, -0.5f, z);
-                points.emplace_back(x, 0.5f, z);
-                points.emplace_back(x, -1.0f, z);
-                points.emplace_back(x, 1.0f, z);
+                for(int ring = 0; ring < rings; ++ring)
+                {
+                    const float phi =
+                        (static_cast<float>(ring) / rings) * 0.5f * std::numbers::pi_v<float>;
+                    const float y = side * (0.5f + 0.5f * std::sin(phi));
+                    for(int i = 0; i < slices; ++i)
+                    {
+                        const float a =
+                            (static_cast<float>(i) / slices) * 2.0f * std::numbers::pi_v<float>;
+                        points.emplace_back(0.5f * std::cos(phi) * std::cos(a), y,
+                                            0.5f * std::cos(phi) * std::sin(a));
+                    }
+                }
+                points.emplace_back(0.0f, side, 0.0f);
             }
-            points.emplace_back(0.0f, -1.0f, 0.0f);
-            points.emplace_back(0.0f, 1.0f, 0.0f);
             return points;
         }
         case PrimitiveType::Cylinder:

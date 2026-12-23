@@ -7,6 +7,7 @@
 
 #include <array>
 #include <memory>
+#include <span>
 #include <unordered_map>
 
 namespace FRIGGA_NAMESPACE
@@ -74,6 +75,11 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] fra::Vec3 GetGravity() const override;
 
         [[nodiscard]] bool IsBodyActive(PhysicsBodyHandle handle) const override;
+
+        /// Convex hull Jolt cooks from `points`, at most 256 vertices. Dense clouds are simplified
+        /// and flat ones get a small thickness. Empty when the points span no surface. Cooks on
+        /// every call; see MeshColliderHull.hpp for the per-mesh cache.
+        [[nodiscard]] static ConvexHull BuildConvexHull(std::span<const fra::Vec3> points);
 
       private:
         void stepFixedInternal(int steps);

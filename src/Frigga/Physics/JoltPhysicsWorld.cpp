@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -590,6 +591,128 @@ namespace FRIGGA_NAMESPACE
     {
         EnsureJoltInitialized();
         mImpl = std::make_unique<Impl>();
+    }
+
+    namespace
+    {
+        /// Jolt rejects a hull whose 256-vertex limit leaves points further out than the
+        /// tolerance, which dense meshes hit: relax it until the hull fits.
+        JPH::RefConst<JPH::ConvexHullShape> CookUnitHull(const JPH::Array<JPH::Vec3> &points)
+        {
+            for(float tolerance = 1.0e-4f; tolerance < 0.1f; tolerance *= 2.0f)
+            {
+                JPH::ConvexHullShapeSettings settings(points);
+                settings.SetEmbedded();
+                settings.mHullTolerance = tolerance;
+                const JPH::ShapeSettings::ShapeResult result = settings.Create();
+                if(!result.HasError())
+                {
+                    return static_cast<const JPH::ConvexHullShape *>(result.Get().GetPtr());
+                }
+            }
+            return {};
+        }
+    } // namespace
+
+    ConvexHull JoltPhysicsWorld::BuildConvexHull(std::span<const fra::Vec3> points)
+    {
+        using namespace JPH;
+
+        if(points.size() < 3)
+        {
+            return {};
+        }
+        EnsureJoltInitialized();
+
+        fra::Vec3 minP = points[0];
+        fra::Vec3 maxP = points[0];
+        for(const auto &p: points)
+        {
+            minP = fra::Min(minP, p);
+            maxP = fra::Max(maxP, p);
+        }
+        const fra::Vec3 center = 0.5f * (minP + maxP);
+        const fra::Vec3 size   = maxP - minP;
+        const float extent     = std::max({size.x, size.y, size.z});
+        if(!(extent > 0.0f) || !std::isfinite(extent))
+        {
+            return {};
+        }
+
+        // Jolt's tolerances are absolute: cook at unit size so model units do not matter.
+        Array<Vec3> unit;
+        unit.reserve(points.size());
+        for(const auto &p: points)
+        {
+            const fra::Vec3 u = (p - center) / extent;
+            unit.push_back(Vec3(u.x, u.y, u.z));
+        }
+
+        // Plane of the two directions that span the most area, to detect flat clouds.
+        const auto farthest = [&](auto &&distance) {
+            return *std::max_element(unit.begin(), unit.end(), [&](const Vec3 &a, const Vec3 &b) {
+                return distance(a) < distance(b);
+            });
+        };
+        const Vec3 a = farthest([&](const Vec3 &p) { return (p - unit[0]).LengthSq(); });
+        const Vec3 b = farthest(
+            [&](const Vec3 &p) { return (a - unit[0]).Cross(p - unit[0]).LengthSq(); });
+        Vec3 normal = (a - unit[0]).Cross(b - unit[0]);
+        if(normal.Length() < 1.0e-4f)
+        {
+            return {};
+        }
+        normal            = normal.Normalized();
+        const Vec3 offset = farthest(
+            [&](const Vec3 &p) { return std::abs(normal.Dot(p - unit[0])); });
+        // Relative to the largest side. Thin slabs (the Plane primitive is 0.002) keep their size.
+        constexpr float kFlatThreshold = 1.0e-3f;
+        constexpr float kFlatThickness = 0.01f;
+        if(std::abs(normal.Dot(offset - unit[0])) < kFlatThreshold)
+        {
+            const std::size_t count = unit.size();
+            for(std::size_t i = 0; i < count; ++i)
+            {
+                // Flatten first, so both sides of the slab are exactly planar.
+                const Vec3 p = unit[i] - normal.Dot(unit[i] - unit[0]) * normal;
+                unit[i]      = p - 0.5f * kFlatThickness * normal;
+                unit.push_back(p + 0.5f * kFlatThickness * normal);
+            }
+        }
+
+        const auto shape = CookUnitHull(unit);
+        if(shape == nullptr)
+        {
+            return {};
+        }
+
+        ConvexHull hull;
+        // Jolt stores hull points relative to the center of mass.
+        const Vec3 centerOfMass = shape->GetCenterOfMass();
+        hull.points.reserve(shape->GetNumPoints());
+        for(uint i = 0; i < shape->GetNumPoints(); ++i)
+        {
+            const Vec3 p = shape->GetPoint(i) + centerOfMass;
+            hull.points.push_back(center + extent * fra::Vec3 {p.GetX(), p.GetY(), p.GetZ()});
+        }
+
+        std::vector<uint> face;
+        for(uint f = 0; f < shape->GetNumFaces(); ++f)
+        {
+            face.resize(shape->GetNumVerticesInFace(f));
+            shape->GetFaceVertices(f, static_cast<uint>(face.size()), face.data());
+            for(std::size_t i = 0; i < face.size(); ++i)
+            {
+                const uint from = face[i];
+                const uint to   = face[(i + 1) % face.size()];
+                // The two faces sharing an edge wind it in opposite directions: keep one.
+                if(from < to)
+                {
+                    hull.edges.emplace_back(hull.points[from], hull.points[to]);
+                }
+            }
+        }
+        return hull;
     }
 
     JoltPhysicsWorld::~JoltPhysicsWorld()

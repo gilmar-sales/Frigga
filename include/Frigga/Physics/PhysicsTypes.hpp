@@ -7,12 +7,21 @@
 
 #include <cstdint>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include <Freya/Math/Math.hpp>
 
 namespace FRIGGA_NAMESPACE
 {
+
+    /// Convex hull geometry in mesh space.
+    struct FRI_API ConvexHull
+    {
+        std::vector<fra::Vec3> points;
+        /// Unique hull edges; coplanar triangles are merged, so no face diagonals.
+        std::vector<std::pair<fra::Vec3, fra::Vec3>> edges;
+    };
 
     enum class BodyMotionType : std::uint8_t
     {

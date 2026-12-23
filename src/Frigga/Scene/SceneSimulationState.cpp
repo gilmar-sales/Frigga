@@ -2,10 +2,10 @@
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 
 #include "Frigga/Audio/AudioController.hpp"
-#include "Frigga/ECS/Components/MeshComponent.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Physics/CharacterPhysics.hpp"
+#include "Frigga/Physics/MeshColliderHull.hpp"
 
 #include <cstdint>
 
@@ -276,17 +276,7 @@ namespace FRIGGA_NAMESPACE
 
         if(desc.shape == ColliderShape::Mesh)
         {
-            PrimitiveType primitive = PrimitiveType::Cube;
-            bool found              = false;
-            mRegistry->TryGetComponents<MeshComponent>(entity, [&](MeshComponent &mesh) {
-                found = mPrimitives->TryFindPrimitive(mesh.meshId, primitive);
-            });
-            if(!found)
-            {
-                primitive = PrimitiveType::Cube;
-            }
-            const auto hull = PrimitiveMeshFactory::GetColliderHullPointsRef(primitive);
-            desc.meshPoints.assign(hull.begin(), hull.end());
+            desc.meshPoints = MeshColliderHull(*mRegistry, entity)->points;
         }
 
         return desc;

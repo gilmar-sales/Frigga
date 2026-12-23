@@ -5,6 +5,7 @@
 #include "Frigga/ECS/EcsLayout.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Physics/IPhysicsWorld.hpp"
+#include "Frigga/Physics/MeshColliderHull.hpp"
 #include "Frigga/Render/PresentationMath.hpp"
 
 #include <algorithm>
@@ -383,6 +384,10 @@ namespace FRIGGA_NAMESPACE
             desc.collideWithLayers = rb.collideWithLayers;
             desc.isSensor          = rb.isSensor;
             desc.entityId          = static_cast<std::uint64_t>(entity);
+            if(desc.shape == ColliderShape::Mesh)
+            {
+                desc.meshPoints = MeshColliderHull(*mRegistry, entity)->points;
+            }
             if(lockRotation)
             {
                 desc.lockRotationX = true;

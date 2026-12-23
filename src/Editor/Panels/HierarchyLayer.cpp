@@ -2675,7 +2675,7 @@ void HierarchyLayer::drawComponents()
                     ImGui::DragFloat("Height", &rigidBody.height, 0.01f, 0.001f, 1000.0f);
                     break;
                 case fg::ColliderShape::Mesh:
-                    ImGui::TextDisabled("Convex hull from MeshComponent primitive");
+                    ImGui::TextDisabled("Convex hull of the entity's mesh and its children");
                     break;
                 }
 

@@ -1,7 +1,9 @@
 #include <Frigga/Animation/ClipEventSidecar.hpp>
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
+#include "ModelMeshPoints.hpp"
 #include "StaticModelHierarchy.hpp"
+#include "Frigga/Physics/MeshColliderHull.hpp"
 
 #include "Frigga/Audio/AudioBankIO.hpp"
 #include "Frigga/Audio/IAudioEngine.hpp"
@@ -695,6 +697,25 @@ namespace FRIGGA_NAMESPACE
                 }
                 return std::nullopt;
             }
+
+            std::vector<std::uint32_t> meshIds;
+            meshIds.reserve(asset.submeshes.size());
+            for(const auto &submesh: asset.submeshes)
+            {
+                meshIds.push_back(submesh.meshId);
+            }
+            RegisterMeshHulls(std::move(meshIds),
+                              [path = absolutePath.string(), skinned = asset.skinned,
+                               count = asset.submeshes.size(), logger = mLogger] {
+                                  auto points = detail::ReadModelMeshPoints(path, skinned, count);
+                                  if(points.empty() && logger)
+                                  {
+                                      logger->LogWarning("Cannot read collider geometry of '{}'; "
+                                                         "its Mesh colliders use a unit cube",
+                                                         path);
+                                  }
+                                  return points;
+                              });
         }
 
         mModelIndexByPath.emplace(key, mModels.size());

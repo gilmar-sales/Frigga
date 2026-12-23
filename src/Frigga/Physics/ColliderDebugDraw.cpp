@@ -1,17 +1,15 @@
 #include <Frigga/Physics/ColliderDebugDraw.hpp>
 
-#include "Frigga/ECS/Components/MeshComponent.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Physics/CharacterPhysics.hpp"
+#include "Frigga/Physics/MeshColliderHull.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <Freya/Math/Math.hpp>
 #include <numbers>
-#include <span>
-#include <vector>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -225,30 +223,20 @@ namespace FRIGGA_NAMESPACE
         }
 
         void DrawMeshHull(ImDrawList *drawList, const fra::Mat4 &model, const fra::Mat4 &viewProj,
-                          const ImVec2 &imageMin, const ImVec2 &imageSize,
-                          std::span<const fra::Vec3> points, ImU32 color, float thickness)
+                          const ImVec2 &imageMin, const ImVec2 &imageSize, const ConvexHull &hull,
+                          ImU32 color, float thickness)
         {
-            if(points.size() < 2)
+            for(const auto &[a, b] : hull.edges)
             {
-                return;
+                DrawSegment(drawList, viewProj, imageMin, imageSize,
+                            fra::Vec3(model * fra::Vec4(a, 1.0f)),
+                            fra::Vec3(model * fra::Vec4(b, 1.0f)), color, thickness);
             }
-
-            fra::Vec3 minP = points[0];
-            fra::Vec3 maxP = points[0];
-            for(const auto &p : points)
-            {
-                minP = fra::Min(minP, p);
-                maxP = fra::Max(maxP, p);
-            }
-            const fra::Vec3 half   = 0.5f * (maxP - minP);
-            const fra::Vec3 center = 0.5f * (maxP + minP);
-            fra::Mat4 centered     = model * fra::Translate(fra::Mat4(1.0f), center);
-            DrawBox(drawList, centered, viewProj, imageMin, imageSize, half, color, thickness);
         }
     } // namespace
 
     void ColliderDebugDraw::Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
-                                 const skr::Arc<PrimitiveMeshFactory> &primitives,
+                                 const skr::Arc<PrimitiveMeshFactory> & /*primitives*/,
                                  const fra::Mat4 &view, const fra::Mat4 &vulkanProjection,
                                  const ImVec2 &imageMin, const ImVec2 &imageSize,
                                  fr::Entity selectedEntity,
@@ -310,21 +298,10 @@ namespace FRIGGA_NAMESPACE
                     break;
                 }
                 case ColliderShape::Mesh:
-                {
-                    PrimitiveType primitive = PrimitiveType::Cube;
-                    bool found              = false;
-                    registry->TryGetComponents<MeshComponent>(entity, [&](MeshComponent &mesh) {
-                        found = primitives->TryFindPrimitive(mesh.meshId, primitive);
-                    });
-                    if(!found)
-                    {
-                        primitive = PrimitiveType::Cube;
-                    }
                     DrawMeshHull(drawList, model, viewProj, imageMin, imageSize,
-                                 PrimitiveMeshFactory::GetColliderHullPointsRef(primitive), color,
+                                 *MeshColliderHull(*registry, entity, rigidBody.body.IsValid()), color,
                                  thickness);
                     break;
-                }
                 }
             });
 
