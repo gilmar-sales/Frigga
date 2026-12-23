@@ -6,9 +6,29 @@
 
 Personal C++ game engine and ImGui editor built on [Freyr](https://github.com/gilmar-sales/Freyr) (ECS), [Freya](https://github.com/gilmar-sales/Freya) (Vulkan renderer / windowing), and [Jolt Physics](https://github.com/jrouwe/JoltPhysics).
 
-![Frigga Editor — Gameplay workflow](docs/editor-gameplay.png)
+![Frigga Editor — Gameplay workflow](docs/images/editor-gameplay.png)
 
 **Status:** early prototype (v0.12.0). The Gameplay workflow is usable: author scenes of primitives, lights, and cameras; save/load JSON; run a play/edit physics simulation. Animation workflow supports clip preview and anim graphs. **Audio workflow** uses [miniaudio](https://github.com/mackron/miniaudio) (JSON event banks, clips, mixer, waveform preview). **Shading workflow** provides material browsing, PBR property editing, and an isolated preview viewport (shader graph remains a placeholder). Gameplay code is edited in VS Code (Ctrl+Shift+E) and debugged by attaching GDB to the running Editor.
+
+## Screenshots
+
+**Physics in Play mode.** Jolt drives the rigid bodies; Stop restores the scene as it was.
+
+![A ball rolling through a pyramid of crates next to a campfire, in Play mode](docs/images/physics.gif)
+
+**Deferred rendering.** The viewport can show individual render terms next to the lit image.
+
+![One frame split into normals, shadow mask, albedo and final image](docs/images/render-views.png)
+
+**Profiler.** Record a Play session and inspect each frame per thread, inside the Editor.
+
+![Profiler panel zoomed into one frame, with the thread timeline and the scope table](docs/images/profiler.png)
+
+| Anim graph | ECS pipelines |
+| ---------- | ------------- |
+| ![Anim graph with Survey, Walk and Run states driven by a speed parameter](docs/images/anim-graph.png) | ![Pipelines panel listing the Simulation and Main pipelines and their systems](docs/images/ecs-pipelines.png) |
+
+<sub>Fox model: [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox). Model by PixelMannen (CC0); rigging and animation by tomkranis and glTF conversion by AsoboStudio and scurest ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).</sub>
 
 ## Features
 
