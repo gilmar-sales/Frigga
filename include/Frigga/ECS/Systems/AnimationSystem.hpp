@@ -55,9 +55,9 @@ namespace FRIGGA_NAMESPACE
         /// Commits GPU playback and dispatches clip events after frame workers finish.
         void CommitGpuAnimationFrame();
 
-        /// Runs between frames, before the GPU upload staging opens: pins the
-        /// clips of loaded models, uploads queued cache misses (may evict unpinned
-        /// LRU clips), and logs cache pressure once per second. Call from the
+        /// Runs between frames, before the GPU upload staging opens: preloads the
+        /// clips of new models into free space, uploads queued cache misses (may
+        /// evict LRU clips), and logs cache pressure periodically. Call from the
         /// application loop before BeginFrame.
         void ServiceGpuStreaming();
 
@@ -99,11 +99,15 @@ namespace FRIGGA_NAMESPACE
         /// it owns and frees the ranges of animators that no longer exist.
         void assignBonePalettes();
 
-        /// Pins the clips and skeleton of every loaded model. A model is complete
-        /// once all of them are pinned; incomplete models retry once per second.
-        void pinGpuClipsForLoadedModels(fra::GpuAnimationSystem &gpu);
-        /// Pins one model's clips and skeleton. Returns true when nothing was left out.
-        [[nodiscard]] bool pinModelClips(fra::GpuAnimationSystem &gpu, const ModelAsset &model);
+        /// Prepares every newly loaded model: preloads its clips and pins its skeleton.
+        void prepareLoadedModels(fra::GpuAnimationSystem &gpu);
+        /// Uploads one model's clips into free cache space only. Clips stay unpinned: a cache
+        /// full of pinned clips could never place another model's clips.
+        void preloadModelClips(fra::GpuAnimationSystem &gpu, const ModelAsset &model);
+        /// Skeletons are pinned because evicting one stalls on the whole device, while the
+        /// atlas (WindowOptions::gpuAnimSkeletonCapacity) has room for every loaded rig.
+        [[nodiscard]] bool pinModelSkeleton(fra::GpuAnimationSystem &gpu,
+                                            const ModelAsset &model);
         /// Places up to a few queued cache misses, with eviction allowed.
         void streamQueuedGpuClips(fra::GpuAnimationSystem &gpu);
         /// Captures GpuAnimDebugSnapshot at most once per second and logs pressure.
@@ -126,7 +130,7 @@ namespace FRIGGA_NAMESPACE
         BonePalette mBonePalette;
         /// Logged once until the palette has room again.
         bool mBonePaletteFullReported = false;
-        /// Models whose clips and skeleton are all pinned.
+        /// Models already preloaded, with their skeleton pinned.
         std::unordered_set<std::string> mGpuPinnedModels;
         /// Incomplete models, with the earliest time the next pin attempt may run.
         std::unordered_map<std::string, std::chrono::steady_clock::time_point> mGpuPinRetryAt;

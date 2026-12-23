@@ -110,6 +110,20 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(self.rpc.calls, [("render.debug_view", {"view": "Shadows"})])
 
 
+    def test_profiler_underscore_aliases(self):
+        for name in ("summary", "frame", "scope"):
+            self.server.handle({
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "tools/call",
+                "params": {"name": f"profiler_{name}", "arguments": {"top": 3}},
+            })
+        self.assertEqual(self.rpc.calls, [
+            ("profiler.summary", {"top": 3}),
+            ("profiler.frame", {"top": 3}),
+            ("profiler.scope", {"top": 3}),
+        ])
+
     def test_viewport_capture_returns_a_png(self):
         with tempfile.TemporaryDirectory() as folder:
             ppm = Path(folder) / "capture.ppm"

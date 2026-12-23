@@ -2,6 +2,7 @@
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "AnimationTick.hpp"
+#include "Frigga/Animation/GpuAnimBudget.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/Components/CameraComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
@@ -83,21 +84,15 @@ namespace FRIGGA_NAMESPACE
             return samples <= sampleCapacity;
         }
 
-        /// Freya 0.56+: Find, then Ensure on a miss (thread-safe; free-slot fill only
-        /// while instance staging is open). A failed ensure is queued so that
-        /// ServiceGpuStreaming can place the clip between frames.
+        /// Worker-side lookup. A hit is touched so that the LRU order follows use. A miss is
+        /// only queued: ServiceGpuStreaming places it between frames, where it may evict.
+        /// Workers must not try to place it themselves, because Freya packs the whole clip
+        /// before it finds out that the cache is full, once per actor and frame.
         [[nodiscard]] std::uint32_t ResolveClipSlot(fra::GpuAnimationSystem &gpu,
                                                     GpuClipStreamQueue &misses,
                                                     const ModelAsset &model,
                                                     const fra::AnimationClip &clip)
         {
-            const auto key      = ClipGpuKey(model.relativePath, clip.name);
-            const auto existing = gpu.FindClipSlot(key);
-            if(existing != kInvalidGpuSlot)
-            {
-                return existing;
-            }
-
             const auto *bake = model.BakedClipFor(clip);
             if(bake == nullptr || bake->Empty() ||
                !ClipFitsPool(*bake, gpu.GetBakeSampleCapacity()))
@@ -105,12 +100,14 @@ namespace FRIGGA_NAMESPACE
                 return kInvalidGpuSlot;
             }
 
-            const auto slot = gpu.EnsureClipResident(key, *bake);
-            if(slot == kInvalidGpuSlot)
+            const auto key = ClipGpuKey(model.relativePath, clip.name);
+            if(gpu.FindClipSlot(key) == kInvalidGpuSlot)
             {
                 misses.Push(model.relativePath, clip.name);
+                return kInvalidGpuSlot;
             }
-            return slot;
+            // Resident: Ensure only touches the LRU entry and returns the slot.
+            return gpu.EnsureClipResident(key, *bake);
         }
 
         /// Clip-slot resolver for graph packing. Captures pointers: the returned
@@ -466,9 +463,8 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    bool AnimationSystem::pinModelClips(fra::GpuAnimationSystem &gpu, const ModelAsset &model)
+    void AnimationSystem::preloadModelClips(fra::GpuAnimationSystem &gpu, const ModelAsset &model)
     {
-        bool complete             = true;
         const auto sampleCapacity = gpu.GetBakeSampleCapacity();
         const std::size_t count   = std::min(model.clips.size(), model.bakedClips.size());
 
@@ -481,6 +477,7 @@ namespace FRIGGA_NAMESPACE
                 continue;
             }
 
+            const auto samples = static_cast<std::uint64_t>(bake.frameCount) * bake.jointCount;
             if(!ClipFitsPool(bake, sampleCapacity))
             {
                 // Configuration error: a retry cannot succeed. Report it once and move on.
@@ -489,40 +486,44 @@ namespace FRIGGA_NAMESPACE
                 {
                     mLogger->LogError("GPU anim: clip '{}' needs {} samples, the pool holds {}. "
                                       "Raise gpuAnimBakeBytes or shorten the bake.",
-                                      reportKey,
-                                      static_cast<std::uint64_t>(bake.frameCount) * bake.jointCount,
-                                      sampleCapacity);
+                                      reportKey, samples, sampleCapacity);
                 }
                 continue;
             }
 
             const auto key = ClipGpuKey(model.relativePath, clip.name);
-            auto slot      = gpu.FindClipSlot(key);
-            if(slot == kInvalidGpuSlot)
+            if(gpu.FindClipSlot(key) != kInvalidGpuSlot)
             {
-                slot = gpu.EnsureClipResident(key, bake);
-            }
-            if(slot == kInvalidGpuSlot)
-            {
-                complete = false;
                 continue;
             }
-            gpu.PinClipSlot(slot, true);
-        }
 
-        const auto skelSlot = ResolveSkeletonSlot(gpu, model);
-        if(skelSlot == kInvalidGpuSlot)
-        {
-            complete = false;
+            // Ensure would evict here (staging is closed). A clip nobody plays yet must not
+            // push out another one, so whatever does not fit is streamed on first use.
+            fra::GpuAnimDebugSnapshot snap;
+            gpu.CaptureDebugSnapshot(snap);
+            if(snap.residentClips >= snap.maxClips)
+            {
+                break;
+            }
+            if(CanPreloadGpuClip(samples, snap.residentClips, snap.maxClips, snap.largestFreeRun))
+            {
+                (void)gpu.EnsureClipResident(key, bake);
+            }
         }
-        else
-        {
-            gpu.PinSkeletonSlot(skelSlot, true);
-        }
-        return complete;
     }
 
-    void AnimationSystem::pinGpuClipsForLoadedModels(fra::GpuAnimationSystem &gpu)
+    bool AnimationSystem::pinModelSkeleton(fra::GpuAnimationSystem &gpu, const ModelAsset &model)
+    {
+        const auto slot = ResolveSkeletonSlot(gpu, model);
+        if(slot == kInvalidGpuSlot)
+        {
+            return false;
+        }
+        gpu.PinSkeletonSlot(slot, true);
+        return true;
+    }
+
+    void AnimationSystem::prepareLoadedModels(fra::GpuAnimationSystem &gpu)
     {
         const auto skinned = mAssets->GetSkinnedModelsWithClips();
         const auto now     = std::chrono::steady_clock::now();
@@ -542,20 +543,30 @@ namespace FRIGGA_NAMESPACE
             }
 
             // A new model has no entry and is attempted at once. Models that failed
-            // (pool full) are retried at most once per interval, not every frame.
+            // (skeleton atlas full) are retried once per interval, not every frame.
             const auto [it, isNew] = mGpuPinRetryAt.try_emplace(model->relativePath, now);
             if(!isNew && now < it->second)
             {
                 continue;
             }
 
-            if(pinModelClips(gpu, *model))
+            if(isNew)
+            {
+                preloadModelClips(gpu, *model);
+            }
+            if(pinModelSkeleton(gpu, *model))
             {
                 mGpuPinnedModels.insert(model->relativePath);
                 mGpuPinRetryAt.erase(it);
             }
             else
             {
+                if(isNew)
+                {
+                    mLogger->LogWarning("GPU anim: no skeleton slot for '{}' ({} resident). Its "
+                                        "actors skin on the CPU; raise gpuAnimSkeletonCapacity.",
+                                        model->relativePath, gpu.GetResidentSkeletonCount());
+                }
                 it->second = now + kGpuPinRetryInterval;
             }
         }
@@ -609,7 +620,7 @@ namespace FRIGGA_NAMESPACE
             const auto key = ClipGpuKey(model->relativePath, clipIt->name);
             if(gpu.FindClipSlot(key) != kInvalidGpuSlot)
             {
-                continue; // Already placed by an earlier request or by pinning.
+                continue; // Already placed by an earlier request or by preloading.
             }
             // Eviction is allowed here (staging is closed). A refusal, such as a
             // leased victim, is retried on a later frame.
@@ -647,37 +658,33 @@ namespace FRIGGA_NAMESPACE
         const auto fragment  = delta(c.rejectedFragmented, p.rejectedFragmented);
         const auto tooLarge  = delta(c.rejectedTooLarge, p.rejectedTooLarge);
         const auto invalid   = delta(c.rejectedInvalid, p.rejectedInvalid);
-        mPrevCacheCounters   = c;
 
-        // rejectedBusy and rejectedEvictionClosed are expected while frames are in
-        // flight or staging is open, so they do not warn.
-        // Only evictions/pressure rejections are actionable: a steady noHeader rate is
-        // routine (clips still waiting for their header) and goes to Debug.
-        const auto actionable = evicted + pinned + noSpace + fragment + tooLarge + invalid;
+        // Busy (every candidate is leased by a frame in flight) is routine unless clips are
+        // still waiting: then the clips on screen exceed the cache and their actors skin on the
+        // CPU. noHeader means that every header is pinned, so nothing can ever be evicted.
+        const auto waiting    = mGpuMisses.Size();
+        const auto busy       = waiting != 0 ? delta(c.rejectedBusy, p.rejectedBusy) : 0;
+        const auto actionable =
+            evicted + noHeader + busy + pinned + noSpace + fragment + tooLarge + invalid;
+        mPrevCacheCounters = c;
+
         if(actionable != 0)
         {
             mLogger->LogWarning("GPU anim cache (last {} s): evicted {}, rejected pinned {} "
-                                "noSpace {} fragmented {} tooLarge {} invalid {} noHeader {}; "
+                                "noSpace {} fragmented {} tooLarge {} invalid {} noHeader {} busy {}; "
                                 "resident {}/{} clips, pool free {}/{} samples, largest run {}, "
                                 "queued misses {}",
                                 kCacheWindowSeconds, evicted, pinned, noSpace, fragment, tooLarge,
-                                invalid, noHeader, snap.residentClips, snap.maxClips,
+                                invalid, noHeader, busy, snap.residentClips, snap.maxClips,
                                 snap.sampleFree, snap.sampleCapacity, snap.largestFreeRun,
-                                mGpuMisses.Size());
-        }
-        else if(noHeader != 0)
-        {
-            mLogger->LogDebug("GPU anim cache (last {} s): rejected noHeader {}; resident {}/{} "
-                              "clips, queued misses {}",
-                              kCacheWindowSeconds, noHeader, snap.residentClips, snap.maxClips,
-                              mGpuMisses.Size());
+                                waiting);
         }
     }
 
     void AnimationSystem::ServiceGpuStreaming()
     {
         auto &gpu = fra::Advanced(*mRenderer).GpuAnimation();
-        pinGpuClipsForLoadedModels(gpu);
+        prepareLoadedModels(gpu);
         streamQueuedGpuClips(gpu);
         reportGpuCache(gpu);
     }

@@ -2,6 +2,7 @@
 
 #include "Editor/Diagnostics/ImageFile.hpp"
 #include "Editor/Diagnostics/JsonText.hpp"
+#include "Editor/Diagnostics/TraceReport.hpp"
 
 #include <Freya/Advanced.hpp>
 #include <Frigga/Asset/AssetManifest.hpp>
@@ -17,8 +18,10 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <random>
+#include <ranges>
 #include <sstream>
 #include <system_error>
 #include <unordered_map>
@@ -292,6 +295,12 @@ class RequestParams
         return mValid && mParams[name].get(value) == simdjson::SUCCESS ? value : fallback;
     }
 
+    [[nodiscard]] double Number(std::string_view name, double fallback) const
+    {
+        double value = 0.0;
+        return mValid && mParams[name].get(value) == simdjson::SUCCESS ? value : fallback;
+    }
+
     [[nodiscard]] bool Bool(std::string_view name) const
     {
         bool value = false;
@@ -438,6 +447,7 @@ EditorMcpService::EditorMcpService(skr::Arc<ProjectSession> session,
                                    skr::Arc<fg::SceneSimulationState> simulation,
                                    skr::Arc<fg::Input> input,
                                    skr::Arc<fra::Renderer> renderer,
+                                   skr::Arc<diagnostics::TraceSlot> openTrace,
                                    const skr::Arc<skr::LoggerOptions> &loggerOptions,
                                    skr::Arc<skr::Logger<EditorMcpService>> logger)
     : mSession(std::move(session)),
@@ -445,6 +455,7 @@ EditorMcpService::EditorMcpService(skr::Arc<ProjectSession> session,
       mSimulation(std::move(simulation)),
       mInput(std::move(input)),
       mRenderer(std::move(renderer)),
+      mOpenTrace(std::move(openTrace)),
       mLogger(std::move(logger)),
       mLogs(skr::MakeArc<diagnostics::LogHistory>())
 {
@@ -672,7 +683,29 @@ void EditorMcpService::Poll()
             BeginViewportCapture(request);
             continue;
         }
+        if(request->method.starts_with("profiler."))
+        {
+            mLogger->LogInformation("MCP request {}", request->method);
+            mProfilerRequests.push(std::move(request));
+            continue;
+        }
         request->response.set_value(Dispatch(*request));
+    }
+    PollProfilerRequests();
+}
+
+void EditorMcpService::PollProfilerRequests()
+{
+    while(!mProfilerRequests.empty())
+    {
+        const auto &request = mProfilerRequests.front();
+        const auto  result  = HandleProfiler(*request);
+        if(!result)
+        {
+            return;
+        }
+        request->response.set_value(Response(request->id, *result));
+        mProfilerRequests.pop();
     }
 }
 
@@ -720,8 +753,9 @@ std::string EditorMcpService::Dispatch(const Request &request)
         result = HandleAssetsList();
     else if(request.method == "assets.cook")
         result = HandleAssetsCook(request.params);
-    else if(request.method == "runtime.start" || request.method == "runtime.stop" ||
-            request.method == "runtime.status")
+    else if(request.method == "runtime.start")
+        result = HandleRuntimeStart(request.params);
+    else if(request.method == "runtime.stop" || request.method == "runtime.status")
         result = HandleRuntime(request.method);
     else if(request.method == "editor.invoke")
         result = HandleEditorInvoke(request.params);
@@ -1144,6 +1178,134 @@ void EditorMcpService::CompleteViewportCapture()
     request->response.set_value(Response(request->id, result));
 }
 
+std::optional<std::string> EditorMcpService::HandleProfiler(const Request &request)
+{
+    const RequestParams params(request.params);
+    const auto name     = params.String("trace");
+    const auto recorded = diagnostics::FindRecordedTraces(std::filesystem::current_path());
+
+    // Only traces recorded by the Editor or opened by the user: a client cannot read other files.
+    std::filesystem::path path;
+    if(name.empty())
+    {
+        if(mSimulation->IsProfiling())
+        {
+            return ErrorResult("A trace is being recorded; call runtime.stop to finish it",
+                               "recording");
+        }
+        if(recorded.empty())
+        {
+            return ErrorResult("No recorded trace; use runtime.start with profile, then "
+                               "runtime.stop",
+                               "no_trace");
+        }
+        path = recorded.front();
+    }
+    else if(mOpenTrace->Path().filename() == name)
+    {
+        path = mOpenTrace->Path();
+    }
+    else
+    {
+        const auto found = std::ranges::find_if(
+            recorded, [&](const auto &candidate) { return candidate.filename() == name; });
+        if(found == recorded.end())
+        {
+            return ErrorResult("Unknown trace; profiler.summary lists the available ones",
+                               "unknown_trace");
+        }
+        path = *found;
+    }
+
+    // The panel loads a trace as soon as it is recorded: wait for it instead of parsing it twice.
+    mOpenTrace->Poll();
+    if(mOpenTrace->Loading())
+    {
+        return std::nullopt;
+    }
+    mTrace.Poll();
+    const auto &slot = mOpenTrace->Path() == path ? *mOpenTrace : mTrace;
+    if(slot.Path() != path)
+    {
+        mTrace.Load(path);
+        return std::nullopt;
+    }
+    if(!slot.Trace())
+    {
+        return ErrorResult(slot.Error(), "trace_load_failed");
+    }
+
+    const auto &trace  = *slot.Trace();
+    const auto  prefix = "{\"trace\":\"" + JsonEscape(path.filename().string()) + "\",";
+    const auto  count  = [&](std::string_view field, std::uint64_t fallback) {
+        return static_cast<std::size_t>(
+            std::clamp<std::uint64_t>(params.Unsigned(field, fallback), 1, 100));
+    };
+    if(request.method == "profiler.summary")
+    {
+        std::string available;
+        for(const auto &candidate : recorded | std::views::take(20))
+        {
+            available += std::format("{}\"{}\"", available.empty() ? "" : ",",
+                                     JsonEscape(candidate.filename().string()));
+        }
+        return OkResult(prefix + "\"available_traces\":[" + available + "],\"summary\":" +
+                        diagnostics::TraceSummaryJson(trace, count("top", 20),
+                                                      count("worst_frames", 10)) +
+                        "}");
+    }
+    if(request.method == "profiler.frame")
+    {
+        diagnostics::TraceFrameQuery query;
+        constexpr auto kAbsent = std::numeric_limits<std::uint64_t>::max();
+        if(const auto frame = params.Unsigned("frame", kAbsent); frame != kAbsent)
+        {
+            query.frame = static_cast<std::size_t>(frame);
+        }
+        query.rank     = static_cast<std::size_t>(params.Unsigned("rank", query.rank));
+        query.minMs    = std::max(params.Number("min_ms", query.minMs), 0.0);
+        query.maxDepth = std::min<std::size_t>(count("max_depth", query.maxDepth), 32);
+        query.top      = count("top", query.top);
+        const auto report = diagnostics::TraceFrameJson(trace, query);
+        if(!report)
+        {
+            return ErrorResult(std::format("No such frame; the trace has {} frames",
+                                           trace.Frames().size()),
+                               "unknown_frame");
+        }
+        return OkResult(prefix + "\"frame\":" + *report + "}");
+    }
+    if(request.method == "profiler.scope")
+    {
+        const auto scope = params.String("name");
+        if(scope.empty())
+        {
+            return ErrorResult("name is required");
+        }
+        return OkResult(prefix + "\"scope\":" +
+                        diagnostics::TraceScopeJson(trace, scope, count("top", 5)) + "}");
+    }
+    return ErrorResult("Unknown Editor MCP method", "method_not_found");
+}
+
+std::string EditorMcpService::HandleRuntimeStart(std::string_view request)
+{
+    // `profile` applies to this session only; the user's own setting is kept.
+    const bool previous = mSimulation->GetProfileOnPlay();
+    if(RequestParams(request).Bool("profile"))
+    {
+        if(mSimulation->IsPlaying() && !mSimulation->IsProfiling())
+        {
+            return ErrorResult("Already playing without profiling; call runtime.stop first",
+                               "already_playing");
+        }
+        mSimulation->SetProfileOnPlay(true);
+    }
+    auto result = HandleRuntime("runtime.start");
+    mSimulation->SetProfileOnPlay(previous);
+    return result;
+}
+
 std::string EditorMcpService::HandleRuntime(std::string_view method)
 {
     if(method == "runtime.start")
@@ -1152,6 +1314,7 @@ std::string EditorMcpService::HandleRuntime(std::string_view method)
         mSimulation->Stop();
     return OkResult("{\"playing\":" + std::string(mSimulation->IsPlaying() ? "true" : "false") +
                     ",\"paused\":" + std::string(mSimulation->IsPaused() ? "true" : "false") +
+                    ",\"profiling\":" + std::string(mSimulation->IsProfiling() ? "true" : "false") +
                     "}");
 }
 

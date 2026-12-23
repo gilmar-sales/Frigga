@@ -12,6 +12,7 @@
 #include "Panels/ModulesLayer.hpp"
 #include "Panels/PipelinesLayer.hpp"
 #include "Panels/PreferencesLayer.hpp"
+#include "Panels/ProfilerLayer.hpp"
 #include "Panels/ResourcesLayer.hpp"
 #include "Panels/ScenesLayer.hpp"
 #include "Preferences/EditorPreferences.hpp"
@@ -171,6 +172,7 @@ int main(int argc, char *argv[])
         })
         .AddSingleton<SelectionContext>()
         .AddSingleton<diagnostics::FrameStatsHistory>()
+        .AddSingleton<diagnostics::TraceSlot>()
         .AddSingleton<MaterialSelectionContext>()
         .AddSingleton<publish::IProcessRunner, publish::SystemProcessRunner>()
         .AddSingleton<publish::IAssetService, publish::DefaultAssetService>()
@@ -186,6 +188,7 @@ int main(int argc, char *argv[])
         .AddTransient<ScenesLayer>()
         .AddTransient<ModulesLayer>()
         .AddTransient<LogsLayer>()
+        .AddTransient<ProfilerLayer>()
         .AddTransient<ArchetypesLayer>()
         .AddTransient<PipelinesLayer>()
         .AddScoped<HierarchyLayer>()

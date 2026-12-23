@@ -57,7 +57,8 @@ No Windows, o mesmo protocolo usa loopback TCP; o caminho do endpoint segue a
 - `assets.list`
 - `assets.validate`
 - `assets.cook`
-- `runtime.start`, `runtime.stop`, `runtime.status`
+- `runtime.start` (`profile` grava uma trace da sessão até o `runtime.stop`), `runtime.stop`,
+  `runtime.status`
 - `modules.list`
 - `modules.create` (scaffolds `Modules/<id>/`, updates `frigga.project` + CMake; `dry_run`)
 - `modules.build` (async cmake; optional `target`; `dry_run`)
@@ -66,6 +67,11 @@ No Windows, o mesmo protocolo usa loopback TCP; o caminho do endpoint segue a
 - `logs.recent` (últimas entradas do log do Editor; filtros `lines`, `level` e `contains`)
 - `render.stats` (contadores das sombras virtuais nos últimos `frames`, tempos de GPU por
   estágio; `samples` inclui uma linha por frame)
+- `profiler.summary` (visão geral de uma trace: percentis do tempo de quadro, quadros mais lentos,
+  carga das threads e escopos com mais tempo próprio; lista as traces disponíveis)
+- `profiler.frame` (um quadro, por `frame` ou por `rank` entre os mais lentos: árvore de escopos
+  por thread e escopos acima da média; filtros `min_ms`, `max_depth` e `top`)
+- `profiler.scope` (percentis e piores ocorrências de um sistema ou query, por `name`)
 - `render.debug_view` (`Shadows`, `Normal`, ...; `None` volta à imagem normal; não altera as
   preferências)
 - `viewport.capture` (imagem PNG do viewport ativo, sem os painéis; `max_width`)
@@ -97,6 +103,23 @@ Exemplo: sombras que falham ao girar a câmera.
    reduziu a resolução das sombras para caber no pool.
 4. `render.debug_view` com `Shadows` isola o termo de sombra no viewport, e `viewport.capture`
    devolve a imagem. Capturas durante o giro mostram defeitos que somem com a câmera parada.
+
+## Depurar um problema de desempenho
+
+1. `runtime.start` com `{"profile": true}`, reproduza o problema (`input.simulate` ajuda) e
+   `runtime.stop`.
+2. `profiler.summary` mostra se o problema é constante (`p50` alto) ou são picos (`p99` e `max`
+   longe do `p50`), e quais quadros foram os mais lentos.
+3. `profiler.frame` com o índice do quadro: `slower_than_average` lista o que custou mais do que
+   no quadro médio.
+4. `profiler.scope` com o nome do escopo suspeito mostra se ele é sempre lento ou só às vezes, em
+   qual thread roda e quem o chamou.
+
+Os tempos são em milissegundos. A duração de um quadro vai até o início do seguinte;
+`ecs_update_ms` é a parte dos pipelines do Freyr e `outside_ecs_ms` é o resto (renderização, UI e
+esperas). Os tempos dos escopos somam todas as threads. As ferramentas usam a trace mais recente
+do diretório do Editor; `trace` escolhe outra pelo nome do arquivo, inclusive a que estiver aberta
+no painel **Profiler**.
 
 ## Transporte futuro
 

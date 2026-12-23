@@ -23,6 +23,7 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
       mMcp(GetMainServiceProvider()->GetService<ProjectSession>(),
            GetMainServiceProvider()->GetService<fg::Scene>(), mSimulation, mInput,
            GetMainServiceProvider()->GetService<fra::Renderer>(),
+           serviceProvider->GetService<diagnostics::TraceSlot>(),
            serviceProvider->GetService<skr::LoggerOptions>(),
            serviceProvider->GetService<skr::Logger<EditorMcpService>>()),
       mFrameStats(serviceProvider->GetService<diagnostics::FrameStatsHistory>())

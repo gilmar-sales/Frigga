@@ -5,6 +5,7 @@
 #include "Editor/App/ProjectSession.hpp"
 #include "Editor/Diagnostics/LogHistory.hpp"
 #include "Editor/Diagnostics/RenderStatsHistory.hpp"
+#include "Editor/Diagnostics/TraceSlot.hpp"
 
 #include <Freya/Core/Renderer.hpp>
 #include <Frigga/Input/Input.hpp>
@@ -18,6 +19,7 @@
 #include <filesystem>
 #include <future>
 #include <mutex>
+#include <optional>
 #include <queue>
 #include <string>
 #include <thread>
@@ -28,6 +30,7 @@ class EditorMcpService
     EditorMcpService(skr::Arc<ProjectSession> session, skr::Arc<fg::Scene> scene,
                      skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fg::Input> input,
                      skr::Arc<fra::Renderer> renderer,
+                     skr::Arc<diagnostics::TraceSlot> openTrace,
                      const skr::Arc<skr::LoggerOptions> &loggerOptions,
                      skr::Arc<skr::Logger<EditorMcpService>> logger);
     ~EditorMcpService();
@@ -74,6 +77,10 @@ class EditorMcpService
     /// Answered by a later RecordFrame, once the GPU has finished the captured frame.
     void BeginViewportCapture(const skr::Arc<Request> &request);
     void CompleteViewportCapture();
+    /// Answers profiler.* requests; empty while the trace is being parsed on a worker thread.
+    std::optional<std::string> HandleProfiler(const Request &request);
+    void PollProfilerRequests();
+    std::string HandleRuntimeStart(std::string_view request);
     std::string HandleRuntime(std::string_view method);
     std::string HandleEditorInvoke(std::string_view params);
     std::string HandleModulesList() const;
@@ -90,6 +97,11 @@ class EditorMcpService
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fg::Input> mInput;
     skr::Arc<fra::Renderer> mRenderer;
+    /// Trace shown in the Profiler panel. Other files go through mTrace, so that a request never
+    /// changes what the user is looking at.
+    skr::Arc<diagnostics::TraceSlot> mOpenTrace;
+    diagnostics::TraceSlot mTrace;
+    std::queue<skr::Arc<Request>> mProfilerRequests;
     skr::Arc<skr::Logger<EditorMcpService>> mLogger;
     skr::Arc<diagnostics::LogHistory> mLogs;
     diagnostics::RenderStatsHistory mRenderStats;

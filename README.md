@@ -13,6 +13,7 @@ Personal C++ game engine and ImGui editor built on [Freyr](https://github.com/gi
 ## Features
 
 - Editor with per-workflow dock layouts (Gameplay, ECS, …)
+- **Profiler** panel (Gameplay workflow): enable **Profile on Play**, then Play and Stop, to inspect the recorded Freyr Perfetto trace as a per-thread timeline; also available to agents through the `profiler.*` MCP tools
 - ECS components: Name, Transform, Mesh, Material, Camera, Light, RigidBody
 - Primitive meshes (cube, sphere, capsule, cylinder, cone, plane, quad)
 - Editor viewport with fly / orbit / pan, ImGuizmo, and mouse picking

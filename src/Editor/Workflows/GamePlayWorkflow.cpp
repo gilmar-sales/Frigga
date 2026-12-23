@@ -23,6 +23,7 @@ void GamePlayWorkflow::buildDefaultDockLayout(ImGuiID dockspaceId)
     const auto scenes     = EditorDock::WindowId("Scenes");
     const auto modules    = EditorDock::WindowId("Modules");
     const auto logs       = EditorDock::WindowId("Logs");
+    const auto profiler   = EditorDock::WindowId("Profiler");
 
     ImGui::DockBuilderDockWindow(hierarchy.c_str(), leftId);
     ImGui::DockBuilderDockWindow(components.c_str(), rightId);
@@ -32,6 +33,7 @@ void GamePlayWorkflow::buildDefaultDockLayout(ImGuiID dockspaceId)
     ImGui::DockBuilderDockWindow(scenes.c_str(), bottomId);
     ImGui::DockBuilderDockWindow(modules.c_str(), bottomId);
     ImGui::DockBuilderDockWindow(logs.c_str(), bottomId);
+    ImGui::DockBuilderDockWindow(profiler.c_str(), bottomId);
 
     ImGui::DockBuilderFinish(dockspaceId);
 }

@@ -86,3 +86,16 @@ TEST(GpuAnimBudget, DefaultsCoverTheDocumentedSizing)
     EXPECT_LE(floatBytes, fg::kDefaultGpuAnimBakeBytes);
     EXPECT_GE(fg::kDefaultGpuAnimClipCapacity, 32u);
 }
+
+TEST(GpuAnimBudget, HoldsAFullCastOfCharacters)
+{
+    // Five characters of 16-24 clips overflowed the former 64 headers.
+    EXPECT_GE(fg::kDefaultGpuAnimClipCapacity, 16u + 17u + 17u + 19u + 24u);
+}
+
+TEST(GpuAnimBudget, PreloadNeverNeedsAnEviction)
+{
+    EXPECT_TRUE(fg::CanPreloadGpuClip(100, 63, 64, 100));
+    EXPECT_FALSE(fg::CanPreloadGpuClip(100, 64, 64, 1000)); // no free header
+    EXPECT_FALSE(fg::CanPreloadGpuClip(101, 0, 64, 100));   // no contiguous run
+}
