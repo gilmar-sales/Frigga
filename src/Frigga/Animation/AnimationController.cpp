@@ -262,6 +262,85 @@ namespace FRIGGA_NAMESPACE
         return Play(entity, clipName, std::max(durationSeconds, 0.0f));
     }
 
+    bool AnimationController::PlayLayer(fr::Entity entity, std::string_view clipName,
+                                        std::string_view maskName, float fadeSeconds, bool loop)
+    {
+        std::string modelSource;
+        mRegistry->TryGetComponents<AnimatorComponent>(
+            entity, [&](AnimatorComponent &animator) { modelSource = animator.modelSource; });
+        const auto *model = modelSource.empty() ? nullptr : mAssets->FindModel(modelSource);
+        if(model == nullptr || !model->boneMasks.contains(maskName) ||
+           std::ranges::find(model->clips, clipName, &fra::AnimationClip::name) ==
+               model->clips.end())
+        {
+            return false;
+        }
+
+        AnimationLayer next;
+        next.clip = std::string(clipName);
+        next.mask = std::string(maskName);
+        next.loop = loop;
+
+        auto &current     = EnsureRuntime(entity).layer;
+        const bool fade   = fadeSeconds > 0.0f;
+        const float rate  = fade ? 1.0f / fadeSeconds : 0.0f;
+        next.weight       = fade ? 0.0f : 1.0f;
+        next.fadeRate     = rate;
+        if(fade && current)
+        {
+            next.weight = current->weight;
+            if(current->mask == next.mask)
+            {
+                next.fromClip    = current->clip;
+                next.fromTimeSec = current->timeSec;
+                next.fromLoop    = current->loop;
+                next.blend       = 0.0f;
+                next.blendRate   = rate;
+            }
+        }
+        current = std::move(next);
+        return true;
+    }
+
+    void AnimationController::StopLayer(fr::Entity entity, float fadeSeconds)
+    {
+        auto *runtime = TryGetRuntime(entity);
+        if(runtime == nullptr || !runtime->layer)
+        {
+            return;
+        }
+        if(fadeSeconds <= 0.0f)
+        {
+            runtime->layer.reset();
+            return;
+        }
+        runtime->layer->targetWeight = 0.0f;
+        runtime->layer->fadeRate     = 1.0f / fadeSeconds;
+    }
+
+    void AnimationController::SetLayerSpeed(fr::Entity entity, float speed)
+    {
+        if(auto *runtime = TryGetRuntime(entity); runtime != nullptr && runtime->layer)
+        {
+            runtime->layer->speed = speed;
+        }
+    }
+
+    void AnimationController::SetLayerTime(fr::Entity entity, float timeSec)
+    {
+        if(auto *runtime = TryGetRuntime(entity); runtime != nullptr && runtime->layer)
+        {
+            runtime->layer->timeSec  = std::max(timeSec, 0.0f);
+            runtime->layer->finished = false;
+        }
+    }
+
+    const AnimationLayer *AnimationController::GetLayer(fr::Entity entity) const
+    {
+        const auto *runtime = TryGetRuntime(entity);
+        return runtime != nullptr && runtime->layer ? &*runtime->layer : nullptr;
+    }
+
     void AnimationController::Stop(fr::Entity entity)
     {
         mRegistry->TryGetComponents<AnimatorComponent>(entity, [&](AnimatorComponent &animator) {

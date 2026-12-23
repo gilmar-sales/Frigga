@@ -2,6 +2,7 @@
 #include "EditorApplication.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
 #include "HomeLayer.hpp"
+#include "Editor/Selection/AnimationMaskContext.hpp"
 #include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Panels/ArchetypesLayer.hpp"
 #include "Panels/EditorLayer.hpp"
@@ -174,6 +175,7 @@ int main(int argc, char *argv[])
         .AddSingleton<diagnostics::FrameStatsHistory>()
         .AddSingleton<diagnostics::TraceSlot>()
         .AddSingleton<MaterialSelectionContext>()
+        .AddSingleton<AnimationMaskContext>()
         .AddSingleton<publish::IProcessRunner, publish::SystemProcessRunner>()
         .AddSingleton<publish::IAssetService, publish::DefaultAssetService>()
         .AddTransient<skr::Logger<publish::Pipeline>>()

@@ -793,11 +793,24 @@ namespace FRIGGA_NAMESPACE
             auto *runtime          = mController ? mController->TryGetRuntime(entity) : nullptr;
             const bool crossFading = runtime != nullptr && runtime->crossFading;
 
+            // The layer has its own clock: the base speed (stride sync) must not affect it.
+            if(runtime != nullptr && runtime->layer && mustEval && ticking)
+            {
+                std::vector<fra::FiredAnimationEvent> layerEvents;
+                if(!AdvanceAnimationLayer(*runtime->layer, *model, advanceDt, &layerEvents))
+                {
+                    runtime->layer.reset();
+                }
+                enqueueEvents(entity, std::move(layerEvents));
+            }
+            const auto *layer =
+                runtime != nullptr && runtime->layer ? &*runtime->layer : nullptr;
+
             // GPU residency is decided here, on the tick. A clip that is not resident
             // yet falls back to the CPU skin this frame instead of freezing the actor.
             // PostUpdate packs the instance only for entities marked gpuSkinned.
             const bool gpuCandidate =
-                animator.useGpu && !crossFading && jointCount <= fra::kGpuAnimMaxJoints;
+                animator.useGpu && !crossFading && layer == nullptr && jointCount <= fra::kGpuAnimMaxJoints;
             const auto canPlayOnGpu = [&](fra::AnimGraph *g, const fra::AnimationClip *c) {
                 if(!gpuCandidate)
                 {
@@ -870,6 +883,13 @@ namespace FRIGGA_NAMESPACE
                     return;
                 }
 
+                if(layer != nullptr)
+                {
+                    uploadCpuSkin(fra::PoseToSkinMatrices(
+                        model->skeleton,
+                        ApplyAnimationLayer(*layer, *model, graph->SampleCurrent())));
+                    return;
+                }
                 uploadCpuSkin(fra::PoseToSkinMatrices(model->skeleton, graph->SampleCurrent()));
                 return;
             }
@@ -924,14 +944,25 @@ namespace FRIGGA_NAMESPACE
                     const auto fromPose =
                         fra::SampleClip(model->skeleton, *fromClip, runtime->fromTimeSec);
                     const auto toPose  = fra::SampleClip(model->skeleton, *clip, animator.timeSec);
-                    const auto blended = fra::BlendLocalPoses(fromPose, toPose, t);
-                    skin               = fra::PoseToSkinMatrices(model->skeleton, blended);
+                    auto blended       = fra::BlendLocalPoses(fromPose, toPose, t);
+                    if(layer != nullptr)
+                    {
+                        blended = ApplyAnimationLayer(*layer, *model, std::move(blended));
+                    }
+                    skin = fra::PoseToSkinMatrices(model->skeleton, blended);
                 }
                 else
                 {
                     skin = fra::EvaluateSkeletonPose(model->skeleton, *clip, animator.timeSec);
                     runtime->crossFading = false;
                 }
+            }
+            else if(layer != nullptr)
+            {
+                skin = fra::PoseToSkinMatrices(
+                    model->skeleton,
+                    ApplyAnimationLayer(*layer, *model,
+                                        fra::SampleClip(model->skeleton, *clip, animator.timeSec)));
             }
             else
             {

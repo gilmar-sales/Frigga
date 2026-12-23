@@ -2,6 +2,7 @@
 
 #include "Editor/Panels/HierarchyLayer.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
+#include "Editor/Selection/AnimationMaskContext.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Frigga/Animation/AnimationController.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
@@ -20,7 +21,8 @@ class AnimationWorkflow: public Workflow
                       skr::Arc<fg::SceneSimulationState> simulation,
                       skr::Arc<fra::Renderer> renderer, skr::Arc<fra::MeshPool> meshPool,
                       skr::Arc<fg::Scene> scene, skr::Arc<EditorPreferences> preferences,
-                      skr::Arc<fg::AnimationController> controller);
+                      skr::Arc<fg::AnimationController> controller,
+                      skr::Arc<AnimationMaskContext> maskContext);
 
     ~AnimationWorkflow() = default;
 

@@ -65,6 +65,16 @@ namespace FRIGGA_NAMESPACE
             return path.generic_string();
         }
 
+        void ApplyAnimationMasks(ModelAsset &asset, AnimationMaskMap masks)
+        {
+            asset.masks = std::move(masks);
+            asset.boneMasks.clear();
+            for(const auto &[name, weights] : asset.masks)
+            {
+                asset.boneMasks.emplace(name, BuildBoneMask(weights, asset.skeleton));
+            }
+        }
+
         void BakeModelClips(ModelAsset &asset, float bakeHz)
         {
             asset.bakedClips.clear();
@@ -678,6 +688,24 @@ namespace FRIGGA_NAMESPACE
                             mLogger->LogWarning("Ignoring malformed clip event sidecar "
                                                 "'{}': {}",
                                                 sidecarAbsolute.string(), loadError);
+                        }
+                    }
+                }
+                {
+                    std::error_code maskEc;
+                    const auto maskFile =
+                        ToAbsoluteResourcePath(AnimationMaskSidecarRelativePath(key));
+                    if(std::filesystem::is_regular_file(maskFile, maskEc) && !maskEc)
+                    {
+                        AnimationMaskMap masks;
+                        std::string loadError;
+                        if(LoadAnimationMaskSidecar(maskFile, masks, &loadError))
+                        {
+                            ApplyAnimationMasks(asset, std::move(masks));
+                        }
+                        else if(mLogger)
+                        {
+                            mLogger->LogWarning("Ignoring animation masks: {}", loadError);
                         }
                     }
                 }
@@ -1656,6 +1684,45 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
         return true;
+    }
+
+    bool AssetRegistry::SetAnimationMasks(std::string_view modelRelativePath,
+                                          AnimationMaskMap masks)
+    {
+        const auto it = mModelIndexByPath.find(normalizeRelativeKey(modelRelativePath));
+        if(it == mModelIndexByPath.end())
+        {
+            return false;
+        }
+        ApplyAnimationMasks(mModels[it->second], std::move(masks));
+        return true;
+    }
+
+    bool AssetRegistry::SaveAnimationMasks(std::string_view modelRelativePath, std::string *error)
+    {
+        const auto key = normalizeRelativeKey(modelRelativePath);
+        const auto it  = mModelIndexByPath.find(key);
+        if(it == mModelIndexByPath.end())
+        {
+            if(error)
+            {
+                *error = "Unknown model: " + key;
+            }
+            return false;
+        }
+
+        // A file we could not read was ignored at load; replacing it would lose its masks.
+        const auto absolute = ToAbsoluteResourcePath(AnimationMaskSidecarRelativePath(key));
+        std::error_code ec;
+        if(std::filesystem::exists(absolute, ec))
+        {
+            AnimationMaskMap existing;
+            if(!LoadAnimationMaskSidecar(absolute, existing, error))
+            {
+                return false;
+            }
+        }
+        return SaveAnimationMaskSidecar(absolute, mModels[it->second].masks, error);
     }
 
     std::vector<const ModelAsset *> AssetRegistry::GetSkinnedModelsWithClips() const

@@ -1,8 +1,11 @@
 #pragma once
 
+#include "Editor/Selection/AnimationMaskContext.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
 #include "Editor/Viewport/ViewportTarget.hpp"
+#include "Frigga/Animation/AnimationController.hpp"
+#include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/Scene.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
 
@@ -18,7 +21,10 @@ class AnimationPreviewLayer: public fg::Layer
     AnimationPreviewLayer(skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Registry> registry,
                           skr::Arc<fra::MeshPool> meshPool, skr::Arc<SelectionContext> selection,
                           skr::Arc<fg::Scene> scene, skr::Arc<EditorPreferences> preferences,
-                          skr::Arc<fg::SceneSimulationState> simulation);
+                          skr::Arc<fg::SceneSimulationState> simulation,
+                          skr::Arc<fg::AssetRegistry> assets,
+                          skr::Arc<fg::AnimationController> controller,
+                          skr::Arc<AnimationMaskContext> maskContext);
     ~AnimationPreviewLayer() override = default;
 
     void onAttach() override;
@@ -37,6 +43,9 @@ class AnimationPreviewLayer: public fg::Layer
 
     void syncCameraToSelection();
     void handleOrbit();
+    /// Joints of the mask context, colored by weight, over the image just presented.
+    void drawMaskSkeleton();
+    [[nodiscard]] fr::Entity skinnedBody(fr::Entity animator) const;
     [[nodiscard]] FrameBounds computeSelectionBounds(fr::Entity entity,
                                                       const fg::TransformComponent &transform) const;
     void applyFrame(const FrameBounds &bounds, bool resetOrbit);
@@ -48,6 +57,9 @@ class AnimationPreviewLayer: public fg::Layer
     skr::Arc<fg::Scene> mScene;
     skr::Arc<EditorPreferences> mPreferences;
     skr::Arc<fg::SceneSimulationState> mSimulation;
+    skr::Arc<fg::AssetRegistry> mAssets;
+    skr::Arc<fg::AnimationController> mController;
+    skr::Arc<AnimationMaskContext> mMaskContext;
     fg::ViewportTarget mViewport;
 
     std::uint32_t mPendingWidth    = 1280;

@@ -1,12 +1,16 @@
 #include "AnimationPreviewLayer.hpp"
+#include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/Theme/UiScale.hpp"
 #include "Editor/Viewport/EditorViewportHost.hpp"
 #include "Editor/Viewport/ViewportDpi.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
+#include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/Components/MeshComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
+#include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Gui/Backends/imgui_impl_vulkan.h"
 #include "Frigga/Gui/GuiLayer.hpp"
 
@@ -29,11 +33,15 @@ AnimationPreviewLayer::AnimationPreviewLayer(skr::Arc<fra::Renderer> renderer,
                                              skr::Arc<SelectionContext> selection,
                                              skr::Arc<fg::Scene> scene,
                                              skr::Arc<EditorPreferences> preferences,
-                                             skr::Arc<fg::SceneSimulationState> simulation)
+                                             skr::Arc<fg::SceneSimulationState> simulation,
+                                             skr::Arc<fg::AssetRegistry> assets,
+                                             skr::Arc<fg::AnimationController> controller,
+                                             skr::Arc<AnimationMaskContext> maskContext)
     : fg::Layer("Preview"), mRenderer(std::move(renderer)), mRegistry(std::move(registry)),
       mMeshPool(std::move(meshPool)), mSelection(std::move(selection)), mScene(std::move(scene)),
       mPreferences(std::move(preferences)), mSimulation(std::move(simulation)),
-      mViewport(mRenderer)
+      mAssets(std::move(assets)), mController(std::move(controller)),
+      mMaskContext(std::move(maskContext)), mViewport(mRenderer)
 {
 }
 
@@ -150,6 +158,7 @@ void AnimationPreviewLayer::onGuiEnd()
         {
             mViewport.present(mLayoutAvail);
             mViewportHovered = ImGui::IsItemHovered();
+            drawMaskSkeleton();
             handleOrbit();
         }
         else
@@ -169,9 +178,12 @@ AnimationPreviewLayer::FrameBounds AnimationPreviewLayer::computeSelectionBounds
 {
     FrameBounds bounds {.center = transform.position, .radius = 1.0f};
 
+    // An animator root usually keeps its mesh on a child.
+    const fr::Entity body =
+        mRegistry->HasComponent<fg::MeshComponent>(entity) ? entity : skinnedBody(entity);
     std::uint32_t meshId = 0;
     bool hasMesh         = false;
-    mRegistry->TryGetComponents<fg::MeshComponent>(entity, [&](fg::MeshComponent &mesh) {
+    mRegistry->TryGetComponents<fg::MeshComponent>(body, [&](fg::MeshComponent &mesh) {
         meshId  = mesh.meshId;
         hasMesh = true;
     });
@@ -186,8 +198,7 @@ AnimationPreviewLayer::FrameBounds AnimationPreviewLayer::computeSelectionBounds
     }
 
     const auto &mesh = mMeshPool->GetMesh(fg::AsMeshHandle(meshId));
-    const fra::Mat4 model = fra::Translate(fra::Mat4(1.0f), transform.position) *
-                            fra::ToMat4(transform.rotation) * fra::Scale(fra::Mat4(1.0f), transform.scale);
+    const fra::Mat4 model = fg::TransformUtil::GetWorldMatrix(*mRegistry, body);
 
     const fra::Vec3 corners[8] = {
         {mesh.aabbMin.x, mesh.aabbMin.y, mesh.aabbMin.z},
@@ -285,6 +296,181 @@ void AnimationPreviewLayer::syncCameraToSelection()
     camera.fovDegrees         = mFovDegrees;
     camera.nearPlane          = std::max(mMinDistance * 0.01f, 0.01f);
     camera.farPlane           = std::max(mMaxDistance * 4.0f, camera.nearPlane + 10.0f);
+}
+
+fr::Entity AnimationPreviewLayer::skinnedBody(fr::Entity animator) const
+{
+    // The palette is applied by the mesh entities, which may add a scale of their own.
+    std::vector<fr::Entity> queue {animator};
+    for(std::size_t i = 0; i < queue.size(); ++i)
+    {
+        bool found = false;
+        mRegistry->TryGetComponents<fg::MeshComponent>(queue[i], [&](fg::MeshComponent &mesh) {
+            const fg::ModelAsset *model = nullptr;
+            std::uint32_t submesh       = 0;
+            found = mAssets->TryFindModelByMeshId(mesh.meshId, model, submesh) &&
+                    model->skinned && !mAssets->IsRigidMesh(mesh.meshId);
+        });
+        if(found)
+        {
+            return queue[i];
+        }
+        for(const auto child : mRegistry->Children(queue[i]))
+        {
+            queue.push_back(child);
+        }
+    }
+    return animator;
+}
+
+void AnimationPreviewLayer::drawMaskSkeleton()
+{
+    const auto entity = mSelection->Get();
+    if(!mMaskContext->showSkeleton || mMaskContext->entity != entity || mViewport.Height() == 0)
+    {
+        return;
+    }
+
+    const fg::ModelAsset *model = nullptr;
+    fra::LocalPose pose;
+    mRegistry->TryGetComponents<fg::AnimatorComponent>(
+        entity, [&](fg::AnimatorComponent &animator) {
+            model = mAssets->FindModel(animator.modelSource);
+            if(model == nullptr || !model->skinned)
+            {
+                model = nullptr;
+                return;
+            }
+            if(auto *graph = mController->TryGetAnimGraph(entity))
+            {
+                pose = graph->SampleCurrent();
+            }
+            else if(!model->clips.empty())
+            {
+                // Same lookup as AnimationSystem: exact name, then substring, then first clip.
+                auto clip = std::ranges::find(model->clips, animator.clipName,
+                                              &fra::AnimationClip::name);
+                if(clip == model->clips.end())
+                {
+                    clip = std::ranges::find_if(model->clips, [&](const auto &candidate) {
+                        return candidate.name.contains(animator.clipName);
+                    });
+                }
+                pose = fra::SampleClip(model->skeleton,
+                                       clip != model->clips.end() ? *clip : model->clips.front(),
+                                       animator.timeSec);
+            }
+            else
+            {
+                pose = fra::RestLocalPose(model->skeleton);
+            }
+            if(const auto *layer = mController->GetLayer(entity))
+            {
+                pose = fg::ApplyAnimationLayer(*layer, *model, std::move(pose));
+            }
+        });
+    if(model == nullptr)
+    {
+        return;
+    }
+
+    const ImVec2 imageMin = ImGui::GetItemRectMin();
+    const ImVec2 imageMax = ImGui::GetItemRectMax();
+    const ImVec2 size {imageMax.x - imageMin.x, imageMax.y - imageMin.y};
+    ImVec2 uv0;
+    ImVec2 uv1;
+    fg::ViewportTarget::ComputeLetterboxUv(mViewport.Width(), mViewport.Height(), size, uv0, uv1);
+
+    const auto &camera  = mScene->GetPreviewCamera();
+    const auto matrices = fg::ViewportTarget::Compute(
+        mRenderer, camera.transform.position, camera.transform.rotation, camera.fovDegrees,
+        camera.nearPlane, camera.farPlane,
+        static_cast<float>(mViewport.Width()) / static_cast<float>(mViewport.Height()));
+    const fra::Mat4 toClip =
+        matrices.projection * matrices.view *
+        fg::TransformUtil::GetWorldMatrix(*mRegistry, skinnedBody(entity));
+
+    const auto joints = fra::LocalToGlobal(model->skeleton, pose);
+    std::vector<ImVec2> points(joints.size());
+    std::vector<bool> visible(joints.size());
+    for(std::size_t i = 0; i < joints.size(); ++i)
+    {
+        const fra::Vec4 clip = toClip * joints[i][3];
+        visible[i]           = clip.w > camera.nearPlane;
+        if(visible[i])
+        {
+            const float u = clip.x / clip.w * 0.5f + 0.5f;
+            const float v = clip.y / clip.w * 0.5f + 0.5f;
+            points[i]     = {imageMin.x + (u - uv0.x) / (uv1.x - uv0.x) * size.x,
+                             imageMin.y + (v - uv0.y) / (uv1.y - uv0.y) * size.y};
+        }
+    }
+
+    const auto mask       = model->boneMasks.find(mMaskContext->mask);
+    const auto weightOf   = [&](std::size_t joint) {
+        return mask != model->boneMasks.end() ? mask->second.weights[joint] : 0.0f;
+    };
+    const float radius    = EditorUiScale::S(4.0f);
+    const float thickness = EditorUiScale::S(2.5f);
+
+    auto *draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(imageMin, imageMax, true);
+    for(std::size_t i = 0; i < joints.size(); ++i)
+    {
+        const auto parent = model->skeleton.parents[i];
+        if(parent >= 0 && visible[i] && visible[static_cast<std::size_t>(parent)])
+        {
+            const auto &from = points[static_cast<std::size_t>(parent)];
+            draw->AddLine(from, points[i], IM_COL32(0, 0, 0, 160), thickness * 2.0f);
+            draw->AddLine(from, points[i], AnimationMaskContext::WeightColor(weightOf(i)),
+                          thickness);
+        }
+    }
+
+    std::int32_t hovered = -1;
+    if(mViewportHovered)
+    {
+        const ImVec2 mouse = ImGui::GetMousePos();
+        float nearest      = EditorUiScale::S(10.0f);
+        for(std::size_t i = 0; i < joints.size(); ++i)
+        {
+            const float distance = std::hypot(points[i].x - mouse.x, points[i].y - mouse.y);
+            if(visible[i] && distance < nearest)
+            {
+                nearest = distance;
+                hovered = static_cast<std::int32_t>(i);
+            }
+        }
+    }
+    for(std::size_t i = 0; i < joints.size(); ++i)
+    {
+        if(!visible[i])
+        {
+            continue;
+        }
+        const bool selected = mMaskContext->joint == static_cast<std::int32_t>(i);
+        const bool hot      = hovered == static_cast<std::int32_t>(i);
+        draw->AddCircleFilled(points[i], hot ? radius * 1.5f : radius,
+                              AnimationMaskContext::WeightColor(weightOf(i)));
+        draw->AddCircle(points[i], selected ? radius * 1.8f : (hot ? radius * 1.5f : radius),
+                        selected ? IM_COL32_WHITE : IM_COL32(0, 0, 0, 200), 0,
+                        selected ? thickness : 1.0f);
+    }
+    draw->PopClipRect();
+
+    if(hovered >= 0 && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+    {
+        ImGui::SetTooltip("%s: %.2f",
+                          model->skeleton.names[static_cast<std::size_t>(hovered)].c_str(),
+                          weightOf(static_cast<std::size_t>(hovered)));
+    }
+    // A drag orbits the camera; only a click without movement picks a joint.
+    if(hovered >= 0 && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+       ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] <
+           ImGui::GetIO().MouseDragThreshold * ImGui::GetIO().MouseDragThreshold)
+    {
+        mMaskContext->SelectJoint(hovered, true);
+    }
 }
 
 void AnimationPreviewLayer::handleOrbit()

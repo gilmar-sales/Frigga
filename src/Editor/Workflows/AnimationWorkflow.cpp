@@ -2,6 +2,7 @@
 
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/AnimationClipsLayer.hpp"
+#include "Editor/Panels/AnimationMasksLayer.hpp"
 #include "Editor/Panels/AnimationPreviewLayer.hpp"
 #include "Editor/Panels/AnimationTimelineLayer.hpp"
 #include "Editor/Panels/AnimatorPanelLayer.hpp"
@@ -17,14 +18,18 @@ AnimationWorkflow::AnimationWorkflow(skr::Arc<HierarchyLayer> hierarchy,
                                      skr::Arc<fra::Renderer> renderer,
                                      skr::Arc<fra::MeshPool> meshPool, skr::Arc<fg::Scene> scene,
                                      skr::Arc<EditorPreferences> preferences,
-                                     skr::Arc<fg::AnimationController> controller)
+                                     skr::Arc<fg::AnimationController> controller,
+                                     skr::Arc<AnimationMaskContext> maskContext)
     : Workflow("Animation",
                {
                    hierarchy,
                    skr::MakeArc<AnimationPreviewLayer>(renderer, registry, meshPool, selection,
-                                                       scene, preferences, simulation),
+                                                       scene, preferences, simulation, assets,
+                                                       controller, maskContext),
                    skr::MakeArc<AnimationTimelineLayer>(assets, selection, registry),
                    skr::MakeArc<AnimatorPanelLayer>(assets, selection, registry, simulation),
+                   skr::MakeArc<AnimationMasksLayer>(assets, selection, registry, simulation,
+                                                     controller, maskContext),
                    skr::MakeArc<AnimGraphEditorLayer>(assets, selection, registry, simulation,
                                                       controller),
                    skr::MakeArc<AnimationClipsLayer>(assets, selection, registry, simulation),
@@ -48,12 +53,14 @@ void AnimationWorkflow::buildDefaultDockLayout(ImGuiID dockspaceId)
     const auto preview    = EditorDock::WindowId("Preview");
     const auto timeline   = EditorDock::WindowId("Timeline");
     const auto animator   = EditorDock::WindowId("Animator");
+    const auto masks      = EditorDock::WindowId("Masks");
     const auto animGraph  = EditorDock::WindowId("Anim Graph");
     const auto clips      = EditorDock::WindowId("Animation Clips");
 
     ImGui::DockBuilderDockWindow(hierarchy.c_str(), leftId);
     ImGui::DockBuilderDockWindow(components.c_str(), rightId);
     ImGui::DockBuilderDockWindow(animator.c_str(), rightId);
+    ImGui::DockBuilderDockWindow(masks.c_str(), rightId);
     ImGui::DockBuilderDockWindow(preview.c_str(), mainId);
     ImGui::DockBuilderDockWindow(animGraph.c_str(), mainId);
     ImGui::DockBuilderDockWindow(timeline.c_str(), bottomId);

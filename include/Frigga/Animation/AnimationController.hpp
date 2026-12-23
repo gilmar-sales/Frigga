@@ -2,6 +2,7 @@
 
 #include <Frigga/Export.hpp>
 
+#include "Frigga/Animation/AnimationLayer.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 
@@ -49,6 +50,9 @@ namespace FRIGGA_NAMESPACE
             float       crossFadeDuration  = 0.0f;
             float       crossFadeElapsed   = 0.0f;
 
+            /// Masked clip on top of the base animation.
+            std::optional<AnimationLayer> layer;
+
             std::optional<fra::AnimGraph> animGraph;
             std::string                   graphFingerprint;
             /// FNV-1a content hash of the authored definition + model source.
@@ -66,6 +70,25 @@ namespace FRIGGA_NAMESPACE
         /// Cross-fade to clip (convenience for Play with duration > 0).
         bool CrossFade(fr::Entity entity, std::string_view clipName,
                        float durationSeconds = 0.2f);
+
+        /**
+         * @brief Play a clip only on the joints of an animation mask, over the base animation.
+         *
+         * Play / CrossFade / anim graphs keep driving the other joints, so a character can throw
+         * while walking. Masks are authored per model in the Editor (Animation → Masks). An active
+         * layer is replaced; its clip cross-fades into the new one over @p fadeSeconds.
+         * One-shots hold their last frame until StopLayer.
+         *
+         * Returns false when the entity, clip (exact name) or mask does not exist.
+         */
+        bool PlayLayer(fr::Entity entity, std::string_view clipName, std::string_view maskName,
+                       float fadeSeconds = 0.15f, bool loop = false);
+        /// Fade the layer out and remove it.
+        void StopLayer(fr::Entity entity, float fadeSeconds = 0.15f);
+        void SetLayerSpeed(fr::Entity entity, float speed);
+        void SetLayerTime(fr::Entity entity, float timeSec);
+        /// Active layer, or nullptr. Invalidated by the next PlayLayer / StopLayer / update.
+        [[nodiscard]] const AnimationLayer *GetLayer(fr::Entity entity) const;
 
         void Stop(fr::Entity entity);
         void Pause(fr::Entity entity);

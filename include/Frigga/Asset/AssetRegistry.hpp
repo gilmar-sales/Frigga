@@ -4,6 +4,7 @@
 
 #include "Frigga/Audio/AudioBankDefinition.hpp"
 #include "Frigga/Audio/AudioTypes.hpp"
+#include "Frigga/Animation/AnimationMask.hpp"
 #include "Frigga/Animation/ClipEventSidecar.hpp"
 #include "Frigga/Asset/AssetManifest.hpp"
 #include "Frigga/Asset/MaterialCreateInfo.hpp"
@@ -15,6 +16,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -50,6 +52,10 @@ namespace FRIGGA_NAMESPACE
         std::vector<fra::AnimationClip> clips;
         /// Parallel to `clips` (same index). Filled at load for parallel AnimationSystem reads.
         std::vector<fra::BakedClip> bakedClips;
+        /// Authored masks (sidecar contents) for animation layers.
+        AnimationMaskMap masks;
+        /// `masks` resolved against `skeleton`, for parallel AnimationSystem reads.
+        std::map<std::string, fra::BoneMask, std::less<>> boneMasks;
 
         [[nodiscard]] const fra::BakedClip *FindBakedClip(std::string_view clipName) const;
         [[nodiscard]] const fra::BakedClip *BakedClipFor(const fra::AnimationClip &clip) const;
@@ -246,6 +252,15 @@ namespace FRIGGA_NAMESPACE
         /// Sidecar path (relative to Resources/) holding authored clip events.
         [[nodiscard]] static std::filesystem::path
         ClipEventSidecarPath(std::string_view modelRelativePath);
+
+        /// Replace the animation masks of a loaded model in memory, so poses use them at once.
+        /// Call SaveAnimationMasks to persist. Returns false when the model is unknown.
+        bool SetAnimationMasks(std::string_view modelRelativePath, AnimationMaskMap masks);
+
+        /// Write the model's masks to `Models/<stem>.anim-masks.json`. Refuses to replace an
+        /// existing file that cannot be parsed. Returns false with `*error` set on failure.
+        [[nodiscard]] bool SaveAnimationMasks(std::string_view modelRelativePath,
+                                              std::string *error = nullptr);
 
         [[nodiscard]] const std::vector<TextureAsset> &GetTextures() const
         {
