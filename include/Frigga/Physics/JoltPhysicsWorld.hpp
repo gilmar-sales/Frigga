@@ -30,6 +30,10 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] float GetInterpolationAlpha() const override;
 
         PhysicsBodyHandle CreateBody(const PhysicsBodyDesc &desc) override;
+        /// Static, row-major square grid. The descriptor scale sets the sample spacing.
+        PhysicsBodyHandle CreateHeightField(const PhysicsBodyDesc &desc,
+                                            std::span<const float> heights,
+                                            std::uint32_t samplesPerSide);
         void DestroyBody(PhysicsBodyHandle handle) override;
 
         void SetTransform(PhysicsBodyHandle handle, const fra::Vec3 &position,
@@ -82,6 +86,8 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] static ConvexHull BuildConvexHull(std::span<const fra::Vec3> points);
 
       private:
+        PhysicsBodyHandle createBody(const PhysicsBodyDesc &desc, std::span<const float> heights,
+                                     std::uint32_t samplesPerSide);
         void stepFixedInternal(int steps);
         void updateBodyInterpolationSamples();
         void flushPendingEvents();

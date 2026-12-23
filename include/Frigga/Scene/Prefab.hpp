@@ -25,7 +25,8 @@ namespace FRIGGA_NAMESPACE
         static bool Instantiate(Scene &scene, std::string_view json, fr::Entity parent,
                                 fr::Entity &outRoot);
 
-        /// Writes `root` to `path` and drops that path's cached JSON from `assets`.
+        /// Writes `root` to `path` and drops that path's cached JSON from `assets`. Saving
+        /// over an existing prefab also updates its instances in `scene` (PropagatePrefab).
         static bool Save(AssetRegistry &assets, Scene &scene, fr::Entity root,
                          const std::filesystem::path &path);
         /// Instantiates the prefab at `path`, reading it through `assets`' prefab cache.

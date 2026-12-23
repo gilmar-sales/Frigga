@@ -12,6 +12,7 @@
 #include <Frigga/ECS/Components/AnimatorComponent.hpp>
 #include <Frigga/ECS/Components/AudioSourceComponent.hpp>
 #include <Frigga/ECS/Components/BillboardComponent.hpp>
+#include <Frigga/ECS/Components/TerrainComponent.hpp>
 #include <Frigga/ECS/Components/BillboardTextComponent.hpp>
 #include <Frigga/ECS/Components/CameraComponent.hpp>
 #include <Frigga/ECS/Components/PostProcessComponent.hpp>
@@ -52,6 +53,7 @@ namespace FRIGGA_NAMESPACE
                     .WithComponent<LightComponent>()
                     .WithComponent<RigidBodyComponent>()
                     .WithComponent<BillboardComponent>()
+                    .WithComponent<TerrainComponent>()
                     .WithComponent<BillboardTextComponent>()
                     .WithComponent<HealthBarComponent>()
                     .WithComponent<ParticleEmitterComponent>()

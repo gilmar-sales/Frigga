@@ -7,6 +7,7 @@
 #include <Frigga/ECS/Components/MeshComponent.hpp>
 #include <Frigga/ECS/Components/NameComponent.hpp>
 #include <Frigga/ECS/Components/PrefabComponent.hpp>
+#include <Frigga/ECS/Components/RigidBodyComponent.hpp>
 #include <Frigga/ECS/Components/TransformComponent.hpp>
 #include <Frigga/ECS/TransformUtil.hpp>
 #include <Frigga/ECS/UserComponentRegistry.hpp>
@@ -35,7 +36,8 @@ class PrefabSpec: public ::testing::Test
                            .WithComponent<fg::MeshComponent>()
                            .WithComponent<fg::MaterialComponent>()
                            .WithComponent<fg::LightComponent>()
-                           .WithComponent<fg::PrefabComponent>();
+                           .WithComponent<fg::PrefabComponent>()
+                           .WithComponent<fg::RigidBodyComponent>();
                    })
                    .Build<EmptyApp>();
 
@@ -602,4 +604,83 @@ TEST(AssetRegistryResources, ResolvePrefabAddress_SplitsKeyAndFile)
 
     EXPECT_FALSE(assets->ResolvePrefabAddress("../escape.prefab").Valid());
     EXPECT_FALSE(assets->ResolvePrefabAddress("").Valid());
+}
+
+TEST_F(PrefabSpec, SaveOverExisting_UpdatesUntouchedInstancesOnly)
+{
+    const auto source = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Prop"},
+        fg::TransformComponent {},
+        fg::MeshComponent {.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Sphere)},
+        fg::MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
+    mRegistry->ExecuteTasks();
+
+    const auto path = std::filesystem::temp_directory_path() / "frigga_prefab_sync.prefab";
+    std::filesystem::remove(path);
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, source, path));
+
+    fr::Entity follower   = fr::NullEntity;
+    fr::Entity overridden = fr::NullEntity;
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, follower));
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, overridden));
+    mRegistry->TryGetComponents<fg::MeshComponent>(overridden, [&](fg::MeshComponent &mesh) {
+        mesh.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Capsule);
+    });
+    mRegistry->TryGetComponents<fg::MeshComponent>(source, [&](fg::MeshComponent &mesh) {
+        mesh.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Cube);
+    });
+
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, source, path));
+    mRegistry->ExecuteTasks();
+
+    const auto meshOf = [&](fr::Entity entity) {
+        std::uint32_t id = 0;
+        mRegistry->TryGetComponents<fg::MeshComponent>(
+            entity, [&](fg::MeshComponent &mesh) { id = mesh.meshId; });
+        return id;
+    };
+    EXPECT_EQ(meshOf(follower), mPrimitives->GetMesh(fg::PrimitiveType::Cube));
+    EXPECT_EQ(meshOf(overridden), mPrimitives->GetMesh(fg::PrimitiveType::Capsule));
+    std::filesystem::remove(path);
+}
+
+TEST_F(PrefabSpec, SaveOverExisting_PropagatesColliderKeepingPoseAndRemovedBodies)
+{
+    const auto source = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "House"},
+        fg::TransformComponent {},
+        fg::RigidBodyComponent {.halfExtents = {3.1f, 2.2f, 3.1f}});
+    mRegistry->ExecuteTasks();
+
+    const auto path = std::filesystem::temp_directory_path() / "frigga_prefab_body.prefab";
+    std::filesystem::remove(path);
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, source, path));
+
+    fr::Entity follower = fr::NullEntity;
+    fr::Entity bodiless = fr::NullEntity;
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, follower));
+    ASSERT_TRUE(fg::Prefab::Load(*mAssets, *mScene, path, fr::NullEntity, bodiless));
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        follower, [](fg::TransformComponent &transform) { transform.position = {5.0f, 0.0f, 2.0f}; });
+    mRegistry->RemoveComponents<fg::RigidBodyComponent>(bodiless);
+    mRegistry->TryGetComponents<fg::RigidBodyComponent>(source, [](fg::RigidBodyComponent &body) {
+        body.shape       = fg::ColliderShape::Mesh;
+        body.halfExtents = {1.0f, 2.0f, 3.0f};
+    });
+    mRegistry->ExecuteTasks();
+
+    ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, source, path));
+    mRegistry->ExecuteTasks();
+
+    bool checked = false;
+    mRegistry->TryGetComponents<fg::RigidBodyComponent, fg::TransformComponent>(
+        follower, [&](fg::RigidBodyComponent &body, fg::TransformComponent &transform) {
+            EXPECT_EQ(body.shape, fg::ColliderShape::Mesh);
+            EXPECT_FLOAT_EQ(body.halfExtents.z, 3.0f);
+            EXPECT_FLOAT_EQ(transform.position.x, 5.0f);
+            checked = true;
+        });
+    EXPECT_TRUE(checked);
+    EXPECT_FALSE(mRegistry->HasComponent<fg::RigidBodyComponent>(bodiless));
+    std::filesystem::remove(path);
 }

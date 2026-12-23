@@ -6,6 +6,7 @@
 #include <cctype>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <system_error>
 
 namespace FRIGGA_NAMESPACE
@@ -92,6 +93,12 @@ namespace FRIGGA_NAMESPACE
         std::error_code ec;
         std::filesystem::create_directories(address.file.parent_path(), ec);
 
+        std::string previous;
+        if(std::ifstream existing(address.file, std::ios::binary); existing)
+        {
+            previous.assign(std::istreambuf_iterator<char>(existing), {});
+        }
+
         std::ofstream file(address.file, std::ios::binary | std::ios::trunc);
         if(!file)
         {
@@ -113,6 +120,10 @@ namespace FRIGGA_NAMESPACE
         }
 
         assets.InvalidatePrefab(path);
+        if(!previous.empty())
+        {
+            SceneSerializer::PropagatePrefab(scene, address.key, previous, json, root);
+        }
         return true;
     }
 

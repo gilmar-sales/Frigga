@@ -7,8 +7,10 @@
 #include "Editor/Viewport/ViewportDpi.hpp"
 #include "Editor/Viewport/ViewAxes.hpp"
 #include "Editor/Viewport/ComponentGizmos.hpp"
+#include "Editor/Viewport/TerrainHit.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
+#include "Frigga/ECS/Components/TerrainComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Gui/Backends/imgui_impl_vulkan.h"
 #include "Frigga/Gui/GuiLayer.hpp"
@@ -21,6 +23,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
+#include <utility>
 #include <Freya/Math/Math.hpp>
 #include <imgui.h>
 
@@ -41,12 +45,12 @@ EditorLayer::EditorLayer(skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Registry
                          skr::Arc<SelectionContext> selection, skr::Arc<fg::Scene> scene,
                          skr::Arc<fg::SceneSimulationState> simulation,
                          skr::Arc<fg::UserComponentRegistry> userComponents,
-                         skr::Arc<EditorPreferences> preferences)
+                         skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain)
     : fg::Layer("Editor"), mRenderer(std::move(renderer)), mRegistry(std::move(registry)),
       mPrimitives(std::move(primitives)), mSelection(std::move(selection)),
       mScene(std::move(scene)), mSimulation(std::move(simulation)),
       mUserComponents(std::move(userComponents)),
-      mPreferences(std::move(preferences)),
+      mPreferences(std::move(preferences)), mTerrain(std::move(terrain)),
       mViewport(mRenderer)
 {
 }
@@ -174,8 +178,11 @@ void EditorLayer::onGuiEnd()
             const float size = std::min(EditorUiScale::S(40), (mLayoutAvail.y - 2 * margin) / 3);
             const bool visible = !mScene->IsUsingPreviewCamera() && mLayoutAvail.y >= 2 * inset &&
                                  mLayoutAvail.x >= 2 * inset + size + margin;
+            mTerrain->Select(mSelection->Get());
+            const bool sculpt = mSelection->HasSelection() && mTerrain->Sculpting() &&
+                                mRegistry->HasComponent<fg::TerrainComponent>(mSelection->Get());
             const bool showTools =
-                size >= EditorUiScale::S(22) && mLayoutAvail.x >= size + 2 * margin;
+                !sculpt && size >= EditorUiScale::S(22) && mLayoutAvail.x >= size + 2 * margin;
             const bool overTools = showTools && ImGui::IsMouseHoveringRect(
                                                     tools, {tools.x + size, tools.y + 3 * size});
             mViewportHovered &= !overTools;
@@ -204,7 +211,8 @@ void EditorLayer::onGuiEnd()
             ImGuizmo::Enable(!navigating);
             const bool toolClick = overTools && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             std::optional<fr::Entity> markerHit;
-            // Back to front: grid, colliders, component icons, then the transform gizmo.
+            bool terrainHit = false;
+            // Back to front: grid, terrain, colliders, component icons, then the transform gizmo.
             if(hasCamera)
             {
                 const fr::Entity selected = mSelection->HasSelection() ? mSelection->Get()
@@ -215,6 +223,13 @@ void EditorLayer::onGuiEnd()
                     fg::InfiniteGridDraw::Draw(ImGui::GetWindowDrawList(), view, projection,
                                                mLayoutImageMin, mLayoutAvail);
                 }
+                mRegistry->CreateMutation()->Each(
+                    [&](fr::Entity entity, fg::TransformComponent &, fg::TerrainComponent &terrain) {
+                        const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
+                        terrainHit |= mTerrain->Viewport(
+                            terrain.data, projection * view * world, mLayoutImageMin, mLayoutAvail,
+                            selected == entity, mViewportHovered && !navigating && !hovered);
+                    });
                 if(mSimulation->GetShowColliders())
                 {
                     fg::ColliderDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, mPrimitives,
@@ -246,8 +261,8 @@ void EditorLayer::onGuiEnd()
                     markerHit = gizmos.HoveredMarker();
                 }
             }
-            drawGizmos(mLayoutImageMin, mLayoutAvail, !navigating && !toolClick);
-            handlePicking(mLayoutImageMin, mLayoutAvail, markerHit);
+            drawGizmos(mLayoutImageMin, mLayoutAvail, !sculpt && !navigating && !toolClick);
+            if(!terrainHit) handlePicking(mLayoutImageMin, mLayoutAvail, markerHit);
             if(showTools)
             {
                 drawTransformTools(tools, size);
@@ -475,7 +490,13 @@ void EditorLayer::consumePickResult()
         return;
     }
 
-    if(id == SelectionContext::Invalid)
+    const auto fallback = std::exchange(mTerrainPick, SelectionContext::Invalid);
+    if(id == SelectionContext::Invalid && fallback != SelectionContext::Invalid &&
+       mRegistry->IsAlive(fallback) && mRegistry->HasComponent<fg::TerrainComponent>(fallback))
+    {
+        mSelection->Select(fallback);
+    }
+    else if(id == SelectionContext::Invalid)
     {
         mSelection->Clear();
     }
@@ -547,6 +568,21 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
             return;
         }
     }
+
+    // A regular GPU pick takes precedence over the editor-only terrain grid.
+    mTerrainPick = SelectionContext::Invalid;
+    float depth = std::numeric_limits<float>::max();
+    mRegistry->CreateMutation()->Each(
+        [&](fr::Entity entity, fg::TransformComponent &, fg::TerrainComponent &terrain) {
+            const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
+            const auto hit = EditorViewport::PickTerrain(terrain.data, projection * view * world,
+                                                          {2 * u - 1, 2 * v - 1});
+            if(hit && hit->depth < depth)
+            {
+                depth = hit->depth;
+                mTerrainPick = entity;
+            }
+        });
 
     const auto x = static_cast<std::uint32_t>(u * static_cast<float>(mWidth));
     const auto y = static_cast<std::uint32_t>(v * static_cast<float>(mHeight));

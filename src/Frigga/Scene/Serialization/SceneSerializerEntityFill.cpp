@@ -1,6 +1,7 @@
 #include "SceneSerializerInternal.hpp"
 #include "SceneSerializerIncludes.hpp"
 
+#include <Frigga/ECS/Components/TerrainComponent.hpp>
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
@@ -16,6 +17,14 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                                  bool keepRuntimeMaterialIds)
     {
         SceneEntityDto dto {.name = std::string(name)};
+        registry.TryGetComponents<TerrainComponent>(entity, [&](TerrainComponent &terrain) {
+            auto &samples = dto.terrainHeights.emplace();
+            constexpr auto side = TerrainComponent::Side;
+            samples.reserve(side * side);
+            for(unsigned z = 0; z < side; ++z)
+                for(unsigned x = 0; x < side; ++x)
+                    samples.push_back(terrain.data.Height(x, z));
+        });
 
         registry.TryGetComponents<TransformComponent>(
             entity, [&](TransformComponent &transform) { dto.transform = ToDto(transform); });

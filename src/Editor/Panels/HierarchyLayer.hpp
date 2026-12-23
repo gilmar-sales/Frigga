@@ -4,6 +4,7 @@
 
 #include "Editor/Selection/RotationEditState.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
+#include "TerrainPanel.hpp"
 #include "Editor/Ui/MaterialPicker.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
@@ -39,7 +40,7 @@ class HierarchyLayer: public fg::Layer
                    skr::Arc<fg::UserComponentRegistry> userComponents,
                    skr::Arc<ResourcesLayer> resources,
                    skr::Arc<fg::AudioController> audioController,
-                   skr::Arc<MaterialPicker> materialPicker);
+                   skr::Arc<MaterialPicker> materialPicker, skr::Arc<TerrainPanel> terrain);
     ~HierarchyLayer() override = default;
 
     void createEmptyEntity();
@@ -48,6 +49,8 @@ class HierarchyLayer: public fg::Layer
     void createLightEntity(fra::LightType type);
     void createAudioSourceEntity();
     void createAudioListenerEntity();
+    void createTerrainEntity();
+    void addTerrainToSelection();
     void createBillboardEntity();
     void createParticleEntity();
     void createPostProcessEntity();
@@ -149,6 +152,7 @@ class HierarchyLayer: public fg::Layer
     skr::Arc<ResourcesLayer> mResources;
     skr::Arc<fg::AudioController> mAudioController;
     skr::Arc<MaterialPicker> mMaterialPicker;
+    skr::Arc<TerrainPanel> mTerrain;
     fr::Entity nodeToRename;
     std::string mActiveComponentKind;
     /// True while an entity Hierarchy drag is active (skip select-on-release).
@@ -157,6 +161,8 @@ class HierarchyLayer: public fg::Layer
     std::unordered_set<std::string> mExpandedPaths;
     /// Last selection whose ancestors were expanded (reveals viewport picks).
     fr::Entity mRevealedSelection = SelectionContext::Invalid;
+    /// Set when the selection changed; the selected row scrolls into view once drawn.
+    bool mScrollToRevealed = false;
 
     [[nodiscard]] std::string entityNodeName(fr::Entity entity) const;
     [[nodiscard]] static std::string childNodePath(const std::string &parentPath,

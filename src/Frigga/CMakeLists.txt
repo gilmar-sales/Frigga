@@ -16,7 +16,7 @@ frigga_add_module(FriggaAudio DIRS Audio)
 frigga_add_module(FriggaInput DIRS Input)
 frigga_add_module(FriggaModule DIRS Module)
 frigga_add_module(FriggaGui DIRS Gui Editor)
-frigga_add_module(FriggaCore DIRS Core Render FILES Frigga.cpp)
+frigga_add_module(FriggaCore DIRS Core Render Terrain FILES Frigga.cpp)
 
 # Frigga.dll (libFrigga.so off Windows). Like Freyr, Freya, Skirnir, simdjson, ImGui and SDL3 it
 # is shared by the Editor, the game host and every gameplay module, so engine singletons exist

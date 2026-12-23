@@ -1,4 +1,6 @@
 #include <Frigga/Scene/SceneSerializer.hpp>
+#include <Frigga/ECS/Components/TerrainComponent.hpp>
+#include <cmath>
 #include "SceneSerializerIncludes.hpp"
 #include "SceneSerializerInternal.hpp"
 
@@ -22,6 +24,22 @@ namespace FRIGGA_NAMESPACE
         {
             scene.mLogger->LogWarning("Scene version {} is newer than supported {}",
                                       document.version, kSceneVersion);
+        }
+
+        // Through v10 the optional terrain field is absent. Validate before mutating the scene.
+        for(const auto &entity : document.entities)
+        {
+            if(!entity.terrainHeights) continue;
+            const auto &samples = *entity.terrainHeights;
+            constexpr auto side = TerrainComponent::Side;
+            if(samples.size() != side * side ||
+               !std::all_of(samples.begin(), samples.end(), [](float h) {
+                   return std::isfinite(h) && h >= -16 && h <= 16;
+               }))
+            {
+                scene.mLogger->LogError("Invalid terrain heights on '{}'", entity.name);
+                return false;
+            }
         }
 
         TransformComponent editorTransform {};
@@ -502,7 +520,7 @@ namespace FRIGGA_NAMESPACE
             const bool hasA  = animator.has_value();
             const bool hasFx = billboard.has_value() || particles.has_value() ||
                                healthBar.has_value() || billboardText.has_value() ||
-                               postProcess.has_value();
+                               postProcess.has_value() || entityDto.terrainHeights.has_value();
 
             if(hasT && hasM && hasMat && !hasC && !hasL && hasR && hasA && !hasFx)
             {
@@ -580,6 +598,14 @@ namespace FRIGGA_NAMESPACE
                 if(hasA)
                 {
                     attach(*animator);
+                }
+                if(entityDto.terrainHeights)
+                {
+                    TerrainComponent terrain;
+                    constexpr auto side = TerrainComponent::Side;
+                    for(unsigned i = 0; i < side * side; ++i)
+                        terrain.data.SetHeight(i % side, i / side, (*entityDto.terrainHeights)[i]);
+                    attach(terrain);
                 }
                 if(billboard)
                 {

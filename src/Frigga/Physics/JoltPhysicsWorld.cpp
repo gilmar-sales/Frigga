@@ -17,6 +17,7 @@
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
@@ -877,6 +878,29 @@ namespace FRIGGA_NAMESPACE
 
     PhysicsBodyHandle JoltPhysicsWorld::CreateBody(const PhysicsBodyDesc &desc)
     {
+        return createBody(desc, {}, 0);
+    }
+
+    PhysicsBodyHandle JoltPhysicsWorld::CreateHeightField(const PhysicsBodyDesc &desc,
+                                                         std::span<const float> heights,
+                                                         std::uint32_t samplesPerSide)
+    {
+        if(desc.motion != BodyMotionType::Static || samplesPerSide < 4 ||
+           samplesPerSide > 8193 || heights.size() != size_t(samplesPerSide) * samplesPerSide ||
+           !(desc.scale.x > 0.0f && desc.scale.y > 0.0f && desc.scale.z > 0.0f) ||
+           !std::isfinite(desc.scale.x) || !std::isfinite(desc.scale.y) ||
+           !std::isfinite(desc.scale.z) ||
+           !std::all_of(heights.begin(), heights.end(), [](float h) { return std::isfinite(h); }))
+        {
+            return {};
+        }
+        return createBody(desc, heights, samplesPerSide);
+    }
+
+    PhysicsBodyHandle JoltPhysicsWorld::createBody(const PhysicsBodyDesc &desc,
+                                                  std::span<const float> heights,
+                                                  std::uint32_t samplesPerSide)
+    {
         using namespace JPH;
 
         const auto layer =
@@ -886,7 +910,21 @@ namespace FRIGGA_NAMESPACE
                              desc.motion == BodyMotionType::Kinematic);
 
         RefConst<Shape> shape;
-        switch(desc.shape)
+        if(!heights.empty())
+        {
+            HeightFieldShapeSettings settings(heights.data(), Vec3::sZero(),
+                                              Vec3(desc.scale.x, desc.scale.y, desc.scale.z),
+                                              samplesPerSide);
+            settings.SetEmbedded();
+            settings.mBitsPerSample = 8;
+            const auto result = settings.Create();
+            if(result.HasError())
+            {
+                return {};
+            }
+            shape = result.Get();
+        }
+        else switch(desc.shape)
         {
         case ColliderShape::Box: {
             const Vec3 half {std::max(desc.halfExtents.x * desc.scale.x, 0.001f),

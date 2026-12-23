@@ -52,6 +52,16 @@ namespace FRIGGA_NAMESPACE
         static bool InstantiatePrefab(Scene &scene, std::string_view json, fr::Entity parent,
                                       fr::Entity &outRoot, std::string_view prefabSource = {});
 
+        /// Brings the live instances of @p prefabSource up to date after it was saved over.
+        /// Only mesh, material and rigid body of the instance root are touched, and only where
+        /// the instance still matches @p previousJson: anything edited on the instance stays.
+        /// @p saved (the entity the prefab was saved from) is skipped. Returns the number of
+        /// instances changed.
+        static std::size_t PropagatePrefab(Scene &scene, std::string_view prefabSource,
+                                           std::string_view previousJson,
+                                           std::string_view currentJson,
+                                           fr::Entity saved = fr::NullEntity);
+
         /// Copy `source` and its descendants next to `source` (same parent, same local pose).
         /// Entity references inside the subtree point at the copies; references to other
         /// entities are kept. Copied cameras are neither primary nor locked. The new root gets

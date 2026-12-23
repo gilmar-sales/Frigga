@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/Selection/SelectionContext.hpp"
+#include "TerrainPanel.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Editor/Viewport/ViewportTarget.hpp"
@@ -25,7 +26,7 @@ class EditorLayer: public fg::Layer
                 skr::Arc<fg::PrimitiveMeshFactory> primitives, skr::Arc<SelectionContext> selection,
                 skr::Arc<fg::Scene> scene, skr::Arc<fg::SceneSimulationState> simulation,
                 skr::Arc<fg::UserComponentRegistry> userComponents,
-                skr::Arc<EditorPreferences> preferences);
+                skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain);
     ~EditorLayer() override = default;
 
     void onAttach() override;
@@ -72,6 +73,7 @@ class EditorLayer: public fg::Layer
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fg::UserComponentRegistry> mUserComponents;
     skr::Arc<EditorPreferences> mPreferences;
+    skr::Arc<TerrainPanel> mTerrain;
     fg::ViewportTarget mViewport;
     EditorViewport::AppliedQualityCache mQualityCache {};
     std::uint32_t mWidth         = 0;
@@ -85,6 +87,7 @@ class EditorLayer: public fg::Layer
     ImVec2 mLayoutImageMin {};
     bool mViewportHovered        = false;
     bool mViewportFocused        = false;
+    fr::Entity mTerrainPick = SelectionContext::Invalid;
 
     ImGuizmo::OPERATION mOperation = ImGuizmo::TRANSLATE;
     ImGuizmo::MODE mMode           = ImGuizmo::LOCAL;

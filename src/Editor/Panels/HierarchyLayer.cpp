@@ -13,6 +13,7 @@
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/Components/AudioSourceComponent.hpp"
 #include "Frigga/ECS/Components/BillboardComponent.hpp"
+#include "Frigga/ECS/Components/TerrainComponent.hpp"
 #include "Frigga/ECS/Components/BillboardTextComponent.hpp"
 #include "Frigga/ECS/Components/CameraComponent.hpp"
 #include "Frigga/ECS/Components/EntityRef.hpp"
@@ -167,13 +168,13 @@ HierarchyLayer::HierarchyLayer(
     skr::Arc<SelectionContext> selection, skr::Arc<fg::SceneSimulationState> simulation,
     skr::Arc<fra::Window> window, skr::Arc<fg::UserComponentRegistry> userComponents,
     skr::Arc<ResourcesLayer> resources, skr::Arc<fg::AudioController> audioController,
-    skr::Arc<MaterialPicker> materialPicker)
+    skr::Arc<MaterialPicker> materialPicker, skr::Arc<TerrainPanel> terrain)
     : mRegistry(std::move(registry)), mScene(std::move(scene)), mPrimitives(std::move(primitives)),
       mAssets(std::move(assets)), mSelection(std::move(selection)),
       mSimulation(std::move(simulation)), mWindow(std::move(window)),
       mUserComponents(std::move(userComponents)), mResources(std::move(resources)),
       mAudioController(std::move(audioController)), mMaterialPicker(std::move(materialPicker)),
-      nodeToRename(SelectionContext::Invalid)
+      mTerrain(std::move(terrain)), nodeToRename(SelectionContext::Invalid)
 {
 }
 
@@ -653,6 +654,28 @@ void HierarchyLayer::createLightEntity(fra::LightType type)
         mRegistry->CreateEntity(fg::NameComponent{.name = getLightDisplayName(type)},
                                 makeDefaultLightTransform(type), makeDefaultLight(type));
     parentNewEntity(entity);
+}
+
+void HierarchyLayer::createTerrainEntity()
+{
+    if(mSimulation->IsPlaying()) return;
+    const auto entity = mRegistry->CreateEntity(fg::NameComponent{.name = "Terrain"},
+                                                fg::TransformComponent{}, fg::TerrainComponent{});
+    parentNewEntity(entity);
+    mSelection->Select(entity);
+}
+
+void HierarchyLayer::addTerrainToSelection()
+{
+    if(mSimulation->IsPlaying() || !mSelection->HasSelection()) return;
+    const auto entity = mSelection->Get();
+    if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
+        mRegistry->AddComponents(entity, fg::TransformComponent{});
+    if(!mRegistry->HasComponent<fg::TerrainComponent>(entity))
+    {
+        mTerrain->Reset();
+        mRegistry->AddComponents(entity, fg::TerrainComponent{});
+    }
 }
 
 void HierarchyLayer::createBillboardEntity()
@@ -1279,6 +1302,10 @@ void HierarchyLayer::drawEntityMenuItems()
     {
         createCameraEntity();
     }
+    if(ImGui::MenuItem("Create Terrain"))
+    {
+        createTerrainEntity();
+    }
     if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Create Light"))
     {
         for(auto type: {fra::LightType::Point, fra::LightType::Directional, fra::LightType::Spot,
@@ -1403,6 +1430,12 @@ void HierarchyLayer::drawComponentMenu()
                 }
             }
 
+            if(ImGui::MenuItem("Terrain", nullptr, false,
+                               !mRegistry->HasComponent<fg::TerrainComponent>(entity)))
+            {
+                addTerrainToSelection();
+            }
+
             if(ImGui::BeginMenu(ICON_BTSP_IMAGE " Billboards"))
             {
                 if(ImGui::MenuItem("Billboard"))
@@ -1491,18 +1524,14 @@ void HierarchyLayer::onGui()
     }
     revealSelectionInHierarchy(roots);
 
-    ImGuiListClipper rootClipper;
-    rootClipper.Begin(static_cast<int>(roots.size()));
-    while(rootClipper.Step())
+    // No ImGuiListClipper here: expanded subtrees make rows taller than one line, which the
+    // clipper assumes away, so it would skip rows and break the scroll range.
+    for(std::size_t index = 0; index < roots.size(); ++index)
     {
-        for(int i = rootClipper.DisplayStart; i < rootClipper.DisplayEnd; ++i)
-        {
-            const auto index  = static_cast<std::size_t>(i);
-            const auto entity = roots[index];
-            mRegistry->TryGetComponents<fg::NameComponent>(entity, [&](fg::NameComponent &name) {
-                drawEntityNode(entity, name, rootPaths[index]);
-            });
-        }
+        const auto entity = roots[index];
+        mRegistry->TryGetComponents<fg::NameComponent>(entity, [&](fg::NameComponent &name) {
+            drawEntityNode(entity, name, rootPaths[index]);
+        });
     }
 
     if(ImGui::BeginPopupContextWindow("##HierarchyContext", ImGuiPopupFlags_NoOpenOverItems))
@@ -1765,6 +1794,7 @@ void HierarchyLayer::revealSelectionInHierarchy(const std::vector<fr::Entity> &r
         children.assign(range.begin(), range.end());
         siblings = &children;
     }
+    mScrollToRevealed = true;
 }
 
 void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
@@ -1812,6 +1842,20 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
                                          flags, "%s %s", icon, name.name.c_str())
                      : ImGui::TreeNodeEx(reinterpret_cast<void *>(static_cast<uintptr_t>(entity)),
                                          flags, "%s", name.name.c_str());
+    }
+
+    // Scroll the newly selected row into view (only when it is not fully visible, so clicking
+    // a visible row does not jump the list).
+    if(mScrollToRevealed && mSelection->Get() == entity)
+    {
+        // IsItemVisible() is also true for a row cut in half by the panel edge.
+        const ImDrawList *drawList = ImGui::GetWindowDrawList();
+        if(ImGui::GetItemRectMin().y < drawList->GetClipRectMin().y ||
+           ImGui::GetItemRectMax().y > drawList->GetClipRectMax().y)
+        {
+            ImGui::SetScrollHereY(0.5f);
+        }
+        mScrollToRevealed = false;
     }
 
     if(!children.empty() && opened != expanded)
@@ -2114,6 +2158,25 @@ void HierarchyLayer::drawComponents()
             if(!open && !mSimulation->IsPlaying())
             {
                 mRegistry->RemoveComponent<fg::AudioSourceComponent>(selection);
+            }
+        });
+
+    mRegistry->TryGetComponents<fg::TerrainComponent>(
+        selection, [this, selection](fg::TerrainComponent &terrain) {
+            bool open = true;
+            if(ImGui::CollapsingHeader("Terrain", &open, ImGuiTreeNodeFlags_DefaultOpen) &&
+               !mSimulation->IsPlaying())
+            {
+                ImGui::PushID("terrain");
+                mTerrain->Select(selection);
+                mTerrain->Draw(terrain.data, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                               mAssets->CatalogGeneration());
+                ImGui::PopID();
+            }
+            if(!open && !mSimulation->IsPlaying())
+            {
+                mTerrain->Reset();
+                mRegistry->RemoveComponent<fg::TerrainComponent>(selection);
             }
         });
 

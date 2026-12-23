@@ -6,6 +6,7 @@
 #include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Panels/ArchetypesLayer.hpp"
 #include "Panels/EditorLayer.hpp"
+#include "Panels/TerrainPanel.hpp"
 #include "Panels/GameplayLayer.hpp"
 #include "Panels/HierarchyLayer.hpp"
 #include "Panels/InputMapLayer.hpp"
@@ -174,6 +175,7 @@ int main(int argc, char *argv[])
         .AddSingleton<SelectionContext>()
         .AddSingleton<diagnostics::FrameStatsHistory>()
         .AddSingleton<diagnostics::TraceSlot>()
+        .AddSingleton<TerrainPanel>()
         .AddSingleton<MaterialSelectionContext>()
         .AddSingleton<AnimationMaskContext>()
         .AddSingleton<publish::IProcessRunner, publish::SystemProcessRunner>()

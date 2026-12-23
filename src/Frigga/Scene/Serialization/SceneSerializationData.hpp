@@ -271,6 +271,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<SceneAnimatorDto>    animator;
         std::optional<SceneAudioSourceDto> audioSource;
         std::optional<SceneAudioListenerDto> audioListener;
+        std::optional<std::vector<float>> terrainHeights;
         std::optional<SceneBillboardDto>   billboard;
         std::optional<SceneParticleEmitterDto> particles;
         std::optional<SceneHealthBarDto>   healthBar;

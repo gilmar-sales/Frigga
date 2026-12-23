@@ -20,6 +20,7 @@
 #include <Frigga/ECS/Components/PrefabComponent.hpp>
 #include <Frigga/ECS/Components/RigidBodyComponent.hpp>
 #include <Frigga/ECS/Components/TransformComponent.hpp>
+#include <Frigga/ECS/Components/TerrainComponent.hpp>
 #include <Frigga/ECS/Components/UserDataComponent.hpp>
 #include <Frigga/ECS/Components/WorldTransformComponent.hpp>
 #include <Frigga/ECS/Systems/PhysicsSystem.hpp>
@@ -243,6 +244,7 @@ class SceneSerializerSpec: public ::testing::Test
                            .WithComponent<fg::RigidBodyComponent>()
                            .WithComponent<fg::AnimatorComponent>()
                            .WithComponent<fg::BillboardComponent>()
+                           .WithComponent<fg::TerrainComponent>()
                            .WithComponent<fg::BillboardTextComponent>()
                            .WithComponent<fg::HealthBarComponent>()
                            .WithComponent<fg::ParticleEmitterComponent>()
@@ -376,6 +378,32 @@ TEST_F(SceneSerializerSpec, PhysicsPublishesParentAndChildPosesFromTheSameStep)
     simulation->Pause();
     mRegistry->Update(dt);
     EXPECT_EQ(fg::TransformUtil::GetWorldPose(*mRegistry, parent).position, parentPosition);
+}
+
+TEST_F(SceneSerializerSpec, TerrainRoundTripAndInvalidGrid)
+{
+    fg::TerrainComponent terrain;
+    terrain.data.SetHeight(7, 15, -3.5f);
+    const auto id = mRegistry->CreateEntity(fg::NameComponent{.name = "Hill"},
+                                            fg::TransformComponent{}, terrain);
+    mRegistry->ExecuteTasks();
+    std::string json;
+    ASSERT_TRUE(fg::SceneSerializer::Serialize(*mScene, json));
+    const auto field = json.find("\"terrainHeights\"");
+    ASSERT_NE(field, std::string::npos);
+    auto broken = json;
+    const auto begin = broken.find('[', field);
+    broken.erase(begin + 1, broken.find(']', begin) - begin - 1);
+    EXPECT_FALSE(fg::SceneSerializer::Deserialize(*mScene, broken));
+    mRegistry->DestroyEntity(id);
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+    int count = 0;
+    mRegistry->CreateMutation()->Each([&](fr::Entity, fg::TerrainComponent &restored) {
+        EXPECT_FLOAT_EQ(restored.data.Height(7, 15), -3.5f);
+        ++count;
+    });
+    EXPECT_EQ(count, 1);
 }
 
 TEST_F(SceneSerializerSpec, ComponentClipboardRoundTrip)
