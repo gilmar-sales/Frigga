@@ -200,28 +200,22 @@ namespace FRIGGA_NAMESPACE
                 const float ySign = hemi == 0 ? 1.0f : -1.0f;
                 for(int plane = 0; plane < 2; ++plane)
                 {
+                    // Half circle from rim to rim through the pole (a = pi/2).
                     for(int i = 0; i < segments / 2; ++i)
                     {
                         const float a0 =
                             (static_cast<float>(i) / (segments / 2)) * std::numbers::pi_v<float>;
                         const float a1 = (static_cast<float>(i + 1) / (segments / 2)) *
                                          std::numbers::pi_v<float>;
-                        fra::Vec3 p0 {};
-                        fra::Vec3 p1 {};
-                        if(plane == 0)
-                        {
-                            p0 = {radius * std::sin(a0), yBase + ySign * radius * std::cos(a0),
-                                  0.0f};
-                            p1 = {radius * std::sin(a1), yBase + ySign * radius * std::cos(a1),
-                                  0.0f};
-                        }
-                        else
-                        {
-                            p0 = {0.0f, yBase + ySign * radius * std::cos(a0),
-                                  radius * std::sin(a0)};
-                            p1 = {0.0f, yBase + ySign * radius * std::cos(a1),
-                                  radius * std::sin(a1)};
-                        }
+                        const float side0 = radius * std::cos(a0);
+                        const float side1 = radius * std::cos(a1);
+                        const float y0    = yBase + ySign * radius * std::sin(a0);
+                        const float y1    = yBase + ySign * radius * std::sin(a1);
+
+                        const fra::Vec3 p0 = plane == 0 ? fra::Vec3 {side0, y0, 0.0f}
+                                                        : fra::Vec3 {0.0f, y0, side0};
+                        const fra::Vec3 p1 = plane == 0 ? fra::Vec3 {side1, y1, 0.0f}
+                                                        : fra::Vec3 {0.0f, y1, side1};
                         DrawSegment(drawList, viewProj, imageMin, imageSize,
                                     fra::Vec3(model * fra::Vec4(p0, 1.0f)),
                                     fra::Vec3(model * fra::Vec4(p1, 1.0f)), color, thickness);
@@ -302,9 +296,19 @@ namespace FRIGGA_NAMESPACE
                                color, thickness);
                     break;
                 case ColliderShape::Capsule:
-                    DrawCapsule(drawList, model, viewProj, imageMin, imageSize, rigidBody.radius,
-                                rigidBody.height, color, thickness);
+                {
+                    // Same scaling as JoltPhysicsWorld::CreateBody: the caps stay spherical under
+                    // non-uniform scale, so the scale goes into the dimensions, not the matrix.
+                    const auto pose = TransformUtil::Decompose(model);
+                    const float radius =
+                        std::max(rigidBody.radius * std::max(pose.scale.x, pose.scale.z), 0.001f);
+                    const float height = rigidBody.height * pose.scale.y;
+                    const fra::Mat4 unscaled =
+                        fra::Translate(fra::Mat4(1.0f), pose.position) * fra::ToMat4(pose.rotation);
+                    DrawCapsule(drawList, unscaled, viewProj, imageMin, imageSize, radius, height,
+                                color, thickness);
                     break;
+                }
                 case ColliderShape::Mesh:
                 {
                     PrimitiveType primitive = PrimitiveType::Cube;
