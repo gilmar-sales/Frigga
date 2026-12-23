@@ -23,8 +23,10 @@ plugin.Component<WildSpawnArea>("WildSpawnArea", "Wild Spawn Area",
 ```
 
 The editor calls the function each frame for each entity with the component and
-a Transform. The **Component gizmos** checkbox under **Viewport Overlays**
-controls visibility independently of colliders. The game view skips this pass.
+a Transform. The **Module components** checkbox under **Viewport Overlays > Gizmos**
+controls visibility independently of colliders. The built-in light, camera and audio
+gizmos have their own checkboxes there; a hidden gizmo is not clickable. The game view
+draws none of them.
 
 - `g.entity` identifies the entity. `g.position` includes parent transforms.
 - `g.Marker(color)` draws a clickable pin at the entity origin. Clicking selects the entity.

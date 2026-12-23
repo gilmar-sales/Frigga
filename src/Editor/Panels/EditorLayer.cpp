@@ -223,13 +223,22 @@ void EditorLayer::onGuiEnd()
                                                                    : SelectionContext::Invalid,
                                                 {}, false, mUserComponents);
                 }
-                fg::LightDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, view, projection,
-                                         mLayoutImageMin, mLayoutAvail, selected);
-                fg::CameraDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, view, projection,
-                                          mLayoutImageMin, mLayoutAvail, selected,
-                                          mScene->GetMainCameraEntity());
-                fg::AudioDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, view, projection,
-                                         mLayoutImageMin, mLayoutAvail, selected);
+                if(mDrawLightGizmos)
+                {
+                    fg::LightDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, view,
+                                             projection, mLayoutImageMin, mLayoutAvail, selected);
+                }
+                if(mDrawCameraGizmos)
+                {
+                    fg::CameraDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, view,
+                                              projection, mLayoutImageMin, mLayoutAvail, selected,
+                                              mScene->GetMainCameraEntity());
+                }
+                if(mDrawAudioGizmos)
+                {
+                    fg::AudioDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, view,
+                                             projection, mLayoutImageMin, mLayoutAvail, selected);
+                }
                 if(mDrawComponentGizmos && mUserComponents)
                 {
                     ComponentGizmos gizmos(projection * view, mLayoutImageMin, mLayoutAvail);
@@ -344,7 +353,14 @@ void EditorLayer::drawOverlaySettings()
     {
         ImGui::TextDisabled("Viewport Overlays");
         ImGui::Checkbox("Floor grid", &mDrawGrid);
-        ImGui::Checkbox("Component gizmos", &mDrawComponentGizmos);
+
+        ImGui::SeparatorText("Gizmos");
+        ImGui::Checkbox("Lights", &mDrawLightGizmos);
+        ImGui::Checkbox("Cameras", &mDrawCameraGizmos);
+        ImGui::Checkbox("Audio", &mDrawAudioGizmos);
+        ImGui::SetItemTooltip("Audio sources and listeners");
+        ImGui::Checkbox("Module components", &mDrawComponentGizmos);
+        ImGui::SetItemTooltip("Gizmos drawn by gameplay module components");
 
         ImGui::SeparatorText(ICON_BTSP_BOUNDINGBOX " Colliders");
         bool colliders = mSimulation->GetShowColliders();
@@ -500,25 +516,32 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
         return;
     }
 
-    // Prefer light/camera gizmos (screen-space) over GPU mesh pick.
+    // Prefer light/camera/audio gizmos (screen-space) over GPU mesh pick; hidden ones are not
+    // clickable.
     fra::Mat4 view;
     fra::Mat4 projection;
     if(computeActiveCamera(view, projection))
     {
-        if(const auto cameraHit = fg::CameraDebugDraw::HitTest(
-               mRegistry, view, projection, imageMin, imageSize, mouse))
+        if(const auto cameraHit =
+               mDrawCameraGizmos ? fg::CameraDebugDraw::HitTest(mRegistry, view, projection, imageMin,
+                                                             imageSize, mouse)
+                                : std::nullopt)
         {
             mSelection->Select(*cameraHit);
             return;
         }
-        if(const auto audioHit = fg::AudioDebugDraw::HitTest(
-               mRegistry, view, projection, imageMin, imageSize, mouse))
+        if(const auto audioHit =
+               mDrawAudioGizmos ? fg::AudioDebugDraw::HitTest(mRegistry, view, projection, imageMin,
+                                                             imageSize, mouse)
+                                : std::nullopt)
         {
             mSelection->Select(*audioHit);
             return;
         }
-        if(const auto lightHit = fg::LightDebugDraw::HitTest(
-               mRegistry, view, projection, imageMin, imageSize, mouse))
+        if(const auto lightHit =
+               mDrawLightGizmos ? fg::LightDebugDraw::HitTest(mRegistry, view, projection, imageMin,
+                                                             imageSize, mouse)
+                                : std::nullopt)
         {
             mSelection->Select(*lightHit);
             return;

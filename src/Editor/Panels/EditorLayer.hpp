@@ -89,7 +89,10 @@ class EditorLayer: public fg::Layer
     ImGuizmo::OPERATION mOperation = ImGuizmo::TRANSLATE;
     ImGuizmo::MODE mMode           = ImGuizmo::LOCAL;
     bool mDrawGrid                 = true;
-    bool mDrawComponentGizmos     = true;
+    bool mDrawLightGizmos          = true;
+    bool mDrawCameraGizmos         = true;
+    bool mDrawAudioGizmos          = true;
+    bool mDrawComponentGizmos      = true;
     bool mHighlightCollider        = true;
 
     NavMode mNavMode           = NavMode::None;

@@ -41,7 +41,6 @@ class GameplayLayer: public fg::Layer
   private:
     void drawToolbar();
     void drawColliders(const ImVec2 &imageMin, const ImVec2 &imageSize);
-    void drawDebugOverlays(const ImVec2 &imageMin, const ImVec2 &imageSize);
     void syncMouseCapture();
     void syncFreyaUiPointer();
     bool computeActiveCamera(fra::Mat4 &viewOut, fra::Mat4 &projectionOut);
