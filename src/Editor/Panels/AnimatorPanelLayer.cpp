@@ -1,4 +1,5 @@
 #include "AnimatorPanelLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
@@ -129,11 +130,11 @@ void AnimatorPanelLayer::onGui()
             }
 
             ImGui::DragFloat("Speed", &animator.speed, 0.01f, 0.0f, 8.0f, "%.2f");
-            ImGui::Checkbox("Playing", &animator.playing);
-            ImGui::Checkbox("Loop", &animator.loop);
-            ImGui::Checkbox("Use GPU", &animator.useGpu);
-            ImGui::Checkbox("Preview in Edit", &animator.previewInEdit);
-            ImGui::Checkbox("Use Anim Graph", &animator.useAnimGraph);
+            Carbon::Checkbox("Playing", &animator.playing);
+            Carbon::Checkbox("Loop", &animator.loop);
+            Carbon::Checkbox("Use GPU", &animator.useGpu);
+            Carbon::Checkbox("Preview in Edit", &animator.previewInEdit);
+            Carbon::Checkbox("Use Anim Graph", &animator.useAnimGraph);
             if(animator.useAnimGraph)
             {
                 ImGui::TextDisabled("Edit states in the Anim Graph panel.");

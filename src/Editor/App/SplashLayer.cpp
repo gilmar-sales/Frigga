@@ -1,4 +1,5 @@
 #include "SplashLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/Theme/UiScale.hpp"
 
@@ -44,7 +45,7 @@ namespace
         const auto color = [shade](float level) {
             const float value = level * shade;
             return ImGui::ColorConvertFloat4ToU32(
-                ImVec4(value * 0.92f, value * 0.88f, value * 1.08f, 1.0f));
+                ImVec4(value, value, value, 1.0f));
         };
         const ImVec2 left {top.x - half, top.y + half * 0.5f};
         const ImVec2 right {top.x + half, top.y + half * 0.5f};
@@ -61,7 +62,7 @@ namespace
     void DrawArtwork(ImDrawList *draw, ImVec2 min, ImVec2 size, float unit)
     {
         const ImVec2 max {min.x + size.x, min.y + size.y};
-        draw->AddRectFilled(min, max, IM_COL32(30, 28, 40, 255));
+        draw->AddRectFilled(min, max, IM_COL32(22, 22, 22, 255));
         draw->PushClipRect(min, max, true);
 
         // Floor grid along the two isometric axes.
@@ -146,7 +147,7 @@ void SplashLayer::onGui()
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(8, 8, 11, 255));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Carbon::Color().background);
     const bool open = ImGui::Begin("##FriggaSplash", nullptr, flags);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
@@ -176,35 +177,37 @@ void SplashLayer::onGui()
         draw->AddImage(mLogo->GetTexRef(), ImVec2(centerX - logo * 0.5f, min.y + 54.0f * unit),
                        ImVec2(centerX + logo * 0.5f, min.y + 54.0f * unit + logo));
     }
+    ImGui::PushFont(Carbon::HeadingFont(), 0.0f);
     DrawText(draw, ImVec2(centerX, min.y + 218.0f * unit), 0.5f, 56.0f * unit, IM_COL32_WHITE,
              "Frigga");
+    ImGui::PopFont();
 
     const float barY     = min.y + artHeight;
     const float progress = std::clamp(status.progress, 0.0f, 1.0f);
     draw->AddRectFilled(ImVec2(min.x, barY), ImVec2(min.x + card.x, barY + 4.0f * unit),
-                        IM_COL32(40, 36, 52, 255));
+                        Carbon::U32(Carbon::Color().layer02));
     draw->AddRectFilled(ImVec2(min.x, barY),
                         ImVec2(min.x + card.x * progress, barY + 4.0f * unit),
-                        IM_COL32(171, 87, 255, 255), 2.0f * unit);
+                        Carbon::U32(Carbon::Color().interactive));
 
     const float left  = min.x + 24.0f * unit;
     const float right = min.x + card.x - 24.0f * unit;
-    const ImU32 muted = IM_COL32(150, 148, 160, 255);
+    const ImU32 muted = Carbon::U32(Carbon::Color().textHelper);
     DrawText(draw, ImVec2(right, barY + 36.0f * unit), 1.0f, 15.0f * unit, muted,
              status.detail.c_str());
-    DrawText(draw, ImVec2(right, barY + 60.0f * unit), 1.0f, 17.0f * unit, IM_COL32_WHITE,
+    DrawText(draw, ImVec2(right, barY + 60.0f * unit), 1.0f, 17.0f * unit, Carbon::U32(Carbon::Color().textPrimary),
              status.projectName.c_str());
     DrawText(draw, ImVec2(left, min.y + card.y - 34.0f * unit), 0.0f, 14.0f * unit, muted,
              "Frigga Engine");
 #ifdef FRIGGA_VERSION_STRING
     DrawText(draw, ImVec2(right, min.y + card.y - 36.0f * unit), 1.0f, 18.0f * unit,
-             IM_COL32_WHITE, FRIGGA_VERSION_STRING);
+             Carbon::U32(Carbon::Color().textPrimary), FRIGGA_VERSION_STRING);
 #endif
 
     if(status.building)
     {
         ImGui::SetCursorScreenPos(ImVec2(left, barY + 46.0f * unit));
-        if(ImGui::Button("Open editor now"))
+        if(Carbon::Button("Open editor now", Carbon::ButtonKind::Ghost))
         {
             mSession->SkipProjectBuildWait();
         }

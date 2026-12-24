@@ -1,4 +1,5 @@
 #include "GameplayLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/Theme/BootstrapIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
@@ -283,7 +284,7 @@ void GameplayLayer::drawToolbar()
 
     ImGui::SameLine();
     bool showColliders = mSimulation->GetShowColliders();
-    if(ImGui::Checkbox(ICON_BTSP_BOUNDINGBOX " Colliders", &showColliders))
+    if(Carbon::Checkbox(ICON_BTSP_BOUNDINGBOX " Colliders", &showColliders))
     {
         mSimulation->SetShowColliders(showColliders);
     }
@@ -291,7 +292,7 @@ void GameplayLayer::drawToolbar()
     ImGui::SameLine();
     bool profileOnPlay = mSimulation->GetProfileOnPlay();
     ImGui::BeginDisabled(mSimulation->IsPlaying());
-    if(ImGui::Checkbox(ICON_BTSP_ACTIVITY " Profile", &profileOnPlay))
+    if(Carbon::Checkbox(ICON_BTSP_ACTIVITY " Profile", &profileOnPlay))
     {
         mSimulation->SetProfileOnPlay(profileOnPlay);
     }
@@ -305,7 +306,7 @@ void GameplayLayer::drawToolbar()
 
     ImGui::SameLine();
     bool cursorLocked = mInput && mInput->IsCursorLocked();
-    if(ImGui::Checkbox(ICON_BTSP_MOUSE " Cursor Lock", &cursorLocked))
+    if(Carbon::Checkbox(ICON_BTSP_MOUSE " Cursor Lock", &cursorLocked))
     {
         if(mInput)
         {

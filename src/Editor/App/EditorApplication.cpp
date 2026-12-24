@@ -1,4 +1,5 @@
 #include "EditorApplication.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/Viewport/EditorViewportHost.hpp"
 #include "EditorWindowLayout.hpp"
@@ -56,15 +57,8 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
     EditorUiScale::Sync(mWindow->GetScale());
     EditorWindowLayout::SyncDisplayScale(*mWindow);
 
-    ImGuiIO &io = ImGui::GetIO();
-    io.Fonts->AddFontFromFileTTF("Resources/Fonts/OpenSans.ttf", 18);
-
     static const ImWchar icons_ranges[] = {ICON_MIN_BTSP, ICON_MAX_BTSP, 0};
-    ImFontConfig icons_config;
-    icons_config.MergeMode  = true;
-    icons_config.PixelSnapH = true;
-    io.Fonts->AddFontFromFileTTF("Resources/Fonts/BootstrapIconsFont.ttf", 16, &icons_config,
-                                 icons_ranges);
+    Carbon::LoadFonts("Resources/Fonts/BootstrapIconsFont.ttf", icons_ranges);
 
     // Edit mode at startup: only Render (animation preview + draw) ticks.
     syncPlayPipelines();

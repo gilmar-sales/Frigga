@@ -1,4 +1,5 @@
 #include "StatusBar.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/Theme/BootstrapIconsFont.hpp"
@@ -80,13 +81,13 @@ void StatusBar::drawMiniProgress(float width)
         if(task.state == EditorBackgroundTaskState::Succeeded)
         {
             label    = ICON_BTSP_CHECKCIRCLE;
-            tint     = ImVec4(0.35f, 0.78f, 0.45f, 1.0f);
+            tint     = Carbon::Color().supportSuccess;
             progress = 1.0f;
         }
         else if(task.state == EditorBackgroundTaskState::Failed)
         {
             label    = ICON_BTSP_CLOSECIRCLE;
-            tint     = ImVec4(0.92f, 0.38f, 0.38f, 1.0f);
+            tint     = Carbon::Color().supportError;
             progress = 1.0f;
         }
         else if(running)
@@ -171,12 +172,12 @@ void StatusBar::drawStrip(const ImGuiViewport *viewport, float barHeight)
         if(mSimulation->IsPaused())
         {
             playLabel = "Paused";
-            playColor = ImVec4(0.95f, 0.75f, 0.25f, 1.0f);
+            playColor = Carbon::Color().supportWarning;
         }
         else
         {
             playLabel = "Play";
-            playColor = ImVec4(0.35f, 0.85f, 0.45f, 1.0f);
+            playColor = Carbon::Color().supportSuccess;
         }
     }
 
@@ -210,24 +211,23 @@ void StatusBar::drawStrip(const ImGuiViewport *viewport, float barHeight)
     // is exactly one frame height; center each control in it explicitly instead of
     // nudging by a constant so the row stays centered at any DPI/scale.
     const float contentH = ImGui::GetFrameHeight();
-    // SmallButton height given the FramePadding pushed below (y = S(1) per side).
-    const float actionH = ImGui::GetTextLineHeight() + EditorUiScale::S(2.0f);
+    const char *buildLabel  = ICON_BTSP_HAMMER " Build##statusBuild";
+    const char *reloadLabel = ICON_BTSP_RELOAD " Reload##statusReload";
+    const float actionPad   = Carbon::Px(32.0f); // Carbon::Button side padding.
 
     const float progressWidth    = EditorUiScale::S(140.0f);
-    const float moduleGroupWidth = EditorUiScale::S(8.0f) + EditorUiScale::S(72.0f) +
-                                   EditorUiScale::S(6.0f) + EditorUiScale::S(74.0f) +
-                                   EditorUiScale::S(12.0f);
+    const float moduleGroupWidth = ImGui::CalcTextSize(buildLabel, nullptr, true).x +
+                                   ImGui::CalcTextSize(reloadLabel, nullptr, true).x +
+                                   actionPad * 2.0f + Carbon::Px(8.0f);
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - progressWidth - moduleGroupWidth);
     const float clusterTop = ImGui::GetCursorPosY();
-    ImGui::SetCursorPosY(clusterTop + std::max(0.0f, (contentH - actionH) * 0.5f));
 
     {
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
-                            ImVec2(EditorUiScale::S(6.0f), EditorUiScale::S(1.0f)));
+        const float height = contentH / EditorUiScale::DisplayScale();
         const bool busy    = mSession->IsBuilding();
         const bool playing = mSimulation->IsPlaying();
         ImGui::BeginDisabled(busy || playing || !mSession->HasProject());
-        if(ImGui::SmallButton(ICON_BTSP_HAMMER " Build##statusBuild"))
+        if(Carbon::Button(buildLabel, Carbon::ButtonKind::Ghost, 0.0f, height))
         {
             mSession->BuildModule();
             mTasksExpanded = true;
@@ -238,9 +238,9 @@ void StatusBar::drawStrip(const ImGuiViewport *viewport, float barHeight)
         }
         ImGui::EndDisabled();
 
-        ImGui::SameLine(0.0f, EditorUiScale::S(6.0f));
+        ImGui::SameLine(0.0f, 0.0f);
         ImGui::BeginDisabled(busy || !mSession->HasProject());
-        if(ImGui::SmallButton(ICON_BTSP_RELOAD " Reload##statusReload"))
+        if(Carbon::Button(reloadLabel, Carbon::ButtonKind::Ghost, 0.0f, height))
         {
             mSession->ReloadModule();
         }
@@ -249,7 +249,6 @@ void StatusBar::drawStrip(const ImGuiViewport *viewport, float barHeight)
             ImGui::SetTooltip("Reload modules (Ctrl+R)");
         }
         ImGui::EndDisabled();
-        ImGui::PopStyleVar();
     }
 
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - progressWidth);
@@ -394,12 +393,12 @@ void StatusBar::drawTaskCard(const EditorBackgroundTask &task)
     const char *icon  = ICON_BTSP_ACTIVITY;
     if(task.state == EditorBackgroundTaskState::Succeeded)
     {
-        stateColor = ImVec4(0.35f, 0.78f, 0.45f, 1.0f);
+        stateColor = Carbon::Color().supportSuccess;
         icon       = ICON_BTSP_CHECKCIRCLE;
     }
     else if(task.state == EditorBackgroundTaskState::Failed)
     {
-        stateColor = ImVec4(0.92f, 0.38f, 0.38f, 1.0f);
+        stateColor = Carbon::Color().supportError;
         icon       = ICON_BTSP_CLOSECIRCLE;
     }
 

@@ -1,13 +1,13 @@
 #pragma once
 
+/// Carbon themes. The values are persisted as `themeIndex` in preferences.json.
 enum class EditorTheme
 {
-    PhantomDark  = 0,
-    PhantomLight = 1,
-    Dark         = 2,
-    Light        = 3,
-    Classic      = 4,
-    Default      = PhantomDark
+    Gray100 = 0,
+    White   = 1,
+    Gray90  = 2,
+    Gray10  = 3,
+    Default = Gray100
 };
 
 /// Applies palette and metrics, scaled by the current ImGuiIO::FontGlobalScale.

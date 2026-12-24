@@ -1,4 +1,5 @@
 #include "ResourcesLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/Theme/BootstrapIconsFont.hpp"
@@ -599,7 +600,7 @@ bool ResourcesLayer::drawFolderRow(const AssetFolder &folder, ViewMode mode)
     const auto flags    = ImGuiSelectableFlags_AllowDoubleClick |
                        (mode == ViewMode::Details ? ImGuiSelectableFlags_SpanAllColumns
                                                   : ImGuiSelectableFlags_None);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.82f, 0.40f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, Carbon::Color().supportWarning);
     const std::string label = std::format("{}  {}", ICON_BTSP_FOLDER, folder.name);
     const bool clicked      = ImGui::Selectable(label.c_str(), selected, flags);
     ImGui::PopStyleColor();
@@ -749,7 +750,7 @@ void ResourcesLayer::drawGridView(const AssetFolder &folder)
         const auto id       = std::format("folder_{}", child.name);
         const auto dropDest = currentRelativePath() / child.name;
         drawCell(
-            id.c_str(), ICON_BTSP_FOLDER, ImVec4(0.95f, 0.82f, 0.40f, 1.0f), child.name, selected,
+            id.c_str(), ICON_BTSP_FOLDER, Carbon::Color().supportWarning, child.name, selected,
             [&] { selectFolder(child); }, [&] { enterFolder(child.name); }, &dropDest);
         column = (column + 1) % columns;
         if(column == 0)

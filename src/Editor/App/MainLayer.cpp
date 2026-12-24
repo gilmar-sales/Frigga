@@ -1,4 +1,5 @@
 #include "MainLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/Theme/BootstrapIconsFont.hpp"
 #include "DockLayout.hpp"
@@ -508,11 +509,11 @@ void MainLayer::drawMenuBar()
             ImGui::SameLine();
             if(mSimulation->IsPaused())
             {
-                ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), ICON_BTSP_PAUSE " PAUSED");
+                ImGui::TextColored(Carbon::Color().supportWarning, ICON_BTSP_PAUSE " PAUSED");
             }
             else
             {
-                ImGui::TextColored(ImVec4(0.35f, 0.9f, 0.45f, 1.0f), ICON_BTSP_PLAY " PLAY");
+                ImGui::TextColored(Carbon::Color().supportSuccess, ICON_BTSP_PLAY " PLAY");
             }
         }
 

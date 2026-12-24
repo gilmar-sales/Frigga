@@ -1,4 +1,5 @@
 #include "AudioMixerLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/App/DockLayout.hpp"
 
@@ -29,7 +30,7 @@ void AudioMixerLayer::onGui()
             mAudioEngine->SetBusVolume(bus.path, volume);
         }
         bool muted = bus.muted;
-        if(ImGui::Checkbox("Mute", &muted))
+        if(Carbon::Checkbox("Mute", &muted))
         {
             mAudioEngine->SetBusMute(bus.path, muted);
         }

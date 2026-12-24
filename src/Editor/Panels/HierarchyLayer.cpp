@@ -1,4 +1,5 @@
 #include "HierarchyLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/Theme/BootstrapIconsFont.hpp"
@@ -115,7 +116,7 @@ namespace
         switch(value.kind)
         {
         case fg::PropertyKind::Bool:
-            ImGui::Checkbox(property.name.c_str(), &value.boolValue);
+            Carbon::Checkbox(property.name.c_str(), &value.boolValue);
             break;
         case fg::PropertyKind::Int64: {
             int asInt = static_cast<int>(value.intValue);
@@ -2114,7 +2115,7 @@ void HierarchyLayer::drawComponents()
 
                 bool primary = camera.primary;
                 ImGui::BeginDisabled(camera.locked && camera.primary);
-                if(ImGui::Checkbox("Primary", &primary))
+                if(Carbon::Checkbox("Primary", &primary))
                 {
                     if(primary)
                     {
@@ -2204,8 +2205,8 @@ void HierarchyLayer::drawComponents()
                 {
                     billboard.layer = static_cast<fra::BillboardLayer>(layer);
                 }
-                ImGui::Checkbox("Depth Test", &billboard.depthTest);
-                ImGui::Checkbox("SDF", &billboard.sdf);
+                Carbon::Checkbox("Depth Test", &billboard.depthTest);
+                Carbon::Checkbox("SDF", &billboard.sdf);
                 ImGui::DragFloat("Clip Max", &billboard.clipMax, 0.01f, 0.0f, 1.0f);
                 bool texChanged = false;
                 drawTextureSlot("Texture", PendingTextureSlot::Billboard, billboard.textureId,
@@ -2223,7 +2224,7 @@ void HierarchyLayer::drawComponents()
             if(drawComponentHeader("Particle Emitter", "particles", &open))
             {
                 auto &emitter = particles.runtime;
-                ImGui::Checkbox("Playing", &particles.playing);
+                Carbon::Checkbox("Playing", &particles.playing);
                 ImGui::DragFloat3("Velocity", &emitter.velocity[0], 0.01f);
                 ImGui::DragFloat3("Jitter", &emitter.velocityJitter[0], 0.01f);
                 ImGui::DragFloat("Spawn Rate", &emitter.spawnRate, 0.1f, 0.0f, 500.0f);
@@ -2385,7 +2386,7 @@ void HierarchyLayer::drawComponents()
                     ImGui::TextDisabled("Fragment: %s", fx.fragment.c_str());
                 }
 
-                ImGui::Checkbox("Enabled", &fx.enabled);
+                Carbon::Checkbox("Enabled", &fx.enabled);
                 ImGui::Separator();
                 if(highlight)
                 {
@@ -2552,7 +2553,7 @@ void HierarchyLayer::drawComponents()
                     ImGui::DragFloat("Half Height", &light.halfHeight, 0.01f, 0.01f, 100.0f);
                 }
 
-                ImGui::Checkbox("Cast Shadows", &light.castShadows);
+                Carbon::Checkbox("Cast Shadows", &light.castShadows);
             }
             if(!open && !mSimulation->IsPlaying())
             {
@@ -2638,7 +2639,7 @@ void HierarchyLayer::drawComponents()
                 ImGui::EndCombo();
             }
 
-            ImGui::Checkbox("Cast Shadows", &mesh.castShadows);
+            Carbon::Checkbox("Cast Shadows", &mesh.castShadows);
 
             if(!mRegistry->HasComponent<fg::AnimatorComponent>(selection) &&
                HasAncestorAnimator(*mRegistry, selection))
@@ -2807,7 +2808,7 @@ void HierarchyLayer::drawComponents()
                 ImGui::EndDisabled();
                 ImGui::DragFloat("Friction", &rigidBody.friction, 0.01f, 0.0f, 10.0f);
                 ImGui::DragFloat("Restitution", &rigidBody.restitution, 0.01f, 0.0f, 1.0f);
-                ImGui::Checkbox("Is Sensor", &rigidBody.isSensor);
+                Carbon::Checkbox("Is Sensor", &rigidBody.isSensor);
                 if(ImGui::IsItemHovered())
                 {
                     ImGui::SetTooltip(
@@ -2840,7 +2841,7 @@ void HierarchyLayer::drawComponents()
                     bool value = (rigidBody.collideWithLayers & (1u << bit)) != 0;
                     ImGui::PushID(bit);
                     const auto label = std::format("{}", bit);
-                    if(ImGui::Checkbox(label.c_str(), &value))
+                    if(Carbon::Checkbox(label.c_str(), &value))
                     {
                         if(value)
                         {
@@ -2911,16 +2912,16 @@ void HierarchyLayer::drawComponents()
                 }
 
                 ImGui::DragFloat("Speed", &animator.speed, 0.01f, 0.0f, 8.0f, "%.2f");
-                ImGui::Checkbox("Playing", &animator.playing);
+                Carbon::Checkbox("Playing", &animator.playing);
                 ImGui::SameLine();
-                ImGui::Checkbox("Loop", &animator.loop);
-                ImGui::Checkbox("Use GPU", &animator.useGpu);
+                Carbon::Checkbox("Loop", &animator.loop);
+                Carbon::Checkbox("Use GPU", &animator.useGpu);
                 ImGui::SameLine();
-                ImGui::Checkbox("Preview in Edit", &animator.previewInEdit);
-                ImGui::Checkbox("Use Anim Graph", &animator.useAnimGraph);
+                Carbon::Checkbox("Preview in Edit", &animator.previewInEdit);
+                Carbon::Checkbox("Use Anim Graph", &animator.useAnimGraph);
                 ImGui::Separator();
                 ImGui::TextDisabled("Clip events (play mode)");
-                ImGui::Checkbox("Route Clip Events", &animator.routeClipEvents);
+                Carbon::Checkbox("Route Clip Events", &animator.routeClipEvents);
                 char footstepBuf[256];
                 std::snprintf(footstepBuf, sizeof(footstepBuf), "%s",
                               animator.footstepEventPath.c_str());

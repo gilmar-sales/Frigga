@@ -1,4 +1,5 @@
 #include "PreferencesLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/Theme/EditorTheme.hpp"
 #include "Editor/Viewport/FreyaGraphicsRuntime.hpp"
@@ -267,7 +268,7 @@ void PreferencesLayer::drawWindowTab()
     {
         Row("VSync", Apply::Live, "Waits for the display refresh before presenting frames.");
         bool vSync = mPendingGraphics.vSync.value_or(mRenderer->GetVSync());
-        if(ImGui::Checkbox("##VSync", &vSync))
+        if(Carbon::Checkbox("##VSync", &vSync))
         {
             mPendingGraphics.vSync = vSync;
             prefs.vSync            = vSync;
@@ -276,7 +277,7 @@ void PreferencesLayer::drawWindowTab()
 
         Row("Fullscreen");
         bool fullscreen = mWindow->IsFullscreen();
-        if(ImGui::Checkbox("##Fullscreen", &fullscreen))
+        if(Carbon::Checkbox("##Fullscreen", &fullscreen))
         {
             mWindow->SetFullscreen(fullscreen);
             prefs.fullscreen = fullscreen;
@@ -474,7 +475,7 @@ void PreferencesLayer::drawEffectsTab()
     {
         Row("FXAA", Apply::Live, "Fast edge anti-aliasing on the final image.");
         bool fxaa = mRenderer->IsFxaaEnabled();
-        if(ImGui::Checkbox("##Fxaa", &fxaa))
+        if(Carbon::Checkbox("##Fxaa", &fxaa))
         {
             mRenderer->SetFxaaEnabled(fxaa);
             prefs.fxaa = fxaa;
@@ -609,7 +610,7 @@ void PreferencesLayer::drawEffectsTab()
     if(BeginSettings("##EffectsMotionBlur"))
     {
         Row("Enabled", Apply::Restart, "Blurs moving pixels using the velocity buffer.");
-        if(ImGui::Checkbox("##MotionBlur", &prefs.motionBlur))
+        if(Carbon::Checkbox("##MotionBlur", &prefs.motionBlur))
         {
             persist();
         }
@@ -648,7 +649,7 @@ void PreferencesLayer::drawAdvancedTab()
             "Reversed depth range for better precision at distance. Applied next frame.",
             ActiveBool(note, prefs.reverseZ,
                        fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::ReverseZ)));
-        if(ImGui::Checkbox("##ReverseZ", &prefs.reverseZ))
+        if(Carbon::Checkbox("##ReverseZ", &prefs.reverseZ))
         {
             mPendingGraphics.reverseZ = prefs.reverseZ;
             persist();
@@ -745,7 +746,7 @@ void PreferencesLayer::drawAdvancedTab()
 
         Row("Shader Hot Reload", Apply::Restart,
             "Rebuilds pipelines when a shader source changes and compiles cleanly.");
-        if(ImGui::Checkbox("##ShaderHotReload", &prefs.shaderHotReload))
+        if(Carbon::Checkbox("##ShaderHotReload", &prefs.shaderHotReload))
         {
             persist();
         }
@@ -795,7 +796,7 @@ void PreferencesLayer::drawAppearanceTab()
     auto &prefs = *mPreferences;
 
     if(ImGui::Combo("Theme", &prefs.appearance.themeIndex,
-                    "PhantomDark\0PhantomLight\0Dark\0Light\0Classic\0"))
+                    "Gray 100\0White\0Gray 90\0Gray 10\0"))
     {
         applyTheme(prefs.appearance.themeIndex);
         persist();
@@ -853,7 +854,7 @@ void PreferencesLayer::drawEcsTab()
     if(pendingRestart)
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.2f, 1.0f),
+        ImGui::TextColored(Carbon::Color().supportWarning,
                            "Restart required to apply ECS changes.");
     }
 }

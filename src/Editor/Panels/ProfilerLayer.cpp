@@ -1,4 +1,5 @@
 #include "ProfilerLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Theme/BootstrapIconsFont.hpp"
@@ -376,7 +377,7 @@ void ProfilerLayer::drawToolbar()
     ImGui::SameLine();
     bool profile = mSimulation->GetProfileOnPlay();
     ImGui::BeginDisabled(mSimulation->IsPlaying());
-    if(ImGui::Checkbox("Profile on Play", &profile))
+    if(Carbon::Checkbox("Profile on Play", &profile))
     {
         mSimulation->SetProfileOnPlay(profile);
     }

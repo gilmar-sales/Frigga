@@ -18,3 +18,10 @@ Central helper: `Theme/UiScale.hpp` (`EditorUiScale`).
 - [ ] Moved window 4K@200% ↔ FHD@100% without resizing → fonts/layout update immediately
 - [ ] New Home/dialog spacing goes through `EditorUiScale::S`/`V`
 - [ ] No second copy of display-scale → `FontGlobalScale` logic outside `Theme/UiScale.hpp`
+
+## Design system: IBM Carbon
+
+- `Theme/Carbon.hpp` owns tokens, fonts (IBM Plex) and components; `Theme/EditorTheme` applies the Gray 100 / White / Gray 90 / Gray 10 themes.
+- Never hard-code UI colors: use `Carbon::Color()` tokens (`supportError`, `interactive`, `layer01`, ...). Scene gizmo and data-visualization palettes are the exception.
+- Interactive color is Carbon purple. At most one `Primary` button per view; destructive actions use `Danger` / `DangerGhost`.
+- Use `Carbon::Button`, `Carbon::TextInput`, `Carbon::Heading`; sizes come from `Carbon::Px` on the spacing scale (4, 8, 12, 16, 24, 32, 48). Corners stay square.

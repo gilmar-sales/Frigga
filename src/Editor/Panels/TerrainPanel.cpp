@@ -1,4 +1,5 @@
 #include "TerrainPanel.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/Theme/UiScale.hpp"
 #include "Editor/Viewport/TerrainHit.hpp"
@@ -76,7 +77,7 @@ void TerrainPanel::Draw(fg::TerrainData &data, SDL_Window *window, std::uint64_t
     mDialog.Poll(generation);
     transfer(data);
     ImGui::TextDisabled("64 x 64 m  /  65 x 65 samples");
-    ImGui::Checkbox("Sculpt in viewport", &mSculpt);
+    Carbon::Checkbox("Sculpt in viewport", &mSculpt);
     ImGui::TextWrapped("Drag to raise. Shift + drag to lower. Ctrl + click to select. Disable "
                        "sculpting to transform.");
     ImGui::BeginDisabled(mDialog.Busy());

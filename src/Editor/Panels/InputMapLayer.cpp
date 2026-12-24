@@ -1,4 +1,5 @@
 #include "InputMapLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/Theme/BootstrapIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -531,7 +532,7 @@ void InputMapLayer::drawToolbar()
     if(mDirty)
     {
         ImGui::SameLine();
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.25f, 1.0f), "Unsaved");
+        ImGui::TextColored(Carbon::Color().supportWarning, "Unsaved");
     }
 }
 
@@ -554,8 +555,8 @@ void InputMapLayer::drawActionList()
         {
             ImGui::SameLine();
             const bool down = mInput->IsDown(name);
-            ImGui::TextColored(down ? ImVec4(0.35f, 0.9f, 0.45f, 1.0f)
-                                    : ImVec4(0.5f, 0.5f, 0.5f, 1.0f),
+            ImGui::TextColored(down ? Carbon::Color().supportSuccess
+                                    : Carbon::Color().textHelper,
                                down ? "down" : "up");
         }
     }
@@ -883,7 +884,7 @@ void InputMapLayer::drawAxisEditor()
     {
         markDirty();
     }
-    if(ImGui::Checkbox("Invert gamepad", &binding.invertGamepad))
+    if(Carbon::Checkbox("Invert gamepad", &binding.invertGamepad))
     {
         markDirty();
     }
@@ -928,7 +929,7 @@ void InputMapLayer::drawAxisEditor()
     {
         markDirty();
     }
-    if(ImGui::Checkbox("Invert mouse", &binding.invertMouse))
+    if(Carbon::Checkbox("Invert mouse", &binding.invertMouse))
     {
         markDirty();
     }
@@ -1056,7 +1057,7 @@ void InputMapLayer::onGui()
     }
     if(!mError.empty())
     {
-        ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), "%s", mError.c_str());
+        ImGui::TextColored(Carbon::Color().supportError, "%s", mError.c_str());
     }
 
     ImGui::End();

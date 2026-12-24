@@ -1,4 +1,5 @@
 #include "AnimGraphEditorLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
@@ -170,7 +171,7 @@ void AnimGraphEditorLayer::onGui()
                 }
             }
 
-            ImGui::Checkbox("Use Anim Graph", &animator.useAnimGraph);
+            Carbon::Checkbox("Use Anim Graph", &animator.useAnimGraph);
             ImGui::SameLine();
             ImGui::TextDisabled("States · transitions · params");
             if(model != nullptr && !model->clips.empty() &&
@@ -267,7 +268,7 @@ void AnimGraphEditorLayer::drawCanvas(fg::AnimatorComponent &animator, const fg:
         const ImVec2 p2 {p3.x - dx, p3.y};
         const bool selected = mSelectedTransition == static_cast<int>(i);
         const ImU32 color =
-            selected ? IM_COL32(255, 196, 72, 255) : ColorU32(style.Colors[ImGuiCol_PlotLines]);
+            selected ? Carbon::U32(Carbon::Color().interactive) : ColorU32(style.Colors[ImGuiCol_PlotLines]);
         drawList->AddBezierCubic(p0, p1, p2, p3, color, selected ? 3.5f : 2.0f);
         const ImVec2 mid {(p0.x + p3.x) * 0.5f, (p0.y + p3.y) * 0.5f};
         drawList->AddCircleFilled(mid, 3.5f * mZoom, color);
@@ -341,7 +342,7 @@ void AnimGraphEditorLayer::drawStateNode(ImDrawList *drawList, const ImVec2 &ori
     ImU32 border = ColorU32(style.Colors[ImGuiCol_Border]);
     if(static_cast<int>(index) == mSelectedState)
     {
-        border = IM_COL32(255, 196, 72, 255);
+        border = Carbon::U32(Carbon::Color().interactive);
     }
     if(playing && state.name == currentState)
     {
@@ -648,7 +649,7 @@ void AnimGraphEditorLayer::drawInspector(fg::AnimatorComponent &animator,
         else if(param.kind == "Bool")
         {
             bool value = mController->GetBool(mTrackedEntity, param.name, param.defaultBool);
-            if(ImGui::Checkbox("##pbool", &value))
+            if(Carbon::Checkbox("##pbool", &value))
             {
                 mController->SetBool(mTrackedEntity, param.name, value);
             }
@@ -744,7 +745,7 @@ void AnimGraphEditorLayer::drawInspector(fg::AnimatorComponent &animator,
     if(state.kind == "Clip")
     {
         ClipCombo("Clip", state.clip, model);
-        ImGui::Checkbox("Loop", &state.loop);
+        Carbon::Checkbox("Loop", &state.loop);
         ImGui::DragFloat("Speed", &state.playbackSpeed, 0.01f, 0.0f, 8.0f, "%.2f");
     }
     else
@@ -786,7 +787,7 @@ void AnimGraphEditorLayer::drawInspector(fg::AnimatorComponent &animator,
                 ImGui::EndCombo();
             }
         }
-        ImGui::Checkbox("Sync Phase", &state.syncPhase);
+        Carbon::Checkbox("Sync Phase", &state.syncPhase);
         if(ImGui::Button("Add Sample") && model != nullptr && !model->clips.empty())
         {
             fg::AnimGraphBlendSampleDef sample {};
@@ -822,7 +823,7 @@ void AnimGraphEditorLayer::drawInspector(fg::AnimatorComponent &animator,
 
     const bool isEntry = graph.entry == state.name;
     bool entryToggle   = isEntry;
-    if(ImGui::Checkbox("Entry State", &entryToggle) && entryToggle)
+    if(Carbon::Checkbox("Entry State", &entryToggle) && entryToggle)
     {
         graph.entry = state.name;
     }

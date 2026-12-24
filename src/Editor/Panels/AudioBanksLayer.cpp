@@ -1,4 +1,5 @@
 #include "AudioBanksLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
@@ -372,7 +373,7 @@ void AudioBanksLayer::drawEventEditor(bool playing)
             }
             if(event.path.empty())
             {
-                ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1.0f), "empty path");
+                ImGui::TextColored(Carbon::Color().supportError, "empty path");
             }
 
             ImGui::TableNextColumn();
@@ -384,7 +385,7 @@ void AudioBanksLayer::drawEventEditor(bool playing)
                 const auto absolute = mAssets->ToAbsoluteResourcePath(event.clip);
                 if(!std::filesystem::is_regular_file(absolute))
                 {
-                    ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1.0f), "missing clip");
+                    ImGui::TextColored(Carbon::Color().supportError, "missing clip");
                 }
             }
 
@@ -404,7 +405,7 @@ void AudioBanksLayer::drawEventEditor(bool playing)
             }
 
             ImGui::TableNextColumn();
-            if(ImGui::Checkbox("##loop", &event.loop))
+            if(Carbon::Checkbox("##loop", &event.loop))
             {
                 mDirty = true;
             }
@@ -480,7 +481,7 @@ void AudioBanksLayer::drawEventEditor(bool playing)
     if(duplicates > 0)
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.30f, 1.0f),
+        ImGui::TextColored(Carbon::Color().supportWarning,
                            "%zu duplicate event path(s); later entries win.", duplicates);
     }
 }
