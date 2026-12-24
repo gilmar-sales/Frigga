@@ -27,6 +27,22 @@ class SelectionContext
         mSelected = Invalid;
     }
 
+    /// Asks the Editor viewport to frame the selection. @p frame is ImGui::GetFrameCount().
+    void RequestFocus(int frame)
+    {
+        mFocusFrame = frame;
+    }
+
+    /// True once per request. A request made while no viewport was updating (other workflows)
+    /// expires instead of moving the camera later.
+    [[nodiscard]] bool ConsumeFocusRequest(int frame)
+    {
+        const bool pending = mFocusFrame >= 0 && frame - mFocusFrame <= 2;
+        mFocusFrame        = -1;
+        return pending;
+    }
+
   private:
     fr::Entity mSelected = Invalid;
+    int mFocusFrame      = -1;
 };

@@ -5,6 +5,7 @@
 #include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/ResourcesLayer.hpp"
+#include "Editor/Preferences/PreferencesStore.hpp"
 #include "Editor/Ui/AudioComponentInspector.hpp"
 #include "Editor/Ui/ComponentClipboard.hpp"
 #include "Editor/Ui/FontPicker.hpp"
@@ -65,6 +66,39 @@ namespace
 
     constexpr std::string_view kThirdPersonCameraTypeId   = fg::kThirdPersonCameraTypeId;
     constexpr std::string_view kCharacterControllerTypeId = fg::kCharacterControllerTypeId;
+
+    constexpr const char *kDeleteEntityPopup = "Delete entity?";
+
+    /// Built-in types offered by the Hierarchy search; "t:" plus the key also works typed.
+    struct HierarchyType
+    {
+        const char *label;
+        const char *key;
+        bool (*has)(fr::Registry &, fr::Entity);
+    };
+
+    template <typename... T>
+    bool HasAny(fr::Registry &registry, fr::Entity entity)
+    {
+        return (registry.HasComponent<T>(entity) || ...);
+    }
+
+    constexpr HierarchyType kHierarchyTypes[] = {
+        {"Animator",       "animator",    HasAny<fg::AnimatorComponent>       },
+        {"Audio Listener", "listener",    HasAny<fg::AudioListenerComponent>  },
+        {"Audio Source",   "audio",       HasAny<fg::AudioSourceComponent>    },
+        {"Billboard",      "billboard",
+         HasAny<fg::BillboardComponent, fg::BillboardTextComponent>           },
+        {"Camera",         "camera",      HasAny<fg::CameraComponent>         },
+        {"Health Bar",     "healthbar",   HasAny<fg::HealthBarComponent>      },
+        {"Light",          "light",       HasAny<fg::LightComponent>          },
+        {"Mesh",           "mesh",        HasAny<fg::MeshComponent>           },
+        {"Particles",      "particles",   HasAny<fg::ParticleEmitterComponent>},
+        {"Post Process",   "postprocess", HasAny<fg::PostProcessComponent>    },
+        {"Prefab",         "prefab",      HasAny<fg::PrefabComponent>         },
+        {"Rigid Body",     "rigidbody",   HasAny<fg::RigidBodyComponent>      },
+        {"Terrain",        "terrain",     HasAny<fg::TerrainComponent>        },
+    };
 
     fra::Quat LookDown()
     {
@@ -169,13 +203,15 @@ HierarchyLayer::HierarchyLayer(
     skr::Arc<SelectionContext> selection, skr::Arc<fg::SceneSimulationState> simulation,
     skr::Arc<fra::Window> window, skr::Arc<fg::UserComponentRegistry> userComponents,
     skr::Arc<ResourcesLayer> resources, skr::Arc<fg::AudioController> audioController,
-    skr::Arc<MaterialPicker> materialPicker, skr::Arc<TerrainPanel> terrain)
+    skr::Arc<MaterialPicker> materialPicker, skr::Arc<TerrainPanel> terrain,
+    skr::Arc<EditorPreferences> preferences)
     : mRegistry(std::move(registry)), mScene(std::move(scene)), mPrimitives(std::move(primitives)),
       mAssets(std::move(assets)), mSelection(std::move(selection)),
       mSimulation(std::move(simulation)), mWindow(std::move(window)),
       mUserComponents(std::move(userComponents)), mResources(std::move(resources)),
       mAudioController(std::move(audioController)), mMaterialPicker(std::move(materialPicker)),
-      mTerrain(std::move(terrain)), nodeToRename(SelectionContext::Invalid)
+      mTerrain(std::move(terrain)), mPreferences(std::move(preferences)),
+      nodeToRename(SelectionContext::Invalid)
 {
 }
 
@@ -474,14 +510,121 @@ void HierarchyLayer::handleHierarchyInput()
 {
     const ImGuiIO &io = ImGui::GetIO();
     if(!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || io.WantTextInput ||
-       !mSelection->HasSelection())
+       io.KeyShift || io.KeyAlt)
     {
         return;
     }
-    if(io.KeyCtrl && !io.KeyShift && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_D, false))
+    if(io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
     {
-        duplicateEntity(mSelection->Get());
+        mFocusSearch = true;
+        return;
     }
+    if(!mSelection->HasSelection())
+    {
+        return;
+    }
+
+    const fr::Entity selected = mSelection->Get();
+    if(io.KeyCtrl)
+    {
+        if(ImGui::IsKeyPressed(ImGuiKey_D, false))
+        {
+            duplicateEntity(selected);
+        }
+    }
+    else if(ImGui::IsKeyPressed(ImGuiKey_F, false))
+    {
+        mSelection->RequestFocus(ImGui::GetFrameCount());
+    }
+    else if(ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+    {
+        deleteEntity(selected);
+    }
+    else if(ImGui::IsKeyPressed(ImGuiKey_F2, false) && !mSimulation->IsPlaying() &&
+            (mFilter.Empty() || mFilterVisible.contains(selected)))
+    {
+        nodeToRename = selected;
+        // The row may be collapsed or scrolled away.
+        mRevealedSelection = SelectionContext::Invalid;
+    }
+}
+
+void HierarchyLayer::deleteEntity(fr::Entity entity)
+{
+    if(mSimulation->IsPlaying() || !mRegistry->IsAlive(entity))
+    {
+        return;
+    }
+    // Children go too, so a locked camera below also protects its ancestors.
+    std::vector<fr::Entity> subtree {entity};
+    for(std::size_t index = 0; index < subtree.size(); ++index)
+    {
+        if(isEntityLocked(subtree[index]))
+        {
+            return;
+        }
+        const auto children = mRegistry->Children(subtree[index]);
+        subtree.insert(subtree.end(), children.begin(), children.end());
+    }
+    // There is no undo: ask before removing more than the one entity in view.
+    (subtree.size() > 1 ? mConfirmDelete : mPendingDelete) = mRegistry->HandleOf(entity);
+}
+
+void HierarchyLayer::processPendingDelete()
+{
+    const auto handle = std::exchange(mPendingDelete, std::nullopt);
+    if(!handle || mSimulation->IsPlaying() || !mRegistry->IsAlive(*handle))
+    {
+        return;
+    }
+
+    const fr::Entity entity   = handle->entity;
+    const fr::Entity selected = mSelection->Get();
+    if(selected == entity ||
+       (mSelection->HasSelection() && mRegistry->IsDescendantOf(selected, entity)))
+    {
+        mSelection->Clear();
+    }
+    // DestroyEntity cascades to the whole subtree.
+    mRegistry->DestroyEntity(entity);
+    fg::TransformUtil::Flush(*mRegistry);
+}
+
+void HierarchyLayer::drawDeleteDialog()
+{
+    if(mConfirmDelete && !ImGui::IsPopupOpen(kDeleteEntityPopup))
+    {
+        ImGui::OpenPopup(kDeleteEntityPopup);
+    }
+    if(!ImGui::BeginPopupModal(kDeleteEntityPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        return;
+    }
+    if(!mConfirmDelete || !mRegistry->IsAlive(*mConfirmDelete))
+    {
+        mConfirmDelete.reset();
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+
+    ImGui::Text("Delete \"%s\" and everything inside it?",
+                entityNodeName(mConfirmDelete->entity).c_str());
+    ImGui::TextUnformatted("This cannot be undone.");
+    ImGui::Dummy({0.0f, Carbon::Px(8)});
+    if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary) ||
+       ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    {
+        mConfirmDelete.reset();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if(Carbon::Button("Delete", Carbon::ButtonKind::Danger))
+    {
+        mPendingDelete = std::exchange(mConfirmDelete, std::nullopt);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 void HierarchyLayer::createPrefabFromSelection()
@@ -1265,6 +1408,7 @@ void HierarchyLayer::onUpdate()
     processPendingPrefabSave();
     processPendingEntityParents();
     processPendingDuplicate();
+    processPendingDelete();
 }
 
 void HierarchyLayer::drawEntityAndComponentMenus()
@@ -1491,14 +1635,214 @@ void HierarchyLayer::drawComponentMenu()
     }
 }
 
-void HierarchyLayer::onGui()
+void HierarchyLayer::drawHierarchyToolbar()
 {
-    const auto hierarchyTitle  = EditorDock::WindowId("Hierarchy");
-    const auto componentsTitle = EditorDock::WindowId("Components");
+    const auto &style       = ImGui::GetStyle();
+    const float optionWidth = ImGui::CalcTextSize(ICON_FG_SETTINGS_ADJUST).x +
+                              style.FramePadding.x * 2.0f + style.ItemSpacing.x;
+    if(std::exchange(mFocusSearch, false))
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemWidth(-optionWidth);
+    ImGui::InputTextWithHint("##HierarchySearch", ICON_FG_SEARCH " Search",
+                             mSearch, sizeof(mSearch), ImGuiInputTextFlags_EscapeClearsAll);
+    if(!ImGui::IsItemActive())
+    {
+        // Would cover the results while typing.
+        ImGui::SetItemTooltip("Words match the name; t:light, t:mesh... match components.\n"
+                              "Ctrl+F to search, Esc to clear.");
+    }
 
-    ImGui::Begin(hierarchyTitle.c_str());
-    handleHierarchyInput();
+    ImGui::SameLine();
+    if(ImGui::Button(ICON_FG_SETTINGS_ADJUST "##HierarchyOptions"))
+    {
+        ImGui::OpenPopup("##HierarchyOptionsPopup");
+    }
+    ImGui::SetItemTooltip("Filter and sort");
+    if(ImGui::BeginPopup("##HierarchyOptionsPopup"))
+    {
+        if(ImGui::MenuItem("Sort by Name", nullptr, mPreferences->appearance.hierarchySortByName))
+        {
+            mPreferences->appearance.hierarchySortByName =
+                !mPreferences->appearance.hierarchySortByName;
+            PreferencesStore::Save(*mPreferences);
+        }
+        if(ImGui::MenuItem("Collapse All"))
+        {
+            collapseAll();
+        }
+        ImGui::SeparatorText("Show only");
+        drawSearchTypeMenus();
+        ImGui::EndPopup();
+    }
+}
 
+void HierarchyLayer::drawSearchTypeMenus()
+{
+    const auto current  = EditorHierarchy::Filter::Parse(mSearch);
+    const auto drawType = [&](const char *label, std::string_view type) {
+        // Several types can be picked in a row.
+        ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+        if(ImGui::MenuItem(label, nullptr, current.HasType(type)))
+        {
+            const auto query = EditorHierarchy::Filter::ToggleType(mSearch, type);
+            if(query.size() < sizeof(mSearch))
+            {
+                std::snprintf(mSearch, sizeof(mSearch), "%s", query.c_str());
+            }
+        }
+        ImGui::PopItemFlag();
+    };
+    for(const auto &type: kHierarchyTypes)
+    {
+        drawType(type.label, type.key);
+    }
+
+    // Gameplay components, one submenu per module as in Add Component.
+    std::map<std::string, std::vector<const fg::RuntimeComponentOps *>> modules;
+    for(const auto &ops: mUserComponents->GetTypesRef())
+    {
+        modules[ops.moduleName.empty() ? ops.moduleId : ops.moduleName].push_back(&ops);
+    }
+    if(!modules.empty())
+    {
+        ImGui::Separator();
+    }
+    for(auto &[module, components]: modules)
+    {
+        std::ranges::sort(components, {}, &fg::RuntimeComponentOps::displayName);
+        ImGui::PushID(module.c_str());
+        if(ImGui::BeginMenu(module.empty() ? "Modules" : module.c_str()))
+        {
+            for(const auto *ops: components)
+            {
+                ImGui::PushID(ops->typeId.c_str());
+                drawType(ops->displayName.c_str(), ops->displayName);
+                ImGui::PopID();
+            }
+            ImGui::EndMenu();
+        }
+        ImGui::PopID();
+    }
+}
+
+std::vector<std::string> HierarchyLayer::knownTypeKeys() const
+{
+    std::vector<std::string> keys;
+    for(const auto &type: kHierarchyTypes)
+    {
+        keys.emplace_back(type.key);
+    }
+    for(const auto &ops: mUserComponents->GetTypesRef())
+    {
+        keys.push_back(EditorHierarchy::TypeKey(ops.displayName));
+    }
+    return keys;
+}
+
+std::vector<std::string> HierarchyLayer::entityTypeKeys(fr::Entity entity) const
+{
+    std::vector<std::string> keys;
+    for(const auto &type: kHierarchyTypes)
+    {
+        if(type.has(*mRegistry, entity))
+        {
+            keys.emplace_back(type.key);
+        }
+    }
+    for(const auto &ops: mUserComponents->GetTypesRef())
+    {
+        if(ops.has && ops.has(*mRegistry, entity))
+        {
+            keys.push_back(EditorHierarchy::TypeKey(ops.displayName));
+        }
+    }
+    return keys;
+}
+
+void HierarchyLayer::updateFilterResults()
+{
+    mFilter = EditorHierarchy::Filter::Parse(mSearch);
+    mFilterMatches.clear();
+    mFilterVisible.clear();
+    if(mFilter.Empty())
+    {
+        return;
+    }
+
+    const auto knownTypes = mFilter.types.empty() ? std::vector<std::string> {} : knownTypeKeys();
+    std::vector<fr::Entity> candidates;
+    mRegistry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &name) {
+        if(mFilter.MatchesName(name.name))
+        {
+            candidates.push_back(entity);
+        }
+    });
+    for(const auto entity: candidates)
+    {
+        if(!mFilter.types.empty() && !mFilter.MatchesTypes(entityTypeKeys(entity), knownTypes))
+        {
+            continue;
+        }
+        mFilterMatches.insert(entity);
+        for(fr::Entity it = entity; it != fr::NullEntity && mFilterVisible.insert(it).second;
+            it            = mRegistry->GetParent(it))
+        {
+        }
+    }
+}
+
+std::vector<HierarchyLayer::HierarchyRow> HierarchyLayer::hierarchyRows(
+    const std::vector<fr::Entity> &siblings, const std::string &parentPath) const
+{
+    struct SortedRow
+    {
+        std::string key;
+        HierarchyRow row;
+    };
+    const bool sorted = mPreferences->appearance.hierarchySortByName;
+    std::vector<SortedRow> rows;
+    rows.reserve(siblings.size());
+    std::unordered_map<std::string, int> seen;
+    for(const auto entity: siblings)
+    {
+        const auto name = entityNodeName(entity);
+        auto path       = childNodePath(parentPath, name, seen);
+        if(mFilter.Empty() || mFilterVisible.contains(entity))
+        {
+            rows.push_back({sorted ? EditorHierarchy::FoldCase(name) : std::string {},
+                            {entity, std::move(path)}});
+        }
+    }
+    if(sorted)
+    {
+        std::ranges::stable_sort(rows, EditorHierarchy::NaturalLess, &SortedRow::key);
+    }
+
+    std::vector<HierarchyRow> result;
+    result.reserve(rows.size());
+    for(auto &sortedRow: rows)
+    {
+        result.push_back(std::move(sortedRow.row));
+    }
+    return result;
+}
+
+void HierarchyLayer::selectInPanel(fr::Entity entity)
+{
+    mSelectedInPanel = mSelection->Get() != entity;
+    mSelection->Select(entity);
+}
+
+void HierarchyLayer::collapseAll()
+{
+    mExpandedPaths.clear();
+    mAutoExpandedPaths.clear();
+}
+
+void HierarchyLayer::drawHierarchyTree()
+{
     // Clear empty-space selection on release so mouse-down can start a drag without
     // wiping the Components panel target mid-gesture.
     if(ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsWindowHovered() &&
@@ -1512,32 +1856,37 @@ void HierarchyLayer::onGui()
     mRegistry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &) {
         if(mRegistry->GetParent(entity) == fr::NullEntity) roots.push_back(entity);
     });
-    // Stable per-root keys (computed for all roots so duplicate indices do not depend on
-    // what the clipper shows).
-    std::vector<std::string> rootPaths;
-    rootPaths.reserve(roots.size());
+    if(mFilter.Empty())
     {
-        std::unordered_map<std::string, int> seen;
-        for(const auto entity: roots)
+        revealSelectionInHierarchy(roots);
+    }
+    else
+    {
+        // Reveal the selection in the full tree once the search is cleared.
+        mRevealedSelection = SelectionContext::Invalid;
+        if(mFilterMatches.empty())
         {
-            rootPaths.push_back(childNodePath({}, entityNodeName(entity), seen));
+            ImGui::TextDisabled("No entities found");
         }
     }
-    revealSelectionInHierarchy(roots);
 
     // No ImGuiListClipper here: expanded subtrees make rows taller than one line, which the
     // clipper assumes away, so it would skip rows and break the scroll range.
-    for(std::size_t index = 0; index < roots.size(); ++index)
+    for(const auto &row: hierarchyRows(roots, {}))
     {
-        const auto entity = roots[index];
-        mRegistry->TryGetComponents<fg::NameComponent>(entity, [&](fg::NameComponent &name) {
-            drawEntityNode(entity, name, rootPaths[index]);
+        mRegistry->TryGetComponents<fg::NameComponent>(row.entity, [&](fg::NameComponent &name) {
+            drawEntityNode(row.entity, name, row.path);
         });
     }
 
     if(ImGui::BeginPopupContextWindow("##HierarchyContext", ImGuiPopupFlags_NoOpenOverItems))
     {
         drawEntityMenuItems();
+        ImGui::Separator();
+        if(ImGui::MenuItem("Collapse All"))
+        {
+            collapseAll();
+        }
         ImGui::EndPopup();
     }
     ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x,
@@ -1556,6 +1905,24 @@ void HierarchyLayer::onGui()
     {
         mHierarchyEntityDragActive = false;
     }
+}
+
+void HierarchyLayer::onGui()
+{
+    const auto hierarchyTitle  = EditorDock::WindowId("Hierarchy");
+    const auto componentsTitle = EditorDock::WindowId("Components");
+
+    ImGui::Begin(hierarchyTitle.c_str());
+    handleHierarchyInput();
+
+    drawHierarchyToolbar();
+    updateFilterResults();
+    if(ImGui::BeginChild("##HierarchyTree"))
+    {
+        drawHierarchyTree();
+    }
+    ImGui::EndChild();
+    drawDeleteDialog();
 
     ImGui::End();
 
@@ -1754,10 +2121,20 @@ void HierarchyLayer::revealSelectionInHierarchy(const std::vector<fr::Entity> &r
     {
         return;
     }
-    mRevealedSelection = selected;
+    mRevealedSelection       = selected;
+    const bool selectedInPanel = std::exchange(mSelectedInPanel, false);
     if(selected == SelectionContext::Invalid || !mRegistry->IsAlive(selected))
     {
         return;
+    }
+
+    if(!selectedInPanel)
+    {
+        for(const auto &opened: mAutoExpandedPaths)
+        {
+            mExpandedPaths.erase(opened);
+        }
+        mAutoExpandedPaths.clear();
     }
 
     std::vector<fr::Entity> chain;
@@ -1789,7 +2166,15 @@ void HierarchyLayer::revealSelectionInHierarchy(const std::vector<fr::Entity> &r
             return;
         }
         path = std::move(segment);
-        mExpandedPaths.insert(path);
+        if(selectedInPanel)
+        {
+            // Working inside this branch: it stays open from now on.
+            mAutoExpandedPaths.erase(path);
+        }
+        if(mExpandedPaths.insert(path).second && !selectedInPanel)
+        {
+            mAutoExpandedPaths.insert(path);
+        }
 
         const auto range = mRegistry->Children(*it);
         children.assign(range.begin(), range.end());
@@ -1803,13 +2188,16 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
 {
     // Copy: drag-drop below may reparent while the tree is drawn. Freyr keeps insertion order.
     const auto childRange = mRegistry->Children(entity);
-    std::vector<fr::Entity> children(childRange.begin(), childRange.end());
+    const auto children =
+        hierarchyRows(std::vector<fr::Entity>(childRange.begin(), childRange.end()), path);
 
-    const bool renaming = nodeToRename == entity;
+    const bool filtering = !mFilter.Empty();
+    const bool renaming  = nodeToRename == entity;
 
     ImGuiTreeNodeFlags flags = ((mSelection->Get() == entity) ? ImGuiTreeNodeFlags_Selected : 0) |
                                ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow;
-    const bool expanded      = mExpandedPaths.contains(path);
+    // Search results are always shown; the user's own expanded state comes back afterwards.
+    const bool expanded      = filtering || mExpandedPaths.contains(path);
     if(children.empty())
     {
         flags |= ImGuiTreeNodeFlags_Leaf;
@@ -1827,6 +2215,12 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
 
     const char *icon = resolveEntityIcon(entity);
     bool opened      = false;
+    // Ancestors only give context to the results below them.
+    const bool contextOnly = filtering && !mFilterMatches.contains(entity);
+    if(contextOnly)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, Carbon::Color().textHelper);
+    }
     if(renaming)
     {
         // Keep the icon in the row; the name is drawn by the overlay InputText.
@@ -1845,6 +2239,11 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
                                          flags, "%s", name.name.c_str());
     }
 
+    if(contextOnly)
+    {
+        ImGui::PopStyleColor();
+    }
+
     // Scroll the newly selected row into view (only when it is not fully visible, so clicking
     // a visible row does not jump the list).
     if(mScrollToRevealed && mSelection->Get() == entity)
@@ -1859,8 +2258,9 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
         mScrollToRevealed = false;
     }
 
-    if(!children.empty() && opened != expanded)
+    if(!children.empty() && !filtering && opened != expanded)
     {
+        mAutoExpandedPaths.erase(path);
         if(opened)
         {
             mExpandedPaths.insert(path);
@@ -1908,31 +2308,26 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
     {
         if(ImGui::IsWindowAppearing())
         {
-            mSelection->Select(entity);
+            selectInPanel(entity);
         }
         drawEntityAndComponentMenus();
         ImGui::Separator();
         const bool locked     = isEntityLocked(entity);
         const bool playLocked = mSimulation->IsPlaying();
 
+        if(ImGui::MenuItem("Focus in Viewport", "F", false, !playLocked))
+        {
+            mSelection->RequestFocus(ImGui::GetFrameCount());
+        }
+
         if(ImGui::MenuItem("Duplicate", "Ctrl+D", false, !playLocked))
         {
             duplicateEntity(entity);
         }
 
-        if(ImGui::MenuItem("Delete", nullptr, false, !locked && !playLocked))
+        if(ImGui::MenuItem("Delete", "Del", false, !locked && !playLocked))
         {
-            const auto selected = mSelection->Get();
-            bool clearSelection = false;
-            clearSelection =
-                clearSelection || selected == entity || mRegistry->IsDescendantOf(selected, entity);
-            // DestroyEntity cascades to the whole subtree.
-            mRegistry->DestroyEntity(entity);
-            fg::TransformUtil::Flush(*mRegistry);
-            if(clearSelection)
-            {
-                mSelection->Clear();
-            }
+            deleteEntity(entity);
         }
         else if((locked || playLocked) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
@@ -1940,7 +2335,7 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
                                          : "Main Camera cannot be removed");
         }
 
-        if(ImGui::MenuItem("Rename...", nullptr, false, !playLocked)) nodeToRename = entity;
+        if(ImGui::MenuItem("Rename...", "F2", false, !playLocked)) nodeToRename = entity;
 
         const auto parent = mRegistry->GetParent(entity);
         if(ImGui::MenuItem("Unparent", nullptr, false, !playLocked && parent != fr::NullEntity))
@@ -1955,11 +2350,11 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
     if(!renaming && ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
        !mHierarchyEntityDragActive)
     {
-        mSelection->Select(entity);
+        selectInPanel(entity);
     }
     if(!renaming && ImGui::IsItemClicked(ImGuiMouseButton_Right))
     {
-        mSelection->Select(entity);
+        selectInPanel(entity);
     }
 
     if(!renaming && !mSimulation->IsPlaying() && ImGui::IsItemHovered() &&
@@ -2054,12 +2449,11 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
 
     if(opened)
     {
-        std::unordered_map<std::string, int> seen;
-        for(const auto child: children)
+        for(const auto &child: children)
         {
             mRegistry->TryGetComponents<fg::NameComponent>(
-                child, [&](fg::NameComponent &childName) {
-                    drawEntityNode(child, childName, childNodePath(path, childName.name, seen));
+                child.entity, [&](fg::NameComponent &childName) {
+                    drawEntityNode(child.entity, childName, child.path);
                 });
         }
         ImGui::TreePop();

@@ -8,8 +8,11 @@
 #include "Editor/Viewport/ViewportDpi.hpp"
 #include "Editor/Viewport/ViewAxes.hpp"
 #include "Editor/Viewport/ComponentGizmos.hpp"
+#include "Editor/Viewport/FocusBounds.hpp"
 #include "Editor/Viewport/TerrainHit.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
+#include "Frigga/Asset/FreyaHandles.hpp"
+#include "Frigga/ECS/Components/MeshComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/Components/TerrainComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
@@ -47,13 +50,13 @@ EditorLayer::EditorLayer(skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Registry
                          skr::Arc<fg::SceneSimulationState> simulation,
                          skr::Arc<fg::UserComponentRegistry> userComponents,
                          skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain,
-                         skr::Arc<ProjectSession> session)
+                         skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool)
     : fg::Layer("Editor"), mRenderer(std::move(renderer)), mRegistry(std::move(registry)),
       mPrimitives(std::move(primitives)), mSelection(std::move(selection)),
       mScene(std::move(scene)), mSimulation(std::move(simulation)),
       mUserComponents(std::move(userComponents)),
       mPreferences(std::move(preferences)), mTerrain(std::move(terrain)),
-      mSession(std::move(session)), mViewport(mRenderer)
+      mSession(std::move(session)), mMeshPool(std::move(meshPool)), mViewport(mRenderer)
 {
 }
 
@@ -101,6 +104,11 @@ void EditorLayer::onUpdate()
     }
 
     mScene->PreferEditorCamera();
+
+    if(mSelection->ConsumeFocusRequest(ImGui::GetFrameCount()))
+    {
+        focusSelection();
+    }
 }
 
 void EditorLayer::onGuiBegin()
@@ -285,8 +293,9 @@ void EditorLayer::onGuiEnd()
             mNavMode         = NavMode::None;
         }
 
+        // Hovering is enough for shortcuts, so typing in another panel must not trigger them.
         if((mViewportHovered || mViewportFocused) && mNavMode == NavMode::None &&
-           !ImGuizmo::IsUsing())
+           !ImGuizmo::IsUsing() && !ImGui::GetIO().WantTextInput)
         {
             if(ImGui::IsKeyPressed(ImGuiKey_W))
             {
@@ -303,6 +312,7 @@ void EditorLayer::onGuiEnd()
             else if(ImGui::IsKeyPressed(ImGuiKey_F))
             {
                 mScene->GetEditorCamera().fovDegrees = kDefaultEditorFovDegrees;
+                focusSelection();
             }
         }
     }
@@ -731,6 +741,67 @@ void EditorLayer::handleNavigation()
         camera.position += delta;
         mOrbitPivot += delta;
     }
+}
+
+void EditorLayer::focusSelection()
+{
+    const fr::Entity selected = mSelection->Get();
+    if(!mSelection->HasSelection() || !mRegistry->IsAlive(selected))
+    {
+        return;
+    }
+
+    EditorViewport::FocusBounds geometry;
+    // Lights, cameras and empty groups have no size of their own.
+    EditorViewport::FocusBounds positions;
+    std::vector<fr::Entity> pending {selected};
+    while(!pending.empty())
+    {
+        const fr::Entity entity = pending.back();
+        pending.pop_back();
+        const auto children = mRegistry->Children(entity);
+        pending.insert(pending.end(), children.begin(), children.end());
+        if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
+        {
+            continue;
+        }
+
+        const fra::Mat4 world    = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
+        const fra::Vec3 position = fra::Vec3(world[3]);
+        positions.Add(position - fra::Vec3(1.0f));
+        positions.Add(position + fra::Vec3(1.0f));
+
+        mRegistry->TryGetComponents<fg::MeshComponent>(entity, [&](fg::MeshComponent &component) {
+            const auto handle = fg::AsMeshHandle(component.meshId);
+            if(mMeshPool->Contains(handle))
+            {
+                const auto &mesh = mMeshPool->GetMesh(handle);
+                geometry.Add(world, mesh.aabbMin, mesh.aabbMax);
+            }
+        });
+        mRegistry->TryGetComponents<fg::TerrainComponent>(
+            entity, [&](fg::TerrainComponent &terrain) {
+                const auto &settings = terrain.data.Settings();
+                const fra::Vec3 half {settings.width * 0.5f, 0.0f, settings.depth * 0.5f};
+                geometry.Add(world, -half, half);
+            });
+    }
+
+    const auto &bounds = geometry.valid ? geometry : positions;
+    if(!bounds.valid)
+    {
+        return;
+    }
+
+    auto &camera       = mScene->GetEditorCamera();
+    const float aspect = mHeight > 0 ? static_cast<float>(mWidth) / static_cast<float>(mHeight)
+                                     : 16.0f / 9.0f;
+    mOrbitPivot        = bounds.Center();
+    // Something as large as the ground would put the camera where the far plane hides it.
+    mOrbitDistance =
+        std::clamp(EditorViewport::FocusDistance(bounds.Radius(), camera.fovDegrees, aspect),
+                   kMinOrbitDistance + camera.nearPlane, camera.farPlane * 0.25f);
+    camera.transform.position = mOrbitPivot - cameraForward(camera.transform) * mOrbitDistance;
 }
 
 void EditorLayer::syncOrbitPivot(const fg::TransformComponent &camera)

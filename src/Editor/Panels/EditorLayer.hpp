@@ -28,7 +28,7 @@ class EditorLayer: public fg::Layer
                 skr::Arc<fg::Scene> scene, skr::Arc<fg::SceneSimulationState> simulation,
                 skr::Arc<fg::UserComponentRegistry> userComponents,
                 skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain,
-                skr::Arc<ProjectSession> session);
+                skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool);
     ~EditorLayer() override = default;
 
     void onAttach() override;
@@ -54,6 +54,9 @@ class EditorLayer: public fg::Layer
     void drawViewGizmo(ImVec2 center, bool hovered);
     void drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bool allowManipulate);
     void handleNavigation();
+    /// Moves the editor camera, keeping its direction, so the selection and its children fill
+    /// the view.
+    void focusSelection();
     void handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
                        std::optional<fr::Entity> markerHit);
     void consumePickResult();
@@ -77,6 +80,7 @@ class EditorLayer: public fg::Layer
     skr::Arc<EditorPreferences> mPreferences;
     skr::Arc<TerrainPanel> mTerrain;
     skr::Arc<ProjectSession> mSession;
+    skr::Arc<fra::MeshPool> mMeshPool;
     fg::ViewportTarget mViewport;
     EditorViewport::AppliedQualityCache mQualityCache {};
     std::uint32_t mWidth         = 0;

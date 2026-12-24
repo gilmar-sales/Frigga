@@ -17,6 +17,8 @@ struct AppearancePreferences
     double uiScale = 1.0;
     /// Controller drawings for gamepad bindings: 0=Xbox, 1=PlayStation.
     int controllerStyle = 0;
+    /// Hierarchy panel: siblings by name instead of creation order.
+    bool hierarchySortByName = true;
 };
 
 /// Per-viewport Freya pass qualities (Shadow / SSAO / TAA / Bloom).

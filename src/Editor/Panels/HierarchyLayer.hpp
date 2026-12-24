@@ -2,6 +2,8 @@
 
 #include "Editor/App/EditorFileDialog.hpp"
 
+#include "Editor/Preferences/EditorPreferences.hpp"
+#include "Editor/Selection/HierarchyFilter.hpp"
 #include "Editor/Selection/RotationEditState.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
 #include "TerrainPanel.hpp"
@@ -40,7 +42,8 @@ class HierarchyLayer: public fg::Layer
                    skr::Arc<fg::UserComponentRegistry> userComponents,
                    skr::Arc<ResourcesLayer> resources,
                    skr::Arc<fg::AudioController> audioController,
-                   skr::Arc<MaterialPicker> materialPicker, skr::Arc<TerrainPanel> terrain);
+                   skr::Arc<MaterialPicker> materialPicker, skr::Arc<TerrainPanel> terrain,
+                   skr::Arc<EditorPreferences> preferences);
     ~HierarchyLayer() override = default;
 
     void createEmptyEntity();
@@ -73,6 +76,8 @@ class HierarchyLayer: public fg::Layer
     void createPrefabFromSelection();
     /// Queues a copy of `entity` and its children; the copy is created and selected in onUpdate.
     void duplicateEntity(fr::Entity entity);
+    /// Queues the removal of `entity` and its children, asking first when it has any.
+    void deleteEntity(fr::Entity entity);
     void drawEntityAndComponentMenus();
     /// `path` is a stable key (names + duplicate index from the root) used to keep the
     /// expanded state across Play/Stop, which recreates every entity with a new id.
@@ -135,6 +140,8 @@ class HierarchyLayer: public fg::Layer
     void processPendingPrefabSave();
     void processPendingEntityParents();
     void processPendingDuplicate();
+    void processPendingDelete();
+    void drawDeleteDialog();
     void handleHierarchyInput();
     void requestSavePrefabDialog(fr::Entity entity);
     static void onTextureDialog(void *userdata, const std::filesystem::path &path);
@@ -153,12 +160,18 @@ class HierarchyLayer: public fg::Layer
     skr::Arc<fg::AudioController> mAudioController;
     skr::Arc<MaterialPicker> mMaterialPicker;
     skr::Arc<TerrainPanel> mTerrain;
+    skr::Arc<EditorPreferences> mPreferences;
     fr::Entity nodeToRename;
     std::string mActiveComponentKind;
     /// True while an entity Hierarchy drag is active (skip select-on-release).
     bool mHierarchyEntityDragActive = false;
     /// Expanded Hierarchy nodes, keyed by stable path (everything starts collapsed).
     std::unordered_set<std::string> mExpandedPaths;
+    /// The part of mExpandedPaths opened by a selection made outside the panel. Closed again by
+    /// the next one, so picking in the viewport does not leave the whole tree open.
+    std::unordered_set<std::string> mAutoExpandedPaths;
+    /// The current selection was clicked in this panel.
+    bool mSelectedInPanel = false;
     /// Last selection whose ancestors were expanded (reveals viewport picks).
     fr::Entity mRevealedSelection = SelectionContext::Invalid;
     /// Set when the selection changed; the selected row scrolls into view once drawn.
@@ -169,6 +182,32 @@ class HierarchyLayer: public fg::Layer
                                                    const std::string &name,
                                                    std::unordered_map<std::string, int> &seen);
     void revealSelectionInHierarchy(const std::vector<fr::Entity> &roots);
+    void selectInPanel(fr::Entity entity);
+    void collapseAll();
+
+    struct HierarchyRow
+    {
+        fr::Entity entity;
+        std::string path;
+    };
+    /// Siblings to draw, in display order. Paths come from the unfiltered creation order, so
+    /// they do not depend on the search or the sorting.
+    [[nodiscard]] std::vector<HierarchyRow> hierarchyRows(const std::vector<fr::Entity> &siblings,
+                                                          const std::string &parentPath) const;
+    void drawHierarchyToolbar();
+    void drawSearchTypeMenus();
+    void drawHierarchyTree();
+    void updateFilterResults();
+    /// Search keys of every built-in and gameplay component type.
+    [[nodiscard]] std::vector<std::string> knownTypeKeys() const;
+    [[nodiscard]] std::vector<std::string> entityTypeKeys(fr::Entity entity) const;
+
+    char mSearch[512] {};
+    bool mFocusSearch = false;
+    EditorHierarchy::Filter mFilter;
+    /// Entities matching mFilter, and those plus their ancestors (the rows drawn).
+    std::unordered_set<fr::Entity> mFilterMatches;
+    std::unordered_set<fr::Entity> mFilterVisible;
 
     EditorFileDialog mFileDialog;
     PendingTextureSlot mPendingTextureSlot = PendingTextureSlot::None;
@@ -184,6 +223,9 @@ class HierarchyLayer: public fg::Layer
     };
     std::vector<PendingEntityParent> mPendingEntityParents;
     std::optional<fr::EntityHandle> mPendingDuplicate;
+    std::optional<fr::EntityHandle> mPendingDelete;
+    /// Waiting for the answer of the delete dialog.
+    std::optional<fr::EntityHandle> mConfirmDelete;
 
     /// Cache of texture id -> display label for drawTextureSlot. Cleared
     /// whenever the texture catalog size changes (import/remove).

@@ -44,9 +44,13 @@ TEST(PreferencesStoreSpec, RoundTripsRendererOptions)
     g.shaderSourceRoot       = "D:/dev/Frigga/Shaders";
     g.deferredDebugView      = kDeferredDebugViewMax;
 
+    written.appearance.hierarchySortByName = false;
+
     PreferencesStore::Save(written, path);
     const auto loaded = PreferencesStore::Load(path);
     const auto &r     = loaded->graphics;
+
+    EXPECT_FALSE(loaded->appearance.hierarchySortByName);
 
     EXPECT_TRUE(r.fxaa);
     EXPECT_EQ(r.upscaler, 1);
