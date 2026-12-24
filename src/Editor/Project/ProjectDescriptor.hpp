@@ -43,6 +43,13 @@ struct ProjectBranding
     std::filesystem::path iconMacOS;
 };
 
+/// Freyr options of the game (`ecs` in frigga.project, since format 6). Defaults match Freyr's.
+struct ProjectEcsOptions
+{
+    std::uint64_t archetypeChunkCapacity = 512;
+    std::uint64_t threadCount            = 4;
+};
+
 struct ProjectDescriptor
 {
     /// Persistent project format version written to frigga.project.
@@ -57,6 +64,7 @@ struct ProjectDescriptor
 
     std::string name;
     ProjectBranding branding;
+    ProjectEcsOptions ecs;
     fg::SceneTemplate sceneTemplate = fg::SceneTemplate::D3;
     std::string sceneRelativePath   = "Scenes/main.json";
     std::string moduleTarget        = "gameplay";

@@ -1,4 +1,5 @@
 #include "ScenesLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -30,9 +31,9 @@ void ScenesLayer::drawToolbar()
     ImGui::SetNextItemWidth(EditorUiScale::S(160.0f));
     ImGui::InputText("##NewSceneName", mNewName, sizeof(mNewName));
     ImGui::SameLine();
-    ImGui::RadioButton("3D", &mTemplateIndex, 0);
+    Carbon::RadioButton("3D", &mTemplateIndex, 0);
     ImGui::SameLine();
-    ImGui::RadioButton("2D", &mTemplateIndex, 1);
+    Carbon::RadioButton("2D", &mTemplateIndex, 1);
     ImGui::SameLine();
     if(ImGui::Button("Create"))
     {
@@ -135,7 +136,7 @@ void ScenesLayer::drawList()
             ImGui::TableSetColumnIndex(1);
             if(isCurrent)
             {
-                ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.55f, 1.0f), "open");
+                ImGui::TextColored(Carbon::Color().supportSuccess, "open");
                 ImGui::SameLine();
             }
             if(isStartup)
@@ -214,7 +215,7 @@ void ScenesLayer::onGui()
     const auto err = mSession->GetLastError();
     if(!err.empty() && err != mStatus)
     {
-        ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), "%s", err.c_str());
+        ImGui::TextColored(Carbon::Color().supportError, "%s", err.c_str());
     }
 
     ImGui::End();

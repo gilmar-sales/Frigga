@@ -1,6 +1,7 @@
 #include "GameplayLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Viewport/EditorViewportHost.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -240,7 +241,7 @@ void GameplayLayer::drawToolbar()
 
     if(mSimulation->IsPaused())
     {
-        if(ImGui::Button(ICON_BTSP_PLAY " Resume"))
+        if(ImGui::Button(ICON_FG_PLAY " Resume"))
         {
             mSimulation->Resume();
         }
@@ -251,7 +252,7 @@ void GameplayLayer::drawToolbar()
     }
     else
     {
-        if(ImGui::Button(ICON_BTSP_PAUSE " Pause"))
+        if(ImGui::Button(ICON_FG_PAUSE " Pause"))
         {
             mSimulation->Pause();
         }
@@ -262,7 +263,7 @@ void GameplayLayer::drawToolbar()
     }
 
     ImGui::SameLine();
-    if(ImGui::Button(ICON_BTSP_SKIPFORWARD " Step"))
+    if(ImGui::Button(ICON_FG_STEP " Step"))
     {
         mSimulation->Step();
     }
@@ -272,7 +273,7 @@ void GameplayLayer::drawToolbar()
     }
 
     ImGui::SameLine();
-    if(ImGui::Button(ICON_BTSP_SKIPEND " Stop"))
+    if(ImGui::Button(ICON_FG_STOP " Stop"))
     {
         mSimulation->Stop();
     }
@@ -283,7 +284,7 @@ void GameplayLayer::drawToolbar()
 
     ImGui::SameLine();
     bool showColliders = mSimulation->GetShowColliders();
-    if(ImGui::Checkbox(ICON_BTSP_BOUNDINGBOX " Colliders", &showColliders))
+    if(Carbon::Checkbox(ICON_FG_BOUNDING_BOX " Colliders", &showColliders))
     {
         mSimulation->SetShowColliders(showColliders);
     }
@@ -291,7 +292,7 @@ void GameplayLayer::drawToolbar()
     ImGui::SameLine();
     bool profileOnPlay = mSimulation->GetProfileOnPlay();
     ImGui::BeginDisabled(mSimulation->IsPlaying());
-    if(ImGui::Checkbox(ICON_BTSP_ACTIVITY " Profile", &profileOnPlay))
+    if(Carbon::Checkbox(ICON_FG_ACTIVITY " Profile", &profileOnPlay))
     {
         mSimulation->SetProfileOnPlay(profileOnPlay);
     }
@@ -305,7 +306,7 @@ void GameplayLayer::drawToolbar()
 
     ImGui::SameLine();
     bool cursorLocked = mInput && mInput->IsCursorLocked();
-    if(ImGui::Checkbox(ICON_BTSP_MOUSE " Cursor Lock", &cursorLocked))
+    if(Carbon::Checkbox(ICON_FG_CURSOR " Cursor Lock", &cursorLocked))
     {
         if(mInput)
         {

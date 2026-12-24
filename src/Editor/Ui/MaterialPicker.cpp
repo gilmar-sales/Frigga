@@ -1,4 +1,5 @@
 #include "MaterialPicker.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Frigga/Asset/AssetRegistry.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
@@ -180,7 +181,7 @@ void MaterialPicker::drawThumbnail(ImDrawList *drawList, ImVec2 origin, float si
 {
     // Background doubles as the placeholder while the thumbnail is still being rendered.
     const ImVec2 imageMax(origin.x + size, origin.y + size);
-    drawList->AddRectFilled(origin, imageMax, IM_COL32(38, 40, 46, 255), 6.0f);
+    drawList->AddRectFilled(origin, imageMax, Carbon::U32(Carbon::Color().layer01));
 
     const auto it = mThumbnails.find(materialId);
     if(it != mThumbnails.end() && it->second.descriptorSet != nullptr)
@@ -298,11 +299,11 @@ void MaterialPicker::onGuiEnd()
 
                 if(current)
                 {
-                    drawList->AddRect(origin, max, IM_COL32(255, 190, 60, 255), 6.0f, 0, 2.5f);
+                    drawList->AddRect(origin, max, Carbon::U32(Carbon::Color().interactive), 0.0f, 0, 2.5f);
                 }
                 else if(hovered)
                 {
-                    drawList->AddRect(origin, max, IM_COL32(120, 170, 255, 255), 6.0f, 0, 2.0f);
+                    drawList->AddRect(origin, max, Carbon::U32(Carbon::Color().borderStrong), 0.0f, 0, 2.0f);
                 }
                 if(hovered)
                 {

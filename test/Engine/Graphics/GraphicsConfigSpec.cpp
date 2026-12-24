@@ -100,3 +100,22 @@ TEST(GraphicsConfig, EnsureWritesOnlyWhenMissing)
 
     std::filesystem::remove_all(dir, ec);
 }
+
+TEST(GraphicsConfig, RoundTripsVersion2Fields)
+{
+    auto original            = fg::MakeDefaultGraphicsConfig();
+    original.fxaa            = true;
+    original.upscalerQuality = 5;
+    original.motionBlur      = true;
+    original.depthPrecision  = 2;
+    original.meshLodStep     = 2.5;
+
+    fg::GraphicsConfig parsed;
+    ASSERT_TRUE(fg::ParseGraphicsConfig(fg::SerializeGraphicsConfig(original), parsed));
+    EXPECT_EQ(parsed.version, 2);
+    EXPECT_TRUE(parsed.fxaa);
+    EXPECT_EQ(parsed.upscalerQuality, 5);
+    EXPECT_TRUE(parsed.motionBlur);
+    EXPECT_EQ(parsed.depthPrecision, 2);
+    EXPECT_DOUBLE_EQ(parsed.meshLodStep, 2.5);
+}

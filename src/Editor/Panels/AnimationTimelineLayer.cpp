@@ -1,4 +1,5 @@
 #include "AnimationTimelineLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
@@ -164,8 +165,8 @@ void AnimationTimelineLayer::drawEventTrack(fg::AnimatorComponent &animator,
     };
 
     ImDrawList *draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(p0, p1, IM_COL32(22, 24, 31, 255), 4.0f);
-    draw->AddRect(p0, p1, IM_COL32(70, 75, 90, 255), 4.0f);
+    draw->AddRectFilled(p0, p1, Carbon::U32(Carbon::Color().layer01));
+    draw->AddRect(p0, p1, Carbon::U32(Carbon::Color().borderSubtle));
     for(int i = 1; i < 10; ++i)
     {
         const float gx = p0.x + (static_cast<float>(i) / 10.0f) * width;
@@ -188,7 +189,7 @@ void AnimationTimelineLayer::drawEventTrack(fg::AnimatorComponent &animator,
     {
         const float mx       = timeToX(mStaged[i].timeSec);
         const bool selected  = static_cast<int>(i) == mSelectedEvent;
-        const ImU32 color    = selected ? IM_COL32(255, 210, 90, 255) : IM_COL32(110, 220, 150, 255);
+        const ImU32 color    = selected ? Carbon::U32(Carbon::Color().interactive) : IM_COL32(110, 220, 150, 255);
         const float r        = selected ? markerR + 1.5f : markerR;
         draw->AddQuadFilled(ImVec2 {mx, cy - r}, ImVec2 {mx + r, cy}, ImVec2 {mx, cy + r},
                             ImVec2 {mx - r, cy}, color);

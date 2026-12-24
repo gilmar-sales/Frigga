@@ -2,11 +2,22 @@
 
 #include <Freya/Core/Window.hpp>
 
+#include <string_view>
+
 namespace EditorWindowLayout
 {
     /// Keeps a windowed window at the same apparent size as at 100% display scale: resizes it
     /// when the scale differs from the one last applied. Cheap; call every frame.
     void SyncDisplayScale(fra::Window &window);
+
+    /// Window title: "Frigga", or "Frigga - {projectName}" with a project open.
+    void SetProjectTitle(fra::Window &window, std::string_view projectName);
+
+    /// Turns the window into a centered, borderless splash screen.
+    void BeginSplash(fra::Window &window);
+
+    /// Undoes BeginSplash (no-op without one).
+    void EndSplash(fra::Window &window);
 
     /// Saves current window bounds and maximizes for the editor session.
     void PrepareForEditor(fra::Window &window);

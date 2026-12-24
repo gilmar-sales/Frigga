@@ -484,10 +484,11 @@ void PreferencesStore::Save(const EditorPreferences &preferences,
     json << std::boolalpha;
     json << "{\n";
     json << "  \"appearance\": {\n";
-    json << "    \"themeIndex\": " << preferences.appearance.themeIndex << "\n";
+    json << "    \"themeIndex\": " << preferences.appearance.themeIndex << ",\n";
+    json << "    \"uiScale\": " << preferences.appearance.uiScale << ",\n";
+    json << "    \"controllerStyle\": " << preferences.appearance.controllerStyle << "\n";
     json << "  },\n";
     json << "  \"graphics\": {\n";
-    json << "    \"title\": \"" << EscapeJson(g.title) << "\",\n";
     json << "    \"width\": " << g.width << ",\n";
     json << "    \"height\": " << g.height << ",\n";
     json << "    \"vSync\": " << g.vSync << ",\n";

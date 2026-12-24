@@ -1,7 +1,10 @@
 #include "InputMapLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
+#include "Editor/Preferences/PreferencesStore.hpp"
+#include "Editor/Ui/GamepadGlyphs.hpp"
 
 #include <Frigga/Input/InputMapIO.hpp>
 #include <Freya/Events/EventManager.hpp>
@@ -38,13 +41,42 @@ namespace
         }
         return 0;
     }
+
+    /// Selectable name with its gamepad bindings drawn at the right edge.
+    template <typename T>
+    bool ListRow(const std::string &name, bool selected, const std::vector<T> &bindings,
+                 GamepadGlyphs::Style style)
+    {
+        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
+        const bool clicked = ImGui::Selectable(name.c_str(), selected, ImGuiSelectableFlags_None,
+                                               ImVec2(0.0f, Carbon::Px(28.0f)));
+        ImGui::PopStyleVar();
+
+        const ImVec2 min    = ImGui::GetItemRectMin();
+        const ImVec2 max    = ImGui::GetItemRectMax();
+        const float nameEnd = min.x + ImGui::CalcTextSize(name.c_str()).x;
+        float x             = max.x - Carbon::Px(4.0f);
+        for(auto it = bindings.rbegin(); it != bindings.rend(); ++it)
+        {
+            const auto glyph = GamepadGlyphs::Of(*it, style);
+            x -= GamepadGlyphs::Width(glyph, GamepadGlyphs::kSmall);
+            if(x < nameEnd + Carbon::Px(8.0f))
+            {
+                break;
+            }
+            GamepadGlyphs::Draw(glyph, x, (min.y + max.y) * 0.5f, GamepadGlyphs::kSmall);
+        }
+        return clicked;
+    }
 } // namespace
 
 InputMapLayer::InputMapLayer(skr::Arc<ProjectSession> session, skr::Arc<fg::Input> input,
                              skr::Arc<fg::SceneSimulationState> simulation,
-                             skr::Arc<fra::EventManager> events)
+                             skr::Arc<fra::EventManager> events,
+                             skr::Arc<EditorPreferences> preferences)
     : fg::Layer("Input Map"), mSession(std::move(session)), mInput(std::move(input)),
-      mSimulation(std::move(simulation)), mEvents(std::move(events))
+      mSimulation(std::move(simulation)), mEvents(std::move(events)),
+      mPreferences(std::move(preferences))
 {
     mKeySubscription =
         mEvents->Subscribe<fra::KeyPressedEvent>([this](const fra::KeyPressedEvent &event) {
@@ -352,22 +384,26 @@ void InputMapLayer::drawEnumChipList(const char *label, std::vector<fra::Gamepad
 {
     ImGui::TextUnformatted(label);
     ImGui::Indent();
-    int removeIndex = -1;
+    int removeIndex   = -1;
+    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for(int i = 0; i < static_cast<int>(values.size()); ++i)
     {
+        const auto button = values[static_cast<std::size_t>(i)];
+        const auto glyph  = GamepadGlyphs::Of(button, controllerStyle());
+        if(i > 0 && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x +
+                            GamepadGlyphs::ItemWidth(glyph, Carbon::Px(8.0f)) <=
+                        right)
+        {
+            ImGui::SameLine();
+        }
         ImGui::PushID(i + 2000);
-        const auto name = fg::GamepadButtonName(values[static_cast<std::size_t>(i)]);
-        if(ImGui::SmallButton(name.empty() ? "?" : name.data()))
+        if(GamepadGlyphs::Chip(glyph))
         {
             removeIndex = i;
         }
         if(ImGui::IsItemHovered())
         {
-            ImGui::SetTooltip("Click to remove");
-        }
-        if(i + 1 < static_cast<int>(values.size()))
-        {
-            ImGui::SameLine();
+            ImGui::SetTooltip("%s - click to remove", fg::GamepadButtonName(button).data());
         }
         ImGui::PopID();
     }
@@ -461,14 +497,20 @@ void InputMapLayer::drawMouseAddRow(const char *id, std::vector<fra::MouseButton
 void InputMapLayer::drawGamepadAddRow(const char *id, std::vector<fra::GamepadButton> &values)
 {
     const auto names = fg::KnownGamepadButtonNames();
+    const auto glyphOf = [&](int index) {
+        const auto parsed =
+            fg::ParseGamepadButtonName(names[static_cast<std::size_t>(index)]);
+        return parsed ? GamepadGlyphs::Of(*parsed, controllerStyle()) : GamepadGlyphs::Glyph {nullptr, "?", 0};
+    };
     ImGui::PushID(id);
+    GamepadGlyphs::Preview(glyphOf(mAddGamepadIndex));
     ImGui::SetNextItemWidth(EditorUiScale::S(160.0f));
-    if(ImGui::BeginCombo("##pad", names[static_cast<std::size_t>(mAddGamepadIndex)].data()))
+    if(ImGui::BeginCombo("##pad", glyphOf(mAddGamepadIndex).label))
     {
         for(int i = 0; i < static_cast<int>(names.size()); ++i)
         {
             const bool selected = i == mAddGamepadIndex;
-            if(ImGui::Selectable(names[static_cast<std::size_t>(i)].data(), selected))
+            if(GamepadGlyphs::Option(glyphOf(i), selected))
             {
                 mAddGamepadIndex = i;
             }
@@ -494,6 +536,11 @@ void InputMapLayer::drawGamepadAddRow(const char *id, std::vector<fra::GamepadBu
     }
     drawCaptureButton(Capture::Gamepad);
     ImGui::PopID();
+}
+
+GamepadGlyphs::Style InputMapLayer::controllerStyle() const
+{
+    return static_cast<GamepadGlyphs::Style>(mPreferences->appearance.controllerStyle);
 }
 
 void InputMapLayer::drawToolbar()
@@ -528,10 +575,18 @@ void InputMapLayer::drawToolbar()
 
     ImGui::EndDisabled();
 
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(EditorUiScale::S(140.0f));
+    if(ImGui::Combo("Controller", &mPreferences->appearance.controllerStyle,
+                    GamepadGlyphs::kStyleNames))
+    {
+        PreferencesStore::Save(*mPreferences);
+    }
+
     if(mDirty)
     {
         ImGui::SameLine();
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.25f, 1.0f), "Unsaved");
+        ImGui::TextColored(Carbon::Color().supportWarning, "Unsaved");
     }
 }
 
@@ -543,7 +598,7 @@ void InputMapLayer::drawActionList()
     for(const auto &name : sortedActionNames())
     {
         const bool selected = mKind == SelectionKind::Action && mSelected == name;
-        if(ImGui::Selectable(name.c_str(), selected))
+        if(ListRow(name, selected, mDraft.actions.at(name).gamepadButtons, controllerStyle()))
         {
             mCapture = Capture::None;
             mKind     = SelectionKind::Action;
@@ -554,8 +609,8 @@ void InputMapLayer::drawActionList()
         {
             ImGui::SameLine();
             const bool down = mInput->IsDown(name);
-            ImGui::TextColored(down ? ImVec4(0.35f, 0.9f, 0.45f, 1.0f)
-                                    : ImVec4(0.5f, 0.5f, 0.5f, 1.0f),
+            ImGui::TextColored(down ? Carbon::Color().supportSuccess
+                                    : Carbon::Color().textHelper,
                                down ? "down" : "up");
         }
     }
@@ -587,7 +642,10 @@ void InputMapLayer::drawAxisList()
     for(const auto &name : sortedAxisNames())
     {
         const bool selected = mKind == SelectionKind::Axis && mSelected == name;
-        if(ImGui::Selectable(name.c_str(), selected))
+        const auto &axis = mDraft.axes.at(name).gamepadAxis;
+        if(ListRow(name, selected,
+                   axis ? std::vector {*axis} : std::vector<fra::GamepadAxis> {},
+                   controllerStyle()))
         {
             mCapture = Capture::None;
             mKind     = SelectionKind::Axis;
@@ -851,6 +909,12 @@ void InputMapLayer::drawAxisEditor()
         }
     }
 
+    if(binding.gamepadAxis)
+    {
+        const auto glyph = GamepadGlyphs::Of(*binding.gamepadAxis, controllerStyle());
+        GamepadGlyphs::Preview(glyph);
+        currentAxis = glyph.label;
+    }
     ImGui::SetNextItemWidth(EditorUiScale::S(160.0f));
     if(ImGui::BeginCombo("Gamepad axis", currentAxis.c_str()))
     {
@@ -862,14 +926,12 @@ void InputMapLayer::drawAxisEditor()
         for(int i = 0; i < static_cast<int>(axisNames.size()); ++i)
         {
             const bool selected = binding.gamepadAxis.has_value() && i == axisIndex;
-            if(ImGui::Selectable(axisNames[static_cast<std::size_t>(i)].data(), selected))
+            const auto parsed =
+                fg::ParseGamepadAxisName(axisNames[static_cast<std::size_t>(i)]);
+            if(parsed && GamepadGlyphs::Option(GamepadGlyphs::Of(*parsed, controllerStyle()), selected))
             {
-                if(const auto parsed =
-                       fg::ParseGamepadAxisName(axisNames[static_cast<std::size_t>(i)]))
-                {
-                    binding.gamepadAxis = *parsed;
-                    markDirty();
-                }
+                binding.gamepadAxis = *parsed;
+                markDirty();
             }
         }
         ImGui::EndCombo();
@@ -883,7 +945,7 @@ void InputMapLayer::drawAxisEditor()
     {
         markDirty();
     }
-    if(ImGui::Checkbox("Invert gamepad", &binding.invertGamepad))
+    if(Carbon::Checkbox("Invert gamepad", &binding.invertGamepad))
     {
         markDirty();
     }
@@ -928,7 +990,7 @@ void InputMapLayer::drawAxisEditor()
     {
         markDirty();
     }
-    if(ImGui::Checkbox("Invert mouse", &binding.invertMouse))
+    if(Carbon::Checkbox("Invert mouse", &binding.invertMouse))
     {
         markDirty();
     }
@@ -981,7 +1043,7 @@ void InputMapLayer::onGui()
 
     ImGui::SetNextWindowSize(ImVec2(EditorUiScale::S(780.0f), EditorUiScale::S(560.0f)),
                              ImGuiCond_FirstUseEver);
-    if(!ImGui::Begin(ICON_BTSP_CONTROLLER " Input Map", &IsOpen, ImGuiWindowFlags_NoCollapse))
+    if(!ImGui::Begin(ICON_FG_GAME_CONTROLLER " Input Map", &IsOpen, ImGuiWindowFlags_NoCollapse))
     {
         ImGui::End();
         return;
@@ -1056,7 +1118,7 @@ void InputMapLayer::onGui()
     }
     if(!mError.empty())
     {
-        ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), "%s", mError.c_str());
+        ImGui::TextColored(Carbon::Color().supportError, "%s", mError.c_str());
     }
 
     ImGui::End();

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Editor/App/ProjectSession.hpp"
+#include "Editor/Preferences/EditorPreferences.hpp"
+#include "Editor/Ui/GamepadGlyphs.hpp"
 
 #include <Frigga/Core/Layer.hpp>
 #include <Frigga/Input/Input.hpp>
@@ -16,7 +18,8 @@ class InputMapLayer: public fg::Layer
   public:
     InputMapLayer(skr::Arc<ProjectSession> session, skr::Arc<fg::Input> input,
                   skr::Arc<fg::SceneSimulationState> simulation,
-                  skr::Arc<fra::EventManager> events);
+                  skr::Arc<fra::EventManager> events,
+                  skr::Arc<EditorPreferences> preferences);
     ~InputMapLayer() override;
 
     void onUpdate() override;
@@ -49,6 +52,7 @@ class InputMapLayer: public fg::Layer
     void reloadFromDisk();
     void resetDefaults();
 
+    [[nodiscard]] GamepadGlyphs::Style controllerStyle() const;
     void drawToolbar();
     void drawActionList();
     void drawAxisList();
@@ -71,6 +75,7 @@ class InputMapLayer: public fg::Layer
     skr::Arc<fg::SceneSimulationState> mSimulation;
 
     skr::Arc<fra::EventManager> mEvents;
+    skr::Arc<EditorPreferences> mPreferences;
     std::uint64_t mKeySubscription     = 0;
     std::uint64_t mMouseSubscription   = 0;
     std::uint64_t mGamepadSubscription = 0;

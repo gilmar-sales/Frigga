@@ -1,6 +1,7 @@
 #include "ModulesLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Paths/EditorPaths.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -84,7 +85,7 @@ void ModulesLayer::drawProjectModules()
             ImGui::TableNextColumn();
             bool enabled = entry.enabled;
             ImGui::BeginDisabled(playing || mSession->IsBuilding());
-            if(ImGui::Checkbox("##en", &enabled) && enabled != entry.enabled)
+            if(Carbon::Checkbox("##en", &enabled) && enabled != entry.enabled)
             {
                 mSession->SetModuleEnabled(entry.id, enabled);
             }

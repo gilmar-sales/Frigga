@@ -9,13 +9,13 @@
 
 namespace FRIGGA_NAMESPACE
 {
-    /// Screen-space icon "billboards" using the Bootstrap Icons glyph font merged into ImGui.
+    /// Screen-space icon "billboards" using the Carbon icon font merged into ImGui.
     namespace EditorIconBillboard
     {
-        // Same codepoints as src/Editor/Theme/BootstrapIconsFont.hpp (ImGui merge font).
-        inline constexpr const char *kCameraVideo = "\uea3f";
-        inline constexpr const char *kVolumeUp    = "\uef55";
-        inline constexpr const char *kMic         = "\ued5c";
+        // Same codepoints as src/Editor/Theme/CarbonIconsFont.hpp (ImGui merge font).
+        inline constexpr const char *kCameraVideo = "\ue900";
+        inline constexpr const char *kVolumeUp    = "\ue901";
+        inline constexpr const char *kMic         = "\ue902";
 
         /// Matches EditorUiScale::Sync → ImGuiIO::FontGlobalScale (multi-monitor DPI).
         /// Explicit ImDrawList font sizes do not inherit FontGlobalScale automatically.

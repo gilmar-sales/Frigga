@@ -1,4 +1,5 @@
 #include "AnimationMasksLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
@@ -369,7 +370,7 @@ void AnimationMasksLayer::drawDeletePopup(const fg::ModelAsset &model)
 void AnimationMasksLayer::drawPreviewControls(const fg::ModelAsset &model)
 {
     ImGui::SeparatorText("Preview");
-    ImGui::Checkbox("Play layer", &mPreviewEnabled);
+    Carbon::Checkbox("Play layer", &mPreviewEnabled);
     ImGui::SetItemTooltip("Plays the clip below through this mask. The Animator clip keeps "
                           "driving the other joints.");
     ImGui::SameLine();
@@ -410,10 +411,10 @@ void AnimationMasksLayer::drawPreviewControls(const fg::ModelAsset &model)
 
 void AnimationMasksLayer::drawJointTable(const fg::ModelAsset &model)
 {
-    ImGui::Checkbox("Show skeleton", &mShowSkeleton);
+    Carbon::Checkbox("Show skeleton", &mShowSkeleton);
     ImGui::SetItemTooltip("Draws the joints in Preview, colored by weight. Click one to select it.");
     SameLineIfFits(ImGui::GetFrameHeight() + ButtonWidth("Include children"));
-    ImGui::Checkbox("Include children", &mIncludeChildren);
+    Carbon::Checkbox("Include children", &mIncludeChildren);
     ImGui::SetItemTooltip("Changing a weight also changes every joint below it.");
     mFilter.Draw("##filter", -FLT_MIN);
 

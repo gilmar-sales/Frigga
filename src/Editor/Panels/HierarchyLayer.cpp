@@ -1,7 +1,8 @@
 #include "HierarchyLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/ResourcesLayer.hpp"
 #include "Editor/Ui/AudioComponentInspector.hpp"
@@ -115,7 +116,7 @@ namespace
         switch(value.kind)
         {
         case fg::PropertyKind::Bool:
-            ImGui::Checkbox(property.name.c_str(), &value.boolValue);
+            Carbon::Checkbox(property.name.c_str(), &value.boolValue);
             break;
         case fg::PropertyKind::Int64: {
             int asInt = static_cast<int>(value.intValue);
@@ -199,15 +200,15 @@ const char *HierarchyLayer::getLightIcon(fra::LightType type)
     switch(type)
     {
     case fra::LightType::Point:
-        return ICON_BTSP_BRIGHTNESSHIGH;
+        return ICON_FG_POINT_LIGHT;
     case fra::LightType::Directional:
-        return ICON_BTSP_SUN;
+        return ICON_FG_DIRECTIONAL_LIGHT;
     case fra::LightType::Spot:
-        return ICON_BTSP_LIGHT;
+        return ICON_FG_LIGHT;
     case fra::LightType::Area:
-        return ICON_BTSP_BOUNDINGBOX;
+        return ICON_FG_BOUNDING_BOX;
     }
-    return ICON_BTSP_LIGHT;
+    return ICON_FG_LIGHT;
 }
 
 fg::LightComponent HierarchyLayer::makeDefaultLight(fra::LightType type)
@@ -371,41 +372,41 @@ const char *HierarchyLayer::resolveEntityIcon(fr::Entity entity) const
 
     if(mRegistry->HasComponent<fg::CameraComponent>(entity))
     {
-        return ICON_BTSP_CAMERAVIDEO;
+        return ICON_FG_VIDEO;
     }
     if(mRegistry->HasComponent<fg::AudioListenerComponent>(entity))
     {
-        return ICON_BTSP_MIC;
+        return ICON_FG_MICROPHONE;
     }
     if(mRegistry->HasComponent<fg::AudioSourceComponent>(entity))
     {
-        return ICON_BTSP_VOLUMEUP;
+        return ICON_FG_VOLUME_UP;
     }
     if(mRegistry->HasComponent<fg::PostProcessComponent>(entity))
     {
-        return ICON_BTSP_LAYERS;
+        return ICON_FG_LAYERS;
     }
     if(mRegistry->HasComponent<fg::ParticleEmitterComponent>(entity))
     {
-        return ICON_BTSP_STAR;
+        return ICON_FG_STAR;
     }
     if(mRegistry->HasComponent<fg::BillboardComponent>(entity) ||
        mRegistry->HasComponent<fg::BillboardTextComponent>(entity) ||
        mRegistry->HasComponent<fg::HealthBarComponent>(entity))
     {
-        return ICON_BTSP_IMAGE;
+        return ICON_FG_IMAGE;
     }
     if(mRegistry->HasComponent<fg::PrefabComponent>(entity))
     {
-        return ICON_BTSP_COLLECTION;
+        return ICON_FG_PREFAB;
     }
     if(mRegistry->HasComponent<fg::MeshComponent>(entity))
     {
-        return ICON_BTSP_BOX;
+        return ICON_FG_CUBE;
     }
     if(mRegistry->HasComponent<fg::RigidBodyComponent>(entity))
     {
-        return ICON_BTSP_BOUNDINGBOX;
+        return ICON_FG_BOUNDING_BOX;
     }
     return "";
 }
@@ -1306,7 +1307,7 @@ void HierarchyLayer::drawEntityMenuItems()
     {
         createTerrainEntity();
     }
-    if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Create Light"))
+    if(ImGui::BeginMenu(ICON_FG_LIGHT " Create Light"))
     {
         for(auto type: {fra::LightType::Point, fra::LightType::Directional, fra::LightType::Spot,
                         fra::LightType::Area})
@@ -1319,29 +1320,29 @@ void HierarchyLayer::drawEntityMenuItems()
         }
         ImGui::EndMenu();
     }
-    if(ImGui::MenuItem(ICON_BTSP_IMAGE " Create Billboard"))
+    if(ImGui::MenuItem(ICON_FG_IMAGE " Create Billboard"))
     {
         createBillboardEntity();
     }
-    if(ImGui::MenuItem(ICON_BTSP_STAR " Create Particles"))
+    if(ImGui::MenuItem(ICON_FG_STAR " Create Particles"))
     {
         createParticleEntity();
     }
-    if(ImGui::MenuItem(ICON_BTSP_LAYERS " Create Post Process"))
+    if(ImGui::MenuItem(ICON_FG_LAYERS " Create Post Process"))
     {
         createPostProcessEntity();
     }
     ImGui::SeparatorText("Audio");
-    if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Create Audio Source"))
+    if(ImGui::MenuItem(ICON_FG_VOLUME_UP " Create Audio Source"))
     {
         createAudioSourceEntity();
     }
-    if(ImGui::MenuItem(ICON_BTSP_MIC " Create Audio Listener"))
+    if(ImGui::MenuItem(ICON_FG_MICROPHONE " Create Audio Listener"))
     {
         createAudioListenerEntity();
     }
     ImGui::Separator();
-    if(ImGui::MenuItem(ICON_BTSP_COLLECTION " Create Prefab from Selection", nullptr, false,
+    if(ImGui::MenuItem(ICON_FG_PREFAB " Create Prefab from Selection", nullptr, false,
                        mSelection->HasSelection()))
     {
         createPrefabFromSelection();
@@ -1436,7 +1437,7 @@ void HierarchyLayer::drawComponentMenu()
                 addTerrainToSelection();
             }
 
-            if(ImGui::BeginMenu(ICON_BTSP_IMAGE " Billboards"))
+            if(ImGui::BeginMenu(ICON_FG_IMAGE " Billboards"))
             {
                 if(ImGui::MenuItem("Billboard"))
                 {
@@ -1460,7 +1461,7 @@ void HierarchyLayer::drawComponentMenu()
             {
                 addPostProcessToSelection();
             }
-            if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Light"))
+            if(ImGui::BeginMenu(ICON_FG_LIGHT " Light"))
             {
                 for(auto type: {fra::LightType::Point, fra::LightType::Directional,
                                 fra::LightType::Spot, fra::LightType::Area})
@@ -1475,11 +1476,11 @@ void HierarchyLayer::drawComponentMenu()
                 ImGui::EndMenu();
             }
             ImGui::SeparatorText("Audio");
-            if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Audio Source"))
+            if(ImGui::MenuItem(ICON_FG_VOLUME_UP " Audio Source"))
             {
                 addAudioSourceToSelection();
             }
-            if(ImGui::MenuItem(ICON_BTSP_MIC " Audio Listener"))
+            if(ImGui::MenuItem(ICON_FG_MICROPHONE " Audio Listener"))
             {
                 addAudioListenerToSelection();
             }
@@ -2084,18 +2085,21 @@ void HierarchyLayer::drawComponents()
 
             if(drawComponentHeader(header, "transform"))
             {
-                bool changed = ImGui::DragFloat3("Position", &transform.position[0], 0.1f);
+                bool changed = ImGui::DragFloat3("Position", &transform.position[0], 0.1f, 0.0f, 0.0f, "%.3f",
+                                                        ImGuiSliderFlags_ColorMarkers);
                 fg::DragCursorLock::HoldForLastItem();
 
                 fra::Vec3 &degrees = mRotationEdit.Sync(selection, transform.rotation);
-                const bool rotated = ImGui::DragFloat3("Rotation", &degrees[0], 0.1f);
+                const bool rotated = ImGui::DragFloat3("Rotation", &degrees[0], 0.1f, 0.0f, 0.0f, "%.3f",
+                                                        ImGuiSliderFlags_ColorMarkers);
                 fg::DragCursorLock::HoldForLastItem();
                 if(rotated)
                 {
                     transform.rotation = mRotationEdit.Commit();
                     changed            = true;
                 }
-                changed |= ImGui::DragFloat3("Scale", &transform.scale[0], 0.1f);
+                changed |= ImGui::DragFloat3("Scale", &transform.scale[0], 0.1f, 0.0f, 0.0f, "%.3f",
+                                                        ImGuiSliderFlags_ColorMarkers);
                 fg::DragCursorLock::HoldForLastItem();
                 if(changed)
                 {
@@ -2114,7 +2118,7 @@ void HierarchyLayer::drawComponents()
 
                 bool primary = camera.primary;
                 ImGui::BeginDisabled(camera.locked && camera.primary);
-                if(ImGui::Checkbox("Primary", &primary))
+                if(Carbon::Checkbox("Primary", &primary))
                 {
                     if(primary)
                     {
@@ -2204,8 +2208,8 @@ void HierarchyLayer::drawComponents()
                 {
                     billboard.layer = static_cast<fra::BillboardLayer>(layer);
                 }
-                ImGui::Checkbox("Depth Test", &billboard.depthTest);
-                ImGui::Checkbox("SDF", &billboard.sdf);
+                Carbon::Checkbox("Depth Test", &billboard.depthTest);
+                Carbon::Checkbox("SDF", &billboard.sdf);
                 ImGui::DragFloat("Clip Max", &billboard.clipMax, 0.01f, 0.0f, 1.0f);
                 bool texChanged = false;
                 drawTextureSlot("Texture", PendingTextureSlot::Billboard, billboard.textureId,
@@ -2223,7 +2227,7 @@ void HierarchyLayer::drawComponents()
             if(drawComponentHeader("Particle Emitter", "particles", &open))
             {
                 auto &emitter = particles.runtime;
-                ImGui::Checkbox("Playing", &particles.playing);
+                Carbon::Checkbox("Playing", &particles.playing);
                 ImGui::DragFloat3("Velocity", &emitter.velocity[0], 0.01f);
                 ImGui::DragFloat3("Jitter", &emitter.velocityJitter[0], 0.01f);
                 ImGui::DragFloat("Spawn Rate", &emitter.spawnRate, 0.1f, 0.0f, 500.0f);
@@ -2385,7 +2389,7 @@ void HierarchyLayer::drawComponents()
                     ImGui::TextDisabled("Fragment: %s", fx.fragment.c_str());
                 }
 
-                ImGui::Checkbox("Enabled", &fx.enabled);
+                Carbon::Checkbox("Enabled", &fx.enabled);
                 ImGui::Separator();
                 if(highlight)
                 {
@@ -2552,7 +2556,7 @@ void HierarchyLayer::drawComponents()
                     ImGui::DragFloat("Half Height", &light.halfHeight, 0.01f, 0.01f, 100.0f);
                 }
 
-                ImGui::Checkbox("Cast Shadows", &light.castShadows);
+                Carbon::Checkbox("Cast Shadows", &light.castShadows);
             }
             if(!open && !mSimulation->IsPlaying())
             {
@@ -2638,7 +2642,7 @@ void HierarchyLayer::drawComponents()
                 ImGui::EndCombo();
             }
 
-            ImGui::Checkbox("Cast Shadows", &mesh.castShadows);
+            Carbon::Checkbox("Cast Shadows", &mesh.castShadows);
 
             if(!mRegistry->HasComponent<fg::AnimatorComponent>(selection) &&
                HasAncestorAnimator(*mRegistry, selection))
@@ -2781,7 +2785,7 @@ void HierarchyLayer::drawComponents()
                 {
                 case fg::ColliderShape::Box:
                     ImGui::DragFloat3("Half Extents", &rigidBody.halfExtents[0], 0.01f, 0.001f,
-                                      1000.0f);
+                                      1000.0f, "%.3f", ImGuiSliderFlags_ColorMarkers);
                     break;
                 case fg::ColliderShape::Sphere:
                     ImGui::DragFloat("Radius", &rigidBody.radius, 0.01f, 0.001f, 1000.0f);
@@ -2795,7 +2799,8 @@ void HierarchyLayer::drawComponents()
                     break;
                 }
 
-                ImGui::DragFloat3("Center Offset", &rigidBody.centerOffset[0], 0.01f);
+                ImGui::DragFloat3("Center Offset", &rigidBody.centerOffset[0], 0.01f, 0.0f, 0.0f,
+                                  "%.3f", ImGuiSliderFlags_ColorMarkers);
                 if(ImGui::IsItemHovered())
                 {
                     ImGui::SetTooltip(
@@ -2807,7 +2812,7 @@ void HierarchyLayer::drawComponents()
                 ImGui::EndDisabled();
                 ImGui::DragFloat("Friction", &rigidBody.friction, 0.01f, 0.0f, 10.0f);
                 ImGui::DragFloat("Restitution", &rigidBody.restitution, 0.01f, 0.0f, 1.0f);
-                ImGui::Checkbox("Is Sensor", &rigidBody.isSensor);
+                Carbon::Checkbox("Is Sensor", &rigidBody.isSensor);
                 if(ImGui::IsItemHovered())
                 {
                     ImGui::SetTooltip(
@@ -2840,7 +2845,7 @@ void HierarchyLayer::drawComponents()
                     bool value = (rigidBody.collideWithLayers & (1u << bit)) != 0;
                     ImGui::PushID(bit);
                     const auto label = std::format("{}", bit);
-                    if(ImGui::Checkbox(label.c_str(), &value))
+                    if(Carbon::Checkbox(label.c_str(), &value))
                     {
                         if(value)
                         {
@@ -2911,16 +2916,16 @@ void HierarchyLayer::drawComponents()
                 }
 
                 ImGui::DragFloat("Speed", &animator.speed, 0.01f, 0.0f, 8.0f, "%.2f");
-                ImGui::Checkbox("Playing", &animator.playing);
+                Carbon::Checkbox("Playing", &animator.playing);
                 ImGui::SameLine();
-                ImGui::Checkbox("Loop", &animator.loop);
-                ImGui::Checkbox("Use GPU", &animator.useGpu);
+                Carbon::Checkbox("Loop", &animator.loop);
+                Carbon::Checkbox("Use GPU", &animator.useGpu);
                 ImGui::SameLine();
-                ImGui::Checkbox("Preview in Edit", &animator.previewInEdit);
-                ImGui::Checkbox("Use Anim Graph", &animator.useAnimGraph);
+                Carbon::Checkbox("Preview in Edit", &animator.previewInEdit);
+                Carbon::Checkbox("Use Anim Graph", &animator.useAnimGraph);
                 ImGui::Separator();
                 ImGui::TextDisabled("Clip events (play mode)");
-                ImGui::Checkbox("Route Clip Events", &animator.routeClipEvents);
+                Carbon::Checkbox("Route Clip Events", &animator.routeClipEvents);
                 char footstepBuf[256];
                 std::snprintf(footstepBuf, sizeof(footstepBuf), "%s",
                               animator.footstepEventPath.c_str());

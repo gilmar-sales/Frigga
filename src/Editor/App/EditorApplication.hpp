@@ -8,14 +8,18 @@
 #include "Editor/Viewport/PlayWindowOutput.hpp"
 #include "Editor/Viewport/ViewportTarget.hpp"
 #include "HomeLayer.hpp"
+#include "SplashLayer.hpp"
+#include "StartupSplash.hpp"
 #include "MainLayer.hpp"
 #include "Panels/HierarchyLayer.hpp"
 #include "Panels/InputMapLayer.hpp"
 #include "Panels/PreferencesLayer.hpp"
+#include "Panels/ProjectSettingsLayer.hpp"
 #include "Panels/ResourcesLayer.hpp"
 #include "Mcp/EditorMcpService.hpp"
 #include "Diagnostics/FrameStatsHistory.hpp"
 #include "EditorStartup.hpp"
+#include "Preferences/EditorPreferences.hpp"
 #include "ProjectSession.hpp"
 
 #include <chrono>
@@ -36,6 +40,9 @@ class EditorApplication final: public fg::AbstractApplication
 
   private:
     void syncPlayPipelines();
+    /// Applies the display and user UI scales to ImGui.
+    void syncUiScale();
+    skr::Arc<EditorPreferences> mPreferences;
     void recordFrameStats();
     /// Opens the play window as a secondary Freya window in this process.
     bool OpenPlayWindow();
@@ -47,6 +54,8 @@ class EditorApplication final: public fg::AbstractApplication
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fg::Input> mInput;
     EditorMcpService mMcp;
+    skr::Arc<StartupSplash> mStartupSplash;
+    int mStartupFrames = 0;
     std::optional<std::filesystem::path> mStartupProject;
     /// Throttle MCP polling to ~30 Hz (Poll every frame wastes a mutex + queue
     /// swap at display rate; MCP clients tolerate 33 ms latency).

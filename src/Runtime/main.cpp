@@ -160,6 +160,13 @@ int main(int argc, char **argv)
             .WithExtension<fra::FreyaExtension>([&](fra::FreyaExtension &freya) {
                 freya.WithOptions([&](fra::EngineOptionsBuilder &builder) {
                     fg::ApplyGraphicsConfig(builder, graphics);
+                    builder.SetTitle(project.displayName);
+                });
+            })
+            .WithExtension<fr::FreyrExtension>([&](fr::FreyrExtension &freyr) {
+                freyr.WithOptions([&](fr::FreyrOptionsBuilder &builder) {
+                    builder.WithArchetypeChunkCapacity(project.archetypeChunkCapacity)
+                        .WithThreadCount(project.threadCount);
                 });
             });
 

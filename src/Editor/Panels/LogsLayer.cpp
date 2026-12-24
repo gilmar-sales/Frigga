@@ -1,4 +1,5 @@
 #include "LogsLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/App/ProjectSession.hpp"
@@ -17,18 +18,18 @@ namespace
         switch(level)
         {
         case skr::LogLevel::Trace:
-            return ImVec4(0.55f, 0.60f, 0.65f, 1.0f);
+            return Carbon::Color().textHelper;
         case skr::LogLevel::Debug:
-            return ImVec4(0.60f, 0.65f, 0.70f, 1.0f);
+            return Carbon::Color().textHelper;
         case skr::LogLevel::Warning:
-            return ImVec4(1.00f, 0.78f, 0.22f, 1.0f);
+            return Carbon::Color().supportWarning;
         case skr::LogLevel::Error:
-            return ImVec4(0.95f, 0.35f, 0.35f, 1.0f);
+            return Carbon::Color().supportError;
         case skr::LogLevel::Fatal:
-            return ImVec4(0.95f, 0.20f, 0.20f, 1.0f);
+            return Carbon::Color().supportError;
         case skr::LogLevel::Information:
         default:
-            return ImVec4(0.80f, 0.86f, 0.90f, 1.0f);
+            return Carbon::Color().textPrimary;
         }
     }
 
@@ -144,19 +145,19 @@ void LogsLayer::drawToolbar(const std::vector<std::string> &sources)
         mEntries.clear();
     }
     ImGui::SameLine();
-    ImGui::Checkbox("Auto-scroll", &mAutoScroll);
+    Carbon::Checkbox("Auto-scroll", &mAutoScroll);
     ImGui::SameLine();
-    ImGui::Checkbox("Timestamp", &mShowTimestamp);
+    Carbon::Checkbox("Timestamp", &mShowTimestamp);
     ImGui::SameLine();
-    ImGui::Checkbox("Error", &mFilterError);
+    Carbon::Checkbox("Error", &mFilterError);
     ImGui::SameLine();
-    ImGui::Checkbox("Warn", &mFilterWarn);
+    Carbon::Checkbox("Warn", &mFilterWarn);
     ImGui::SameLine();
-    ImGui::Checkbox("Info", &mFilterInfo);
+    Carbon::Checkbox("Info", &mFilterInfo);
     ImGui::SameLine();
-    ImGui::Checkbox("Debug", &mFilterDebug);
+    Carbon::Checkbox("Debug", &mFilterDebug);
     ImGui::SameLine();
-    ImGui::Checkbox("Trace", &mFilterTrace);
+    Carbon::Checkbox("Trace", &mFilterTrace);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(EditorUiScale::S(120.0f));
     const int previous = mLevelIndex;
@@ -195,6 +196,7 @@ void LogsLayer::drawList(const std::string &categoryFilter)
     if(ImGui::BeginChild("##LogsList", ImVec2(0, availHeight), false,
                          ImGuiWindowFlags_HorizontalScrollbar))
     {
+        ImGui::PushFont(Carbon::MonoFont(), 0.0f);
         std::size_t shown = 0;
         for(const auto &entry : snapshot)
         {
@@ -242,6 +244,7 @@ void LogsLayer::drawList(const std::string &categoryFilter)
         {
             ImGui::SetScrollHereY(1.0f);
         }
+        ImGui::PopFont();
     }
     ImGui::EndChild();
 }
@@ -252,12 +255,12 @@ void LogsLayer::drawTaskView(const EditorBackgroundTask &task)
     const char *stateLabel = "Running";
     if(task.state == EditorBackgroundTaskState::Succeeded)
     {
-        stateColor = ImVec4(0.35f, 0.78f, 0.45f, 1.0f);
+        stateColor = Carbon::Color().supportSuccess;
         stateLabel = "Succeeded";
     }
     else if(task.state == EditorBackgroundTaskState::Failed)
     {
-        stateColor = ImVec4(0.92f, 0.38f, 0.38f, 1.0f);
+        stateColor = Carbon::Color().supportError;
         stateLabel = "Failed";
     }
 

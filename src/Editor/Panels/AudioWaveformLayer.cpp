@@ -1,4 +1,5 @@
 #include "AudioWaveformLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
@@ -84,7 +85,7 @@ void AudioWaveformLayer::onGui()
     ImDrawList  *drawList   = ImGui::GetWindowDrawList();
     drawList->AddRectFilled(canvasPos,
                             ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y),
-                            IM_COL32(30, 30, 30, 255));
+                            Carbon::U32(Carbon::Color().layer01));
 
     const float midY = canvasPos.y + canvasSize.y * 0.5f;
     const float scaleX =
@@ -96,7 +97,7 @@ void AudioWaveformLayer::onGui()
         const float peak  = mWaveform.peaks[i];
         const float top   = midY - peak * canvasSize.y * 0.45f;
         const float bottom = midY + peak * canvasSize.y * 0.45f;
-        drawList->AddLine(ImVec2(x, top), ImVec2(x, bottom), IM_COL32(120, 180, 255, 255));
+        drawList->AddLine(ImVec2(x, top), ImVec2(x, bottom), Carbon::U32(Carbon::Color().interactive));
     }
 
     if(mWaveform.durationSec > 0.0f)

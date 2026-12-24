@@ -1,0 +1,65 @@
+#include "Editor/Project/ProjectGraphics.hpp"
+
+#include <Frigga/Graphics/GraphicsConfigIO.hpp>
+
+#include <gtest/gtest.h>
+
+TEST(ProjectGraphics, CaptureAndApplyRoundTripRenderingSettings)
+{
+    GraphicsPreferences source;
+    source.exposure                       = 1.25;
+    source.fxaa                           = true;
+    source.upscaler                       = 1;
+    source.motionBlur                     = true;
+    source.bloomResolutionDivisor         = 4;
+    source.animationQuality               = 3;
+    source.gameplayViewport.shadowQuality = 0;
+    source.gameplayViewport.bloomQuality  = 4;
+
+    fg::GraphicsConfig config;
+    ProjectGraphics::Capture(source, config);
+
+    fg::GraphicsConfig parsed;
+    ASSERT_TRUE(fg::ParseGraphicsConfig(fg::SerializeGraphicsConfig(config), parsed));
+    GraphicsPreferences target;
+    ProjectGraphics::Apply(parsed, target);
+
+    EXPECT_DOUBLE_EQ(target.exposure, 1.25);
+    EXPECT_TRUE(target.fxaa);
+    EXPECT_EQ(target.upscaler, 1);
+    EXPECT_TRUE(target.motionBlur);
+    EXPECT_EQ(target.bloomResolutionDivisor, 4);
+    EXPECT_EQ(target.animationQuality, 3);
+    EXPECT_EQ(target.gameplayViewport.shadowQuality, 0);
+    EXPECT_EQ(target.gameplayViewport.bloomQuality, 4);
+}
+
+TEST(ProjectGraphics, GameWindowAndEditorWindowStaySeparate)
+{
+    GraphicsPreferences editor;
+    editor.width = 1920;
+    fg::GraphicsConfig game;
+    game.width = 800;
+
+    ProjectGraphics::Capture(editor, game);
+    EXPECT_EQ(game.width, 800u);
+    ProjectGraphics::Apply(game, editor);
+    EXPECT_EQ(editor.width, 1920u);
+}
+
+TEST(ProjectGraphics, UpgradeKeepsVersion1ValuesAndFillsTheNewOnes)
+{
+    fg::GraphicsConfig config;
+    ASSERT_TRUE(fg::ParseGraphicsConfig(R"json({"version": 1, "exposure": 1.5})json", config));
+    ASSERT_EQ(config.version, 1);
+
+    GraphicsPreferences editor;
+    editor.exposure = 0.2;
+    editor.fxaa     = true;
+
+    EXPECT_TRUE(ProjectGraphics::Upgrade(editor, config));
+    EXPECT_EQ(config.version, fg::MakeDefaultGraphicsConfig().version);
+    EXPECT_DOUBLE_EQ(config.exposure, 1.5);
+    EXPECT_TRUE(config.fxaa);
+    EXPECT_FALSE(ProjectGraphics::Upgrade(editor, config));
+}

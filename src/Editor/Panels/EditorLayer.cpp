@@ -1,6 +1,7 @@
 #include "EditorLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Viewport/EditorViewportHost.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -316,7 +317,7 @@ void EditorLayer::drawToolbar()
 {
     const float pad = EditorUiScale::S(8);
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + EditorUiScale::S(5)});
-    if(ImGui::Button(ICON_BTSP_PLAY " Play"))
+    if(ImGui::Button(ICON_FG_PLAY " Play"))
     {
         mSession->RequestPlay(*mSimulation);
     }
@@ -326,7 +327,7 @@ void EditorLayer::drawToolbar()
 
     ImGui::SameLine();
     bool playInNewWindow = mSession->GetPlayInNewWindow();
-    if(ImGui::Checkbox("New Window", &playInNewWindow))
+    if(Carbon::Checkbox("New Window", &playInNewWindow))
     {
         mSession->SetPlayInNewWindow(playInNewWindow);
     }
@@ -335,7 +336,7 @@ void EditorLayer::drawToolbar()
         "Profile on Play applies there.");
 
     ImGui::SameLine();
-    const char *settings = ICON_BTSP_LAYERS "  " ICON_BTSP_CHEVRONDOWN "##Overlays";
+    const char *settings = ICON_FG_LAYERS "  " ICON_FG_CHEVRON_DOWN "##Overlays";
     const float width =
         ImGui::CalcTextSize(settings, nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x;
     const float right     = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width - pad;
@@ -380,27 +381,27 @@ void EditorLayer::drawOverlaySettings()
     if(ImGui::BeginPopup("ViewportSettings"))
     {
         ImGui::TextDisabled("Viewport Overlays");
-        ImGui::Checkbox("Floor grid", &mDrawGrid);
+        Carbon::Checkbox("Floor grid", &mDrawGrid);
 
         ImGui::SeparatorText("Gizmos");
-        ImGui::Checkbox("Lights", &mDrawLightGizmos);
-        ImGui::Checkbox("Cameras", &mDrawCameraGizmos);
-        ImGui::Checkbox("Audio", &mDrawAudioGizmos);
+        Carbon::Checkbox("Lights", &mDrawLightGizmos);
+        Carbon::Checkbox("Cameras", &mDrawCameraGizmos);
+        Carbon::Checkbox("Audio", &mDrawAudioGizmos);
         ImGui::SetItemTooltip("Audio sources and listeners");
-        ImGui::Checkbox("Module components", &mDrawComponentGizmos);
+        Carbon::Checkbox("Module components", &mDrawComponentGizmos);
         ImGui::SetItemTooltip("Gizmos drawn by gameplay module components");
 
-        ImGui::SeparatorText(ICON_BTSP_BOUNDINGBOX " Colliders");
+        ImGui::SeparatorText(ICON_FG_BOUNDING_BOX " Colliders");
         bool colliders = mSimulation->GetShowColliders();
-        if(ImGui::Checkbox("Show colliders", &colliders)) mSimulation->SetShowColliders(colliders);
+        if(Carbon::Checkbox("Show colliders", &colliders)) mSimulation->SetShowColliders(colliders);
         ImGui::SetItemTooltip("Toggle collider outlines (Ctrl+Shift+C)");
         ImGui::BeginDisabled(!colliders);
-        ImGui::Checkbox("Highlight selected collider", &mHighlightCollider);
+        Carbon::Checkbox("Highlight selected collider", &mHighlightCollider);
         ImGui::EndDisabled();
 
-        ImGui::SeparatorText(ICON_BTSP_ACTIVITY " Profiling");
+        ImGui::SeparatorText(ICON_FG_ACTIVITY " Profiling");
         bool profile = mSimulation->GetProfileOnPlay();
-        if(ImGui::Checkbox("Profile on Play", &profile)) mSimulation->SetProfileOnPlay(profile);
+        if(Carbon::Checkbox("Profile on Play", &profile)) mSimulation->SetProfileOnPlay(profile);
         ImGui::TextDisabled("Record a Perfetto trace until Stop.");
         ImGui::EndPopup();
     }
@@ -422,9 +423,8 @@ void EditorLayer::drawTransformTools(ImVec2 origin, float size)
         {ImGuizmo::SCALE,     "Scale",  "Resize selected items.", "R"},
     };
     auto *draw           = ImGui::GetWindowDrawList();
-    const float rounding = size * 0.12f;
-    draw->AddRectFilled(origin, {origin.x + size, origin.y + 3 * size}, IM_COL32(36, 37, 40, 248),
-                        rounding);
+    draw->AddRectFilled(origin, {origin.x + size, origin.y + 3 * size},
+                        Carbon::U32(Carbon::Color().layer01));
     for(int i = 0; i < 3; ++i)
     {
         const auto &tool = tools[i];
@@ -434,19 +434,17 @@ void EditorLayer::drawTransformTools(ImVec2 origin, float size)
         const bool active = mOperation == tool.operation;
         if(active || ImGui::IsItemHovered())
         {
-            const auto corners = i == 0   ? ImDrawFlags_RoundCornersTop
-                                 : i == 2 ? ImDrawFlags_RoundCornersBottom
-                                          : ImDrawFlags_RoundCornersNone;
             draw->AddRectFilled(top, {top.x + size, top.y + size},
-                                active ? IM_COL32(66, 111, 175, 255) : IM_COL32(69, 71, 76, 255),
-                                rounding, corners);
+                                Carbon::U32(active ? Carbon::Color().buttonPrimary
+                                                   : Carbon::Color().layerHover));
         }
-        if(i > 0) draw->AddLine(top, {top.x + size, top.y}, IM_COL32(94, 96, 100, 145));
+        if(i > 0) draw->AddLine(top, {top.x + size, top.y}, Carbon::U32(Carbon::Color().borderSubtle));
 
         const auto p = [=](float x, float y) {
             return ImVec2(top.x + size * (0.5f + x), top.y + size * (0.5f + y));
         };
-        const ImU32 ink    = active ? IM_COL32_WHITE : IM_COL32(222, 224, 228, 255);
+        const ImU32 ink    = Carbon::U32(active ? Carbon::Color().textOnColor
+                                                 : Carbon::Color().textPrimary);
         const float stroke = size * 0.045f;
         if(tool.operation == ImGuizmo::TRANSLATE)
         {

@@ -1,4 +1,5 @@
 #include "EditorApplication.hpp"
+#include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/Viewport/EditorViewportHost.hpp"
 #include "EditorWindowLayout.hpp"
@@ -10,7 +11,7 @@
 #include <SDL3/SDL.h>
 #include "Editor/Ui/MaterialPicker.hpp"
 #include "Editor/Theme/UiScale.hpp"
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
 
 namespace
@@ -43,27 +44,24 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
       mPlayWindow(serviceProvider->GetService<fg::PlayWindowOutput>())
 {
     mStartupProject = serviceProvider->GetService<EditorStartup>()->project;
+    mStartupSplash  = serviceProvider->GetService<StartupSplash>();
     GetMainServiceProvider()->GetService<ProjectSession>()->SetPlayWindowOpener(
         [this] { return OpenPlayWindow(); });
 
     PushLayer(mScope->GetServiceProvider()->GetService<HomeLayer>());
+    PushLayer(mScope->GetServiceProvider()->GetService<SplashLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MainLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MaterialPicker>());
     PushLayer(mScope->GetServiceProvider()->GetService<PreferencesLayer>());
+    PushLayer(mScope->GetServiceProvider()->GetService<ProjectSettingsLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<InputMapLayer>());
 
-    EditorUiScale::Sync(mWindow->GetScale());
+    mPreferences = serviceProvider->GetService<EditorPreferences>();
+    syncUiScale();
     EditorWindowLayout::SyncDisplayScale(*mWindow);
 
-    ImGuiIO &io = ImGui::GetIO();
-    io.Fonts->AddFontFromFileTTF("Resources/Fonts/OpenSans.ttf", 18);
-
-    static const ImWchar icons_ranges[] = {ICON_MIN_BTSP, ICON_MAX_BTSP, 0};
-    ImFontConfig icons_config;
-    icons_config.MergeMode  = true;
-    icons_config.PixelSnapH = true;
-    io.Fonts->AddFontFromFileTTF("Resources/Fonts/BootstrapIconsFont.ttf", 16, &icons_config,
-                                 icons_ranges);
+    static const ImWchar icons_ranges[] = {ICON_MIN_FG, ICON_MAX_FG, 0};
+    Carbon::LoadFonts("Resources/Fonts/CarbonIcons.ttf", icons_ranges);
 
     // Edit mode at startup: only Render (animation preview + draw) ticks.
     syncPlayPipelines();
@@ -72,6 +70,12 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
     {
         std::fprintf(stderr, "Unable to start Editor MCP service: %s\n", mcpError.c_str());
     }
+}
+
+void EditorApplication::syncUiScale()
+{
+    EditorUiScale::SetUserScale(static_cast<float>(mPreferences->appearance.uiScale));
+    EditorUiScale::Sync(mWindow->GetScale());
 }
 
 void EditorApplication::syncPlayPipelines()
@@ -140,6 +144,12 @@ void EditorApplication::recordFrameStats()
 void EditorApplication::Update()
 {
     recordFrameStats();
+    // By the second frame the first one is on screen, so the window no longer opens black.
+    if(mStartupSplash && mWindow && ++mStartupFrames == 2)
+    {
+        mStartupSplash->Reveal(*mWindow);
+        mStartupSplash.reset();
+    }
     if(const auto project = std::exchange(mStartupProject, std::nullopt))
     {
         const auto session = GetMainServiceProvider()->GetService<ProjectSession>();
@@ -157,7 +167,7 @@ void EditorApplication::Update()
         mMcp.Poll();
     }
     // Poll every frame: monitor moves often skip DISPLAY_SCALE_CHANGED until resize.
-    EditorUiScale::Sync(mWindow->GetScale());
+    syncUiScale();
     EditorWindowLayout::SyncDisplayScale(*mWindow);
 
     // Apply Play/Stop queued on the previous GUI frame before viewport claims so
@@ -238,8 +248,14 @@ bool EditorApplication::OpenPlayWindow()
         return true;
     }
 
-    auto window = CreateWindow([](fra::WindowOptionsBuilder &options) {
-        options.SetTitle("Frigga Play").SetWidth(1280).SetHeight(720).SetFullscreen(false);
+    const auto  session = GetMainServiceProvider()->GetService<ProjectSession>();
+    const auto &game    = session->ProjectGraphicsConfig();
+    const auto  title = session->GetDescriptor().branding.displayName;
+    auto window = CreateWindow([&](fra::WindowOptionsBuilder &options) {
+        options.SetTitle(title.empty() ? "Frigga Play" : title)
+            .SetWidth(game.width)
+            .SetHeight(game.height)
+            .SetFullscreen(false);
     });
     if(!window)
     {

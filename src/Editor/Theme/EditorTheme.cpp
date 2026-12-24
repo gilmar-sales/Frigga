@@ -1,6 +1,7 @@
 #include "EditorTheme.hpp"
 
-#include <Frigga/Gui/Styles/Styles.hpp>
+#include "Carbon.hpp"
+
 #include <imgui.h>
 
 #include <optional>
@@ -25,24 +26,20 @@ void ApplyTheme(EditorTheme theme)
 {
     ImGuiStyle &style = ImGui::GetStyle();
     ResetMetrics(style);
-    fg::StyleModernMetrics(&style);
 
     switch(theme)
     {
-    case EditorTheme::PhantomDark:
-        fg::StylePhantomDark(&style);
+    case EditorTheme::Gray100:
+        Carbon::Apply(style, Carbon::ThemeId::Gray100);
         break;
-    case EditorTheme::PhantomLight:
-        fg::StylePhantomLight(&style);
+    case EditorTheme::White:
+        Carbon::Apply(style, Carbon::ThemeId::White);
         break;
-    case EditorTheme::Dark:
-        ImGui::StyleColorsDark(&style);
+    case EditorTheme::Gray90:
+        Carbon::Apply(style, Carbon::ThemeId::Gray90);
         break;
-    case EditorTheme::Light:
-        ImGui::StyleColorsLight(&style);
-        break;
-    case EditorTheme::Classic:
-        ImGui::StyleColorsClassic(&style);
+    case EditorTheme::Gray10:
+        Carbon::Apply(style, Carbon::ThemeId::Gray10);
         break;
     default:
         ApplyTheme(EditorTheme::Default);

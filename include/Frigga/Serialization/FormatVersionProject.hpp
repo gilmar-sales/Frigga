@@ -10,5 +10,5 @@
 namespace FRIGGA_NAMESPACE::FormatVersion
 {
     inline constexpr std::uint32_t LegacyProject = 1;
-    inline constexpr std::uint32_t Project = 5;
+    inline constexpr std::uint32_t Project = 6;
 } // namespace FRIGGA_NAMESPACE::FormatVersion

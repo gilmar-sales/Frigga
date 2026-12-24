@@ -13,7 +13,7 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        constexpr int kGraphicsConfigVersion = 1;
+        constexpr int kGraphicsConfigVersion = 2;
 
         struct GraphicsConfigDto
         {
@@ -49,6 +49,23 @@ namespace FRIGGA_NAMESPACE
             int64_t     deferredDebugView  = 0;
             bool        reverseZ           = false;
             std::string animationQuality   = "High";
+            bool        fxaa = false;
+            int64_t     upscaler = 0;
+            int64_t     upscalerQuality = 3;
+            double      sharpness = 0.0;
+            int64_t     ssaoResolutionDivisor = 2;
+            int64_t     bloomResolutionDivisor = 2;
+            double      bloomThreshold = 0.75;
+            double      bloomStrength = 0.8;
+            double      bloomExtractScale = 1.0;
+            bool        motionBlur = false;
+            double      motionBlurShutter = 0.5;
+            double      motionBlurMaxPixels = 24.0;
+            double      shadowMinVisibility = 0.0;
+            int64_t     depthPrecision = 1;
+            double      meshLodPixelRef = 128.0;
+            double      meshLodStep = 1.75;
+            double      animBakeHz = 30.0;
         };
 
         [[nodiscard]] std::string NormalizeQualityName(std::string_view name)
@@ -351,6 +368,74 @@ namespace FRIGGA_NAMESPACE
             {
                 return asQuality(out.animationQuality);
             }
+            if(key == "fxaa")
+            {
+                return asBool(out.fxaa);
+            }
+            if(key == "upscaler")
+            {
+                return asInt(0, 2, out.upscaler);
+            }
+            if(key == "upscalerQuality")
+            {
+                return asInt(0, 6, out.upscalerQuality);
+            }
+            if(key == "sharpness")
+            {
+                return asDouble(out.sharpness);
+            }
+            if(key == "ssaoResolutionDivisor")
+            {
+                return asInt(1, 4, out.ssaoResolutionDivisor);
+            }
+            if(key == "bloomResolutionDivisor")
+            {
+                return asInt(1, 4, out.bloomResolutionDivisor);
+            }
+            if(key == "bloomThreshold")
+            {
+                return asDouble(out.bloomThreshold);
+            }
+            if(key == "bloomStrength")
+            {
+                return asDouble(out.bloomStrength);
+            }
+            if(key == "bloomExtractScale")
+            {
+                return asDouble(out.bloomExtractScale);
+            }
+            if(key == "motionBlur")
+            {
+                return asBool(out.motionBlur);
+            }
+            if(key == "motionBlurShutter")
+            {
+                return asDouble(out.motionBlurShutter);
+            }
+            if(key == "motionBlurMaxPixels")
+            {
+                return asDouble(out.motionBlurMaxPixels);
+            }
+            if(key == "shadowMinVisibility")
+            {
+                return asDouble(out.shadowMinVisibility);
+            }
+            if(key == "depthPrecision")
+            {
+                return asInt(0, 2, out.depthPrecision);
+            }
+            if(key == "meshLodPixelRef")
+            {
+                return asDouble(out.meshLodPixelRef);
+            }
+            if(key == "meshLodStep")
+            {
+                return asDouble(out.meshLodStep);
+            }
+            if(key == "animBakeHz")
+            {
+                return asDouble(out.animBakeHz);
+            }
             return true;
         }
 
@@ -389,6 +474,23 @@ namespace FRIGGA_NAMESPACE
             document.deferredDebugView  = std::clamp(config.deferredDebugView, 0, 11);
             document.reverseZ           = config.reverseZ;
             document.animationQuality   = CanonicalQuality(config.animationQuality);
+            document.fxaa = config.fxaa;
+            document.upscaler = config.upscaler;
+            document.upscalerQuality = config.upscalerQuality;
+            document.sharpness = config.sharpness;
+            document.ssaoResolutionDivisor = config.ssaoResolutionDivisor;
+            document.bloomResolutionDivisor = config.bloomResolutionDivisor;
+            document.bloomThreshold = config.bloomThreshold;
+            document.bloomStrength = config.bloomStrength;
+            document.bloomExtractScale = config.bloomExtractScale;
+            document.motionBlur = config.motionBlur;
+            document.motionBlurShutter = config.motionBlurShutter;
+            document.motionBlurMaxPixels = config.motionBlurMaxPixels;
+            document.shadowMinVisibility = config.shadowMinVisibility;
+            document.depthPrecision = config.depthPrecision;
+            document.meshLodPixelRef = config.meshLodPixelRef;
+            document.meshLodStep = config.meshLodStep;
+            document.animBakeHz = config.animBakeHz;
             return document;
         }
 
@@ -427,6 +529,8 @@ namespace FRIGGA_NAMESPACE
     bool ParseGraphicsConfig(std::string_view json, GraphicsConfig &out, std::string *error)
     {
         GraphicsConfig parsed = MakeDefaultGraphicsConfig();
+        // A file without a version key predates the version 2 fields.
+        parsed.version = 1;
 
         simdjson::ondemand::parser parser;
         simdjson::padded_string padded(json);
@@ -579,7 +683,27 @@ namespace FRIGGA_NAMESPACE
             .SetDeferredDebugView(deferredDebugView)
             .WithReverseZ(config.reverseZ)
             .SetAnimationQuality(
-                QualityFromName<fra::AnimationQuality>(config.animationQuality));
+                QualityFromName<fra::AnimationQuality>(config.animationQuality))
+            .SetEnableFxaa(config.fxaa)
+            .SetUpscaler(static_cast<fra::UpscalerKind>(std::clamp(config.upscaler, 0, 2)))
+            .SetUpscalerQuality(
+                static_cast<fra::UpscalerQuality>(std::clamp(config.upscalerQuality, 0, 6)))
+            .SetSharpness(static_cast<float>(config.sharpness))
+            .SetSsaoResolutionDivisor(static_cast<std::uint32_t>(config.ssaoResolutionDivisor))
+            .SetBloomResolutionDivisor(
+                static_cast<std::uint32_t>(config.bloomResolutionDivisor))
+            .SetBloomThreshold(static_cast<float>(config.bloomThreshold))
+            .SetBloomStrength(static_cast<float>(config.bloomStrength))
+            .SetBloomExtractScale(static_cast<float>(config.bloomExtractScale))
+            .SetEnableMotionBlur(config.motionBlur)
+            .SetMotionBlurShutter(static_cast<float>(config.motionBlurShutter))
+            .SetMotionBlurMaxPixels(static_cast<float>(config.motionBlurMaxPixels))
+            .SetShadowMinVisibility(static_cast<float>(config.shadowMinVisibility))
+            .SetDepthPrecision(
+                static_cast<fra::DepthPrecision>(std::clamp(config.depthPrecision, 0, 2)))
+            .SetMeshLodPixelRef(static_cast<float>(config.meshLodPixelRef))
+            .SetMeshLodStep(static_cast<float>(config.meshLodStep))
+            .SetAnimBakeHz(static_cast<float>(config.animBakeHz));
     }
 
 } // namespace FRIGGA_NAMESPACE

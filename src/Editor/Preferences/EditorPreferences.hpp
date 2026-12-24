@@ -13,6 +13,10 @@
 struct AppearancePreferences
 {
     int themeIndex = 0;
+    /// User interface size relative to the monitor's display scale.
+    double uiScale = 1.0;
+    /// Controller drawings for gamepad bindings: 0=Xbox, 1=PlayStation.
+    int controllerStyle = 0;
 };
 
 /// Per-viewport Freya pass qualities (Shadow / SSAO / TAA / Bloom).
@@ -30,7 +34,6 @@ inline constexpr int kDeferredDebugViewMax = 12;
 struct GraphicsPreferences
 {
     /// Window
-    std::string   title       = "Frigga Application";
     std::uint32_t width       = 1280;
     std::uint32_t height      = 720;
     bool          vSync       = true;

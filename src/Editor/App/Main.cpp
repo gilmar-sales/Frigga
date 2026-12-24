@@ -3,6 +3,8 @@
 #include "EditorApplication.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
 #include "HomeLayer.hpp"
+#include "SplashLayer.hpp"
+#include "StartupSplash.hpp"
 #include "Editor/Selection/AnimationMaskContext.hpp"
 #include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Panels/ArchetypesLayer.hpp"
@@ -16,11 +18,13 @@
 #include "Panels/PipelinesLayer.hpp"
 #include "Panels/PreferencesLayer.hpp"
 #include "Panels/ProfilerLayer.hpp"
+#include "Panels/ProjectSettingsLayer.hpp"
 #include "Panels/ResourcesLayer.hpp"
 #include "Panels/ScenesLayer.hpp"
 #include "PlayWindowApplication.hpp"
 #include "Preferences/EditorPreferences.hpp"
 #include "Preferences/PreferencesStore.hpp"
+#include "Project/ProjectFile.hpp"
 #include "ProjectSession.hpp"
 #include "PublishCli.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
@@ -34,9 +38,11 @@
 #include <Frigga/Animation/GpuAnimBudget.hpp>
 #include <Frigga/Diagnostics/RuntimeDiagnostics.hpp>
 #include <Frigga/Frigga.hpp>
+#include <Frigga/Graphics/GraphicsConfigIO.hpp>
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 #include <string_view>
 
 namespace
@@ -60,7 +66,7 @@ namespace
         builder.SetShaderRoot(graphics.shaderRoot)
             .SetShaderSourceRoot(graphics.shaderSourceRoot)
             .SetShaderHotReload(graphics.shaderHotReload)
-            .SetTitle(graphics.title)
+            .SetTitle("Frigga")
             .SetWidth(graphics.width)
             .SetHeight(graphics.height)
             .SetFullscreen(graphics.fullscreen)
@@ -135,7 +141,24 @@ int main(int argc, char *argv[])
     fg::CrashReporter::SetContext("log_file", logFile != nullptr ? logFile : defaultLog);
     fg::CrashReporter::AddBreadcrumb(startup.playWindow ? "Play window startup" : "Editor startup");
 
+    // Up before anything slow; the play window is the game, so it opens without it.
+    const auto splash = startup.playWindow ? nullptr : skr::MakeArc<StartupSplash>();
+
     const auto startupPreferences = PreferencesStore::Load();
+
+    // The play window runs the game, so it takes the project's window and ECS settings.
+    std::optional<ProjectDescriptor> playProject;
+    std::optional<fg::GraphicsConfig> playGraphics;
+    if(startup.playWindow && startup.project)
+    {
+        playProject = ProjectFile::Load(*startup.project);
+        fg::GraphicsConfig graphics;
+        if(fg::LoadGraphicsConfigFile(startup.project->parent_path() / fg::kGraphicsConfigFileName,
+                                      graphics))
+        {
+            playGraphics = std::move(graphics);
+        }
+    }
 
     auto appBuilder =
         skr::ApplicationBuilder()
@@ -166,13 +189,24 @@ int main(int argc, char *argv[])
             .WithExtension<fra::FreyaExtension>([&](fra::FreyaExtension &freya) {
                 freya.WithOptions([&](fra::EngineOptionsBuilder &builder) {
                     ApplyGraphicsPreferences(builder, startupPreferences->graphics);
+                    if(playGraphics)
+                    {
+                        fg::ApplyGraphicsConfig(builder, *playGraphics);
+                    }
+                    if(playProject)
+                    {
+                        builder.SetTitle(playProject->branding.displayName);
+                    }
                 });
             })
             .WithExtension<fr::FreyrExtension>([&](fr::FreyrExtension &freyr) {
                 freyr.WithOptions([&](fr::FreyrOptionsBuilder &builder) {
                     builder
-                        .WithArchetypeChunkCapacity(startupPreferences->ecs.archetypeChunkCapacity)
-                        .WithThreadCount(startupPreferences->ecs.threadCount);
+                        .WithArchetypeChunkCapacity(
+                            playProject ? playProject->ecs.archetypeChunkCapacity
+                                        : startupPreferences->ecs.archetypeChunkCapacity)
+                        .WithThreadCount(playProject ? playProject->ecs.threadCount
+                                                     : startupPreferences->ecs.threadCount);
                 });
             });
 
@@ -196,6 +230,7 @@ int main(int argc, char *argv[])
         .AddSingleton<ProjectSession>()
         .AddTransient<skr::Logger<EditorMcpService>>()
         .AddTransient<HomeLayer>()
+        .AddTransient<SplashLayer>()
         .AddTransient<MainLayer>()
         .AddTransient<GameplayLayer>()
         .AddTransient<EditorLayer>()
@@ -209,6 +244,7 @@ int main(int argc, char *argv[])
         .AddScoped<HierarchyLayer>()
         .AddScoped<MaterialPicker>()
         .AddTransient<PreferencesLayer>()
+        .AddTransient<ProjectSettingsLayer>()
         .AddTransient<InputMapLayer>()
         .AddTransient<GamePlayWorkflow>()
         .AddTransient<AnimationWorkflow>()
@@ -225,7 +261,10 @@ int main(int argc, char *argv[])
         return 0;
     }
 
+    appBuilder.GetServiceCollection()->AddSingleton<StartupSplash>(
+        [splash](skr::ServiceProvider &) { return splash; });
     auto app = appBuilder.Build<EditorApplication>();
+    splash->EndHiddenWindows();
 
     ApplyTheme(static_cast<EditorTheme>(startupPreferences->appearance.themeIndex));
 

@@ -1,4 +1,5 @@
 #include "MaterialInspector.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include <algorithm>
@@ -113,7 +114,7 @@ namespace EditorMaterialUi
         changed |= ImGui::DragFloat("IOR", &info.ior, 0.01f, 1.0f, 2.5f);
         const auto flagCheckbox = [&info](const char *label, fra::MaterialFlags flag) {
             bool enabled = fra::HasFlag(info.flags, flag);
-            if(!ImGui::Checkbox(label, &enabled))
+            if(!Carbon::Checkbox(label, &enabled))
             {
                 return false;
             }

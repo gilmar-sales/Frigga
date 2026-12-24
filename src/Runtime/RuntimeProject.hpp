@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -21,6 +22,9 @@ struct RuntimeProject
     std::string copyright;
     std::string version = "1.0.0";
     std::string identifier;
+    /// Freyr options (`ecs` in frigga.project). Defaults match Freyr's.
+    std::uint64_t archetypeChunkCapacity = 512;
+    std::uint64_t threadCount            = 4;
     std::filesystem::path root;
     std::filesystem::path scene = "Scenes/main.json";
     std::vector<RuntimeModule> modules;

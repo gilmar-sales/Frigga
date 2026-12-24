@@ -123,6 +123,39 @@ namespace
         return true;
     }
 
+    bool ReadEcs(simdjson::dom::object root, RuntimeProject &project, std::string &error)
+    {
+        auto field = root.at_key("ecs");
+        if(field.error() == simdjson::error_code::NO_SUCH_FIELD)
+        {
+            return true;
+        }
+        simdjson::dom::object ecs;
+        if(field.get_object().get(ecs) != simdjson::error_code::SUCCESS)
+        {
+            error = "Field 'ecs' must be an object";
+            return false;
+        }
+
+        const auto read = [&](const char *key, std::uint64_t &out) {
+            auto value = ecs.at_key(key);
+            if(value.error() == simdjson::error_code::NO_SUCH_FIELD)
+            {
+                return true;
+            }
+            std::uint64_t number = 0;
+            if(value.get_uint64().get(number) != simdjson::error_code::SUCCESS || number == 0)
+            {
+                error = "Field 'ecs." + std::string(key) + "' must be a positive integer";
+                return false;
+            }
+            out = number;
+            return true;
+        };
+        return read("archetypeChunkCapacity", project.archetypeChunkCapacity) &&
+               read("threadCount", project.threadCount);
+    }
+
     bool AddModule(simdjson::dom::element element, RuntimeProject &project, std::string &error)
     {
         simdjson::dom::object object;
@@ -204,7 +237,7 @@ bool RuntimeProject::Load(const std::filesystem::path &projectFile,
     }
     project.displayName    = project.name;
     project.executableName = project.name;
-    if(!ReadPublish(root, project, error))
+    if(!ReadPublish(root, project, error) || !ReadEcs(root, project, error))
     {
         return false;
     }

@@ -145,6 +145,12 @@ local checkout: it lists and reads the dependency documentation on GitHub at the
 SHA. Its tools are the `docs.*` set (`docs.catalog`, `docs.search`, `docs.read`, `docs.refresh`),
 each hit carrying a `lib@ref:path:line` citation. See `docs/mcp-docs.md`.
 
+### Editor design system and icons
+
+The Editor UI follows IBM Carbon, with Carbon icons in a generated font (`ICON_FG_*`). Before
+adding UI components or icons, read "Design system: IBM Carbon" and "Icons" in
+`src/Editor/AGENTS.md`: it says how to consult the Carbon docs and how to add an icon.
+
 ### Editor UI scale rule (from `src/Editor/AGENTS.md`)
 
 Never set `ImGuiIO::FontGlobalScale` directly — use `EditorUiScale::Sync(window->GetScale())`

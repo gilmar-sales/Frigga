@@ -1,4 +1,5 @@
 #include "PipelinesLayer.hpp"
+#include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 
@@ -409,7 +410,7 @@ void PipelinesLayer::drawPipeline(int32_t pipelineId, std::string_view nameView,
         {
             ImGui::BeginDisabled(true);
             enabled = true;
-            ImGui::Checkbox("Enabled", &enabled);
+            Carbon::Checkbox("Enabled", &enabled);
             ImGui::EndDisabled();
             if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             {
@@ -423,7 +424,7 @@ void PipelinesLayer::drawPipeline(int32_t pipelineId, std::string_view nameView,
         {
             ImGui::BeginDisabled(true);
             enabled = mSimulation->IsPlaying();
-            ImGui::Checkbox("Enabled (Play)", &enabled);
+            Carbon::Checkbox("Enabled (Play)", &enabled);
             ImGui::EndDisabled();
             if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             {
@@ -433,7 +434,7 @@ void PipelinesLayer::drawPipeline(int32_t pipelineId, std::string_view nameView,
         }
         else
         {
-            if(ImGui::Checkbox("Enabled", &enabled))
+            if(Carbon::Checkbox("Enabled", &enabled))
             {
                 mRegistry->SetPipelineEnabled(pipelineId, enabled);
                 persistLayout();
@@ -540,7 +541,7 @@ void PipelinesLayer::onGui()
 
     if(!mError.empty())
     {
-        ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), "%s", mError.c_str());
+        ImGui::TextColored(Carbon::Color().supportError, "%s", mError.c_str());
     }
     else if(!mStatus.empty())
     {
