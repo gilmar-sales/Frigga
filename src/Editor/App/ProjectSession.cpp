@@ -160,9 +160,9 @@ std::filesystem::path ProjectSession::ExecutablePath()
 
 bool ProjectSession::canChangeProject()
 {
-    if(!IsBuilding()) return true;
+    if(!IsBuilding() && !IsLoadingProject()) return true;
     std::lock_guard lock(mMutex);
-    mLastError = "Wait for the current build or publication to finish";
+    mLastError = "Wait for the current load, build or publication to finish";
     return false;
 }
 
@@ -536,25 +536,11 @@ bool ProjectSession::CreateProject(const std::filesystem::path &parentDir, std::
         return false;
     }
 
-    auto loaded = ProjectFile::Load(result.projectFile);
-    if(!loaded)
-    {
-        std::lock_guard lock(mMutex);
-        mLastError = "Failed to re-load frigga.project after scaffold";
-        return false;
-    }
-
-    applyLocalEnginePaths(*loaded);
-    mDescriptor = *loaded;
-    bindProjectResources(result.projectFile.parent_path());
-    if(!enterEditor(result.projectFile, std::move(*loaded)))
+    if(!OpenProject(result.projectFile))
     {
         return false;
     }
-    if(anyEnabledModuleMissing())
-    {
-        BuildModule();
-    }
+    mLoadOpensCodeEditor = true;
     return true;
 }
 
@@ -565,76 +551,196 @@ bool ProjectSession::OpenProject(const std::filesystem::path &projectFile)
         std::lock_guard lock(mMutex);
         mLastError.clear();
     }
-    auto loaded = ProjectFile::Load(projectFile);
-    if(!loaded)
+    std::error_code ec;
+    if(!std::filesystem::is_regular_file(projectFile, ec))
     {
         std::lock_guard lock(mMutex);
         mLastError = "Invalid or missing frigga.project";
         return false;
     }
 
-    if(!migrateProjectFile(projectFile, *loaded, false))
+    mLoadProjectFile     = projectFile;
+    mLoadOpensCodeEditor = false;
+    mLoadStage           = LoadStage::ReadProject;
+    EditorWindowLayout::BeginSplash(*mWindow);
+    return true;
+}
+
+ProjectLoadStatus ProjectSession::GetProjectLoadStatus() const
+{
+    ProjectLoadStatus status;
+    status.projectName = mLoadStage == LoadStage::ReadProject
+                             ? mLoadProjectFile.parent_path().filename().string()
+                             : mDescriptor.name;
+    switch(mLoadStage)
     {
-        return false;
+    case LoadStage::Idle:
+        break;
+    case LoadStage::ReadProject:
+        status.detail   = "Reading project file…";
+        status.progress = 0.05f;
+        break;
+    case LoadStage::Resources:
+        status.detail   = "Loading project resources…";
+        status.progress = 0.15f;
+        break;
+    case LoadStage::Modules:
+        status.detail   = "Loading gameplay modules…";
+        status.progress = 0.35f;
+        break;
+    case LoadStage::Scene:
+        status.detail   = "Loading scene " + mDescriptor.sceneRelativePath + "…";
+        status.progress = 0.55f;
+        break;
+    case LoadStage::Build:
+        status.detail = GetBuildPhase() == ModuleBuildPhase::Configuring
+                            ? "Configuring gameplay modules…"
+                            : "Building gameplay modules…";
+        status.progress = 0.35f + 0.55f * GetBuildProgress();
+        status.building = true;
+        break;
+    case LoadStage::Finish:
+        status.detail   = "Opening editor…";
+        status.progress = 0.95f;
+        break;
     }
+    return status;
+}
 
-    const bool hadPersistedHostPaths =
-        !loaded->friggaSdk.empty() || !loaded->friggaRoot.empty() || !loaded->friggaBuild.empty();
-    applyLocalEnginePaths(*loaded);
-    if(hadPersistedHostPaths)
+void ProjectSession::AdvanceProjectLoad()
+{
+    switch(mLoadStage)
     {
-        // Drop machine-local engine hints from disk; in-memory paths stay for this session.
-        ProjectFile::Save(projectFile, *loaded);
-    }
+    case LoadStage::Idle:
+        break;
 
-    // Register gameplay types before scene deserialize so userComponents apply immediately.
-    mProjectFile = projectFile;
-    mDescriptor  = *loaded;
-
-    const auto root      = projectFile.parent_path();
-    const auto scenePath = root / loaded->sceneRelativePath;
-    bindProjectResources(root);
-
-    if(anyEnabledModuleMissing())
-    {
-        mPendingStartupScene = scenePath;
-        mScene->NewScene();
-        if(!enterEditor(projectFile, std::move(*loaded), /*loadModule=*/false))
+    case LoadStage::ReadProject: {
+        auto loaded = ProjectFile::Load(mLoadProjectFile);
+        if(!loaded)
         {
-            mPendingStartupScene.reset();
-            mModuleHost->Unload();
-            unbindProjectResources();
-            mProjectFile.reset();
-            mDescriptor = {};
-            return false;
+            failProjectLoad("Invalid or missing frigga.project");
+            break;
         }
-        BuildModule();
+        if(!migrateProjectFile(mLoadProjectFile, *loaded, false))
         {
-            std::lock_guard lock(mMutex);
-            mStatusMessage = "Building modules before loading scene…";
+            failProjectLoad(GetLastError());
+            break;
         }
-        return true;
+
+        const bool hadPersistedHostPaths = !loaded->friggaSdk.empty() ||
+                                           !loaded->friggaRoot.empty() ||
+                                           !loaded->friggaBuild.empty();
+        applyLocalEnginePaths(*loaded);
+        if(hadPersistedHostPaths)
+        {
+            // Drop machine-local engine hints from disk; in-memory paths stay for this session.
+            ProjectFile::Save(mLoadProjectFile, *loaded);
+        }
+
+        mProjectFile = mLoadProjectFile;
+        mDescriptor  = std::move(*loaded);
+        mLoadStage   = LoadStage::Resources;
+        break;
     }
 
-    if(!loadEnabledModules())
+    case LoadStage::Resources:
+        bindProjectResources(mProjectFile->parent_path());
+        mLoadStage = LoadStage::Modules;
+        break;
+
+    case LoadStage::Modules:
+        // Register gameplay types before scene deserialize so userComponents apply immediately.
+        if(anyEnabledModuleMissing())
+        {
+            mPendingStartupScene = mProjectFile->parent_path() / mDescriptor.sceneRelativePath;
+            mScene->NewScene();
+            // A build that cannot start still opens the editor, which shows the error.
+            mLoadStage = BuildModule() ? LoadStage::Build : LoadStage::Finish;
+            break;
+        }
+        if(!loadEnabledModules())
+        {
+            mLogger->LogWarning("Modules missing or failed to load before scene: {}",
+                                mModuleHost->GetLastError());
+        }
+        mLoadStage = LoadStage::Scene;
+        break;
+
+    case LoadStage::Scene: {
+        const auto scenePath = mProjectFile->parent_path() / mDescriptor.sceneRelativePath;
+        if(!mScene->LoadScene(scenePath))
+        {
+            failProjectLoad("Failed to load scene: " + scenePath.string());
+            break;
+        }
+        mLoadStage = LoadStage::Finish;
+        break;
+    }
+
+    case LoadStage::Build:
+        // Poll() applies the result, including the pending startup scene.
+        if(!IsBuilding())
+        {
+            mLoadStage = LoadStage::Finish;
+        }
+        break;
+
+    case LoadStage::Finish: {
+        mLoadStage = LoadStage::Idle;
+        EditorWindowLayout::EndSplash(*mWindow);
+        auto desc = mDescriptor;
+        enterEditor(mLoadProjectFile, std::move(desc), /*loadModule=*/false);
+        if(std::exchange(mLoadOpensCodeEditor, false))
+        {
+            OpenInCodeEditor();
+        }
+        break;
+    }
+    }
+}
+
+void ProjectSession::CancelProjectLoad()
+{
+    if(IsLoadingProject() && !IsBuilding())
     {
-        mLogger->LogWarning("Modules missing or failed to load before scene: {}",
-                            mModuleHost->GetLastError());
+        abortProjectLoad();
     }
+}
 
-    if(!mScene->LoadScene(scenePath))
+void ProjectSession::SkipProjectBuildWait()
+{
+    if(mLoadStage == LoadStage::Build)
+    {
+        mLoadStage = LoadStage::Finish;
+    }
+}
+
+void ProjectSession::failProjectLoad(std::string message)
+{
+    abortProjectLoad();
+    std::lock_guard lock(mMutex);
+    mLastError = std::move(message);
+    mLogger->LogError("{}", mLastError);
+}
+
+void ProjectSession::abortProjectLoad()
+{
+    mLoadStage           = LoadStage::Idle;
+    mLoadOpensCodeEditor = false;
+    mPendingStartupScene.reset();
+    if(mProjectFile)
     {
         mModuleHost->Unload();
         unbindProjectResources();
         mProjectFile.reset();
         mDescriptor = {};
-        std::lock_guard lock(mMutex);
-        mLastError = "Failed to load scene: " + scenePath.string();
-        mLogger->LogError("{}", mLastError);
-        return false;
+        mScene->NewScene();
     }
-
-    return enterEditor(projectFile, std::move(*loaded), /*loadModule=*/false);
+    {
+        std::lock_guard lock(mMutex);
+        mStatusMessage.clear();
+    }
+    EditorWindowLayout::EndSplash(*mWindow);
 }
 
 bool ProjectSession::OpenForPlayWindow(const std::filesystem::path &projectFile)

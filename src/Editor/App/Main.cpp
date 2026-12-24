@@ -3,6 +3,7 @@
 #include "EditorApplication.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
 #include "HomeLayer.hpp"
+#include "SplashLayer.hpp"
 #include "Editor/Selection/AnimationMaskContext.hpp"
 #include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Panels/ArchetypesLayer.hpp"
@@ -196,6 +197,7 @@ int main(int argc, char *argv[])
         .AddSingleton<ProjectSession>()
         .AddTransient<skr::Logger<EditorMcpService>>()
         .AddTransient<HomeLayer>()
+        .AddTransient<SplashLayer>()
         .AddTransient<MainLayer>()
         .AddTransient<GameplayLayer>()
         .AddTransient<EditorLayer>()

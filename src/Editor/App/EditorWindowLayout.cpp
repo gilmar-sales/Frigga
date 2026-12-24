@@ -18,7 +18,12 @@ namespace
     };
 
     std::optional<SavedBounds> gSavedBounds;
+    std::optional<SavedBounds> gSplashBounds;
     float gAppliedScale = 1.0f;
+
+    /// Splash size at 100% display scale.
+    constexpr float kSplashWidth  = 720.0f;
+    constexpr float kSplashHeight = 500.0f;
 
     /// Window-coordinate units per 100%-scale unit: the display scale on Windows and X11, 1.0
     /// where SDL window sizes are already logical (macOS, Wayland).
@@ -101,6 +106,51 @@ namespace EditorWindowLayout
         if(!window.IsFullscreen() && (SDL_GetWindowFlags(sdlWindow) & managed) == 0)
         {
             ResizeBy(sdlWindow, ratio);
+        }
+    }
+
+    void BeginSplash(fra::Window &window)
+    {
+        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
+        if(sdlWindow == nullptr || gSplashBounds || window.IsFullscreen() ||
+           (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_MAXIMIZED) != 0)
+        {
+            return;
+        }
+
+        SavedBounds bounds {};
+        SDL_GetWindowPosition(sdlWindow, &bounds.x, &bounds.y);
+        SDL_GetWindowSize(sdlWindow, &bounds.width, &bounds.height);
+        bounds.scale  = gAppliedScale;
+        gSplashBounds = bounds;
+
+        const int width  = static_cast<int>(std::lround(kSplashWidth * gAppliedScale));
+        const int height = static_cast<int>(std::lround(kSplashHeight * gAppliedScale));
+        SDL_SetWindowBordered(sdlWindow, false);
+        SDL_SetWindowSize(sdlWindow, width, height);
+        SDL_SetWindowPosition(sdlWindow, bounds.x + (bounds.width - width) / 2,
+                              bounds.y + (bounds.height - height) / 2);
+    }
+
+    void EndSplash(fra::Window &window)
+    {
+        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
+        if(sdlWindow == nullptr || !gSplashBounds)
+        {
+            return;
+        }
+
+        const SavedBounds bounds = *gSplashBounds;
+        gSplashBounds.reset();
+
+        SDL_SetWindowBordered(sdlWindow, true);
+        SDL_SetWindowSize(sdlWindow, bounds.width, bounds.height);
+        SDL_SetWindowPosition(sdlWindow, bounds.x, bounds.y);
+        SDL_SyncWindow(sdlWindow);
+        if(std::abs(gAppliedScale - bounds.scale) > 0.001f)
+        {
+            ResizeBy(sdlWindow, gAppliedScale / bounds.scale);
+            SDL_SyncWindow(sdlWindow);
         }
     }
 

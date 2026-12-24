@@ -47,6 +47,7 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
         [this] { return OpenPlayWindow(); });
 
     PushLayer(mScope->GetServiceProvider()->GetService<HomeLayer>());
+    PushLayer(mScope->GetServiceProvider()->GetService<SplashLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MainLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MaterialPicker>());
     PushLayer(mScope->GetServiceProvider()->GetService<PreferencesLayer>());

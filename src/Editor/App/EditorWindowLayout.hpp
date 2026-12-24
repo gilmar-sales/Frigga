@@ -8,6 +8,12 @@ namespace EditorWindowLayout
     /// when the scale differs from the one last applied. Cheap; call every frame.
     void SyncDisplayScale(fra::Window &window);
 
+    /// Turns the window into a centered, borderless splash screen.
+    void BeginSplash(fra::Window &window);
+
+    /// Undoes BeginSplash (no-op without one).
+    void EndSplash(fra::Window &window);
+
     /// Saves current window bounds and maximizes for the editor session.
     void PrepareForEditor(fra::Window &window);
 

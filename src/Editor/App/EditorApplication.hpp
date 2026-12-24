@@ -8,6 +8,7 @@
 #include "Editor/Viewport/PlayWindowOutput.hpp"
 #include "Editor/Viewport/ViewportTarget.hpp"
 #include "HomeLayer.hpp"
+#include "SplashLayer.hpp"
 #include "MainLayer.hpp"
 #include "Panels/HierarchyLayer.hpp"
 #include "Panels/InputMapLayer.hpp"

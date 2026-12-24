@@ -37,7 +37,7 @@ void HomeLayer::onUpdate()
 
 void HomeLayer::onGui()
 {
-    if(mSession->IsInEditor())
+    if(mSession->IsInEditor() || mSession->IsLoadingProject())
     {
         return;
     }
@@ -140,10 +140,6 @@ void HomeLayer::drawNewProjectPanel()
         if(!mSession->CreateProject(mParentDir, mProjectName, tmpl))
         {
             mUiError = mSession->GetLastError();
-        }
-        else
-        {
-            mSession->OpenInCodeEditor();
         }
     }
 

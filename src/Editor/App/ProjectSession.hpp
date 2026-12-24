@@ -50,6 +50,16 @@ enum class EditorBackgroundTaskState : std::uint8_t
     Failed,
 };
 
+/// What the splash screen shows while a project loads.
+struct ProjectLoadStatus
+{
+    std::string projectName;
+    std::string detail;
+    float progress = 0.0f;
+    /// Waiting on the gameplay module build; the editor can be entered before it ends.
+    bool building = false;
+};
+
 struct EditorBackgroundTask
 {
     std::string id;
@@ -98,7 +108,7 @@ class ProjectSession
     }
     [[nodiscard]] bool HasProject() const
     {
-        return mProjectFile.has_value();
+        return mProjectFile.has_value() && !IsLoadingProject();
     }
     [[nodiscard]] std::uint64_t ProjectGeneration() const
     {
@@ -138,7 +148,20 @@ class ProjectSession
 
     bool CreateProject(const std::filesystem::path &parentDir, std::string name,
                        fg::SceneTemplate sceneTemplate);
+    /// Starts loading a project. The work runs in stages driven by AdvanceProjectLoad so the
+    /// splash screen can repaint between them; failures are reported through GetLastError.
     bool OpenProject(const std::filesystem::path &projectFile);
+    [[nodiscard]] bool IsLoadingProject() const
+    {
+        return mLoadStage != LoadStage::Idle;
+    }
+    [[nodiscard]] ProjectLoadStatus GetProjectLoadStatus() const;
+    /// Runs the next load stage (blocking), or polls the module build.
+    void AdvanceProjectLoad();
+    /// Aborts the load and returns to Home. While modules build, use SkipProjectBuildWait.
+    void CancelProjectLoad();
+    /// Enters the editor now and lets the module build finish in the background.
+    void SkipProjectBuildWait();
     /// Deletes the project folder on disk and removes it from recent projects.
     /// Requires a valid frigga.project under the target root. Refuses if that project is open.
     bool DeleteProject(const std::filesystem::path &projectFileOrRoot);
@@ -221,6 +244,20 @@ class ProjectSession
     }
 
   private:
+    /// The next stage AdvanceProjectLoad runs, in order.
+    enum class LoadStage : std::uint8_t
+    {
+        Idle,
+        ReadProject,
+        Resources,
+        Modules,
+        Scene,
+        Build,
+        Finish,
+    };
+
+    void failProjectLoad(std::string message);
+    void abortProjectLoad();
     bool enterEditor(const std::filesystem::path &projectFile, ProjectDescriptor desc,
                      bool loadModule = true);
     bool migrateProjectFile(const std::filesystem::path &projectFile, ProjectDescriptor &desc,
@@ -271,6 +308,10 @@ class ProjectSession
     bool mMaterialLibraryLoaded = false;
     std::optional<std::filesystem::path> mPendingStartupScene;
     ProjectDescriptor mDescriptor {};
+
+    LoadStage mLoadStage = LoadStage::Idle;
+    std::filesystem::path mLoadProjectFile;
+    bool mLoadOpensCodeEditor = false;
 
     mutable std::mutex mMutex;
     std::string mStatusMessage;
