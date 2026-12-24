@@ -55,4 +55,4 @@ No Hinge, o alvo de velocidade usa rad/s e o de posição usa radianos. No Slide
 
 ## Compatibilidade
 
-Cenas e prefabs usam a versão 13. Os novos campos são opcionais. Arquivos anteriores continuam carregando sem esses componentes e passam à versão atual ao salvar ou executar **File → Migrate Project Files**. Rotas, índices da multidão, handles físicos e estado de execução não são persistidos. Recompile os módulos de gameplay com a ABI 17.
+Cenas e prefabs usam a versão 13. Os novos campos são opcionais. Arquivos anteriores continuam carregando sem esses componentes e passam à versão atual ao salvar ou executar **File → Migrate Project Files**. Rotas, índices da multidão, handles físicos e estado de execução não são persistidos. Recompile os módulos de gameplay com a ABI 18.

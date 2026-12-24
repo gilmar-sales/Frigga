@@ -14,5 +14,5 @@ namespace FRIGGA_NAMESPACE::FormatVersion
     inline constexpr std::uint32_t ClipEventSidecar = 1;
     inline constexpr std::uint32_t AnimationMaskSidecar = 1;
     inline constexpr std::uint32_t RuntimeProject = 1;
-    inline constexpr std::uint32_t SdkAbi = 17;
+    inline constexpr std::uint32_t SdkAbi = 18;
 } // namespace FRIGGA_NAMESPACE::FormatVersion
