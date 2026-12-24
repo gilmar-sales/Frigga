@@ -6,6 +6,7 @@
 #include "Frigga/Audio/AudioTypes.hpp"
 #include "Frigga/Animation/AnimationMask.hpp"
 #include "Frigga/Animation/ClipEventSidecar.hpp"
+#include "Frigga/Asset/AssetImport.hpp"
 #include "Frigga/Asset/AssetManifest.hpp"
 #include "Frigga/Asset/MaterialCreateInfo.hpp"
 #include "Frigga/Scene/PrefabCache.hpp"
@@ -145,6 +146,15 @@ namespace FRIGGA_NAMESPACE
         /// Load a texture already stored under the project Resources/.
         [[nodiscard]] std::optional<TextureAsset> LoadTexture(
             const std::filesystem::path &relativePath);
+
+        /// Starts loading a model or texture stored under Resources/ in steps; see AssetImport.
+        /// @p collider also reads the vertices that a Mesh collider needs.
+        [[nodiscard]] AssetImport BeginModelImport(const std::filesystem::path &relativePath,
+                                                   bool collider = false) const;
+        [[nodiscard]] AssetImport BeginTextureImport(
+            const std::filesystem::path &relativePath) const;
+        /// Adds an import that has Run to the catalog. False when the file could not be read.
+        bool CommitImport(AssetImport &&import);
 
         /// Load a TTF/OTF already stored under Resources/ (typically Fonts/).
         /// No-op if already cached. Main thread only (TexturePool create).
@@ -370,6 +380,11 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] std::optional<TextureAsset> loadTextureAbsolute(
             const std::filesystem::path &absolutePath,
             const std::filesystem::path &relativePath);
+
+        [[nodiscard]] AssetImport makeImport(const std::filesystem::path &absolutePath,
+                                             std::string key, bool model, bool collider) const;
+        bool commitModel(AssetImport::Impl &import);
+        bool commitTexture(AssetImport::Impl &import);
 
         [[nodiscard]] bool loadFontAbsolute(const std::filesystem::path &absolutePath,
                                             const std::filesystem::path &relativePath);

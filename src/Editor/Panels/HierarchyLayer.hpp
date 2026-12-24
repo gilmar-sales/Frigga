@@ -251,6 +251,7 @@ class HierarchyLayer: public fg::Layer
     /// Part of the selection is locked and stays.
     bool mDeleteKeepsLocked = false;
     bool mWasPlaying        = false;
+    skr::Arc<fr::ListenerHandle> mSceneUnloading;
 
     struct PendingLayerAssignment
     {

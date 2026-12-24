@@ -10,6 +10,7 @@
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
+#include "Frigga/Scene/SceneEvents.hpp"
 #include "Frigga/Scene/SceneSerializer.hpp"
 
 #include <vector>
@@ -55,8 +56,19 @@ namespace FRIGGA_NAMESPACE
         TransformUtil::Flush(*mEcsRegistry);
     }
 
+    void Scene::notifyLoaded()
+    {
+        SceneLoaded event;
+        event.scene = mPath;
+        mEcsRegistry->SendEvent(std::move(event));
+    }
+
     void Scene::ClearEntities()
     {
+        SceneUnloading event;
+        event.scene = mPath;
+        mEcsRegistry->SendEvent(std::move(event));
+
         if(mUserComponents)
         {
             mUserComponents->ClearDeferred();
@@ -222,6 +234,7 @@ namespace FRIGGA_NAMESPACE
         mPath.clear();
         PreferEditorCamera();
         ClearRenderIsolation();
+        notifyLoaded();
         mLogger->LogInformation("Created new scene (template {})",
                                 sceneTemplate == SceneTemplate::D2 ? "2d" : "3d");
     }
@@ -253,6 +266,7 @@ namespace FRIGGA_NAMESPACE
         {
             CreateDefaultEntities();
             mPath.clear();
+            notifyLoaded();
             return false;
         }
 
@@ -260,6 +274,7 @@ namespace FRIGGA_NAMESPACE
         mPath = path;
         PreferEditorCamera();
         ClearRenderIsolation();
+        notifyLoaded();
         return true;
     }
 
@@ -277,6 +292,11 @@ namespace FRIGGA_NAMESPACE
 
     bool Scene::RestoreSnapshot(std::string_view json)
     {
+        return RestoreSnapshot(json, std::filesystem::path(mPath));
+    }
+
+    bool Scene::RestoreSnapshot(std::string_view json, const std::filesystem::path &path)
+    {
         // Clear only after a successful deserialize would lose the live edit scene on
         // parse failure — parse into a temporary Scene first isn't cheap, so: reject
         // empty payloads, then clear and restore; if restore fails recreate defaults.
@@ -286,14 +306,16 @@ namespace FRIGGA_NAMESPACE
         }
 
         ClearEntities();
-        if(!SceneSerializer::Deserialize(*this, json))
+        mPath               = path;
+        const bool restored = SceneSerializer::Deserialize(*this, json);
+        if(!restored)
         {
             CreateDefaultEntities();
-            return false;
         }
 
         FlushEcs();
-        return true;
+        notifyLoaded();
+        return restored;
     }
 
 } // namespace FRIGGA_NAMESPACE

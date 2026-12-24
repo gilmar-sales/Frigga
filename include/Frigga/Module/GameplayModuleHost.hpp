@@ -2,6 +2,7 @@
 
 #include <Frigga/Export.hpp>
 
+#include "Frigga/Core/FrameDispatcher.hpp"
 #include "Frigga/ECS/UserComponentRegistry.hpp"
 #include "Frigga/Module/frigga_module.h"
 
@@ -37,7 +38,8 @@ namespace FRIGGA_NAMESPACE
                            const skr::Arc<UserComponentRegistry> &userComponents,
                            const skr::Arc<fr::SystemManager> &systemManager,
                            const skr::Arc<skr::ServiceProvider> &services,
-                           const skr::Arc<skr::Logger<GameplayModuleHost>> &logger);
+                           const skr::Arc<skr::Logger<GameplayModuleHost>> &logger,
+                           const skr::Arc<FrameDispatcher> &dispatcher = {});
         ~GameplayModuleHost();
 
         GameplayModuleHost(const GameplayModuleHost &)            = delete;
@@ -96,6 +98,8 @@ namespace FRIGGA_NAMESPACE
         std::uint64_t mLoadGeneration = 0;
         std::string mLastError;
         UserComponentWorldSnapshot mPendingRestore {};
+        skr::Arc<FrameDispatcher> mDispatcher;
+        skr::Arc<fr::EventManager> mEvents;
     };
 
 } // namespace FRIGGA_NAMESPACE

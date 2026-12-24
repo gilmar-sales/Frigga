@@ -149,6 +149,134 @@ namespace FRIGGA_NAMESPACE
         }
     } // namespace
 
+    struct AssetImport::Impl
+    {
+        std::string key;
+        std::filesystem::path file;
+        bool model    = false;
+        bool collider = false;
+        bool ran      = false;
+        skr::Arc<fra::MeshPool> meshPool;
+        skr::Arc<fra::TexturePool> texturePool;
+        skr::Arc<skr::Logger<AssetRegistry>> logger;
+
+        std::optional<fra::TextureHandle> texture;
+
+        std::filesystem::path clipEventFile;
+        std::filesystem::path maskFile;
+        fra::PreparedSkinnedModel skinnedModel;
+        fra::PreparedModel staticModel;
+        StaticHierarchy hierarchy;
+        /// Everything but the ids and submeshes, which exist only after the commit.
+        ModelAsset asset;
+        std::vector<std::vector<fra::Vec3>> colliderPoints;
+
+        ~Impl()
+        {
+            if(texture && texturePool)
+            {
+                texturePool->Destroy(*texture);
+            }
+        }
+
+        void readSkinned()
+        {
+            const auto &description = skinnedModel.Description();
+            asset.skinned           = true;
+            asset.skeleton          = description.skeleton;
+            asset.clips             = description.clips;
+
+            // Authored clip events survive model reimports via sidecar.
+            std::error_code ec;
+            if(std::filesystem::is_regular_file(clipEventFile, ec) && !ec)
+            {
+                ClipEventMap overrides;
+                std::string error;
+                if(LoadClipEventSidecar(clipEventFile, overrides, &error))
+                {
+                    ApplyClipEventOverrides(asset.clips, overrides);
+                }
+                else if(logger)
+                {
+                    logger->LogWarning("Ignoring malformed clip event sidecar '{}': {}",
+                                       clipEventFile.string(), error);
+                }
+            }
+            if(std::filesystem::is_regular_file(maskFile, ec) && !ec)
+            {
+                AnimationMaskMap masks;
+                std::string error;
+                if(LoadAnimationMaskSidecar(maskFile, masks, &error))
+                {
+                    ApplyAnimationMasks(asset, std::move(masks));
+                }
+                else if(logger)
+                {
+                    logger->LogWarning("Ignoring animation masks: {}", error);
+                }
+            }
+            BakeModelClips(asset, 30.0f);
+        }
+    };
+
+    AssetImport::AssetImport()                                        = default;
+    AssetImport::~AssetImport()                                       = default;
+    AssetImport::AssetImport(AssetImport &&other) noexcept            = default;
+    AssetImport &AssetImport::operator=(AssetImport &&other) noexcept = default;
+
+    bool AssetImport::IsValid() const
+    {
+        return mImpl != nullptr;
+    }
+
+    void AssetImport::Run()
+    {
+        if(!mImpl || mImpl->ran)
+        {
+            return;
+        }
+        auto &import = *mImpl;
+        import.ran   = true;
+        const auto file = import.file.string();
+        if(!import.model)
+        {
+            // Freya allows creating textures from any thread.
+            if(import.texturePool)
+            {
+                import.texture = import.texturePool->CreateTextureFromFile(file);
+            }
+            return;
+        }
+        if(!import.meshPool)
+        {
+            return;
+        }
+
+        // Probe the skeleton first. Committing a static file through the skinned path would
+        // create GPU meshes and materials that are then thrown away.
+        import.skinnedModel = fra::PrepareSkinnedModelFromFile(file);
+        std::size_t submeshes = 0;
+        if(import.skinnedModel.IsValid() &&
+           import.skinnedModel.Description().skeleton.JointCount() > 0 &&
+           !import.skinnedModel.Description().submeshes.empty())
+        {
+            import.readSkinned();
+            submeshes = import.skinnedModel.Description().submeshes.size();
+        }
+        else
+        {
+            import.skinnedModel = {};
+            import.staticModel  = import.meshPool->PrepareModelFromFile(file);
+            import.hierarchy    = ReadStaticHierarchy(file, import.staticModel.SubmeshCount());
+            submeshes = import.staticModel.SubmeshCount() + import.hierarchy.meshes.size();
+        }
+        if(import.collider)
+        {
+            import.colliderPoints =
+                detail::ReadModelMeshPoints(file, import.asset.skinned, submeshes);
+        }
+    }
+
     const fra::BakedClip *ModelAsset::FindBakedClip(std::string_view clipName) const
     {
         if(clipName.empty())
@@ -609,27 +737,81 @@ namespace FRIGGA_NAMESPACE
         return GenericRelative(std::filesystem::path{subdir} / destination.filename());
     }
 
-    std::optional<ModelAsset> AssetRegistry::loadModelAbsolute(
-        const std::filesystem::path &absolutePath, const std::filesystem::path &relativePath)
+    AssetImport AssetRegistry::makeImport(const std::filesystem::path &absolutePath,
+                                          std::string key, bool model, bool collider) const
     {
-        const auto key = normalizeRelativeKey(relativePath);
-        if(const auto it = mModelIndexByPath.find(key); it != mModelIndexByPath.end())
+        AssetImport import;
+        import.mImpl       = std::make_unique<AssetImport::Impl>();
+        auto &impl         = *import.mImpl;
+        impl.file          = absolutePath;
+        impl.model         = model;
+        impl.collider      = collider;
+        impl.meshPool      = mMeshPool;
+        impl.texturePool   = mTexturePool;
+        impl.logger        = mLogger;
+        impl.clipEventFile = ToAbsoluteResourcePath(ClipEventSidecarPath(key));
+        impl.maskFile      = ToAbsoluteResourcePath(AnimationMaskSidecarRelativePath(key));
+        impl.key           = std::move(key);
+        return import;
+    }
+
+    AssetImport AssetRegistry::BeginModelImport(const std::filesystem::path &relativePath,
+                                                bool collider) const
+    {
+        auto key        = normalizeRelativeKey(relativePath);
+        const auto file = ToAbsoluteResourcePath(key);
+        std::error_code ec;
+        if(mModelIndexByPath.contains(key) || !std::filesystem::is_regular_file(file, ec))
         {
-            return mModels[it->second];
+            return {};
+        }
+        return makeImport(file, std::move(key), true, collider);
+    }
+
+    AssetImport AssetRegistry::BeginTextureImport(const std::filesystem::path &relativePath) const
+    {
+        auto key        = normalizeRelativeKey(relativePath);
+        const auto file = ToAbsoluteResourcePath(key);
+        std::error_code ec;
+        if(mTextureIndexByPath.contains(key) || !std::filesystem::is_regular_file(file, ec))
+        {
+            return {};
+        }
+        return makeImport(file, std::move(key), false, false);
+    }
+
+    bool AssetRegistry::CommitImport(AssetImport &&import)
+    {
+        // Taken over, so it is released here whatever happens.
+        const auto impl = std::move(import.mImpl);
+        if(!impl || !impl->ran)
+        {
+            return false;
+        }
+        return impl->model ? commitModel(*impl) : commitTexture(*impl);
+    }
+
+    bool AssetRegistry::commitModel(AssetImport::Impl &import)
+    {
+        const auto &key = import.key;
+        if(mModelIndexByPath.contains(key))
+        {
+            return true; // Loaded by someone else meanwhile.
         }
 
+        const std::filesystem::path relativePath(key);
         const auto baseLabel = relativePath.stem().string();
-        ModelAsset asset{.assetId      = assetIdFor(key, "model"),
-                         .relativePath = key,
-                         .label        = relativePath.filename().string()};
+        ModelAsset asset     = std::move(import.asset);
+        asset.assetId        = assetIdFor(key, "model");
+        asset.relativePath   = key;
+        asset.label          = relativePath.filename().string();
 
-        const auto appendSubmeshes = [&](const std::vector<fra::ModelSubmesh> &parts,
-                                         bool fromSkinnedImport) {
+        const auto appendSubmeshes = [&](const std::vector<fra::ModelSubmesh> &parts) {
             for(std::size_t i = 0; i < parts.size(); ++i)
             {
                 const auto meshId     = FromHandle(parts[i].mesh);
                 const auto materialId = FromHandle(parts[i].material);
-                const bool rigid      = fromSkinnedImport && !parts[i].skinned;
+                const bool rigid      = asset.skinned && !parts[i].skinned;
                 asset.submeshes.push_back(ModelSubmeshAsset{
                     .meshId     = meshId,
                     .materialId = materialId,
@@ -659,71 +841,29 @@ namespace FRIGGA_NAMESPACE
         }
         else
         {
-            // Probe on the CPU first. Committing a static file through the skinned path would
-            // create GPU meshes and materials that are then thrown away.
-            auto prepared = fra::PrepareSkinnedModelFromFile(absolutePath.string());
-            if(prepared.IsValid() && prepared.Description().skeleton.JointCount() > 0 &&
-               !prepared.Description().submeshes.empty())
+            if(asset.skinned)
             {
-                auto skinned = mMeshPool->CommitSkinnedModel(std::move(prepared));
-                asset.skinned = true;
-                appendSubmeshes(skinned.submeshes, true);
+                auto skinned = mMeshPool->CommitSkinnedModel(std::move(import.skinnedModel));
+                appendSubmeshes(skinned.submeshes);
                 asset.nodes = std::move(skinned.nodes);
-                asset.skeleton = std::move(skinned.skeleton);
-                asset.clips    = std::move(skinned.clips);
-                // Authored clip events survive model reimports via sidecar.
-                {
-                    std::error_code sidecarEc;
-                    const auto sidecarAbsolute = ToAbsoluteResourcePath(ClipEventSidecarPath(key));
-                    if(std::filesystem::is_regular_file(sidecarAbsolute, sidecarEc) && !sidecarEc)
-                    {
-                        ClipEventMap overrides;
-                        std::string loadError;
-                        if(LoadClipEventSidecar(sidecarAbsolute, overrides, &loadError))
-                        {
-                            ApplyClipEventOverrides(asset.clips, overrides);
-                        }
-                        else if(mLogger)
-                        {
-                            mLogger->LogWarning("Ignoring malformed clip event sidecar "
-                                                "'{}': {}",
-                                                sidecarAbsolute.string(), loadError);
-                        }
-                    }
-                }
-                {
-                    std::error_code maskEc;
-                    const auto maskFile =
-                        ToAbsoluteResourcePath(AnimationMaskSidecarRelativePath(key));
-                    if(std::filesystem::is_regular_file(maskFile, maskEc) && !maskEc)
-                    {
-                        AnimationMaskMap masks;
-                        std::string loadError;
-                        if(LoadAnimationMaskSidecar(maskFile, masks, &loadError))
-                        {
-                            ApplyAnimationMasks(asset, std::move(masks));
-                        }
-                        else if(mLogger)
-                        {
-                            mLogger->LogWarning("Ignoring animation masks: {}", loadError);
-                        }
-                    }
-                }
-                BakeModelClips(asset, 30.0f);
             }
             else
             {
-                appendSubmeshes(mMeshPool->CreateModelFromFile(absolutePath.string()), false);
-                AppendStaticHierarchy(asset, *mMeshPool, absolutePath.string());
+                const auto expected = import.staticModel.SubmeshCount();
+                appendSubmeshes(mMeshPool->CommitModel(std::move(import.staticModel)));
+                if(asset.submeshes.size() == expected && expected > 0)
+                {
+                    AppendStaticHierarchy(asset, *mMeshPool, std::move(import.hierarchy));
+                }
             }
 
             if(asset.submeshes.empty())
             {
                 if(mLogger)
                 {
-                    mLogger->LogError("Failed to import model '{}'", absolutePath.string());
+                    mLogger->LogError("Failed to import model '{}'", import.file.string());
                 }
-                return std::nullopt;
+                return false;
             }
 
             std::vector<std::uint32_t> meshIds;
@@ -732,18 +872,24 @@ namespace FRIGGA_NAMESPACE
             {
                 meshIds.push_back(submesh.meshId);
             }
-            RegisterMeshHulls(std::move(meshIds),
-                              [path = absolutePath.string(), skinned = asset.skinned,
-                               count = asset.submeshes.size(), logger = mLogger] {
-                                  auto points = detail::ReadModelMeshPoints(path, skinned, count);
-                                  if(points.empty() && logger)
-                                  {
-                                      logger->LogWarning("Cannot read collider geometry of '{}'; "
-                                                         "its Mesh colliders use a unit cube",
-                                                         path);
-                                  }
-                                  return points;
-                              });
+            RegisterMeshHulls(
+                std::move(meshIds),
+                [path = import.file.string(), skinned = asset.skinned,
+                 count = asset.submeshes.size(), logger = mLogger,
+                 ready = std::move(import.colliderPoints)]() mutable {
+                    if(ready.size() == count)
+                    {
+                        return std::move(ready);
+                    }
+                    auto points = detail::ReadModelMeshPoints(path, skinned, count);
+                    if(points.empty() && logger)
+                    {
+                        logger->LogWarning("Cannot read collider geometry of '{}'; "
+                                           "its Mesh colliders use a unit cube",
+                                           path);
+                    }
+                    return points;
+                });
         }
 
         mModelIndexByPath.emplace(key, mModels.size());
@@ -765,22 +911,36 @@ namespace FRIGGA_NAMESPACE
                                         stored.submeshes.size());
             }
         }
-
-        return mModels.back();
+        return true;
     }
 
-    std::optional<TextureAsset> AssetRegistry::loadTextureAbsolute(
+    std::optional<ModelAsset> AssetRegistry::loadModelAbsolute(
         const std::filesystem::path &absolutePath, const std::filesystem::path &relativePath)
     {
         const auto key = normalizeRelativeKey(relativePath);
-        if(const auto it = mTextureIndexByPath.find(key); it != mTextureIndexByPath.end())
+        if(!mModelIndexByPath.contains(key))
         {
-            return mTextures[it->second];
+            auto import = makeImport(absolutePath, key, true, false);
+            import.Run();
+            if(!CommitImport(std::move(import)))
+            {
+                return std::nullopt;
+            }
+        }
+        return mModels[mModelIndexByPath.at(key)];
+    }
+
+    bool AssetRegistry::commitTexture(AssetImport::Impl &import)
+    {
+        const auto &key = import.key;
+        if(mTextureIndexByPath.contains(key))
+        {
+            return true; // Loaded by someone else meanwhile.
         }
 
         TextureAsset asset{.assetId      = assetIdFor(key, "texture"),
                            .relativePath = key,
-                           .label        = relativePath.filename().string()};
+                           .label        = std::filesystem::path(key).filename().string()};
 
         if(mTexturePool == nullptr)
         {
@@ -788,28 +948,43 @@ namespace FRIGGA_NAMESPACE
         }
         else
         {
-            const auto loaded = mTexturePool->CreateTextureFromFile(absolutePath.string());
+            const auto loaded = std::exchange(import.texture, std::nullopt);
             if(!loaded)
             {
                 if(mLogger)
                 {
-                    mLogger->LogError("Failed to import texture '{}'", absolutePath.string());
+                    mLogger->LogError("Failed to import texture '{}'", import.file.string());
                 }
-                return std::nullopt;
+                return false;
             }
             asset.textureId = FromHandle(*loaded);
         }
-
-        mTextureIndexByPath.emplace(key, mTextures.size());
-        mTexturePathById[asset.textureId] = key;
-        mTextures.push_back(asset);
 
         if(mLogger)
         {
             mLogger->LogInformation("Imported texture '{}' (id {})", key, asset.textureId);
         }
 
-        return asset;
+        mTextureIndexByPath.emplace(key, mTextures.size());
+        mTexturePathById[asset.textureId] = key;
+        mTextures.push_back(std::move(asset));
+        return true;
+    }
+
+    std::optional<TextureAsset> AssetRegistry::loadTextureAbsolute(
+        const std::filesystem::path &absolutePath, const std::filesystem::path &relativePath)
+    {
+        const auto key = normalizeRelativeKey(relativePath);
+        if(!mTextureIndexByPath.contains(key))
+        {
+            auto import = makeImport(absolutePath, key, false, false);
+            import.Run();
+            if(!CommitImport(std::move(import)))
+            {
+                return std::nullopt;
+            }
+        }
+        return mTextures[mTextureIndexByPath.at(key)];
     }
 
     std::optional<ModelAsset> AssetRegistry::ImportModel(const std::filesystem::path &sourcePath)

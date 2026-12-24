@@ -13,6 +13,13 @@
 namespace FRIGGA_NAMESPACE
 {
 
+    struct SceneBlueprint;
+    class SceneLoader;
+    namespace SceneSerializationDetail
+    {
+        struct SceneDocument;
+    }
+
     class FRI_API SceneSerializer
     {
       public:
@@ -67,6 +74,18 @@ namespace FRIGGA_NAMESPACE
         /// entities are kept. Copied cameras are neither primary nor locked. The new root gets
         /// a name that is unique among its siblings ("Enemy" -> "Enemy (1)").
         static bool DuplicateEntity(Scene &scene, fr::Entity source, fr::Entity &outRoot);
+
+      private:
+        friend class SceneLoader;
+
+        /// Resolves the assets of a parsed document (loading the missing ones) and converts its
+        /// components. The scene's entities are not touched.
+        static bool Build(Scene &scene, const SceneSerializationDetail::SceneDocument &document,
+                          SceneBlueprint &blueprint, std::string &error);
+        /// Adds the entities to the scene.
+        static void Instantiate(Scene &scene, SceneBlueprint blueprint);
+        /// Swaps the scene's entities and path for the blueprint's.
+        static void Replace(Scene &scene, SceneBlueprint blueprint, std::filesystem::path path);
     };
 
 } // namespace FRIGGA_NAMESPACE

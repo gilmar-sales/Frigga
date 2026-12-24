@@ -1,5 +1,6 @@
 #include "EmptyApp.hpp"
 
+#include <Frigga/Core/FrameDispatcher.hpp>
 #include <Frigga/ECS/UserComponentRegistry.hpp>
 #include <Frigga/Module/FriModule.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
@@ -74,4 +75,28 @@ TEST(GameplayModuleHost, ReloadRebuildsComponentStorageWhenStringOffsetChanges)
     host.Unload();
     EXPECT_EQ(registry->ArchetypeCount(), baseline);
     EXPECT_TRUE(registry->HasComponent<HostComponent>(entity));
+}
+
+TEST(GameplayModuleHost, UnloadDropsTasksWaitingForTheNextFrame)
+{
+    auto app = skr::ApplicationBuilder()
+                   .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension &freyr) {
+                       freyr.WithPipeline(
+                           [](fr::PipelineBuilder &pipeline) { pipeline.WithName("Main"); });
+                   })
+                   .Build<EmptyApp>();
+    auto services         = app->GetRootServiceProvider();
+    const auto dispatcher = skr::MakeArc<fg::FrameDispatcher>();
+    fg::GameplayModuleHost host(services->GetService<fr::Registry>(),
+                                skr::MakeArc<fg::UserComponentRegistry>(),
+                                services->GetService<fr::SystemManager>(), services,
+                                services->GetService<skr::Logger<fg::GameplayModuleHost>>(),
+                                dispatcher);
+    ASSERT_TRUE(host.Load(RELOAD_MODULE_V1)) << host.GetLastError();
+
+    bool ran = false;
+    dispatcher->Post([&ran] { ran = true; });
+    host.Unload();
+    dispatcher->Drain();
+    EXPECT_FALSE(ran);
 }

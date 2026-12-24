@@ -8,6 +8,7 @@
 #include <Frigga/Audio/AudioController.hpp>
 #include <Frigga/Audio/IAudioEngine.hpp>
 #include <Frigga/Audio/MiniaudioEngine.hpp>
+#include <Frigga/Core/FrameDispatcher.hpp>
 #include <Frigga/Core/LayerStack.hpp>
 #include <Frigga/ECS/Components/AnimatorComponent.hpp>
 #include <Frigga/ECS/Components/AudioSourceComponent.hpp>
@@ -39,6 +40,7 @@
 #include <Frigga/Physics/JoltPhysicsWorld.hpp>
 #include <Frigga/Physics/Physics.hpp>
 #include <Frigga/Scene/Scene.hpp>
+#include <Frigga/Scene/SceneLoader.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
 
 namespace FRIGGA_NAMESPACE
@@ -100,6 +102,8 @@ namespace FRIGGA_NAMESPACE
         services.AddSingleton<fg::Physics>();
         services.AddSingleton<fg::Scene>();
         services.AddSingleton<fg::SceneSimulationState>();
+        services.AddSingleton<fg::SceneLoader>();
+        services.AddSingleton<fg::FrameDispatcher>();
         services.AddSingleton<fg::Input>();
         services.AddSingleton<fg::UserComponentRegistry>();
         services.AddSingleton<fg::GameplayModuleHost>();

@@ -40,6 +40,7 @@ Personal C++ game engine and ImGui editor built on [Freyr](https://github.com/gi
 - Separate editor camera vs gameplay (Main Camera) camera
 - JSON scene serialization (v1) with open/save dialogs
 - Jolt-backed play mode with transform snapshot/restore
+- Scene switching during Play with background loading and progress for a loading screen ([docs](docs/scene-loading.md))
 - Persistent preferences in the OS preferred config dir (via SDL `GetPrefPath`)
 
 ## Requirements

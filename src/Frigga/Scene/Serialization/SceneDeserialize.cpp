@@ -2,6 +2,8 @@
 #include <Frigga/ECS/Components/LayerComponent.hpp>
 #include <Frigga/ECS/Components/TerrainComponent.hpp>
 #include <cmath>
+#include <format>
+#include "SceneBlueprint.hpp"
 #include "SceneSerializerIncludes.hpp"
 #include "SceneSerializerInternal.hpp"
 
@@ -9,25 +11,18 @@ namespace FRIGGA_NAMESPACE
 {
     using namespace SceneSerializationDetail;
 
-    bool SceneSerializer::Deserialize(Scene &scene, std::string_view json)
+    bool SceneSerializationDetail::ParseScene(std::string_view json, SceneDocument &document,
+                                              std::string &error)
     {
         const auto migrated = MigrateSceneJson(std::string(json));
         const simdjson::padded_string padded(migrated);
-        SceneDocument document {};
-        if(const auto error = ReadJson(padded, document); error)
+        if(const auto code = ReadJson(padded, document); code)
         {
-            scene.mLogger->LogError("Failed to parse scene snapshot: {}",
-                                    simdjson::error_message(error));
+            error = std::format("Failed to parse scene: {}", simdjson::error_message(code));
             return false;
         }
 
-        if(document.version > kSceneVersion)
-        {
-            scene.mLogger->LogWarning("Scene version {} is newer than supported {}",
-                                      document.version, kSceneVersion);
-        }
-
-        // Through v10 the optional terrain field is absent. Validate before mutating the scene.
+        // Through v10 the optional terrain field is absent.
         for(const auto &entity : document.entities)
         {
             if(!entity.terrainHeights) continue;
@@ -38,9 +33,143 @@ namespace FRIGGA_NAMESPACE
                    return std::isfinite(h) && h >= -16 && h <= 16;
                }))
             {
-                scene.mLogger->LogError("Invalid terrain heights on '{}'", entity.name);
+                error = std::format("Invalid terrain heights on '{}'", entity.name);
                 return false;
             }
+        }
+
+        const auto parentOf = [&](std::size_t index) -> std::optional<std::size_t> {
+            const auto &parent = document.entities[index].childOf;
+            return parent ? std::optional(static_cast<std::size_t>(*parent)) : std::nullopt;
+        };
+        const auto count = document.entities.size();
+        for(std::size_t i = 0; i < count; ++i)
+        {
+            if(const auto parent = document.entities[i].childOf;
+               parent && (*parent < 0 || static_cast<std::size_t>(*parent) >= count))
+            {
+                error = std::format("Invalid parent index on '{}'", document.entities[i].name);
+                return false;
+            }
+        }
+        // 0: not visited, 1: on the current chain, 2: known to reach a root.
+        std::vector<std::uint8_t> state(count, 0);
+        for(std::size_t i = 0; i < count; ++i)
+        {
+            std::vector<std::size_t> chain;
+            for(std::optional it = i; it && state[*it] != 2; it = parentOf(*it))
+            {
+                if(state[*it] == 1)
+                {
+                    error = std::format("Parent cycle on '{}'", document.entities[*it].name);
+                    return false;
+                }
+                state[*it] = 1;
+                chain.push_back(*it);
+            }
+            for(const auto index : chain)
+            {
+                state[index] = 2;
+            }
+        }
+        return true;
+    }
+
+    SceneAssetList SceneSerializationDetail::CollectAssets(const SceneDocument &document)
+    {
+        SceneAssetList list;
+        std::unordered_map<std::string, std::size_t> models;
+        std::unordered_set<std::string> textures;
+        const auto addModel = [&](const std::string &path, bool collider) {
+            if(path.empty())
+            {
+                return;
+            }
+            const auto [it, added] = models.try_emplace(path, list.models.size());
+            if(added)
+            {
+                list.models.push_back({.path = path});
+            }
+            list.models[it->second].collider |= collider;
+        };
+        const auto addTexture = [&](const std::optional<std::string> &path) {
+            if(path && !path->empty() && textures.insert(*path).second)
+            {
+                list.textures.push_back(*path);
+            }
+        };
+
+        // A Mesh collider encloses the meshes of its descendants too.
+        const auto hasMeshCollider = [&](std::size_t index) {
+            for(std::optional<int64_t> it = static_cast<int64_t>(index); it;
+                it = document.entities[static_cast<std::size_t>(*it)].childOf)
+            {
+                const auto &body = document.entities[static_cast<std::size_t>(*it)].rigidBody;
+                if(body)
+                {
+                    ColliderShape shape {};
+                    return TryParseShape(body->shape, shape) && shape == ColliderShape::Mesh;
+                }
+            }
+            return false;
+        };
+
+        for(std::size_t i = 0; i < document.entities.size(); ++i)
+        {
+            const auto &entity = document.entities[i];
+            if(entity.animator)
+            {
+                addModel(entity.animator->modelSource, false);
+            }
+            if(entity.mesh && entity.mesh->source)
+            {
+                addModel(*entity.mesh->source, hasMeshCollider(i));
+            }
+            // Materials owned by a model come back with it, whatever the entity stores.
+            if(const auto &material = entity.material;
+               material && !material->isDefault &&
+               !(material->guid && material->guid->starts_with("model:")))
+            {
+                addTexture(material->albedo);
+                addTexture(material->normal);
+                addTexture(material->roughness);
+                addTexture(material->emissive);
+                addTexture(material->metalness);
+                addTexture(material->occlusion);
+            }
+            if(entity.billboard)
+            {
+                addTexture(entity.billboard->texture);
+            }
+            if(entity.particles)
+            {
+                addTexture(entity.particles->texture);
+            }
+        }
+        return list;
+    }
+
+    bool SceneSerializer::Deserialize(Scene &scene, std::string_view json)
+    {
+        SceneDocument document {};
+        SceneBlueprint blueprint;
+        std::string error;
+        if(!ParseScene(json, document, error) || !Build(scene, document, blueprint, error))
+        {
+            scene.mLogger->LogError("{}", error);
+            return false;
+        }
+        Instantiate(scene, std::move(blueprint));
+        return true;
+    }
+
+    bool SceneSerializer::Build(Scene &scene, const SceneDocument &document,
+                                SceneBlueprint &blueprint, std::string &error)
+    {
+        if(document.version > kSceneVersion)
+        {
+            scene.mLogger->LogWarning("Scene version {} is newer than supported {}",
+                                      document.version, kSceneVersion);
         }
 
         TransformComponent editorTransform {};
@@ -51,7 +180,7 @@ namespace FRIGGA_NAMESPACE
             editorTransform = {};
         }
 
-        scene.mEditorCamera = EditorCamera {
+        blueprint.editorCamera = EditorCamera {
             .transform  = editorTransform,
             .fovDegrees = document.editorCamera.fovDegrees,
             .nearPlane  = document.editorCamera.nearPlane,
@@ -61,56 +190,26 @@ namespace FRIGGA_NAMESPACE
         // Absent through v11 (no layers) and in prefabs.
         if(document.layers)
         {
-            scene.mLayers.clear();
+            auto &layers = blueprint.layers.emplace();
             for(const auto &layer : *document.layers)
             {
-                if(SceneLayers::Create(scene, layer.name))
-                {
-                    scene.mLayers.back().visible = layer.visible.value_or(true);
-                    scene.mLayers.back().locked  = layer.locked.value_or(false);
-                }
+                layers.push_back({.name    = layer.name,
+                                  .visible = layer.visible.value_or(true),
+                                  .locked  = layer.locked.value_or(false)});
             }
         }
 
-        auto registry   = scene.mEcsRegistry;
-        auto primitives = scene.mPrimitives;
+        const auto &primitives = scene.mPrimitives;
 
-        scene.mMainCameraEntity       = {};
-        fr::Entity firstPrimaryCamera = {};
-        bool foundLockedCamera        = false;
-        bool foundPrimaryCamera       = false;
-        std::vector<fr::Entity> createdEntities;
-        std::vector<std::optional<int64_t>> parentIndices;
-        struct PendingUserComponent
-        {
-            fr::Entity            entity = 0;
-            std::string           entityName;
-            UserComponentInstance instance {};
-        };
-        std::vector<PendingUserComponent> pendingUserComponents;
-        createdEntities.reserve(document.entities.size());
-        parentIndices.reserve(document.entities.size());
+        blueprint.entities.reserve(document.entities.size());
 
         // Deduplicate model loads: collect every referenced model source once so the
         // per-entity LoadModel calls below hit the registry cache instead of disk.
         if(scene.mAssets)
         {
-            std::unordered_set<std::string> modelSources;
-            modelSources.reserve(document.entities.size());
-            for(const auto &entityDto : document.entities)
+            for(const auto &model : CollectAssets(document).models)
             {
-                if(entityDto.animator && !entityDto.animator->modelSource.empty())
-                {
-                    modelSources.insert(entityDto.animator->modelSource);
-                }
-                if(entityDto.mesh && entityDto.mesh->source && !entityDto.mesh->source->empty())
-                {
-                    modelSources.insert(*entityDto.mesh->source);
-                }
-            }
-            for(const auto &source : modelSources)
-            {
-                (void)scene.mAssets->LoadModel(source);
+                (void)scene.mAssets->LoadModel(model.path);
             }
         }
 
@@ -128,7 +227,7 @@ namespace FRIGGA_NAMESPACE
                 TransformComponent parsed {};
                 if(!FromDto(*entityDto.transform, parsed))
                 {
-                    scene.mLogger->LogError("Invalid transform for entity '{}'", entityDto.name);
+                    error = std::format("Invalid transform for entity '{}'", entityDto.name);
                     return false;
                 }
                 transform = parsed;
@@ -223,7 +322,7 @@ namespace FRIGGA_NAMESPACE
                 fra::LightType type  = fra::LightType::Point;
                 if(!TryParseLightType(lightDto.type, type))
                 {
-                    scene.mLogger->LogError("Unknown light type '{}' on entity '{}'", lightDto.type,
+                    error = std::format("Unknown light type '{}' on entity '{}'", lightDto.type,
                                             entityDto.name);
                     return false;
                 }
@@ -231,7 +330,7 @@ namespace FRIGGA_NAMESPACE
                 fra::Vec3 color {1.0f, 1.0f, 1.0f};
                 if(!lightDto.color.empty() && !ReadVec3(lightDto.color, color))
                 {
-                    scene.mLogger->LogError("Invalid light color on entity '{}'", entityDto.name);
+                    error = std::format("Invalid light color on entity '{}'", entityDto.name);
                     return false;
                 }
 
@@ -255,13 +354,13 @@ namespace FRIGGA_NAMESPACE
                 RigidBodyComponent rb {};
                 if(!TryParseMotion(rbDto.motion, rb.motion))
                 {
-                    scene.mLogger->LogError("Unknown rigid body motion '{}' on '{}'", rbDto.motion,
+                    error = std::format("Unknown rigid body motion '{}' on '{}'", rbDto.motion,
                                             entityDto.name);
                     return false;
                 }
                 if(!TryParseShape(rbDto.shape, rb.shape))
                 {
-                    scene.mLogger->LogError("Unknown collider shape '{}' on '{}'", rbDto.shape,
+                    error = std::format("Unknown collider shape '{}' on '{}'", rbDto.shape,
                                             entityDto.name);
                     return false;
                 }
@@ -271,12 +370,12 @@ namespace FRIGGA_NAMESPACE
                 }
                 else if(!ReadVec3(rbDto.halfExtents, rb.halfExtents))
                 {
-                    scene.mLogger->LogError("Invalid halfExtents on '{}'", entityDto.name);
+                    error = std::format("Invalid halfExtents on '{}'", entityDto.name);
                     return false;
                 }
                 if(!rbDto.centerOffset.empty() && !ReadVec3(rbDto.centerOffset, rb.centerOffset))
                 {
-                    scene.mLogger->LogError("Invalid centerOffset on '{}'", entityDto.name);
+                    error = std::format("Invalid centerOffset on '{}'", entityDto.name);
                     return false;
                 }
                 rb.radius            = rbDto.radius;
@@ -298,12 +397,8 @@ namespace FRIGGA_NAMESPACE
                 const auto &animDto = *entityDto.animator;
                 if(animDto.modelSource.empty())
                 {
-                    scene.mLogger->LogError("Animator on '{}' missing modelSource", entityDto.name);
+                    error = std::format("Animator on '{}' missing modelSource", entityDto.name);
                     return false;
-                }
-                if(scene.mAssets)
-                {
-                    (void)scene.mAssets->LoadModel(animDto.modelSource);
                 }
                 animator = AnimatorComponent {
                     .modelSource   = animDto.modelSource,
@@ -367,24 +462,24 @@ namespace FRIGGA_NAMESPACE
                 BillboardComponent bb {};
                 if(!bbDto.size.empty() && !ReadVec2(bbDto.size, bb.size))
                 {
-                    scene.mLogger->LogError("Invalid billboard.size on '{}'", entityDto.name);
+                    error = std::format("Invalid billboard.size on '{}'", entityDto.name);
                     return false;
                 }
                 if(!bbDto.color.empty() && !ReadVec4(bbDto.color, bb.color))
                 {
-                    scene.mLogger->LogError("Invalid billboard.color on '{}'", entityDto.name);
+                    error = std::format("Invalid billboard.color on '{}'", entityDto.name);
                     return false;
                 }
                 if(!bbDto.uvRect.empty() && !ReadVec4(bbDto.uvRect, bb.uvRect))
                 {
-                    scene.mLogger->LogError("Invalid billboard.uvRect on '{}'", entityDto.name);
+                    error = std::format("Invalid billboard.uvRect on '{}'", entityDto.name);
                     return false;
                 }
                 if(!TryParseBillboardAlign(bbDto.align, bb.align) ||
                    !TryParseBillboardBlend(bbDto.blend, bb.blend) ||
                    !TryParseBillboardLayer(bbDto.layer, bb.layer))
                 {
-                    scene.mLogger->LogError("Invalid billboard align/blend/layer on '{}'",
+                    error = std::format("Invalid billboard align/blend/layer on '{}'",
                                             entityDto.name);
                     return false;
                 }
@@ -394,7 +489,7 @@ namespace FRIGGA_NAMESPACE
                 bb.clipMax   = bbDto.clipMax;
                 if(!bbDto.localOffset.empty() && !ReadVec2(bbDto.localOffset, bb.localOffset))
                 {
-                    scene.mLogger->LogError("Invalid billboard.localOffset on '{}'", entityDto.name);
+                    error = std::format("Invalid billboard.localOffset on '{}'", entityDto.name);
                     return false;
                 }
                 billboard = bb;
@@ -408,13 +503,13 @@ namespace FRIGGA_NAMESPACE
                 auto &e = p.runtime;
                 if(!pDto.velocity.empty() && !ReadVec3(pDto.velocity, e.velocity))
                 {
-                    scene.mLogger->LogError("Invalid particles.velocity on '{}'", entityDto.name);
+                    error = std::format("Invalid particles.velocity on '{}'", entityDto.name);
                     return false;
                 }
                 if(!pDto.velocityJitter.empty() &&
                    !ReadVec3(pDto.velocityJitter, e.velocityJitter))
                 {
-                    scene.mLogger->LogError("Invalid particles.velocityJitter on '{}'",
+                    error = std::format("Invalid particles.velocityJitter on '{}'",
                                             entityDto.name);
                     return false;
                 }
@@ -424,17 +519,17 @@ namespace FRIGGA_NAMESPACE
                 e.size1     = pDto.size1;
                 if(!pDto.color0.empty() && !ReadVec4(pDto.color0, e.color0))
                 {
-                    scene.mLogger->LogError("Invalid particles.color0 on '{}'", entityDto.name);
+                    error = std::format("Invalid particles.color0 on '{}'", entityDto.name);
                     return false;
                 }
                 if(!pDto.color1.empty() && !ReadVec4(pDto.color1, e.color1))
                 {
-                    scene.mLogger->LogError("Invalid particles.color1 on '{}'", entityDto.name);
+                    error = std::format("Invalid particles.color1 on '{}'", entityDto.name);
                     return false;
                 }
                 if(!TryParseBillboardBlend(pDto.blend, e.blend))
                 {
-                    scene.mLogger->LogError("Invalid particles.blend on '{}'", entityDto.name);
+                    error = std::format("Invalid particles.blend on '{}'", entityDto.name);
                     return false;
                 }
                 loadOptionalTexture(pDto.texture, p.textureId);
@@ -454,22 +549,22 @@ namespace FRIGGA_NAMESPACE
                 bar.height = barDto.height;
                 if(!barDto.offset.empty() && !ReadVec3(barDto.offset, bar.offset))
                 {
-                    scene.mLogger->LogError("Invalid healthBar.offset on '{}'", entityDto.name);
+                    error = std::format("Invalid healthBar.offset on '{}'", entityDto.name);
                     return false;
                 }
                 if(!barDto.background.empty() && !ReadVec4(barDto.background, bar.background))
                 {
-                    scene.mLogger->LogError("Invalid healthBar.background on '{}'", entityDto.name);
+                    error = std::format("Invalid healthBar.background on '{}'", entityDto.name);
                     return false;
                 }
                 if(!barDto.foreground.empty() && !ReadVec4(barDto.foreground, bar.foreground))
                 {
-                    scene.mLogger->LogError("Invalid healthBar.foreground on '{}'", entityDto.name);
+                    error = std::format("Invalid healthBar.foreground on '{}'", entityDto.name);
                     return false;
                 }
                 if(!barDto.align.empty() && !TryParseBillboardAlign(barDto.align, bar.align))
                 {
-                    scene.mLogger->LogError("Invalid healthBar.align on '{}'", entityDto.name);
+                    error = std::format("Invalid healthBar.align on '{}'", entityDto.name);
                     return false;
                 }
                 healthBar = bar;
@@ -485,25 +580,25 @@ namespace FRIGGA_NAMESPACE
                 label.heightMeters = textDto.heightMeters;
                 if(!textDto.color.empty() && !ReadVec4(textDto.color, label.color))
                 {
-                    scene.mLogger->LogError("Invalid billboardText.color on '{}'", entityDto.name);
+                    error = std::format("Invalid billboardText.color on '{}'", entityDto.name);
                     return false;
                 }
                 label.borderWidth = textDto.borderWidth;
                 if(!textDto.borderColor.empty() && !ReadVec4(textDto.borderColor, label.borderColor))
                 {
-                    scene.mLogger->LogError("Invalid billboardText.borderColor on '{}'",
+                    error = std::format("Invalid billboardText.borderColor on '{}'",
                                             entityDto.name);
                     return false;
                 }
                 if(!textDto.offset.empty() && !ReadVec3(textDto.offset, label.offset))
                 {
-                    scene.mLogger->LogError("Invalid billboardText.offset on '{}'", entityDto.name);
+                    error = std::format("Invalid billboardText.offset on '{}'", entityDto.name);
                     return false;
                 }
                 if(!TryParseBillboardAlign(textDto.align, label.align) ||
                    !TryParseBillboardLayer(textDto.layer, label.layer))
                 {
-                    scene.mLogger->LogError("Invalid billboardText align/layer on '{}'",
+                    error = std::format("Invalid billboardText align/layer on '{}'",
                                             entityDto.name);
                     return false;
                 }
@@ -517,12 +612,114 @@ namespace FRIGGA_NAMESPACE
                 PostProcessComponent fx {};
                 if(!ReadPostProcess(fxDto, fx))
                 {
-                    scene.mLogger->LogError("Invalid postProcess on '{}'", entityDto.name);
+                    error = std::format("Invalid postProcess on '{}'", entityDto.name);
                     return false;
                 }
                 postProcess = fx;
             }
 
+            std::vector<UserComponentInstance> userComponents;
+            if(entityDto.userComponents && !entityDto.userComponents->empty())
+            {
+                if(!scene.mUserComponents)
+                {
+                    scene.mLogger->LogWarning(
+                        "Entity '{}' has userComponents but no UserComponentRegistry; skipped",
+                        entityDto.name);
+                }
+                else
+                {
+                    for(const auto &userDto : *entityDto.userComponents)
+                    {
+                        if(userDto.typeId.empty())
+                        {
+                            error = std::format("userComponents entry on '{}' missing typeId",
+                                                entityDto.name);
+                            return false;
+                        }
+                        UserComponentInstance instance {.typeId = userDto.typeId};
+                        instance.properties.reserve(userDto.properties.size());
+                        for(const auto &propertyDto : userDto.properties)
+                        {
+                            NamedProperty property {};
+                            if(!PropertyFromDto(propertyDto, property))
+                            {
+                                error = std::format(
+                                    "Invalid user component property '{}' on '{}' ({})",
+                                    propertyDto.name, entityDto.name, userDto.typeId);
+                                return false;
+                            }
+                            instance.properties.push_back(std::move(property));
+                        }
+                        userComponents.push_back(std::move(instance));
+                    }
+                }
+            }
+
+            blueprint.entities.push_back(EntityBlueprint {
+                .name           = std::move(name),
+                .transform      = transform,
+                .mesh           = mesh,
+                .material       = material,
+                .camera         = camera,
+                .light          = light,
+                .rigidBody      = rigidBody,
+                .animator       = std::move(animator),
+                .audioSource    = std::move(audioSource),
+                .audioListener  = audioListener,
+                .terrainHeights = entityDto.terrainHeights,
+                .billboard      = billboard,
+                .particles      = particles,
+                .healthBar      = healthBar,
+                .billboardText  = std::move(billboardText),
+                .postProcess    = std::move(postProcess),
+                .userComponents = std::move(userComponents),
+                .prefabSource   = entityDto.prefabSource.value_or(std::string {}),
+                .editorLayer    = entityDto.editorLayer.value_or(std::string {}),
+                .parent         = entityDto.childOf ? std::optional(static_cast<std::size_t>(
+                                                          *entityDto.childOf))
+                                                    : std::nullopt,
+            });
+        }
+        return true;
+    }
+
+    void SceneSerializer::Instantiate(Scene &scene, SceneBlueprint blueprint)
+    {
+        scene.mEditorCamera = blueprint.editorCamera;
+        if(blueprint.layers)
+        {
+            scene.mLayers.clear();
+            for(const auto &layer : *blueprint.layers)
+            {
+                if(SceneLayers::Create(scene, layer.name))
+                {
+                    scene.mLayers.back() = layer;
+                }
+            }
+        }
+
+        auto registry = scene.mEcsRegistry;
+
+        scene.mMainCameraEntity       = {};
+        fr::Entity firstPrimaryCamera = {};
+        bool foundLockedCamera        = false;
+        bool foundPrimaryCamera       = false;
+        std::vector<fr::Entity> createdEntities;
+        struct PendingUserComponent
+        {
+            fr::Entity            entity = 0;
+            std::string           entityName;
+            UserComponentInstance instance {};
+        };
+        std::vector<PendingUserComponent> pendingUserComponents;
+        createdEntities.reserve(blueprint.entities.size());
+
+        for(auto &[name, transform, mesh, material, camera, light, rigidBody, animator, audioSource,
+                   audioListener, terrainHeights, billboard, particles, healthBar, billboardText,
+                   postProcess, userComponents, prefabSource, editorLayer, parent] :
+            blueprint.entities)
+        {
             // Prefer a single CreateEntity(Name, ...) so Freyr writes one archetype row.
             // Piecewise AddComponents without per-step flush corrupt deferred migrations.
             fr::Entity entity {};
@@ -535,7 +732,7 @@ namespace FRIGGA_NAMESPACE
             const bool hasA  = animator.has_value();
             const bool hasFx = billboard.has_value() || particles.has_value() ||
                                healthBar.has_value() || billboardText.has_value() ||
-                               postProcess.has_value() || entityDto.terrainHeights.has_value();
+                               postProcess.has_value() || terrainHeights.has_value();
 
             if(hasT && hasM && hasMat && !hasC && !hasL && hasR && hasA && !hasFx)
             {
@@ -614,12 +811,12 @@ namespace FRIGGA_NAMESPACE
                 {
                     attach(*animator);
                 }
-                if(entityDto.terrainHeights)
+                if(terrainHeights)
                 {
                     TerrainComponent terrain;
                     constexpr auto side = TerrainComponent::Side;
                     for(unsigned i = 0; i < side * side; ++i)
-                        terrain.data.SetHeight(i % side, i / side, (*entityDto.terrainHeights)[i]);
+                        terrain.data.SetHeight(i % side, i / side, (*terrainHeights)[i]);
                     attach(terrain);
                 }
                 if(billboard)
@@ -657,63 +854,27 @@ namespace FRIGGA_NAMESPACE
                 scene.FlushEcs();
             }
 
-            if(entityDto.prefabSource && !entityDto.prefabSource->empty())
+            if(!prefabSource.empty())
             {
                 registry->AddComponents(entity,
-                                        PrefabComponent {.source = *entityDto.prefabSource});
+                                        PrefabComponent {.source = prefabSource});
                 scene.FlushEcs();
             }
 
-            if(entityDto.editorLayer && !entityDto.editorLayer->empty())
+            if(!editorLayer.empty())
             {
-                registry->AddComponents(entity, LayerComponent {.layer = *entityDto.editorLayer});
+                registry->AddComponents(entity, LayerComponent {.layer = editorLayer});
                 scene.FlushEcs();
             }
 
-            // Plugin gameplay components (Freyr SoA) via type-erased ops.
             // Entity refs are scene indices until createdEntities is complete — apply later.
-            if(entityDto.userComponents && !entityDto.userComponents->empty())
+            for(auto &instance : userComponents)
             {
-                if(!scene.mUserComponents)
-                {
-                    scene.mLogger->LogWarning(
-                        "Entity '{}' has userComponents but no UserComponentRegistry; skipped",
-                        entityDto.name);
-                }
-                else
-                {
-                    for(const auto &userDto : *entityDto.userComponents)
-                    {
-                        if(userDto.typeId.empty())
-                        {
-                            scene.mLogger->LogError("userComponents entry on '{}' missing typeId",
-                                                    entityDto.name);
-                            return false;
-                        }
-                        UserComponentInstance instance {.typeId = userDto.typeId};
-                        instance.properties.reserve(userDto.properties.size());
-                        for(const auto &propertyDto : userDto.properties)
-                        {
-                            NamedProperty property {};
-                            if(!PropertyFromDto(propertyDto, property))
-                            {
-                                scene.mLogger->LogError(
-                                    "Invalid user component property '{}' on '{}' ({})",
-                                    propertyDto.name, entityDto.name, userDto.typeId);
-                                return false;
-                            }
-                            instance.properties.push_back(std::move(property));
-                        }
-                        pendingUserComponents.push_back(
-                            PendingUserComponent {.entity       = entity,
-                                                  .entityName   = entityDto.name,
-                                                  .instance     = std::move(instance)});
-                    }
-                }
+                pendingUserComponents.push_back(
+                    {.entity = entity, .entityName = name.name, .instance = std::move(instance)});
             }
 
             createdEntities.push_back(entity);
-            parentIndices.push_back(entityDto.childOf);
 
             if(camera)
             {
@@ -737,26 +898,13 @@ namespace FRIGGA_NAMESPACE
 
         for(std::size_t i = 0; i < createdEntities.size(); ++i)
         {
-            if(!parentIndices[i].has_value())
+            const auto &entity = blueprint.entities[i];
+            if(entity.parent &&
+               !TransformUtil::Reparent(*registry, createdEntities[i],
+                                        createdEntities[*entity.parent], false))
             {
-                continue;
-            }
-            const auto parentIndex = *parentIndices[i];
-            if(parentIndex < 0 ||
-               static_cast<std::size_t>(parentIndex) >= createdEntities.size() ||
-               static_cast<std::size_t>(parentIndex) == i)
-            {
-                scene.mLogger->LogError("Invalid parent index on '{}'",
-                                        document.entities[i].name);
-                return false;
-            }
-            if(!TransformUtil::Reparent(*registry, createdEntities[i],
-                                         createdEntities[static_cast<std::size_t>(parentIndex)],
-                                         false))
-            {
-                scene.mLogger->LogError("Failed to parent '{}' (cycle or invalid parent)",
-                                        document.entities[i].name);
-                return false;
+                // ParseScene rejects cycles and bad indices, so this is not expected.
+                scene.mLogger->LogError("Failed to parent '{}'", entity.name.name);
             }
         }
 
@@ -787,7 +935,6 @@ namespace FRIGGA_NAMESPACE
         // Resolve restored parent links before readers access the scene outside PostUpdate.
         scene.FlushEcs();
         TransformUtil::RefreshAllWorlds(*registry);
-        return true;
     }
 
 } // namespace FRIGGA_NAMESPACE

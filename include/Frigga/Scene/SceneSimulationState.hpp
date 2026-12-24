@@ -12,6 +12,9 @@
 #include <Freyr/Freyr.hpp>
 #include <Skirnir/Skirnir.hpp>
 
+#include <cstdint>
+#include <filesystem>
+#include <functional>
 #include <string>
 
 namespace FRIGGA_NAMESPACE
@@ -129,6 +132,17 @@ namespace FRIGGA_NAMESPACE
         void TogglePlayPause();
         void Step();
 
+        /// Changes with every Play, so work started in one session can tell it has ended.
+        [[nodiscard]] std::uint64_t PlaySession() const
+        {
+            return mPlaySession;
+        }
+
+        /// Swaps the scene inside the play session: stops audio, tears down physics, runs
+        /// @p replace and builds the bodies of the new entities. Stop still returns to the scene
+        /// that was open on Play. Call between frames; games use SceneLoader instead.
+        bool ReplaceScene(const std::function<void()> &replace);
+
       private:
         enum class PendingCommand : std::uint8_t
         {
@@ -172,6 +186,8 @@ namespace FRIGGA_NAMESPACE
         bool mDeferModeChanges       = false;
         PendingCommand mPending      = PendingCommand::None;
         std::string mEditSceneSnapshot;
+        std::filesystem::path mEditScenePath;
+        std::uint64_t mPlaySession = 0;
     };
 
 } // namespace FRIGGA_NAMESPACE

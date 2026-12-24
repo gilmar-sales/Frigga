@@ -1,0 +1,84 @@
+#pragma once
+
+#include <Frigga/Export.hpp>
+
+#include "Frigga/Asset/AssetFwd.hpp"
+#include "Frigga/Scene/Scene.hpp"
+#include "Frigga/Scene/SceneSimulationState.hpp"
+
+#include <Skirnir/Skirnir.hpp>
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+
+namespace FRIGGA_NAMESPACE
+{
+    enum class SceneLoadPhase : std::uint8_t
+    {
+        /// Nothing in progress. Also the state after a scene was loaded, with progress 1.
+        Idle = 0,
+        /// Reading and parsing the scene file.
+        Preparing,
+        /// Loading its models and textures.
+        Loading,
+        /// Everything is ready: the scene is swapped before the next frame, or once
+        /// SceneLoader::Activate is called with SceneLoadOptions::waitForActivation.
+        Activating,
+        /// The current scene was kept; see SceneLoadStatus::error.
+        Failed,
+    };
+
+    struct FRI_API SceneLoadStatus
+    {
+        SceneLoadPhase phase = SceneLoadPhase::Idle;
+        /// 0..1, never goes back during a request.
+        float progress = 0.0f;
+        /// As passed to SceneLoader::Request.
+        std::filesystem::path scene;
+        std::string error;
+    };
+
+    struct FRI_API SceneLoadOptions
+    {
+        /// Shortest time between the request and the swap, so a loading screen does not flash.
+        float minimumSeconds = 0.0f;
+        /// Wait for SceneLoader::Activate, e.g. for "press any key to continue".
+        bool waitForActivation = false;
+    };
+
+    /// Switches scenes during Play. The file and its assets load in the background while the
+    /// current scene keeps running, and the entities are swapped between two frames. The loading
+    /// screen belongs to the game, which draws it from Status().
+    ///
+    /// In the Editor, Stop cancels a request and returns to the scene that was open on Play.
+    class FRI_API SceneLoader
+    {
+      public:
+        SceneLoader(const skr::Arc<Scene> &scene, const skr::Arc<SceneSimulationState> &simulation,
+                    const skr::Arc<AssetRegistry> &assets,
+                    const skr::Arc<skr::Logger<SceneLoader>> &logger);
+        ~SceneLoader();
+        SceneLoader(const SceneLoader &)            = delete;
+        SceneLoader &operator=(const SceneLoader &) = delete;
+
+        /// Asks for the scene at @p scene, relative to the project root (e.g. Scenes/main.json).
+        /// False when another request is in progress or the game is not playing. Safe from any
+        /// system.
+        bool Request(std::filesystem::path scene, SceneLoadOptions options = {});
+
+        /// Lets a request with waitForActivation finish. Ignored before the Activating phase.
+        void Activate();
+
+        /// Changes only between frames, so a request made in this frame shows up in the next one.
+        [[nodiscard]] const SceneLoadStatus &Status() const;
+
+        /// Engine only: advances the request. Called between frames.
+        void Update();
+
+      private:
+        struct Impl;
+        std::unique_ptr<Impl> mImpl;
+    };
+} // namespace FRIGGA_NAMESPACE

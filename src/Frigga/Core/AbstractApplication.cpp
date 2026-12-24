@@ -1,9 +1,11 @@
 #include <Frigga/Core/AbstractApplication.hpp>
+#include <Frigga/Core/FrameDispatcher.hpp>
 
 #include <Frigga/ECS/Systems/AnimationSystem.hpp>
 #include <Frigga/Render/SceneRenderer.hpp>
 #include <Frigga/Input/Input.hpp>
 #include <Frigga/Scene/Scene.hpp>
+#include <Frigga/Scene/SceneLoader.hpp>
 
 #include <Freya/Advanced.hpp>
 
@@ -51,6 +53,8 @@ namespace FRIGGA_NAMESPACE
         mAnimation     = sp->GetService<AnimationSystem>();
         mSceneRenderer = sp->GetService<SceneRenderer>();
         mLights    = sp->GetService<fra::LightService>();
+        mDispatcher    = sp->GetService<FrameDispatcher>();
+        mSceneLoader   = sp->GetService<SceneLoader>();
     }
 
     void AbstractApplication::OnEvent(Event &event) {}
@@ -75,6 +79,14 @@ namespace FRIGGA_NAMESPACE
         if(mAnimation)
         {
             mAnimation->ServiceGpuStreaming();
+        }
+        if(mDispatcher)
+        {
+            mDispatcher->Drain();
+        }
+        if(mSceneLoader)
+        {
+            mSceneLoader->Update();
         }
 
         auto layerStack = mScope->GetServiceProvider()->GetService<LayerStack>();

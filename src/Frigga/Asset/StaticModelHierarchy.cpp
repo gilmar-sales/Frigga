@@ -1,6 +1,7 @@
 #include "StaticModelHierarchy.hpp"
 #include "ModelNodes.hpp"
 #include <Freya/Asset/MeshPool.hpp>
+#include <Freya/Asset/MeshLod.hpp>
 #include <Freya/Asset/Vertex.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
 #include <assimp/Importer.hpp>
@@ -17,9 +18,11 @@ namespace fg
                                    aiProcess_GenUVCoords | aiProcess_JoinIdenticalVertices |
                                    aiProcess_GlobalScale | aiProcess_ValidateDataStructure;
 
-        std::uint32_t UploadMesh(fra::MeshPool &pool, const aiMesh &mesh)
+        StaticHierarchy::Mesh ReadMesh(const aiMesh &mesh)
         {
-            std::vector<fra::Vertex> vertices(mesh.mNumVertices);
+            StaticHierarchy::Mesh out;
+            auto &vertices = out.vertices;
+            vertices.resize(mesh.mNumVertices);
             for(unsigned i = 0; i < mesh.mNumVertices; ++i)
             {
                 const auto &p = mesh.mVertices[i];
@@ -42,49 +45,65 @@ namespace fg
                 const auto &face = mesh.mFaces[i];
                 indices.insert(indices.end(), face.mIndices, face.mIndices + face.mNumIndices);
             }
-            return FromHandle(pool.CreateMesh(vertices, indices));
+            // Same LODs as MeshPool::CreateMesh would build, but off the GPU thread.
+            out.lodIndices = fra::BuildMeshLodIndexSets(vertices, indices);
+            return out;
         }
     } // namespace
 
-    void AppendStaticHierarchy(ModelAsset &asset, fra::MeshPool &pool, const std::string &path)
+    StaticHierarchy ReadStaticHierarchy(const std::string &path, std::size_t submeshCount)
     {
-        if(asset.submeshes.empty()) return;
+        if(submeshCount == 0) return {};
         Assimp::Importer importer;
         const auto *scene = importer.ReadFile(path, flags);
-        if(!scene || !scene->mRootNode || !scene->mNumMeshes) return;
+        if(!scene || !scene->mRootNode || !scene->mNumMeshes) return {};
 
         // PreTransformVertices merges primitives by material. Recover the material slots
         // in the same depth-first order as MeshPool, without creating duplicate materials.
-        std::vector<std::uint32_t> materials(scene->mNumMaterials,
-                                             asset.submeshes.front().materialId);
-        if(asset.submeshes.size() > 1)
+        std::vector<std::size_t> submeshOfMaterial(scene->mNumMaterials, 0);
+        if(submeshCount > 1)
         {
             Assimp::Importer bakedImporter;
             const auto *baked =
                 bakedImporter.ReadFile(path, flags | aiProcess_PreTransformVertices);
-            if(!baked || !baked->mRootNode || baked->mNumMaterials != scene->mNumMaterials) return;
+            if(!baked || !baked->mRootNode || baked->mNumMaterials != scene->mNumMaterials)
+                return {};
             std::size_t slot   = 0;
             const auto resolve = [&](auto &&self, const aiNode &node) -> void {
                 for(unsigned i = 0; i < node.mNumMeshes; ++i)
                 {
-                    if(slot < asset.submeshes.size())
-                        materials[baked->mMeshes[node.mMeshes[i]]->mMaterialIndex] =
-                            asset.submeshes[slot].materialId;
+                    if(slot < submeshCount)
+                        submeshOfMaterial[baked->mMeshes[node.mMeshes[i]]->mMaterialIndex] = slot;
                     ++slot;
                 }
                 for(unsigned i = 0; i < node.mNumChildren; ++i) self(self, *node.mChildren[i]);
             };
             resolve(resolve, *baked->mRootNode);
-            if(slot != asset.submeshes.size()) return;
+            if(slot != submeshCount) return {};
         }
 
         // Keep baked indices stable for existing scenes. Instances share local geometry.
-        const auto base = static_cast<std::uint32_t>(asset.submeshes.size());
+        StaticHierarchy hierarchy;
+        hierarchy.meshes.reserve(scene->mNumMeshes);
         for(unsigned i = 0; i < scene->mNumMeshes; ++i)
         {
-            const auto &mesh = *scene->mMeshes[i];
-            asset.submeshes.push_back({UploadMesh(pool, mesh), materials[mesh.mMaterialIndex]});
+            const auto &mesh     = *scene->mMeshes[i];
+            auto &out            = hierarchy.meshes.emplace_back(ReadMesh(mesh));
+            out.materialSubmesh  = submeshOfMaterial[mesh.mMaterialIndex];
         }
-        asset.nodes = detail::ReadModelNodes(*scene->mRootNode, base);
+        hierarchy.nodes =
+            detail::ReadModelNodes(*scene->mRootNode, static_cast<std::uint32_t>(submeshCount));
+        return hierarchy;
+    }
+
+    void AppendStaticHierarchy(ModelAsset &asset, fra::MeshPool &pool, StaticHierarchy hierarchy)
+    {
+        for(const auto &mesh: hierarchy.meshes)
+        {
+            asset.submeshes.push_back(
+                {FromHandle(pool.CreateMesh(mesh.vertices, mesh.lodIndices)),
+                 asset.submeshes[mesh.materialSubmesh].materialId});
+        }
+        asset.nodes = std::move(hierarchy.nodes);
     }
 } // namespace fg

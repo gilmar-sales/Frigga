@@ -6,6 +6,7 @@
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Physics/CharacterPhysics.hpp"
 #include "Frigga/Physics/MeshColliderHull.hpp"
+#include "Frigga/Scene/SceneEvents.hpp"
 
 #include <cstdint>
 
@@ -108,6 +109,7 @@ namespace FRIGGA_NAMESPACE
         snapshotScene();
         buildPhysicsWorld();
         mMode                   = SimulationMode::Play;
+        ++mPlaySession;
         mPaused                 = false;
         mStepRequested          = false;
         mProfilingActive        = mProfileOnPlay;
@@ -181,8 +183,9 @@ namespace FRIGGA_NAMESPACE
         }
 
         teardownPhysicsWorld();
-        restoreScene();
+        // First, so SceneLoaded listeners already see Edit mode.
         mMode                 = SimulationMode::Edit;
+        restoreScene();
         mPaused               = false;
         mStepRequested        = false;
         mEditSceneSnapshot.clear();
@@ -207,9 +210,33 @@ namespace FRIGGA_NAMESPACE
         mStepRequested = true;
     }
 
+    bool SceneSimulationState::ReplaceScene(const std::function<void()> &replace)
+    {
+        if(!IsPlaying())
+        {
+            return false;
+        }
+
+        mRegistry->ExecuteTasks();
+        if(mAudioController)
+        {
+            mAudioController->StopAllPlayback();
+        }
+        teardownPhysicsWorld();
+        replace();
+        buildPhysicsWorld();
+        mStepRequested = false;
+
+        SceneLoaded event;
+        event.scene = mScene->GetPath();
+        mRegistry->SendEvent(std::move(event));
+        return true;
+    }
+
     void SceneSimulationState::snapshotScene()
     {
         mEditSceneSnapshot.clear();
+        mEditScenePath = mScene->GetPath();
         if(!mScene->CaptureSimulationSnapshot(mEditSceneSnapshot))
         {
             mLogger->LogError("Failed to snapshot scene before Play; Stop may not restore cleanly");
@@ -225,7 +252,7 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        if(!mScene->RestoreSnapshot(mEditSceneSnapshot))
+        if(!mScene->RestoreSnapshot(mEditSceneSnapshot, mEditScenePath))
         {
             mLogger->LogError("Failed to restore edit-mode scene snapshot");
         }

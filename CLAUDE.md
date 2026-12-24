@@ -104,6 +104,13 @@ and must keep GPU uploads thread-safe (e.g. `EnsureSkeletonResident`).
 of the backend (e.g. `AudioSystem` is the only code syncing `IAudioEngine`). Keep that
 ownership boundary.
 
+**Scene switching.** `SceneLoader` (`include/Frigga/Scene/SceneLoader.hpp`) switches scenes during
+Play. Loading has three steps (`src/Frigga/Scene/Serialization/SceneBlueprint.hpp`): `ParseScene`
+(any thread), `Build` (main thread, may fail, leaves the entities alone) and `Instantiate` (cannot
+fail). Models and textures load through `AssetImport`: only its `Run` may leave the main thread,
+and it must not touch the `AssetRegistry`. `AbstractApplication::Update` drives both the loader and
+`FrameDispatcher` before each frame. See `docs/scene-loading.md`.
+
 **Gameplay modules.** User projects are built against a self-contained SDK
 (`include/` + dep headers + `cmake/FriggaSdk.cmake`, packed into `build/Sdk` by
 `cmake/PackFriggaSdk.cmake`). Modules register via `FRI_MODULE` (`include/Frigga/Module/FriModule.hpp`)

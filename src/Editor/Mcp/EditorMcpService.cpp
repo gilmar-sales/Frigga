@@ -898,6 +898,11 @@ std::string EditorMcpService::HandleSceneCreate(std::string_view params)
 
 std::string EditorMcpService::HandleSceneSave() const
 {
+    if(mSimulation->IsPlaying())
+    {
+        // The live scene is the running game's, possibly another file than the one being edited.
+        return ErrorResult("Stop play mode before saving the scene", "scene_save_failed");
+    }
     if(!mScene->SaveScene())
     {
         return ErrorResult("Unable to save the active scene", "scene_save_failed");

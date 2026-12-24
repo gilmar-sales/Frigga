@@ -1,6 +1,7 @@
 #include <Frigga/Scene/SceneSerializer.hpp>
 #include "SceneSerializerIncludes.hpp"
 #include "SceneSerializerInternal.hpp"
+#include "SceneBlueprint.hpp"
 
 namespace FRIGGA_NAMESPACE
 {
@@ -101,6 +102,16 @@ namespace FRIGGA_NAMESPACE
 
         scene.mLogger->LogInformation("Saved scene to {}", path.string());
         return true;
+    }
+
+    void SceneSerializer::Replace(Scene &scene, SceneBlueprint blueprint,
+                                  std::filesystem::path path)
+    {
+        scene.ClearEntities();
+        scene.mPath = std::move(path);
+        Instantiate(scene, std::move(blueprint));
+        scene.FlushEcs();
+        scene.ClearRenderIsolation();
     }
 
     bool SceneSerializer::Load(Scene &scene, const std::filesystem::path &path)

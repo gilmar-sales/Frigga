@@ -1,5 +1,6 @@
 #include "Frigga/Module/GameplayModuleHost.hpp"
 
+#include "Frigga/Core/FrameDispatcher.hpp"
 #include "Frigga/Module/FriFreyaUiKeep.hpp"
 #include "Frigga/Scene/Prefab.hpp"
 
@@ -153,10 +154,15 @@ namespace FRIGGA_NAMESPACE
                                            const skr::Arc<UserComponentRegistry> &userComponents,
                                            const skr::Arc<fr::SystemManager> &systemManager,
                                            const skr::Arc<skr::ServiceProvider> &services,
-                                           const skr::Arc<skr::Logger<GameplayModuleHost>> &logger)
+                                           const skr::Arc<skr::Logger<GameplayModuleHost>> &logger,
+                                           const skr::Arc<FrameDispatcher> &dispatcher)
         : mRegistry(registry), mUserComponents(userComponents), mSystemManager(systemManager),
-          mServices(services), mLogger(logger)
+          mServices(services), mLogger(logger), mDispatcher(dispatcher)
     {
+        if(services)
+        {
+            mEvents = services->TryGetService<fr::EventManager>().value_or(nullptr);
+        }
         FriKeepComponentInspectorSymbols();
         FriKeepPrefabSymbols();
         FriKeepFreyaUiSymbols();
@@ -471,6 +477,15 @@ namespace FRIGGA_NAMESPACE
         }
         slot.module = nullptr;
         slot.api    = nullptr;
+        // Queued tasks and expired event listeners hold code of the library closed below.
+        if(mDispatcher)
+        {
+            mDispatcher->Discard();
+        }
+        if(mEvents)
+        {
+            mEvents->Flush();
+        }
         if(slot.handle)
         {
             CloseLibrary(slot.handle);

@@ -1,5 +1,6 @@
 #include "HierarchyLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
+#include <Frigga/Scene/SceneEvents.hpp>
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/Theme/CarbonIconsFont.hpp"
@@ -233,6 +234,14 @@ HierarchyLayer::HierarchyLayer(
       mTerrain(std::move(terrain)), mPreferences(std::move(preferences)),
       nodeToRename(SelectionContext::Invalid)
 {
+    mSceneUnloading = mRegistry->AddEventListener<fg::SceneUnloading>(
+        [selection = mSelection, simulation = mSimulation](const fg::SceneUnloading &) {
+            // The game switched scenes: the selected ids will belong to other entities.
+            if(simulation->IsPlaying())
+            {
+                selection->Clear();
+            }
+        });
 }
 
 const char *HierarchyLayer::getLightDisplayName(fra::LightType type)

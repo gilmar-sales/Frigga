@@ -58,6 +58,8 @@ namespace FRIGGA_NAMESPACE
         bool CaptureSimulationSnapshot(std::string &outJson);
         /// Replace entities from a previous CaptureSnapshot; preserves the scene path.
         bool RestoreSnapshot(std::string_view json);
+        /// Same, for a snapshot of the scene saved at @p path.
+        bool RestoreSnapshot(std::string_view json, const std::filesystem::path &path);
 
         [[nodiscard]] bool HasPath() const
         {
@@ -203,6 +205,7 @@ namespace FRIGGA_NAMESPACE
         friend class SceneSerializer;
 
         void ClearEntities();
+        void notifyLoaded();
         void CreateDefaultEntities();
         void CreateDefaultEntities3D();
         void CreateDefaultEntities2D();
