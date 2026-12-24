@@ -29,7 +29,7 @@ if(status.phase == fg::SceneLoadPhase::Failed)
 | --- | --- |
 | `Idle` | No request. After a successful switch `progress` is 1. |
 | `Preparing` | Reading and parsing the scene file. |
-| `Loading` | Loading models and textures that are not in memory yet. |
+| `Loading` | Loading models and textures that are not in memory yet, uploading them to the GPU and computing the hulls of Mesh colliders. |
 | `Activating` | Everything is ready; swaps on the next frame. |
 | `Failed` | The current scene was kept. A new request is accepted. |
 
@@ -40,6 +40,13 @@ if(status.phase == fg::SceneLoadPhase::Failed)
   not: it is logged and the scene loads without it.
 - In the Editor, Stop cancels a request and returns to the scene that was open on Play. A loading
   screen should therefore also leave when the phase is `Idle`.
+
+## What still runs on the main thread
+
+Creating the entities and their physics bodies happens in the frame of the swap, so that frame is
+longer in scenes with many entities. Work that the game does in its first frames, such as
+`AssetRegistry::LoadModel` or creating render viewports, also blocks: the loader only knows the
+assets that the scene file refers to.
 
 ## Dropping entity ids
 

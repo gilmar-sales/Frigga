@@ -28,6 +28,8 @@ namespace fg
     /// CPU only. @p submeshCount is the number of baked submeshes, which come first in the model.
     [[nodiscard]] StaticHierarchy ReadStaticHierarchy(const std::string &path,
                                                       std::size_t submeshCount);
-    /// GPU thread.
-    void AppendStaticHierarchy(ModelAsset &asset, fra::MeshPool &pool, StaticHierarchy hierarchy);
+    /// Blocks until the GPU has the meshes. Any thread. The result is parallel to
+    /// StaticHierarchy::meshes.
+    [[nodiscard]] std::vector<fra::MeshHandle> UploadStaticHierarchy(
+        const StaticHierarchy &hierarchy, fra::MeshPool &pool);
 }

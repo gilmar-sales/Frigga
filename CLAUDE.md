@@ -108,7 +108,9 @@ ownership boundary.
 Play. Loading has three steps (`src/Frigga/Scene/Serialization/SceneBlueprint.hpp`): `ParseScene`
 (any thread), `Build` (main thread, may fail, leaves the entities alone) and `Instantiate` (cannot
 fail). Models and textures load through `AssetImport`: only its `Run` may leave the main thread,
-and it must not touch the `AssetRegistry`. `AbstractApplication::Update` drives both the loader and
+and it must not touch the `AssetRegistry`; it also
+uploads to the GPU, which needs Freya's thread-safe `MeshPool`. Mesh collider hulls are cooked
+ahead by the loader (`src/Frigga/Physics/ColliderCooking.hpp`). `AbstractApplication::Update` drives both the loader and
 `FrameDispatcher` before each frame. See `docs/scene-loading.md`.
 
 **Gameplay modules.** User projects are built against a self-contained SDK

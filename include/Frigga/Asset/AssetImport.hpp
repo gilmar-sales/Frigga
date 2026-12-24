@@ -10,8 +10,9 @@ namespace FRIGGA_NAMESPACE
 {
     /// One model or texture on its way into the AssetRegistry, split so the slow part can leave
     /// the main thread: AssetRegistry::BeginModelImport / BeginTextureImport and CommitImport run
-    /// on the main thread, and Run on any thread in between. Run reads and converts the file
-    /// without using the registry. An import dropped before the commit leaves nothing behind.
+    /// on the main thread, and Run on any thread in between. Run reads the file and uploads it to
+    /// the GPU without using the registry; the commit only catalogs the result. Commit every
+    /// import that has run: Freya cannot give back the geometry of a dropped model.
     class FRI_API AssetImport
     {
       public:

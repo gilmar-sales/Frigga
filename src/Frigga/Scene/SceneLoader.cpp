@@ -4,7 +4,10 @@
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Scene/SceneSerializer.hpp>
 
+#include "../Physics/ColliderCooking.hpp"
 #include "Serialization/SceneBlueprint.hpp"
+
+#include "Frigga/ECS/TransformUtil.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -51,7 +54,76 @@ namespace FRIGGA_NAMESPACE
             std::mutex mutex;
             /// Imports that have run, by index, waiting for the main thread.
             std::vector<std::size_t> ready;
+
+            /// Written by the cooking thread; read once `cooked` is set.
+            std::vector<CookedCollider> colliders;
+            std::atomic<bool> cooked = false;
         };
+
+        /// The meshes of every Mesh collider of the scene, as MeshColliderHull will find them.
+        [[nodiscard]] std::vector<std::vector<ColliderPart>> CollectColliders(
+            const SceneBlueprint &blueprint)
+        {
+            const auto &entities = blueprint.entities;
+            std::vector<std::vector<std::size_t>> children(entities.size());
+            for(std::size_t i = 0; i < entities.size(); ++i)
+            {
+                if(entities[i].parent)
+                {
+                    children[*entities[i].parent].push_back(i);
+                }
+            }
+            std::vector<std::vector<ColliderPart>> colliders;
+            const auto collect = [&](auto &&self, std::size_t index, const fra::Mat4 &transform,
+                                     std::vector<ColliderPart> &parts) -> void {
+                if(entities[index].mesh)
+                {
+                    parts.push_back({entities[index].mesh->meshId, transform});
+                }
+                for(const auto child: children[index])
+                {
+                    if(entities[child].rigidBody)
+                    {
+                        continue;
+                    }
+                    const auto &local = entities[child].transform;
+                    self(self, child,
+                         transform * (local ? TransformUtil::LocalMatrix(*local) : fra::Mat4(1.0f)),
+                         parts);
+                }
+            };
+            for(std::size_t i = 0; i < entities.size(); ++i)
+            {
+                const auto &body = entities[i].rigidBody;
+                if(body && body->shape == ColliderShape::Mesh)
+                {
+                    collect(collect, i, fra::Mat4(1.0f), colliders.emplace_back());
+                }
+            }
+            return colliders;
+        }
+
+        void CookColliders(Work &work, std::vector<std::vector<ColliderPart>> colliders,
+                           const skr::Arc<skr::Logger<SceneLoader>> &logger)
+        {
+            try
+            {
+                for(auto &parts: colliders)
+                {
+                    if(work.cancelled)
+                    {
+                        return;
+                    }
+                    auto cooked = CookCollider(std::move(parts));
+                    work.colliders.push_back(std::move(cooked));
+                }
+            }
+            catch(const std::exception &e)
+            {
+                // Building the body cooks what is missing.
+                logger->LogError("Collider cooking failed: {}", e.what());
+            }
+        }
 
         void ParseFile(Work &work, const std::filesystem::path &file)
         {
@@ -111,9 +183,12 @@ namespace FRIGGA_NAMESPACE
             Request request;
             Clock::time_point start = Clock::now();
             std::filesystem::path file;
+            std::filesystem::path resources;
             skr::Arc<Work> work = skr::MakeArc<Work>();
             std::size_t total     = 0;
             std::size_t committed = 0;
+            /// Set once every asset is in; its colliders are cooked before the swap.
+            std::optional<SceneBlueprint> blueprint;
             /// After `work`, so the threads are joined while it is still alive.
             std::vector<std::jthread> threads;
         };
@@ -125,7 +200,8 @@ namespace FRIGGA_NAMESPACE
 
         SceneLoadStatus status;
         std::optional<Job> job;
-        /// Cancelled jobs whose threads are still finishing their current file.
+        /// Cancelled jobs whose threads are still finishing their current file. What they loaded
+        /// is kept for the next request.
         std::vector<Job> retired;
         std::atomic<bool> activate = false;
 
@@ -136,7 +212,7 @@ namespace FRIGGA_NAMESPACE
         void spawn(F &&run)
         {
             ++job->work->running;
-            job->threads.emplace_back([work = job->work, run = std::forward<F>(run)] {
+            job->threads.emplace_back([work = job->work, run = std::forward<F>(run)]() mutable {
                 run(*work);
                 --work->running;
             });
@@ -147,6 +223,25 @@ namespace FRIGGA_NAMESPACE
             job->work->cancelled = true;
             retired.push_back(std::move(*job));
             job.reset();
+        }
+
+        void reapRetired()
+        {
+            std::erase_if(retired, [&](Job &job) {
+                if(job.work->running != 0)
+                {
+                    return false;
+                }
+                // Another project may have been opened meanwhile.
+                if(job.resources == assets->ResourcesRoot())
+                {
+                    for(const auto index: job.work->ready)
+                    {
+                        (void)assets->CommitImport(std::move(job.work->imports[index]));
+                    }
+                }
+                return true;
+            });
         }
 
         void fail(std::string error)
@@ -162,8 +257,9 @@ namespace FRIGGA_NAMESPACE
             status = {.phase = SceneLoadPhase::Preparing, .scene = request.scene};
             job.emplace();
             // The project root holds Resources/.
-            job->file    = assets->ResourcesRoot().parent_path() / request.scene;
-            job->request = std::move(request);
+            job->resources = assets->ResourcesRoot();
+            job->file      = job->resources.parent_path() / request.scene;
+            job->request   = std::move(request);
             spawn([file = job->file](Work &work) {
                 ParseFile(work, file);
                 work.parsed = true;
@@ -225,15 +321,28 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
-        void swap()
+        /// False when the request failed.
+        bool build()
         {
             SceneBlueprint blueprint;
             std::string error;
             if(!SceneSerializer::Build(*scene, job->work->document, blueprint, error))
             {
                 fail(std::move(error));
-                return;
+                return false;
             }
+            spawn([colliders = CollectColliders(blueprint), logger = logger](Work &work) mutable {
+                CookColliders(work, std::move(colliders), logger);
+                work.cooked = true;
+            });
+            job->blueprint = std::move(blueprint);
+            return true;
+        }
+
+        void swap()
+        {
+            auto blueprint     = std::move(*job->blueprint);
+            SetCookedColliders(std::move(job->work->colliders));
             const auto file    = job->file;
             const auto started = job->start;
             job.reset();
@@ -242,6 +351,7 @@ namespace FRIGGA_NAMESPACE
             status.progress = 1.0f;
             simulation->ReplaceScene(
                 [&] { SceneSerializer::Replace(*scene, std::move(blueprint), file); });
+            SetCookedColliders({});
             logger->LogInformation("Switched to scene '{}' in {:.2f} s", file.string(),
                                    SecondsSince(started));
         }
@@ -296,7 +406,7 @@ namespace FRIGGA_NAMESPACE
     void SceneLoader::Update()
     {
         auto &self = *mImpl;
-        std::erase_if(self.retired, [](const Impl::Job &job) { return job.work->running == 0; });
+        self.reapRetired();
 
         std::optional<Impl::Request> request;
         {
@@ -327,7 +437,8 @@ namespace FRIGGA_NAMESPACE
         switch(self.status.phase)
         {
         case SceneLoadPhase::Preparing:
-            if(!work.parsed)
+            // A cancelled request may still be loading an asset this one needs too.
+            if(!work.parsed || !self.retired.empty())
             {
                 return;
             }
@@ -337,17 +448,25 @@ namespace FRIGGA_NAMESPACE
                 return;
             }
             self.startImports();
-            [[fallthrough]];
+            return;
 
         case SceneLoadPhase::Loading: {
-            self.commitReady();
-            const float loaded = job.total == 0 ? 1.0f
-                                                : static_cast<float>(job.committed) /
-                                                      static_cast<float>(job.total);
+            if(job.committed < job.total)
+            {
+                self.commitReady();
+            }
+            else if(!job.blueprint && !self.build())
+            {
+                return;
+            }
+            // The colliders count as one more asset.
+            const bool ready   = job.blueprint && work.cooked;
+            const float loaded = static_cast<float>(job.committed + (ready ? 1 : 0)) /
+                                 static_cast<float>(job.total + 1);
             const float minimum = job.request.options.minimumSeconds;
             const float waited = minimum > 0.0f ? SecondsSince(job.start) / minimum : 1.0f;
             self.status.progress = std::max(self.status.progress, std::min({loaded, waited, 1.0f}));
-            if(job.committed == job.total && waited >= 1.0f)
+            if(ready && waited >= 1.0f)
             {
                 // Swapped on the next update, so the full bar is shown for a frame.
                 self.activate     = false;

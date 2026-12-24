@@ -164,11 +164,11 @@ namespace FRIGGA_NAMESPACE
 
         std::filesystem::path clipEventFile;
         std::filesystem::path maskFile;
-        fra::PreparedSkinnedModel skinnedModel;
-        fra::PreparedModel staticModel;
-        StaticHierarchy hierarchy;
-        /// Everything but the ids and submeshes, which exist only after the commit.
+        /// Everything but the submeshes, which the commit catalogs from the uploads below.
         ModelAsset asset;
+        std::vector<fra::ModelSubmesh> submeshes;
+        /// Meshes of a static hierarchy and the entry of `submeshes` whose material they use.
+        std::vector<std::pair<fra::MeshHandle, std::size_t>> hierarchyMeshes;
         std::vector<std::vector<fra::Vec3>> colliderPoints;
 
         ~Impl()
@@ -179,9 +179,9 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
-        void readSkinned()
+        void loadSkinned(fra::PreparedSkinnedModel prepared)
         {
-            const auto &description = skinnedModel.Description();
+            const auto &description = prepared.Description();
             asset.skinned           = true;
             asset.skeleton          = description.skeleton;
             asset.clips             = description.clips;
@@ -216,6 +216,28 @@ namespace FRIGGA_NAMESPACE
                 }
             }
             BakeModelClips(asset, 30.0f);
+
+            auto uploaded = meshPool->CommitSkinnedModel(std::move(prepared));
+            submeshes     = std::move(uploaded.submeshes);
+            asset.nodes   = std::move(uploaded.nodes);
+        }
+
+        void loadStatic()
+        {
+            auto prepared       = meshPool->PrepareModelFromFile(file.string());
+            const auto expected = prepared.SubmeshCount();
+            submeshes           = meshPool->CommitModel(std::move(prepared));
+            if(submeshes.empty() || submeshes.size() != expected)
+            {
+                return;
+            }
+            auto hierarchy     = ReadStaticHierarchy(file.string(), expected);
+            const auto handles = UploadStaticHierarchy(hierarchy, *meshPool);
+            for(std::size_t i = 0; i < handles.size(); ++i)
+            {
+                hierarchyMeshes.emplace_back(handles[i], hierarchy.meshes[i].materialSubmesh);
+            }
+            asset.nodes = std::move(hierarchy.nodes);
         }
     };
 
@@ -240,7 +262,6 @@ namespace FRIGGA_NAMESPACE
         const auto file = import.file.string();
         if(!import.model)
         {
-            // Freya allows creating textures from any thread.
             if(import.texturePool)
             {
                 import.texture = import.texturePool->CreateTextureFromFile(file);
@@ -254,26 +275,21 @@ namespace FRIGGA_NAMESPACE
 
         // Probe the skeleton first. Committing a static file through the skinned path would
         // create GPU meshes and materials that are then thrown away.
-        import.skinnedModel = fra::PrepareSkinnedModelFromFile(file);
-        std::size_t submeshes = 0;
-        if(import.skinnedModel.IsValid() &&
-           import.skinnedModel.Description().skeleton.JointCount() > 0 &&
-           !import.skinnedModel.Description().submeshes.empty())
+        if(auto skinned = fra::PrepareSkinnedModelFromFile(file);
+           skinned.IsValid() && skinned.Description().skeleton.JointCount() > 0 &&
+           !skinned.Description().submeshes.empty())
         {
-            import.readSkinned();
-            submeshes = import.skinnedModel.Description().submeshes.size();
+            import.loadSkinned(std::move(skinned));
         }
         else
         {
-            import.skinnedModel = {};
-            import.staticModel  = import.meshPool->PrepareModelFromFile(file);
-            import.hierarchy    = ReadStaticHierarchy(file, import.staticModel.SubmeshCount());
-            submeshes = import.staticModel.SubmeshCount() + import.hierarchy.meshes.size();
+            import.loadStatic();
         }
         if(import.collider)
         {
-            import.colliderPoints =
-                detail::ReadModelMeshPoints(file, import.asset.skinned, submeshes);
+            import.colliderPoints = detail::ReadModelMeshPoints(
+                file, import.asset.skinned,
+                import.submeshes.size() + import.hierarchyMeshes.size());
         }
     }
 
@@ -806,7 +822,14 @@ namespace FRIGGA_NAMESPACE
         asset.relativePath   = key;
         asset.label          = relativePath.filename().string();
 
-        const auto appendSubmeshes = [&](const std::vector<fra::ModelSubmesh> &parts) {
+        if(mMeshPool == nullptr)
+        {
+            asset.submeshes.push_back(
+                ModelSubmeshAsset{.meshId = ++mCatalogMeshSeq, .materialId = 0});
+        }
+        else
+        {
+            const auto &parts = import.submeshes;
             for(std::size_t i = 0; i < parts.size(); ++i)
             {
                 const auto meshId     = FromHandle(parts[i].mesh);
@@ -832,29 +855,10 @@ namespace FRIGGA_NAMESPACE
                     SetMaterialGuid(materialId, std::format("model:{}#{}", key, i));
                 }
             }
-        };
-
-        if(mMeshPool == nullptr)
-        {
-            asset.submeshes.push_back(
-                ModelSubmeshAsset{.meshId = ++mCatalogMeshSeq, .materialId = 0});
-        }
-        else
-        {
-            if(asset.skinned)
+            for(const auto &[mesh, material]: import.hierarchyMeshes)
             {
-                auto skinned = mMeshPool->CommitSkinnedModel(std::move(import.skinnedModel));
-                appendSubmeshes(skinned.submeshes);
-                asset.nodes = std::move(skinned.nodes);
-            }
-            else
-            {
-                const auto expected = import.staticModel.SubmeshCount();
-                appendSubmeshes(mMeshPool->CommitModel(std::move(import.staticModel)));
-                if(asset.submeshes.size() == expected && expected > 0)
-                {
-                    AppendStaticHierarchy(asset, *mMeshPool, std::move(import.hierarchy));
-                }
+                asset.submeshes.push_back(
+                    {FromHandle(mesh), asset.submeshes[material].materialId});
             }
 
             if(asset.submeshes.empty())

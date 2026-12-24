@@ -7,7 +7,11 @@
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Physics/JoltPhysicsWorld.hpp"
 
+#include "ColliderCooking.hpp"
+
+#include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <span>
@@ -49,23 +53,28 @@ namespace FRIGGA_NAMESPACE
                                       : HullPtr(skr::MakeArc<ConvexHull>(std::move(hull)));
         }
 
-        /// One mesh of a compound collider, placed relative to the entity that owns the body.
-        struct HullPart
-        {
-            std::uint32_t meshId = 0;
-            fra::Mat4 transform {1.0f};
+        std::mutex gCookedMutex;
 
-            bool operator==(const HullPart &) const = default;
-        };
-
-        struct ColliderHull
+        std::vector<CookedCollider> &CookedColliders()
         {
-            std::vector<HullPart> parts;
-            HullPtr hull;
-        };
+            static std::vector<CookedCollider> colliders;
+            return colliders;
+        }
+
+        /// Makes part lists comparable: siblings have no defined order.
+        void SortParts(std::vector<ColliderPart> &parts)
+        {
+            std::ranges::sort(parts, [](const ColliderPart &a, const ColliderPart &b) {
+                if(a.meshId != b.meshId)
+                {
+                    return a.meshId < b.meshId;
+                }
+                return std::memcmp(&a.transform, &b.transform, sizeof(a.transform)) < 0;
+            });
+        }
 
         void CollectParts(fr::Registry &registry, fr::Entity entity, const fra::Mat4 &transform,
-                          std::vector<HullPart> &parts)
+                          std::vector<ColliderPart> &parts)
         {
             registry.TryGetComponents<MeshComponent>(entity, [&](MeshComponent &mesh) {
                 parts.push_back({.meshId = mesh.meshId, .transform = transform});
@@ -83,7 +92,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         /// The hull of the parts' hull vertices is the hull of all their geometry.
-        HullPtr CookParts(const std::vector<HullPart> &parts)
+        HullPtr CookParts(const std::vector<ColliderPart> &parts)
         {
             std::vector<fra::Vec3> points;
             HullPtr single;
@@ -157,11 +166,24 @@ namespace FRIGGA_NAMESPACE
         return entry.index < source.hulls.size() ? source.hulls[entry.index] : HullPtr {};
     }
 
+    CookedCollider CookCollider(std::vector<ColliderPart> parts)
+    {
+        SortParts(parts);
+        auto hull = CookParts(parts);
+        return {.parts = std::move(parts), .hull = std::move(hull)};
+    }
+
+    void SetCookedColliders(std::vector<CookedCollider> colliders)
+    {
+        std::lock_guard lock(gCookedMutex);
+        CookedColliders() = std::move(colliders);
+    }
+
     skr::Arc<const ConvexHull> MeshColliderHull(fr::Registry &registry, fr::Entity entity,
                                                 bool keepCooked)
     {
         static std::mutex mutex;
-        static std::map<std::pair<const fr::Registry *, fr::Entity>, ColliderHull> cache;
+        static std::map<std::pair<const fr::Registry *, fr::Entity>, CookedCollider> cache;
 
         const auto key = std::pair {static_cast<const fr::Registry *>(&registry), entity};
         if(keepCooked)
@@ -173,8 +195,9 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
-        std::vector<HullPart> parts;
+        std::vector<ColliderPart> parts;
         CollectParts(registry, entity, fra::Mat4(1.0f), parts);
+        SortParts(parts);
         {
             std::lock_guard lock(mutex);
             if(const auto it = cache.find(key); it != cache.end() && it->second.parts == parts)
@@ -183,10 +206,22 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
-        // Cooked outside the lock: it may read model files.
-        auto hull = CookParts(parts);
+        HullPtr hull;
+        {
+            std::lock_guard lock(gCookedMutex);
+            const auto it = std::ranges::find(CookedColliders(), parts, &CookedCollider::parts);
+            if(it != CookedColliders().end())
+            {
+                hull = it->hull;
+            }
+        }
+        if(!hull)
+        {
+            // Cooked outside the lock: it may read model files.
+            hull = CookParts(parts);
+        }
         std::lock_guard lock(mutex);
-        cache.insert_or_assign(key, ColliderHull {.parts = std::move(parts), .hull = hull});
+        cache.insert_or_assign(key, CookedCollider {.parts = std::move(parts), .hull = hull});
         return hull;
     }
 

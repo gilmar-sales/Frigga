@@ -27,7 +27,7 @@ namespace fg::detail
 
     /// Vertex positions of each ModelAsset submesh, re-read from the model file (the imported
     /// meshes only live on the GPU). Must follow the submesh order of AssetRegistry: Freya's
-    /// depth-first node walk, then, for static models, the local meshes AppendStaticHierarchy
+    /// depth-first node walk, then, for static models, the local meshes UploadStaticHierarchy
     /// adds. Skinned vertices are in bind pose. Empty when the file no longer matches.
     inline std::vector<std::vector<fra::Vec3>> ReadModelMeshPoints(const std::string &path,
                                                                    bool skinned,

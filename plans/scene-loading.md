@@ -102,4 +102,4 @@ Trocar `FrameBoundary` e `startGame` por `SceneLoader` e `FrameDispatcher`, e de
 ## Pontos em aberto
 
 - Carga aditiva (mapa em pedaços) fica fora deste plano, mas `Request` não deve impedir um modo `Additive` no futuro.
-- Orçamento de upload por frame na ativação, se uma cena grande causar engasgo perceptível.
+- ~~Orçamento de upload por frame na ativação~~: resolvido fazendo o upload e o cálculo dos cascos dos colisores fora da thread principal.

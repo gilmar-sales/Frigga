@@ -215,6 +215,19 @@ TEST_F(SceneLoaderSpec, SwitchBuildsTheNewBodiesAndStopRestoresTheFirstScene)
     EXPECT_EQ(mScene->GetPath().filename(), "a.json");
 }
 
+TEST_F(SceneLoaderSpec, MeshCollidersAreReadyAfterTheSwitch)
+{
+    auto json = SceneJson("Hull", 50.0f);
+    json.replace(json.find("\"Box\""), 5, "\"Mesh\"");
+    write("hull.json", json);
+    mSimulation->Play();
+    ASSERT_TRUE(mLoader->Request("Scenes/hull.json"));
+    runFrames();
+    EXPECT_EQ(names(), std::vector<std::string> {"Hull"});
+    EXPECT_TRUE(bodyAt(50.0f));
+    EXPECT_FALSE(bodyAt(52.0f));
+}
+
 TEST_F(SceneLoaderSpec, InvalidFilesKeepTheCurrentScene)
 {
     write("broken.json", "{\"version\":1,\"entities\":[");

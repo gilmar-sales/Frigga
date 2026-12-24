@@ -96,14 +96,15 @@ namespace fg
         return hierarchy;
     }
 
-    void AppendStaticHierarchy(ModelAsset &asset, fra::MeshPool &pool, StaticHierarchy hierarchy)
+    std::vector<fra::MeshHandle> UploadStaticHierarchy(const StaticHierarchy &hierarchy,
+                                                       fra::MeshPool &pool)
     {
+        std::vector<fra::MeshHandle> handles;
+        handles.reserve(hierarchy.meshes.size());
         for(const auto &mesh: hierarchy.meshes)
         {
-            asset.submeshes.push_back(
-                {FromHandle(pool.CreateMesh(mesh.vertices, mesh.lodIndices)),
-                 asset.submeshes[mesh.materialSubmesh].materialId});
+            handles.push_back(pool.CreateMesh(mesh.vertices, mesh.lodIndices));
         }
-        asset.nodes = std::move(hierarchy.nodes);
+        return handles;
     }
 } // namespace fg

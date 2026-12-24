@@ -6,7 +6,10 @@
 #include <Frigga/ECS/Components/TransformComponent.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 #include <Frigga/Physics/JoltPhysicsWorld.hpp>
+#include <Frigga/ECS/TransformUtil.hpp>
 #include <Frigga/Physics/MeshColliderHull.hpp>
+
+#include "../../../src/Frigga/Physics/ColliderCooking.hpp"
 #include <Frigga/Physics/Physics.hpp>
 #include <Frigga/Physics/PhysicsJointHandle.hpp>
 
@@ -904,6 +907,22 @@ TEST(PhysicsFacade, MeshHullEnclosesDescendantMeshes)
     EXPECT_NEAR(extentX(root).x, -2.5f, 1e-3f);
     EXPECT_NEAR(extentX(root).y, 5.0f, 1e-3f); // 2 + 2 * (1 + 0.5)
     EXPECT_EQ(fg::MeshColliderHull(registry, root), fg::MeshColliderHull(registry, root));
+
+    // Scene loading cooks ahead, from the parts alone and in any order.
+    const auto matrix = [](fra::Vec3 position, float scale) {
+        return fg::TransformUtil::LocalMatrix({.position = position, .scale = fra::Vec3(scale)});
+    };
+    registry.TryGetComponents<fg::TransformComponent>(
+        left, [](fg::TransformComponent &t) { t.position.x = -3.0f; });
+    const auto ahead = fg::CookCollider(
+        {{kCubeId, matrix({2.0f, 0.0f, 0.0f}, 2.0f) * matrix({1.0f, 0.0f, 0.0f}, 1.0f)},
+         {kCubeId, matrix({-3.0f, 0.0f, 0.0f}, 1.0f)}});
+    fg::SetCookedColliders({ahead});
+    EXPECT_EQ(fg::MeshColliderHull(registry, root), ahead.hull);
+    fg::SetCookedColliders({});
+    registry.TryGetComponents<fg::TransformComponent>(
+        left, [](fg::TransformComponent &t) { t.position.x = -2.0f; });
+    (void)fg::MeshColliderHull(registry, root);
 
     registry.TryGetComponents<fg::TransformComponent>(
         left, [](fg::TransformComponent &t) { t.position.x = -4.0f; });
