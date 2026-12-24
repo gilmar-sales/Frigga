@@ -24,7 +24,7 @@ Central helper: `Theme/UiScale.hpp` (`EditorUiScale`).
 ## Design system: IBM Carbon
 
 - `Theme/Carbon.hpp` owns tokens, fonts (IBM Plex) and components; `Theme/EditorTheme` applies the Gray 100 / White / Gray 90 / Gray 10 themes.
-- Never hard-code UI colors: use `Carbon::Color()` tokens (`supportError`, `interactive`, `layer01`, ...). Scene gizmo and data-visualization palettes are the exception.
+- Never hard-code UI colors: use `Carbon::Color()` tokens (`supportError`, `interactive`, `layer01`, ...). Scene gizmo and data-visualization palettes, and the controller's face button colors (`Ui/GamepadGlyphs.hpp`), are the exceptions.
 - Interactive color is Carbon purple. At most one `Primary` button per view; destructive actions use `Danger` / `DangerGhost`.
 - Use `Carbon::Button`, `Carbon::TextInput`, `Carbon::Heading`; sizes come from `Carbon::Px` on the spacing scale (4, 8, 12, 16, 24, 32, 48). Corners stay square.
 
@@ -45,6 +45,12 @@ For people, or to see the rendered examples: [components](https://carbondesignsy
 ## Icons
 
 The UI uses [Carbon icons](https://github.com/carbon-design-system/carbon/tree/main/packages/icons) (Apache-2.0) as a generated font merged into the text fonts. Use the `ICON_FG_*` macros from `Theme/CarbonIconsFont.hpp`. Do not edit that header or `Resources/Fonts/CarbonIcons.ttf`: both come from `tools/editor-icons/generate.py`, which also vendors the SVGs in use under `tools/editor-icons/svg`. Do not add a second icon set or hard-code codepoints.
+
+### Controller buttons
+
+`ICON_FG_PAD_*` are Xbox-style button drawings in the same font, for showing gamepad bindings. They are not Carbon icons. Draw them through `Ui/GamepadGlyphs.hpp`, which maps `fra::GamepadButton` / `GamepadAxis` to glyph, label and color and sizes them large enough to read (at text size the letters are illegible). `Guide` has no drawing.
+
+The source sheet is `tools/editor-icons/gamepad/sheet.svg`; `extract_gamepad.py` cuts it into one SVG per glyph (needs `fonttools` and `skia-pathops`). After changing either, run it and then `generate.py`, and add new names to `GAMEPAD` in `generate.py`.
 
 ### Adding an icon
 
