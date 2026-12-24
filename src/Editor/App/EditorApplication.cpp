@@ -261,6 +261,7 @@ bool EditorApplication::OpenPlayWindow()
     {
         return false;
     }
+    EditorWindowLayout::Maximize(*window);
     mPlayWindow->window = std::move(window);
 
     // Freya delivers keyboard and mouse events only to the source window's EventManager, while

@@ -196,6 +196,15 @@ namespace EditorWindowLayout
         }
     }
 
+    void Maximize(fra::Window &window)
+    {
+        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
+        if(sdlWindow != nullptr && !window.IsFullscreen())
+        {
+            SDL_MaximizeWindow(sdlWindow);
+        }
+    }
+
     void PrepareForEditor(fra::Window &window)
     {
         if(window.IsFullscreen())

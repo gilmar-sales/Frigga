@@ -20,6 +20,9 @@ namespace EditorWindowLayout
     /// the window is then not placed again on Wayland, which would spoil its restored position.
     void EndSplash(fra::Window &window, bool maximizing);
 
+    /// Maximizes the window unless it is fullscreen.
+    void Maximize(fra::Window &window);
+
     /// Saves current window bounds and maximizes for the editor session.
     void PrepareForEditor(fra::Window &window);
 

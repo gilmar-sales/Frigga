@@ -1,5 +1,7 @@
 #include "PlayWindowApplication.hpp"
 
+#include "EditorWindowLayout.hpp"
+
 #include <Frigga/Scene/Scene.hpp>
 
 namespace
@@ -38,6 +40,7 @@ PlayWindowApplication::PlayWindowApplication(const skr::Arc<skr::ServiceProvider
         scene->PreferGameplayCamera();
     }
 
+    EditorWindowLayout::Maximize(*mWindow);
     enablePlayPipelines();
     mSimulation->SetProfileOnPlay(startup->profile);
     mSimulation->Play();
