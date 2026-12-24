@@ -83,7 +83,7 @@ está preparado na interface de transporte, mas ainda não é exposto. Consulte
 
 Project files use a versioned `frigga.project` format (currently v5). Scene/prefab data
 uses a versioned JSON format (currently v5). The gameplay SDK exposes an explicit ABI
-version (currently 13) and rejects projects configured with an incompatible SDK ABI.
+version (currently 16) and rejects projects configured with an incompatible SDK ABI.
 Imported models, textures and audio resources receive persistent IDs in
 `Resources/.frigga-assets.json`.
 Projects from older formats are migrated by **File → Migrate Project Files** when the
@@ -289,7 +289,7 @@ tools/             MCP bridges (frigga-mcp, docs-mcp), VS Code extension
 
 Gameplay assets (models, textures, prefabs, fonts) live in each project's `Resources/`, not in the engine tree.
 
-Pinned FetchContent tags (see `cmake/FriggaDependencies.cmake`): Skirnir `v0.25.1`, Freyr `v0.43.0`, Freya `v0.88.0`, Jolt `v5.7.0`, ImGui `docking` fork.
+Pinned FetchContent tags (see `cmake/FriggaDependencies.cmake`): Skirnir `v0.25.1`, Freyr `v0.43.0`, Freya `v0.89.0`, Jolt `v5.7.0`, ImGui `docking` fork.
 
 ## License
 
