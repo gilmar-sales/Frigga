@@ -283,7 +283,7 @@ void PreferencesLayer::drawWindowTab()
             persist();
         }
 
-        Row("Width", Apply::Restart, "Window width in pixels.",
+        Row("Width", Apply::Restart, "Window width at 100% display scale.",
             ActiveU32(note, prefs.width, mFreyaOptions->width));
         int width = static_cast<int>(prefs.width);
         if(ImGui::InputInt("##Width", &width, 16, 128))
@@ -292,7 +292,7 @@ void PreferencesLayer::drawWindowTab()
             persist();
         }
 
-        Row("Height", Apply::Restart, "Window height in pixels.",
+        Row("Height", Apply::Restart, "Window height at 100% display scale.",
             ActiveU32(note, prefs.height, mFreyaOptions->height));
         int height = static_cast<int>(prefs.height);
         if(ImGui::InputInt("##Height", &height, 16, 128))

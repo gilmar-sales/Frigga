@@ -55,7 +55,9 @@ void HomeLayer::onGui()
     {
         ImGui::PopStyleVar();
 
-        ImGui::SetWindowFontScale(2.2f * EditorUiScale::LayoutScale());
+        // Font scale multiplies FontGlobalScale, which already carries the display scale.
+        ImGui::SetWindowFontScale(2.2f * EditorUiScale::LayoutScale() /
+                                  EditorUiScale::DisplayScale());
         ImGui::TextUnformatted("Frigga");
         ImGui::SetWindowFontScale(1.0f);
 
@@ -116,10 +118,13 @@ void HomeLayer::drawNewProjectPanel()
                             : "Cube + camera + light + Freyr system stub");
 
     ImGui::Dummy(EditorUiScale::V(0.0f, 8.0f));
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - EditorUiScale::S(96.0f));
+    const float browseWidth = ImGui::CalcTextSize("Browse…").x +
+                              ImGui::GetStyle().FramePadding.x * 2.0f;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - browseWidth -
+                            ImGui::GetStyle().ItemSpacing.x);
     ImGui::InputText("##ParentDir", mParentDir, sizeof(mParentDir));
     ImGui::SameLine();
-    if(ImGui::Button("Browse…", EditorUiScale::V(88.0f, 0.0f)))
+    if(ImGui::Button("Browse…", ImVec2(browseWidth, 0.0f)))
     {
         requestBrowseParentDialog();
     }

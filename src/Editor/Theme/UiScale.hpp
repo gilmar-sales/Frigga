@@ -1,5 +1,7 @@
 #pragma once
 
+#include "EditorTheme.hpp"
+
 #include <SDL3/SDL_events.h>
 
 #include <imgui.h>
@@ -9,7 +11,7 @@
 
 namespace EditorUiScale
 {
-    /// Design reference for proportional ImGui layout (logical work-area height).
+    /// Design reference for proportional ImGui layout (work-area height at 100% display scale).
     inline constexpr float kReferenceWorkHeight = 1080.0f;
     inline constexpr float kMinLayoutScale      = 0.75f;
     inline constexpr float kMaxLayoutScale      = 1.35f;
@@ -37,6 +39,8 @@ namespace EditorUiScale
         if(std::abs(io.FontGlobalScale - scale) > 0.001f)
         {
             io.FontGlobalScale = scale;
+            // Paddings, spacing and rounding follow the same factor as the text.
+            ReapplyTheme();
         }
     }
 
@@ -57,8 +61,19 @@ namespace EditorUiScale
         }
     }
 
-    /// Proportional layout scale from the main viewport work size.
-    /// Independent of FontGlobalScale (fonts already track display content scale).
+    /// Display content scale currently applied by Sync (1.0 = 100%).
+    [[nodiscard]] inline float DisplayScale()
+    {
+        if(ImGui::GetCurrentContext() == nullptr)
+        {
+            return 1.0f;
+        }
+        return ClampDisplayScale(ImGui::GetIO().FontGlobalScale);
+    }
+
+    /// Pixel scale for layout sizes: the display scale times a factor that tracks the work
+    /// area height in 100%-scale units, so a window scaled with the display keeps the same
+    /// proportions.
     [[nodiscard]] inline float LayoutScale()
     {
         if(ImGui::GetCurrentContext() == nullptr)
@@ -66,11 +81,12 @@ namespace EditorUiScale
             return 1.0f;
         }
 
-        const ImGuiViewport *viewport = ImGui::GetMainViewport();
+        const float display           = DisplayScale();
+        const ImGuiViewport *viewport     = ImGui::GetMainViewport();
         const float workHeight =
-            viewport != nullptr ? viewport->WorkSize.y : kReferenceWorkHeight;
+            viewport != nullptr ? viewport->WorkSize.y / display : kReferenceWorkHeight;
         const float raw = workHeight / kReferenceWorkHeight;
-        return std::clamp(raw, kMinLayoutScale, kMaxLayoutScale);
+        return display * std::clamp(raw, kMinLayoutScale, kMaxLayoutScale);
     }
 
     [[nodiscard]] inline float S(float value)

@@ -9,6 +9,8 @@ Central helper: `Theme/UiScale.hpp` (`EditorUiScale`).
 - Event handlers may also call `Sync` via `EditorUiScale::IsDisplayTopologyEvent`.
 - For ImGui layout spacing/sizes that should track window work-area (Home, dialogs), use `EditorUiScale::S` / `V` — do not hardcode large paddings without them.
 - Viewport render targets still use `EditorViewport` in `ViewportDpi.hpp` (`DisplayFramebufferScale` → pixels). Do not mix that with `FontGlobalScale`.
+- `Sync` also re-applies the theme so `ImGuiStyle` sizes follow the display scale; `LayoutScale` includes it too (divide by `DisplayScale()` when passing a factor to a font scale).
+- The main window is sized in 100%-scale units: `EditorWindowLayout::SyncDisplayScale` resizes it with the display scale.
 - Fonts stay authored at base point sizes; display density is applied through `Sync`, not by reloading atlases per monitor move.
 
 ### Checklist

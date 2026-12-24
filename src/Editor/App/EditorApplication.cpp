@@ -1,6 +1,7 @@
 #include "EditorApplication.hpp"
 
 #include "Editor/Viewport/EditorViewportHost.hpp"
+#include "EditorWindowLayout.hpp"
 
 #include <Freya/Advanced.hpp>
 #include <Freya/Events/Keyboard.hpp>
@@ -52,6 +53,7 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
     PushLayer(mScope->GetServiceProvider()->GetService<InputMapLayer>());
 
     EditorUiScale::Sync(mWindow->GetScale());
+    EditorWindowLayout::SyncDisplayScale(*mWindow);
 
     ImGuiIO &io = ImGui::GetIO();
     io.Fonts->AddFontFromFileTTF("Resources/Fonts/OpenSans.ttf", 18);
@@ -156,6 +158,7 @@ void EditorApplication::Update()
     }
     // Poll every frame: monitor moves often skip DISPLAY_SCALE_CHANGED until resize.
     EditorUiScale::Sync(mWindow->GetScale());
+    EditorWindowLayout::SyncDisplayScale(*mWindow);
 
     // Apply Play/Stop queued on the previous GUI frame before viewport claims so
     // Editor vs Gameplay exclusivity matches the new mode immediately.

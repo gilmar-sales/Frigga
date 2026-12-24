@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
 
 namespace
@@ -12,13 +14,96 @@ namespace
         int y;
         int width;
         int height;
+        float scale;
     };
 
     std::optional<SavedBounds> gSavedBounds;
+    float gAppliedScale = 1.0f;
+
+    /// Window-coordinate units per 100%-scale unit: the display scale on Windows and X11, 1.0
+    /// where SDL window sizes are already logical (macOS, Wayland).
+    float WindowScale(SDL_Window *window)
+    {
+        const float display = SDL_GetWindowDisplayScale(window);
+        const float density = SDL_GetWindowPixelDensity(window);
+        return display > 0.0f && density > 0.0f ? display / density : 1.0f;
+    }
+
+    /// Scales the window around its center, shrinking uniformly and moving it as needed to
+    /// stay inside the display's usable area.
+    void ResizeBy(SDL_Window *window, float ratio)
+    {
+        int x      = 0;
+        int y      = 0;
+        int width  = 0;
+        int height = 0;
+        SDL_GetWindowPosition(window, &x, &y);
+        SDL_GetWindowSize(window, &width, &height);
+
+        float newWidth  = static_cast<float>(width) * ratio;
+        float newHeight = static_cast<float>(height) * ratio;
+
+        SDL_Rect usable {};
+        const bool bounded =
+            SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &usable);
+        int top    = 0;
+        int left   = 0;
+        int bottom = 0;
+        int right  = 0;
+        SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right);
+        if(bounded)
+        {
+            const float fit = std::min(
+                {1.0f, static_cast<float>(usable.w - left - right) / newWidth,
+                 static_cast<float>(usable.h - top - bottom) / newHeight});
+            newWidth *= fit;
+            newHeight *= fit;
+        }
+
+        const int targetWidth  = static_cast<int>(std::lround(newWidth));
+        const int targetHeight = static_cast<int>(std::lround(newHeight));
+        int targetX            = x + (width - targetWidth) / 2;
+        int targetY            = y + (height - targetHeight) / 2;
+        if(bounded)
+        {
+            targetX = std::max(usable.x + left,
+                               std::min(targetX, usable.x + usable.w - right - targetWidth));
+            targetY = std::max(usable.y + top,
+                               std::min(targetY, usable.y + usable.h - bottom - targetHeight));
+        }
+
+        SDL_SetWindowSize(window, targetWidth, targetHeight);
+        SDL_SetWindowPosition(window, targetX, targetY);
+    }
 } // namespace
 
 namespace EditorWindowLayout
 {
+    void SyncDisplayScale(fra::Window &window)
+    {
+        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
+        if(sdlWindow == nullptr)
+        {
+            return;
+        }
+
+        const float scale = WindowScale(sdlWindow);
+        if(std::abs(scale - gAppliedScale) <= 0.001f)
+        {
+            return;
+        }
+
+        const float ratio = scale / gAppliedScale;
+        gAppliedScale     = scale;
+
+        // Maximized and fullscreen windows are sized by the display.
+        constexpr SDL_WindowFlags managed = SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN;
+        if(!window.IsFullscreen() && (SDL_GetWindowFlags(sdlWindow) & managed) == 0)
+        {
+            ResizeBy(sdlWindow, ratio);
+        }
+    }
+
     void PrepareForEditor(fra::Window &window)
     {
         if(window.IsFullscreen())
@@ -35,6 +120,7 @@ namespace EditorWindowLayout
         SavedBounds bounds {};
         SDL_GetWindowPosition(sdlWindow, &bounds.x, &bounds.y);
         SDL_GetWindowSize(sdlWindow, &bounds.width, &bounds.height);
+        bounds.scale = gAppliedScale;
         gSavedBounds = bounds;
         SDL_MaximizeWindow(sdlWindow);
     }
@@ -60,5 +146,11 @@ namespace EditorWindowLayout
         SDL_RestoreWindow(sdlWindow);
         SDL_SetWindowSize(sdlWindow, bounds.width, bounds.height);
         SDL_SetWindowPosition(sdlWindow, bounds.x, bounds.y);
+        // The display scale may have changed while the editor was maximized.
+        if(std::abs(gAppliedScale - bounds.scale) > 0.001f)
+        {
+            SDL_SyncWindow(sdlWindow);
+            ResizeBy(sdlWindow, gAppliedScale / bounds.scale);
+        }
     }
 } // namespace EditorWindowLayout

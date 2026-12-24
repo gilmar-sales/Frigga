@@ -10,4 +10,8 @@ enum class EditorTheme
     Default      = PhantomDark
 };
 
+/// Applies palette and metrics, scaled by the current ImGuiIO::FontGlobalScale.
 void ApplyTheme(EditorTheme theme);
+
+/// Re-applies the last theme after a display scale change (no-op before the first ApplyTheme).
+void ReapplyTheme();
