@@ -245,6 +245,11 @@ The Hierarchy search matches words in the name and component types: `wall t:ligh
 the lights and rigid bodies whose name contains "wall". The button beside it offers the types
 (built-in ones and those of the loaded gameplay modules), sorting by name and Collapse All.
 
+**Layers** organize large scenes: turn on *Group by Layer* in the same menu, create layers and drag
+entities onto them (or right-click → *Move to Layer*). Children follow their top-level entity. The eye
+hides a layer in the Editor viewport and the padlock makes viewport clicks ignore it. Layers are saved
+with the scene but exist only in the Editor: Play and the published game always show everything.
+
 The Editor starts on a **home screen**: create a 2D/3D project (scaffolds CMake + Freyr gameplay module stubs + `Resources/` + scene), open an existing `frigga.project`, or pick a recent project. Opening a project refreshes managed scaffold files when needed (`CMakeLists.txt`, module header, `GameplaySystem` when still marked managed). Gameplay CMake consumes the self-contained SDK (`include/`, dependency headers, and `cmake/FriggaSdk.cmake`) through `-DFRIGGA_SDK` (packaged `Sdk/` next to the binary, or the engine tree). The Editor always passes `-DFRIGGA_SDK` / `-DFRIGGA_BUILD` on configure (updating `CMakeCache.txt`); CLI builds can use the same flags or the `FRIGGA_SDK` environment variable. Host paths are not stored in `frigga.project`, so projects clone cleanly across machines and OSes. Use **File → Migrate Project Files** to force-refresh managed files, then **Build Modules** (Ctrl+B) and **Reload** (Ctrl+R). Each project has a `gameplay` module plus optional extras under `Modules/` (combat, camera, movement, …). Share extras by exporting to `~/Frigga/Modules`. Modules use `FRI_MODULE` to register components/systems/DI. Host `fg::Input` loads `input.json` Actions/Axes; inject it into Freyr systems. Pipeline layout lives in `ecs.json` (ECS workflow editor). **Play** enables the Freyr **Simulation** pipeline at 60 Hz for physics. New gameplay systems run on **Main** every frame by default. Saved system assignments in `ecs.json` take precedence; **Render** always ticks last.
 
 ### Debug gameplay (VS Code + GDB)

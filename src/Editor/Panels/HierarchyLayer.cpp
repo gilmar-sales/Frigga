@@ -68,6 +68,26 @@ namespace
     constexpr std::string_view kCharacterControllerTypeId = fg::kCharacterControllerTypeId;
 
     constexpr const char *kDeleteEntityPopup = "Delete entity?";
+    constexpr const char *kLayerPopup = "Layer##HierarchyLayerDialog";
+
+    /// @p text cut to @p width, ending in "..." when it does not fit.
+    std::string elideText(std::string text, float width)
+    {
+        if(ImGui::CalcTextSize(text.c_str()).x <= width)
+        {
+            return text;
+        }
+        while(!text.empty() && ImGui::CalcTextSize((text + "...").c_str()).x > width)
+        {
+            // Whole UTF-8 characters: drop continuation bytes together with their lead byte.
+            while(text.size() > 1 && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80)
+            {
+                text.pop_back();
+            }
+            text.pop_back();
+        }
+        return text + "...";
+    }
 
     /// Built-in types offered by the Hierarchy search; "t:" plus the key also works typed.
     struct HierarchyType
@@ -619,6 +639,177 @@ void HierarchyLayer::processPendingDelete()
         mRegistry->DestroyEntity(handle.entity);
     }
     fg::TransformUtil::Flush(*mRegistry);
+}
+
+void HierarchyLayer::assignLayer(const std::vector<fr::Entity> &entities, std::string_view layer)
+{
+    // Deferred: the component is added or removed, which moves ECS storage.
+    PendingLayerAssignment pending {.layer = std::string(layer)};
+    for(const auto entity: entities)
+    {
+        pending.entities.push_back(mRegistry->HandleOf(entity));
+    }
+    mPendingLayers.push_back(std::move(pending));
+}
+
+void HierarchyLayer::processPendingLayers()
+{
+    const auto pending = std::exchange(mPendingLayers, {});
+    const auto removal = std::exchange(mPendingLayerRemoval, {});
+    const bool playing = mSimulation->IsPlaying();
+    if(!playing)
+    {
+        for(const auto &assignment: pending)
+        {
+            std::vector<fr::Entity> entities;
+            for(const auto &handle: assignment.entities)
+            {
+                if(mRegistry->IsAlive(handle))
+                {
+                    entities.push_back(handle.entity);
+                }
+            }
+            fg::SceneLayers::Assign(*mRegistry, entities, assignment.layer);
+        }
+        if(!removal.empty())
+        {
+            fg::SceneLayers::Remove(*mScene, *mRegistry, removal);
+            mCollapsedLayers.erase(removal);
+        }
+    }
+    // Play shows the whole scene, as the published game does.
+    fg::SceneLayers::Refresh(*mScene, *mRegistry, !playing);
+}
+
+void HierarchyLayer::requestNewLayer(const std::vector<fr::Entity> &entities)
+{
+    mLayerDialog      = {};
+    mLayerDialog.open = true;
+    for(const auto entity: entities)
+    {
+        mLayerDialog.entities.push_back(mRegistry->HandleOf(entity));
+    }
+}
+
+void HierarchyLayer::drawLayerDialog()
+{
+    if(mLayerDialog.open && !ImGui::IsPopupOpen(kLayerPopup))
+    {
+        ImGui::OpenPopup(kLayerPopup);
+    }
+    if(!ImGui::BeginPopupModal(kLayerPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        return;
+    }
+    const auto close = [&] {
+        mLayerDialog = {};
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    };
+    if(!mLayerDialog.open || mSimulation->IsPlaying())
+    {
+        close();
+        return;
+    }
+
+    if(ImGui::IsWindowAppearing())
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
+    Carbon::TextInput("Layer name", "##LayerName", mLayerDialog.name, sizeof(mLayerDialog.name),
+                      Carbon::Px(288));
+    const std::string name = mLayerDialog.name;
+    const bool renaming    = !mLayerDialog.renaming.empty();
+    const bool taken       = name != mLayerDialog.renaming &&
+                       fg::SceneLayers::Find(*mScene, name) != nullptr;
+    const bool blank = name.find_first_not_of(' ') == std::string::npos;
+    // Always present, so the dialog does not change size while typing.
+    ImGui::PushStyleColor(ImGuiCol_Text,
+                          taken ? Carbon::Color().supportError : Carbon::Color().textHelper);
+    ImGui::TextUnformatted(taken ? "A layer with this name already exists."
+                                 : "Layers only organize the Editor, not the game.");
+    ImGui::PopStyleColor();
+    ImGui::Dummy({0.0f, Carbon::Px(8)});
+
+    if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary) ||
+       ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    {
+        close();
+        return;
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(blank || taken);
+    const bool confirmed =
+        Carbon::Button(renaming ? "Rename" : "Create", Carbon::ButtonKind::Primary);
+    ImGui::EndDisabled();
+    const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+                       ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+    if((confirmed || enter) && !blank && !taken)
+    {
+        if(renaming)
+        {
+            fg::SceneLayers::Rename(*mScene, *mRegistry, mLayerDialog.renaming, name);
+            if(mCollapsedLayers.erase(mLayerDialog.renaming) > 0)
+            {
+                mCollapsedLayers.insert(name);
+            }
+        }
+        else if(fg::SceneLayers::Create(*mScene, name))
+        {
+            mPendingLayers.push_back({std::move(mLayerDialog.entities), name});
+            if(!mPreferences->appearance.hierarchyGroupByLayer)
+            {
+                // Otherwise the new layer would not show up anywhere.
+                mPreferences->appearance.hierarchyGroupByLayer = true;
+                PreferencesStore::Save(*mPreferences);
+            }
+        }
+        close();
+        return;
+    }
+    ImGui::EndPopup();
+}
+
+void HierarchyLayer::drawMoveToLayerMenu()
+{
+    if(!ImGui::BeginMenu("Move to Layer", !mSimulation->IsPlaying()))
+    {
+        return;
+    }
+    const auto selected = mSelection->Get();
+    const auto current  = fg::SceneLayers::LayerOf(*mRegistry, selected);
+    const auto topLevel = fg::SceneLayers::TopLevel(*mRegistry, selected);
+    const bool single   = mSelection->Count() == 1;
+    if(single && topLevel != selected)
+    {
+        ImGui::TextDisabled("Moves \"%s\" and everything inside",
+                            entityNodeName(topLevel).c_str());
+        ImGui::Separator();
+    }
+    for(const auto &layer: mScene->GetLayers())
+    {
+        ImGui::PushID(layer.name.c_str());
+        if(ImGui::MenuItem(layer.name.c_str(), nullptr, single && layer.name == current))
+        {
+            assignLayer(mSelection->Items(), layer.name);
+        }
+        ImGui::PopID();
+    }
+    if(!mScene->GetLayers().empty())
+    {
+        ImGui::Separator();
+    }
+    ImGui::PushID("##LayerActions");
+    if(ImGui::MenuItem("No Layer", nullptr, single && current.empty()))
+    {
+        assignLayer(mSelection->Items(), {});
+    }
+    if(ImGui::MenuItem("New Layer..."))
+    {
+        requestNewLayer(mSelection->Items());
+    }
+    ImGui::PopID();
+    ImGui::EndMenu();
 }
 
 void HierarchyLayer::drawDeleteDialog()
@@ -1462,6 +1653,7 @@ void HierarchyLayer::onUpdate()
     processPendingEntityParents();
     processPendingDuplicate();
     processPendingDelete();
+    processPendingLayers();
 }
 
 void HierarchyLayer::drawEntityAndComponentMenus()
@@ -1713,7 +1905,7 @@ void HierarchyLayer::drawHierarchyToolbar()
     {
         ImGui::OpenPopup("##HierarchyOptionsPopup");
     }
-    ImGui::SetItemTooltip("Filter and sort");
+    ImGui::SetItemTooltip("Filter, sort and layers");
     if(ImGui::BeginPopup("##HierarchyOptionsPopup"))
     {
         if(ImGui::MenuItem("Sort by Name", nullptr, mPreferences->appearance.hierarchySortByName))
@@ -1721,6 +1913,17 @@ void HierarchyLayer::drawHierarchyToolbar()
             mPreferences->appearance.hierarchySortByName =
                 !mPreferences->appearance.hierarchySortByName;
             PreferencesStore::Save(*mPreferences);
+        }
+        if(ImGui::MenuItem("Group by Layer", nullptr,
+                           mPreferences->appearance.hierarchyGroupByLayer))
+        {
+            mPreferences->appearance.hierarchyGroupByLayer =
+                !mPreferences->appearance.hierarchyGroupByLayer;
+            PreferencesStore::Save(*mPreferences);
+        }
+        if(ImGui::MenuItem("New Layer...", nullptr, false, !mSimulation->IsPlaying()))
+        {
+            requestNewLayer({});
         }
         if(ImGui::MenuItem("Collapse All"))
         {
@@ -1953,14 +2156,17 @@ void HierarchyLayer::selectionChangedInPanel(fr::Entity clicked)
 
 void HierarchyLayer::reparentDragged(fr::Entity dragged, fr::Entity parent)
 {
-    if(!mSelection->Contains(dragged))
+    const auto entities = mSelection->Contains(dragged) ? mSelection->Roots(*mRegistry)
+                                                        : std::vector<fr::Entity> {dragged};
+    for(const auto entity: entities)
     {
-        fg::TransformUtil::Reparent(*mRegistry, dragged, parent, true);
-        return;
-    }
-    for(const auto entity: mSelection->Roots(*mRegistry))
-    {
-        fg::TransformUtil::Reparent(*mRegistry, entity, parent, true);
+        // An entity leaving its parent stays in the layer it was in.
+        const auto layer = fg::SceneLayers::LayerOf(*mRegistry, entity);
+        if(fg::TransformUtil::Reparent(*mRegistry, entity, parent, true) &&
+           parent == fr::NullEntity)
+        {
+            assignLayer({entity}, layer);
+        }
     }
 }
 
@@ -1968,6 +2174,213 @@ void HierarchyLayer::collapseAll()
 {
     mExpandedPaths.clear();
     mAutoExpandedPaths.clear();
+    if(mPreferences->appearance.hierarchyGroupByLayer)
+    {
+        mCollapsedLayers.insert("");
+        for(const auto &layer: mScene->GetLayers())
+        {
+            mCollapsedLayers.insert(layer.name);
+        }
+    }
+}
+
+void HierarchyLayer::drawRows(const std::vector<HierarchyRow> &rows)
+{
+    for(const auto &row: rows)
+    {
+        mRegistry->TryGetComponents<fg::NameComponent>(row.entity, [&](fg::NameComponent &name) {
+            drawEntityNode(row.entity, name, row.path);
+        });
+    }
+}
+
+void HierarchyLayer::drawRowsByLayer(std::vector<HierarchyRow> rows)
+{
+    std::unordered_map<std::string, std::vector<HierarchyRow>> groups;
+    for(auto &row: rows)
+    {
+        groups[fg::SceneLayers::LayerOf(*mRegistry, row.entity)].push_back(std::move(row));
+    }
+    // While searching, only groups with results.
+    const bool all = mFilter.Empty();
+    for(auto &layer: mScene->GetLayers())
+    {
+        const auto &members = groups[layer.name];
+        if(all || !members.empty())
+        {
+            drawLayerGroup(&layer, members);
+        }
+    }
+    const auto &rest = groups[{}];
+    if(all || !rest.empty())
+    {
+        drawLayerGroup(nullptr, rest);
+    }
+}
+
+void HierarchyLayer::drawLayerGroup(fg::SceneLayer *layer, const std::vector<HierarchyRow> &rows)
+{
+    const std::string name = layer != nullptr ? layer->name : std::string {};
+    const bool filtering   = !mFilter.Empty();
+    const bool expanded    = filtering || !mCollapsedLayers.contains(name);
+    const bool playing     = mSimulation->IsPlaying();
+    const bool dimmed      = layer == nullptr || (!layer->visible && !playing);
+
+    // The name gives way to the buttons at the right edge.
+    const auto &style       = ImGui::GetStyle();
+    const float buttonWidth = ImGui::CalcTextSize(ICON_FG_VIEW).x + EditorUiScale::S(8.0f);
+    const float buttons     = buttonWidth * 2.0f + style.ItemInnerSpacing.x;
+    const auto count        = std::format(" ({})", rows.size());
+    const float available   = ImGui::GetContentRegionAvail().x - ImGui::GetTreeNodeToLabelSpacing() -
+                            ImGui::CalcTextSize(ICON_FG_LAYERS " ").x -
+                            ImGui::CalcTextSize(count.c_str()).x - buttons;
+    const auto label = elideText(layer != nullptr ? name : "No Layer", available);
+
+    ImGui::PushID("##Layer");
+    ImGui::PushID(name.c_str());
+    ImGui::SetNextItemOpen(expanded, ImGuiCond_Always);
+    if(dimmed)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, Carbon::Color().textHelper);
+    }
+    const bool opened = ImGui::TreeNodeEx(
+        "##Header", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap,
+        ICON_FG_LAYERS " %s%s", label.c_str(), count.c_str());
+    if(dimmed)
+    {
+        ImGui::PopStyleColor();
+    }
+    if(!filtering && opened != expanded)
+    {
+        if(opened)
+        {
+            mCollapsedLayers.erase(name);
+        }
+        else
+        {
+            mCollapsedLayers.insert(name);
+        }
+    }
+
+    const ImVec2 rowMin = ImGui::GetItemRectMin();
+    const ImVec2 rowMax = ImGui::GetItemRectMax();
+    if(!playing && ImGui::BeginDragDropTarget())
+    {
+        if(const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(kDragPayloadId))
+        {
+            const auto dragged = *static_cast<const fr::Entity *>(payload->Data);
+            assignLayer(mSelection->Contains(dragged) ? mSelection->Items()
+                                                      : std::vector<fr::Entity> {dragged},
+                        name);
+        }
+        ImGui::EndDragDropTarget();
+    }
+    if(layer != nullptr)
+    {
+        if(label != name)
+        {
+            ImGui::SetItemTooltip("%s", name.c_str());
+        }
+        drawLayerMenu(*layer, rows);
+
+        ImGui::SameLine();
+        ImGui::SetCursorScreenPos({rowMax.x - buttons, rowMin.y});
+        ImGui::BeginDisabled(playing);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, 0.0f});
+        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, {0.5f, 0.5f});
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+        const auto toggle = [&](const char *id, const char *icon, const char *tooltip,
+                                bool changed) {
+            // A layer in its usual state keeps quiet icons.
+            ImGui::PushStyleColor(ImGuiCol_Text, changed ? Carbon::Color().textPrimary
+                                                         : Carbon::Color().textHelper);
+            ImGui::PushID(id);
+            const bool clicked = ImGui::Button(icon, {buttonWidth, rowMax.y - rowMin.y});
+            ImGui::PopID();
+            ImGui::PopStyleColor();
+            ImGui::SetItemTooltip("%s", tooltip);
+            return clicked;
+        };
+        if(toggle("##Visible", layer->visible ? ICON_FG_VIEW : ICON_FG_VIEW_OFF,
+                  layer->visible ? "Hide in the viewport (Play still shows it)"
+                                 : "Show in the viewport",
+                  !layer->visible))
+        {
+            layer->visible = !layer->visible;
+        }
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        if(toggle("##Locked", layer->locked ? ICON_FG_LOCKED : ICON_FG_UNLOCKED,
+                  layer->locked ? "Allow selecting in the viewport"
+                                : "Ignore clicks in the viewport",
+                  layer->locked))
+        {
+            layer->locked = !layer->locked;
+        }
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+        ImGui::EndDisabled();
+    }
+
+    if(opened)
+    {
+        drawRows(rows);
+        ImGui::TreePop();
+    }
+    ImGui::PopID();
+    ImGui::PopID();
+}
+
+void HierarchyLayer::drawLayerMenu(fg::SceneLayer &layer, const std::vector<HierarchyRow> &rows)
+{
+    if(!ImGui::BeginPopupContextItem("##LayerMenu"))
+    {
+        return;
+    }
+    if(ImGui::MenuItem("Select Entities", nullptr, false, !rows.empty()))
+    {
+        mSelection->Clear();
+        for(const auto &row: rows)
+        {
+            mSelection->Add(row.entity);
+        }
+        // Keep the list where it is.
+        mRevealedSelection = mSelection->Get();
+    }
+    ImGui::Separator();
+    ImGui::BeginDisabled(mSimulation->IsPlaying());
+    if(ImGui::MenuItem("Hide Other Layers"))
+    {
+        for(auto &other: mScene->GetLayers())
+        {
+            other.visible = &other == &layer;
+        }
+    }
+    if(ImGui::MenuItem("Show All Layers"))
+    {
+        for(auto &other: mScene->GetLayers())
+        {
+            other.visible = true;
+        }
+    }
+    ImGui::Separator();
+    if(ImGui::MenuItem("New Layer..."))
+    {
+        requestNewLayer({});
+    }
+    if(ImGui::MenuItem("Rename..."))
+    {
+        mLayerDialog          = {};
+        mLayerDialog.open     = true;
+        mLayerDialog.renaming = layer.name;
+        std::snprintf(mLayerDialog.name, sizeof(mLayerDialog.name), "%s", layer.name.c_str());
+    }
+    if(ImGui::MenuItem("Delete Layer"))
+    {
+        mPendingLayerRemoval = layer.name;
+    }
+    ImGui::SetItemTooltip("Its entities stay in the scene, without a layer");
+    ImGui::EndDisabled();
+    ImGui::EndPopup();
 }
 
 void HierarchyLayer::drawHierarchyTree()
@@ -2003,11 +2416,13 @@ void HierarchyLayer::drawHierarchyTree()
     // No ImGuiListClipper here: expanded subtrees make rows taller than one line, which the
     // clipper assumes away, so it would skip rows and break the scroll range.
     mDrawnRows.clear();
-    for(const auto &row: hierarchyRows(roots, {}))
+    if(mPreferences->appearance.hierarchyGroupByLayer)
     {
-        mRegistry->TryGetComponents<fg::NameComponent>(row.entity, [&](fg::NameComponent &name) {
-            drawEntityNode(row.entity, name, row.path);
-        });
+        drawRowsByLayer(hierarchyRows(roots, {}));
+    }
+    else
+    {
+        drawRows(hierarchyRows(roots, {}));
     }
 
     mVisibleRows.swap(mDrawnRows);
@@ -2016,6 +2431,10 @@ void HierarchyLayer::drawHierarchyTree()
     {
         drawEntityMenuItems();
         ImGui::Separator();
+        if(ImGui::MenuItem("New Layer...", nullptr, false, !mSimulation->IsPlaying()))
+        {
+            requestNewLayer({});
+        }
         if(ImGui::MenuItem("Collapse All"))
         {
             collapseAll();
@@ -2056,6 +2475,7 @@ void HierarchyLayer::onGui()
     }
     ImGui::EndChild();
     drawDeleteDialog();
+    drawLayerDialog();
 
     ImGui::End();
 
@@ -2261,6 +2681,8 @@ void HierarchyLayer::revealSelectionInHierarchy(const std::vector<fr::Entity> &r
         return;
     }
 
+    mCollapsedLayers.erase(fg::SceneLayers::LayerOf(*mRegistry, selected));
+
     // Ctrl+clicking several objects in the viewport keeps their branches open together.
     if(!selectedInPanel && mSelection->Count() == 1)
     {
@@ -2351,11 +2773,12 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
     bool opened      = false;
     // Ancestors only give context to the results below them.
     const bool contextOnly = filtering && !mFilterMatches.contains(entity);
+    const bool dimmed = contextOnly || fg::SceneLayers::IsHidden(*mRegistry, entity);
     if(!contextOnly)
     {
         mDrawnRows.push_back(entity);
     }
-    else
+    if(dimmed)
     {
         ImGui::PushStyleColor(ImGuiCol_Text, Carbon::Color().textHelper);
     }
@@ -2377,7 +2800,7 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
                                          flags, "%s", name.name.c_str());
     }
 
-    if(contextOnly)
+    if(dimmed)
     {
         ImGui::PopStyleColor();
     }
@@ -2493,6 +2916,7 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
         {
             reparentDragged(entity, fr::NullEntity);
         }
+        drawMoveToLayerMenu();
 
         ImGui::EndPopup();
     }

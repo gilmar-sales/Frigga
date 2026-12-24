@@ -1,6 +1,7 @@
 #include "SceneSerializerInternal.hpp"
 #include "SceneSerializerIncludes.hpp"
 
+#include <Frigga/ECS/Components/LayerComponent.hpp>
 #include <Frigga/ECS/Components/TerrainComponent.hpp>
 #include <algorithm>
 #include <unordered_map>
@@ -215,6 +216,14 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             entity, [&](PostProcessComponent &fx) {
                 dto.postProcess = ToPostProcessDto(fx);
             });
+
+        registry.TryGetComponents<LayerComponent>(entity, [&](LayerComponent &component) {
+            // Descendants follow their top-level ancestor.
+            if(!component.layer.empty() && registry.GetParent(entity) == fr::NullEntity)
+            {
+                dto.editorLayer = component.layer;
+            }
+        });
 
         registry.TryGetComponents<PrefabComponent>(entity, [&](PrefabComponent &prefab) {
             if(!prefab.source.empty())

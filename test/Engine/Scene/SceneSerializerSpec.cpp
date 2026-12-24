@@ -11,6 +11,7 @@
 #include <Frigga/ECS/Components/CameraComponent.hpp>
 #include <Frigga/ECS/Components/EntityRef.hpp>
 #include <Frigga/ECS/Components/HealthBarComponent.hpp>
+#include <Frigga/ECS/Components/LayerComponent.hpp>
 #include <Frigga/ECS/Components/LightComponent.hpp>
 #include <Frigga/ECS/Components/MaterialComponent.hpp>
 #include <Frigga/ECS/Components/MeshComponent.hpp>
@@ -249,7 +250,8 @@ class SceneSerializerSpec: public ::testing::Test
                            .WithComponent<fg::HealthBarComponent>()
                            .WithComponent<fg::ParticleEmitterComponent>()
                            .WithComponent<fg::PostProcessComponent>()
-                           .WithComponent<fg::PrefabComponent>();
+                           .WithComponent<fg::PrefabComponent>()
+                           .WithComponent<fg::LayerComponent>();
                    })
                    .Build<EmptyApp>();
 
@@ -404,6 +406,77 @@ TEST_F(SceneSerializerSpec, TerrainRoundTripAndInvalidGrid)
         ++count;
     });
     EXPECT_EQ(count, 1);
+}
+
+TEST_F(SceneSerializerSpec, LayersRoundTripAndFollowTheTopLevelEntity)
+{
+    using namespace fg::SceneLayers;
+    const auto house = mRegistry->CreateEntity(fg::NameComponent {.name = "House"},
+                                               fg::TransformComponent {});
+    const auto door  = mRegistry->CreateEntity(fg::NameComponent {.name = "Door"},
+                                               fg::TransformComponent {});
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(mRegistry->SetParent(door, house));
+
+    ASSERT_TRUE(Create(*mScene, "Scenery"));
+    ASSERT_TRUE(Create(*mScene, "Empty"));
+    EXPECT_FALSE(Create(*mScene, "Empty"));
+    EXPECT_FALSE(Create(*mScene, ""));
+    Assign(*mRegistry, {door}, "Scenery");
+    EXPECT_TRUE(mRegistry->HasComponent<fg::LayerComponent>(house));
+    EXPECT_FALSE(mRegistry->HasComponent<fg::LayerComponent>(door));
+    EXPECT_FALSE(Rename(*mScene, *mRegistry, "Scenery", "Empty"));
+    ASSERT_TRUE(Rename(*mScene, *mRegistry, "Scenery", "Map"));
+    EXPECT_EQ(LayerOf(*mRegistry, door), "Map");
+    Find(*mScene, "Map")->visible = false;
+    Find(*mScene, "Map")->locked  = true;
+
+    // Prefab assets carry no layer; copies in the scene keep it.
+    std::string prefab;
+    ASSERT_TRUE(fg::SceneSerializer::SerializePrefab(*mScene, house, prefab));
+    EXPECT_EQ(prefab.find("editorLayer"), std::string::npos);
+    fr::Entity copy = fr::NullEntity;
+    ASSERT_TRUE(fg::SceneSerializer::DuplicateEntity(*mScene, house, copy));
+    EXPECT_EQ(LayerOf(*mRegistry, copy), "Map");
+    EXPECT_EQ(mScene->GetLayers().size(), 2u);
+
+    std::string json;
+    ASSERT_TRUE(mScene->CaptureSnapshot(json));
+    ASSERT_TRUE(mScene->RestoreSnapshot(json));
+    ASSERT_EQ(mScene->GetLayers().size(), 2u);
+    EXPECT_FALSE(mScene->GetLayers()[0].visible);
+    EXPECT_TRUE(mScene->GetLayers()[0].locked);
+    EXPECT_TRUE(mScene->GetLayers()[1].visible);
+
+    fr::Entity restoredDoor = fr::NullEntity;
+    mRegistry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &name) {
+        if(name.name == "Door") restoredDoor = entity;
+    });
+    ASSERT_NE(restoredDoor, fr::NullEntity);
+    EXPECT_TRUE(IsLocked(*mScene, *mRegistry, restoredDoor));
+    // Hidden only once the Editor asks, and never while playing.
+    EXPECT_FALSE(IsHidden(*mRegistry, restoredDoor));
+    Refresh(*mScene, *mRegistry, true);
+    EXPECT_TRUE(IsHidden(*mRegistry, restoredDoor));
+    EXPECT_TRUE(AnyHidden(*mRegistry));
+    Refresh(*mScene, *mRegistry, false);
+    EXPECT_FALSE(AnyHidden(*mRegistry));
+
+    Remove(*mScene, *mRegistry, "Map");
+    EXPECT_EQ(LayerOf(*mRegistry, restoredDoor), "");
+    EXPECT_EQ(mScene->GetLayers().size(), 1u);
+}
+
+TEST_F(SceneSerializerSpec, ScenesFromBeforeLayersLoadWithoutAny)
+{
+    ASSERT_TRUE(fg::SceneLayers::Create(*mScene, "Old"));
+    ASSERT_TRUE(mScene->RestoreSnapshot(
+        R"({"version":11,"entities":[{"name":"Rock"},{"name":"Tree","editorLayer":"Nature"}]})"));
+    EXPECT_TRUE(mScene->GetLayers().empty());
+    // A layer used by an entity but missing from the list is added.
+    fg::SceneLayers::Refresh(*mScene, *mRegistry, true);
+    ASSERT_EQ(mScene->GetLayers().size(), 1u);
+    EXPECT_EQ(mScene->GetLayers()[0].name, "Nature");
 }
 
 TEST_F(SceneSerializerSpec, ComponentClipboardRoundTrip)

@@ -73,6 +73,7 @@ namespace FRIGGA_NAMESPACE
 
         FlushEcs();
         mMainCameraEntity = {};
+        mLayers.clear();
     }
 
     void Scene::CreateDefaultEntities()

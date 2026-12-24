@@ -5,6 +5,7 @@
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Physics/CharacterPhysics.hpp"
 #include "Frigga/Physics/MeshColliderHull.hpp"
+#include <Frigga/Scene/SceneLayers.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -254,6 +255,10 @@ namespace FRIGGA_NAMESPACE
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, RigidBodyComponent &rigidBody) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
                 const bool selected = entity == selectedEntity;
                 // Static/Kinematic are never "active" in Jolt — only dim sleeping Dynamics.
                 bool inactive = false;

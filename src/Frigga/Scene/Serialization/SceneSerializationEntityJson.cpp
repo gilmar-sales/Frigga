@@ -28,6 +28,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             if(key == "postProcess")    return ReadValue(member, out.postProcess);
             if(key == "userComponents") return ReadValue(member, out.userComponents);
             if(key == "prefabSource")   return ReadValue(member, out.prefabSource);
+            if(key == "editorLayer")    return ReadValue(member, out.editorLayer);
             if(key == "childOf")        return ReadValue(member, out.childOf);
             return simdjson::error_code(simdjson::SUCCESS);
         }));
@@ -56,6 +57,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         SIMDJSON_TRY(writer.Member("postProcess", dto.postProcess));
         SIMDJSON_TRY(writer.Member("userComponents", dto.userComponents));
         SIMDJSON_TRY(writer.Member("prefabSource", dto.prefabSource));
+        if(dto.editorLayer) SIMDJSON_TRY(writer.Member("editorLayer", dto.editorLayer));
         SIMDJSON_TRY(writer.Member("childOf", dto.childOf));
         writer.Close();
         return simdjson::SUCCESS;

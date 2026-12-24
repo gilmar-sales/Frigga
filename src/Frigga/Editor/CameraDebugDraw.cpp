@@ -4,6 +4,7 @@
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Editor/EditorIconBillboard.hpp"
+#include <Frigga/Scene/SceneLayers.hpp>
 
 #include <algorithm>
 #include <array>
@@ -137,6 +138,10 @@ namespace FRIGGA_NAMESPACE
         // Draw every scene camera so gizmos are visible and pickable; highlight selection.
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &transform, CameraComponent &camera) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
                 const auto pose = TransformUtil::GetWorldPose(*registry, entity);
                 TransformComponent worldXf = transform;
                 worldXf.position           = pose.position;
@@ -193,6 +198,10 @@ namespace FRIGGA_NAMESPACE
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &transform, CameraComponent &camera) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
                 const auto pose = TransformUtil::GetWorldPose(*registry, entity);
                 TransformComponent worldXf = transform;
                 worldXf.position           = pose.position;

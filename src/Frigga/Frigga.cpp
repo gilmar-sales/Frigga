@@ -22,6 +22,7 @@
 #include <Frigga/ECS/Components/MeshComponent.hpp>
 #include <Frigga/ECS/Components/NameComponent.hpp>
 #include <Frigga/ECS/Components/ParticleEmitterComponent.hpp>
+#include <Frigga/ECS/Components/LayerComponent.hpp>
 #include <Frigga/ECS/Components/PrefabComponent.hpp>
 #include <Frigga/ECS/Components/RigidBodyComponent.hpp>
 #include <Frigga/ECS/Components/TransformComponent.hpp>
@@ -62,6 +63,7 @@ namespace FRIGGA_NAMESPACE
                     .WithComponent<AudioSourceComponent>()
                     .WithComponent<AudioListenerComponent>()
                     .WithComponent<PrefabComponent>()
+                    .WithComponent<LayerComponent>()
                     .WithPipeline([](fr::PipelineBuilder &pipeline) {
                         pipeline.WithName("Simulation").WithRate(60).WithSystem<PhysicsSystem>();
                     })

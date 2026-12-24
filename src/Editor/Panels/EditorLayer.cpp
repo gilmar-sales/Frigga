@@ -16,6 +16,7 @@
 #include "Frigga/ECS/Components/MeshComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/Components/TerrainComponent.hpp"
+#include "Frigga/Scene/SceneLayers.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Gui/Backends/imgui_impl_vulkan.h"
 #include "Frigga/Gui/GuiLayer.hpp"
@@ -237,6 +238,10 @@ void EditorLayer::onGuiEnd()
                 }
                 mRegistry->CreateMutation()->Each(
                     [&](fr::Entity entity, fg::TransformComponent &, fg::TerrainComponent &terrain) {
+                        if(fg::SceneLayers::IsHidden(*mRegistry, entity))
+                        {
+                            return;
+                        }
                         const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
                         terrainHit |= mTerrain->Viewport(
                             terrain.data, projection * view * world, mLayoutImageMin, mLayoutAvail,
@@ -531,8 +536,19 @@ void EditorLayer::consumePickResult()
     }
 }
 
+bool EditorLayer::isPickLocked(fr::Entity entity) const
+{
+    return mRegistry->IsAlive(entity) &&
+           fg::SceneLayers::IsLocked(*mScene, *mRegistry, entity);
+}
+
 void EditorLayer::applyPick(fr::Entity entity)
 {
+    if(entity != SelectionContext::Invalid && isPickLocked(entity))
+    {
+        // Same as clicking empty space.
+        entity = SelectionContext::Invalid;
+    }
     if(!mPickAdditive)
     {
         mSelection->Select(entity);
@@ -569,7 +585,7 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
     }
 
     mPickAdditive = io.KeyCtrl || io.KeyShift;
-    if(markerHit)
+    if(markerHit && !isPickLocked(*markerHit))
     {
         applyPick(*markerHit);
         return;
@@ -584,7 +600,8 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
         if(const auto cameraHit =
                mDrawCameraGizmos ? fg::CameraDebugDraw::HitTest(mRegistry, view, projection, imageMin,
                                                              imageSize, mouse)
-                                : std::nullopt)
+                                : std::nullopt;
+               cameraHit && !isPickLocked(*cameraHit))
         {
             applyPick(*cameraHit);
             return;
@@ -592,7 +609,8 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
         if(const auto audioHit =
                mDrawAudioGizmos ? fg::AudioDebugDraw::HitTest(mRegistry, view, projection, imageMin,
                                                              imageSize, mouse)
-                                : std::nullopt)
+                                : std::nullopt;
+               audioHit && !isPickLocked(*audioHit))
         {
             applyPick(*audioHit);
             return;
@@ -600,7 +618,8 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
         if(const auto lightHit =
                mDrawLightGizmos ? fg::LightDebugDraw::HitTest(mRegistry, view, projection, imageMin,
                                                              imageSize, mouse)
-                                : std::nullopt)
+                                : std::nullopt;
+               lightHit && !isPickLocked(*lightHit))
         {
             applyPick(*lightHit);
             return;
@@ -612,6 +631,10 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
     float depth = std::numeric_limits<float>::max();
     mRegistry->CreateMutation()->Each(
         [&](fr::Entity entity, fg::TransformComponent &, fg::TerrainComponent &terrain) {
+            if(fg::SceneLayers::IsHidden(*mRegistry, entity) || isPickLocked(entity))
+            {
+                return;
+            }
             const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
             const auto hit = EditorViewport::PickTerrain(terrain.data, projection * view * world,
                                                           {2 * u - 1, 2 * v - 1});

@@ -6,6 +6,7 @@
 #include <Frigga/ECS/TransformUtil.hpp>
 #include <Frigga/ECS/UserComponentRegistry.hpp>
 #include <Frigga/Editor/EditorIconBillboard.hpp>
+#include <Frigga/Scene/SceneLayers.hpp>
 #include <imgui.h>
 #include <optional>
 
@@ -30,6 +31,7 @@ class ComponentGizmos final: public fg::FriGizmos
 
             ops.forEachEntity(registry, [&](fr::Entity id) {
                 if(!registry.HasComponent<fg::TransformComponent>(id)) return;
+                if(fg::SceneLayers::IsHidden(registry, id)) return;
 
                 entity   = id;
                 selected = id == selection;

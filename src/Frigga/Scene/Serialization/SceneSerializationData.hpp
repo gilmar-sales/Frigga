@@ -279,6 +279,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<ScenePostProcessDto> postProcess;
         std::optional<std::vector<SceneUserComponentDto>> userComponents;
         std::optional<std::string>             prefabSource;
+        /// Editor layer of a top-level entity (v12+).
+        std::optional<std::string>             editorLayer;
         /// Index of the fr::ChildOf parent in `entities` (v8+; was `parent`).
         std::optional<int64_t>                 childOf;
     };
@@ -291,10 +293,19 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         float             farPlane   = 1000.0f;
     };
 
+    struct SceneLayerDto
+    {
+        std::string         name;
+        std::optional<bool> visible;
+        std::optional<bool> locked;
+    };
+
     struct SceneDocument
     {
         int64_t                     version = fg::FormatVersion::Scene;
         SceneEditorCameraDto        editorCamera {};
+        /// Editor layers (v12+). Unset when instantiating a prefab, which keeps the scene's.
+        std::optional<std::vector<SceneLayerDto>> layers;
         std::vector<SceneEntityDto> entities {};
     };
 

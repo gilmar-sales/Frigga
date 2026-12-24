@@ -487,7 +487,9 @@ void PreferencesStore::Save(const EditorPreferences &preferences,
     json << "    \"themeIndex\": " << preferences.appearance.themeIndex << ",\n";
     json << "    \"uiScale\": " << preferences.appearance.uiScale << ",\n";
     json << "    \"controllerStyle\": " << preferences.appearance.controllerStyle << ",\n";
-    json << "    \"hierarchySortByName\": " << preferences.appearance.hierarchySortByName << "\n";
+    json << "    \"hierarchySortByName\": " << preferences.appearance.hierarchySortByName << ",\n";
+    json << "    \"hierarchyGroupByLayer\": " << preferences.appearance.hierarchyGroupByLayer
+         << "\n";
     json << "  },\n";
     json << "  \"graphics\": {\n";
     json << "    \"width\": " << g.width << ",\n";

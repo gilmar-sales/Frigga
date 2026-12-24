@@ -89,6 +89,8 @@ namespace FRIGGA_NAMESPACE
             auto dto = FillEntityDto(*registry, scene.mPrimitives, scene.mAssets,
                                        scene.mLogger, scene.mUserComponents, entity, name);
             dto.prefabSource.reset();
+            // Layers belong to the scene, not to the asset.
+            dto.editorLayer.reset();
             if(dto.camera)
             {
                 dto.camera->primary = false;

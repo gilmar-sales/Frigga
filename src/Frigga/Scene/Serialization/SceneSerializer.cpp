@@ -19,6 +19,13 @@ namespace FRIGGA_NAMESPACE
                .farPlane   = editorCamera.farPlane,
         };
 
+        auto &layers = document.layers.emplace();
+        for(const auto &layer : scene.GetLayers())
+        {
+            layers.push_back(
+                {.name = layer.name, .visible = layer.visible, .locked = layer.locked});
+        }
+
         auto registry = scene.mEcsRegistry;
 
         // Parents before children, siblings in Freyr's child order, so loading re-attaches

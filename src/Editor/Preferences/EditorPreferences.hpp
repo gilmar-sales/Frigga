@@ -19,6 +19,8 @@ struct AppearancePreferences
     int controllerStyle = 0;
     /// Hierarchy panel: siblings by name instead of creation order.
     bool hierarchySortByName = true;
+    /// Hierarchy panel: top-level entities under their scene layer.
+    bool hierarchyGroupByLayer = false;
 };
 
 /// Per-viewport Freya pass qualities (Shadow / SSAO / TAA / Bloom).

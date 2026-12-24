@@ -7,6 +7,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         return ForEachMember(value, [&](std::string_view key, od::value &member) {
             if(key == "version")      return ReadValue(member, out.version);
             if(key == "editorCamera") return ReadValue(member, out.editorCamera);
+            if(key == "layers")       return ReadValue(member, out.layers);
             if(key == "entities")     return ReadValue(member, out.entities);
             return simdjson::error_code(simdjson::SUCCESS);
         });
@@ -18,6 +19,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         ObjectWriter writer(json);
         SIMDJSON_TRY(writer.Member("version", dto.version));
         SIMDJSON_TRY(writer.Member("editorCamera", dto.editorCamera));
+        if(dto.layers) SIMDJSON_TRY(writer.Member("layers", dto.layers));
         SIMDJSON_TRY(writer.Member("entities", dto.entities));
         writer.Close();
         return simdjson::SUCCESS;

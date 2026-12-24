@@ -62,6 +62,8 @@ class EditorLayer: public fg::Layer
     [[nodiscard]] EditorViewport::FocusBounds geometryBounds(fr::Entity entity) const;
     /// Outlines each entity of a group; a single selection already has the gizmo.
     void drawGroupOutlines(const fra::Mat4 &viewProjection) const;
+    /// The entity is in a locked layer: clicks in the viewport ignore it.
+    [[nodiscard]] bool isPickLocked(fr::Entity entity) const;
     void applyPick(fr::Entity entity);
     void handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
                        std::optional<fr::Entity> markerHit);

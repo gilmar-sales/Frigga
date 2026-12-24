@@ -45,12 +45,14 @@ TEST(PreferencesStoreSpec, RoundTripsRendererOptions)
     g.deferredDebugView      = kDeferredDebugViewMax;
 
     written.appearance.hierarchySortByName = false;
+    written.appearance.hierarchyGroupByLayer = true;
 
     PreferencesStore::Save(written, path);
     const auto loaded = PreferencesStore::Load(path);
     const auto &r     = loaded->graphics;
 
     EXPECT_FALSE(loaded->appearance.hierarchySortByName);
+    EXPECT_TRUE(loaded->appearance.hierarchyGroupByLayer);
 
     EXPECT_TRUE(r.fxaa);
     EXPECT_EQ(r.upscaler, 1);

@@ -4,6 +4,7 @@
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Editor/EditorIconBillboard.hpp"
+#include <Frigga/Scene/SceneLayers.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -220,6 +221,10 @@ namespace FRIGGA_NAMESPACE
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &transform, LightComponent &light) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
                 const auto pose = TransformUtil::GetWorldPose(*registry, entity);
                 TransformComponent worldXf = transform;
                 worldXf.position           = pose.position;
@@ -252,6 +257,10 @@ namespace FRIGGA_NAMESPACE
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, LightComponent &) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
                 ImVec2 screen {};
                 if(!Project(TransformUtil::GetWorldPose(*registry, entity).position, viewProj,
                             imageMin, imageSize, screen))

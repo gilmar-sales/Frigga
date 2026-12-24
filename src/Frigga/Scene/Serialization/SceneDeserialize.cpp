@@ -1,4 +1,5 @@
 #include <Frigga/Scene/SceneSerializer.hpp>
+#include <Frigga/ECS/Components/LayerComponent.hpp>
 #include <Frigga/ECS/Components/TerrainComponent.hpp>
 #include <cmath>
 #include "SceneSerializerIncludes.hpp"
@@ -56,6 +57,20 @@ namespace FRIGGA_NAMESPACE
             .nearPlane  = document.editorCamera.nearPlane,
             .farPlane   = document.editorCamera.farPlane,
         };
+
+        // Absent through v11 (no layers) and in prefabs.
+        if(document.layers)
+        {
+            scene.mLayers.clear();
+            for(const auto &layer : *document.layers)
+            {
+                if(SceneLayers::Create(scene, layer.name))
+                {
+                    scene.mLayers.back().visible = layer.visible.value_or(true);
+                    scene.mLayers.back().locked  = layer.locked.value_or(false);
+                }
+            }
+        }
 
         auto registry   = scene.mEcsRegistry;
         auto primitives = scene.mPrimitives;
@@ -646,6 +661,12 @@ namespace FRIGGA_NAMESPACE
             {
                 registry->AddComponents(entity,
                                         PrefabComponent {.source = *entityDto.prefabSource});
+                scene.FlushEcs();
+            }
+
+            if(entityDto.editorLayer && !entityDto.editorLayer->empty())
+            {
+                registry->AddComponents(entity, LayerComponent {.layer = *entityDto.editorLayer});
                 scene.FlushEcs();
             }
 

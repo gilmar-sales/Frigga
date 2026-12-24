@@ -18,6 +18,7 @@
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/ECS/UserComponentRegistry.hpp"
 #include "Frigga/Scene/Scene.hpp"
+#include "Frigga/Scene/SceneLayers.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
 
 #include <Frigga/Frigga.hpp>
@@ -142,7 +143,14 @@ class HierarchyLayer: public fg::Layer
     void processPendingEntityParents();
     void processPendingDuplicate();
     void processPendingDelete();
+    void processPendingLayers();
     void drawDeleteDialog();
+    /// Queues moving the entities (through their top-level ancestors) to a layer; "" is none.
+    void assignLayer(const std::vector<fr::Entity> &entities, std::string_view layer);
+    /// Asks for a name; @p entities move to the new layer.
+    void requestNewLayer(const std::vector<fr::Entity> &entities);
+    void drawLayerDialog();
+    void drawMoveToLayerMenu();
     void handleHierarchyInput();
     void requestSavePrefabDialog(fr::Entity entity);
     static void onTextureDialog(void *userdata, const std::filesystem::path &path);
@@ -206,6 +214,11 @@ class HierarchyLayer: public fg::Layer
     void drawHierarchyToolbar();
     void drawSearchTypeMenus();
     void drawHierarchyTree();
+    void drawRows(const std::vector<HierarchyRow> &rows);
+    void drawRowsByLayer(std::vector<HierarchyRow> rows);
+    /// Header of a layer and its rows; nullptr stands for the entities without a layer.
+    void drawLayerGroup(fg::SceneLayer *layer, const std::vector<HierarchyRow> &rows);
+    void drawLayerMenu(fg::SceneLayer &layer, const std::vector<HierarchyRow> &rows);
     void updateFilterResults();
     /// Search keys of every built-in and gameplay component type.
     [[nodiscard]] std::vector<std::string> knownTypeKeys() const;
@@ -238,6 +251,27 @@ class HierarchyLayer: public fg::Layer
     /// Part of the selection is locked and stays.
     bool mDeleteKeepsLocked = false;
     bool mWasPlaying        = false;
+
+    struct PendingLayerAssignment
+    {
+        std::vector<fr::EntityHandle> entities;
+        std::string layer;
+    };
+    std::vector<PendingLayerAssignment> mPendingLayers;
+    std::string mPendingLayerRemoval;
+    /// Closed layer groups, by name.
+    std::unordered_set<std::string> mCollapsedLayers;
+
+    struct LayerDialog
+    {
+        bool open = false;
+        /// Layer being renamed; empty when creating one.
+        std::string renaming;
+        std::vector<fr::EntityHandle> entities;
+        char name[65] {};
+    };
+    LayerDialog mLayerDialog;
+
     /// Selectable rows from top to bottom: last complete frame, and the one being drawn.
     std::vector<fr::Entity> mVisibleRows;
     std::vector<fr::Entity> mDrawnRows;

@@ -4,6 +4,7 @@
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Editor/EditorIconBillboard.hpp"
+#include <Frigga/Scene/SceneLayers.hpp>
 
 #include <limits>
 
@@ -71,6 +72,10 @@ namespace FRIGGA_NAMESPACE
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, AudioSourceComponent &) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
                 ImVec2 screen {};
                 if(!Project(TransformUtil::GetWorldPose(*registry, entity).position, viewProj,
                             imageMin, imageSize, screen))
@@ -87,6 +92,10 @@ namespace FRIGGA_NAMESPACE
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, AudioListenerComponent &) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
                 ImVec2 screen {};
                 if(!Project(TransformUtil::GetWorldPose(*registry, entity).position, viewProj,
                             imageMin, imageSize, screen))
@@ -124,12 +133,20 @@ namespace FRIGGA_NAMESPACE
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, AudioSourceComponent &) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
                 ConsiderHit(entity, TransformUtil::GetWorldPose(*registry, entity).position, viewProj,
                             imageMin, imageSize, mouse, radiusSq, bestEntity, bestDistSq, found);
             });
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, AudioListenerComponent &) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
                 ConsiderHit(entity, TransformUtil::GetWorldPose(*registry, entity).position, viewProj,
                             imageMin, imageSize, mouse, radiusSq, bestEntity, bestDistSq, found);
             });

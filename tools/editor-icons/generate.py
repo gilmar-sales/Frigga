@@ -92,6 +92,10 @@ ICONS = [
     ("STEP", "skip--forward"),
     ("STOP", "stop"),
     ("TRASH", "trash-can"),
+    ("VIEW", "view"),
+    ("VIEW_OFF", "view--off"),
+    ("LOCKED", "locked"),
+    ("UNLOCKED", "unlocked"),
 ]
 
 # (macro suffix, file in ./gamepad)
@@ -186,13 +190,14 @@ def build_font() -> None:
     entries = glyphs_in_font()
     glyphs = {".notdef": TTGlyphPen(None).glyph()}
     advances = {".notdef": EM}
-    for _, _, path in entries:
-        glyphs[path.stem], advances[path.stem] = build_glyph(path)
+    # Named by macro suffix: both directories may hold a file with the same name.
+    for _, suffix, path in entries:
+        glyphs[suffix], advances[suffix] = build_glyph(path)
     names = list(glyphs)
 
     builder = FontBuilder(EM, isTTF=True)
     builder.setupGlyphOrder(names)
-    builder.setupCharacterMap({codepoint: path.stem for codepoint, _, path in entries})
+    builder.setupCharacterMap({codepoint: suffix for codepoint, suffix, _ in entries})
     builder.setupGlyf(glyphs)
     table = builder.font["glyf"]
     metrics = {}

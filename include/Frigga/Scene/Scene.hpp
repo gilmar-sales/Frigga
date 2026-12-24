@@ -4,6 +4,7 @@
 
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/EditorCamera.hpp"
+#include "Frigga/Scene/SceneLayers.hpp"
 
 #include <Freya/Core/Renderer.hpp>
 #include <Freya/Core/Window.hpp>
@@ -15,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -131,6 +133,17 @@ namespace FRIGGA_NAMESPACE
             return mCameraMode == CameraMode::Preview;
         }
 
+        /// Editor layers in display order; see SceneLayers.
+        [[nodiscard]] std::vector<SceneLayer> &GetLayers()
+        {
+            return mLayers;
+        }
+
+        [[nodiscard]] const std::vector<SceneLayer> &GetLayers() const
+        {
+            return mLayers;
+        }
+
         void SetRenderIsolation(fr::Entity entity)
         {
             mRenderIsolation = entity;
@@ -209,6 +222,8 @@ namespace FRIGGA_NAMESPACE
         CameraMode mCameraMode = CameraMode::Editor;
         std::optional<fr::Entity> mRenderIsolation {};
         std::filesystem::path mPath {};
+        /// Last, so the offsets read by inline accessors in built gameplay modules stay valid.
+        std::vector<SceneLayer> mLayers {};
     };
 
 } // namespace FRIGGA_NAMESPACE

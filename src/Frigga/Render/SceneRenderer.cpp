@@ -21,6 +21,7 @@
 #include <Frigga/Render/PresentationMath.hpp>
 #include <Frigga/Rendering/PostProcessCatalog.hpp>
 #include <Frigga/Scene/Scene.hpp>
+#include <Frigga/Scene/SceneLayers.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
 #include <Frigga/ECS/EcsLayout.hpp>
 
@@ -339,8 +340,13 @@ namespace FRIGGA_NAMESPACE
             isolate ? mScene->GetRenderIsolation() : fr::NullEntity;
         const auto maxLights = mLightService->GetMaxLights();
 
-        const auto isVisible = [this, isolate, isolatedEntity](fr::Entity entity) {
-            return !isolate || IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity);
+        // Layers hidden in the Editor viewport; every other view shows the whole scene.
+        const bool layers =
+            mScene->IsUsingEditorCamera() && SceneLayers::AnyHidden(*mRegistry);
+
+        const auto isVisible = [this, isolate, isolatedEntity, layers](fr::Entity entity) {
+            return (!isolate || IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity)) &&
+                   !(layers && SceneLayers::IsHidden(*mRegistry, entity));
         };
 
         std::uint32_t visibleCount = 0;
@@ -424,8 +430,13 @@ namespace FRIGGA_NAMESPACE
         const fr::Entity isolatedEntity =
             isolate ? mScene->GetRenderIsolation() : fr::NullEntity;
 
-        const auto skip = [this, isolate, isolatedEntity](fr::Entity entity) {
-            return isolate && !IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity);
+        // Layers hidden in the Editor viewport; every other view shows the whole scene.
+        const bool layers =
+            mScene->IsUsingEditorCamera() && SceneLayers::AnyHidden(*mRegistry);
+
+        const auto skip = [this, isolate, isolatedEntity, layers](fr::Entity entity) {
+            return (isolate && !IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity)) ||
+                   (layers && SceneLayers::IsHidden(*mRegistry, entity));
         };
 
         // No pre-count Each pass: Application owns Begin/EndSceneInstances and Freya
@@ -522,8 +533,13 @@ namespace FRIGGA_NAMESPACE
         const fr::Entity isolatedEntity =
             isolate ? mScene->GetRenderIsolation() : fr::NullEntity;
 
-        const auto skip = [this, isolate, isolatedEntity](fr::Entity entity) {
-            return isolate && !IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity);
+        // Layers hidden in the Editor viewport; every other view shows the whole scene.
+        const bool layers =
+            mScene->IsUsingEditorCamera() && SceneLayers::AnyHidden(*mRegistry);
+
+        const auto skip = [this, isolate, isolatedEntity, layers](fr::Entity entity) {
+            return (isolate && !IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity)) ||
+                   (layers && SceneLayers::IsHidden(*mRegistry, entity));
         };
 
         // Cached once per frame: DefaultBillboardFontId walks the font catalog.
