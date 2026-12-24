@@ -11,7 +11,7 @@
 #include <SDL3/SDL.h>
 #include "Editor/Ui/MaterialPicker.hpp"
 #include "Editor/Theme/UiScale.hpp"
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
 
 namespace
@@ -60,8 +60,8 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
     syncUiScale();
     EditorWindowLayout::SyncDisplayScale(*mWindow);
 
-    static const ImWchar icons_ranges[] = {ICON_MIN_BTSP, ICON_MAX_BTSP, 0};
-    Carbon::LoadFonts("Resources/Fonts/BootstrapIconsFont.ttf", icons_ranges);
+    static const ImWchar icons_ranges[] = {ICON_MIN_FG, ICON_MAX_FG, 0};
+    Carbon::LoadFonts("Resources/Fonts/CarbonIcons.ttf", icons_ranges);
 
     // Edit mode at startup: only Render (animation preview + draw) ticks.
     syncPlayPipelines();

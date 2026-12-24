@@ -93,13 +93,9 @@ endforeach ()
 # files, re-run `cmake -S . -B build` so they are re-copied.
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/Resources" DESTINATION ${CMAKE_BINARY_DIR})
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/Resources/Fonts")
-file(COPY
-        "${CMAKE_CURRENT_SOURCE_DIR}/Resources/OpenSans.ttf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/Resources/BootstrapIconsFont.ttf"
+file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/Resources/OpenSans.ttf"
         DESTINATION "${CMAKE_BINARY_DIR}/Resources/Fonts")
-file(REMOVE
-        "${CMAKE_BINARY_DIR}/Resources/OpenSans.ttf"
-        "${CMAKE_BINARY_DIR}/Resources/BootstrapIconsFont.ttf")
+file(REMOVE "${CMAKE_BINARY_DIR}/Resources/OpenSans.ttf")
 
 if (MINGW)
     frigga_copy_mingw_runtime(Editor)

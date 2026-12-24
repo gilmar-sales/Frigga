@@ -1,7 +1,7 @@
 #include "MainLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "DockLayout.hpp"
 #include "Panels/HierarchyLayer.hpp"
 #include "Panels/InputMapLayer.hpp"
@@ -546,11 +546,11 @@ void MainLayer::drawMenuBar()
             ImGui::SameLine();
             if(mSimulation->IsPaused())
             {
-                ImGui::TextColored(Carbon::Color().supportWarning, ICON_BTSP_PAUSE " PAUSED");
+                ImGui::TextColored(Carbon::Color().supportWarning, ICON_FG_PAUSE " PAUSED");
             }
             else
             {
-                ImGui::TextColored(Carbon::Color().supportSuccess, ICON_BTSP_PLAY " PLAY");
+                ImGui::TextColored(Carbon::Color().supportSuccess, ICON_FG_PLAY " PLAY");
             }
         }
 
@@ -593,31 +593,31 @@ void MainLayer::drawFileMenu()
     if(ImGui::BeginMenu("File"))
     {
         ImGui::BeginDisabled(mSimulation->IsPlaying());
-        if(ImGui::MenuItem(ICON_BTSP_FOLDERPLUS " New Scene", "Ctrl+N"))
+        if(ImGui::MenuItem(ICON_FG_FOLDER_ADD " New Scene", "Ctrl+N"))
         {
             requestNewScene();
         }
-        if(ImGui::MenuItem(ICON_BTSP_FOLDEROPEN " Open Scene...", "Ctrl+O"))
+        if(ImGui::MenuItem(ICON_FG_FOLDER_OPEN " Open Scene...", "Ctrl+O"))
         {
             requestOpenScene();
         }
         ImGui::Separator();
-        if(ImGui::MenuItem(ICON_BTSP_FOLDERSYMLINK " Save", "Ctrl+S"))
+        if(ImGui::MenuItem(ICON_FG_SAVE " Save", "Ctrl+S"))
         {
             requestSaveScene();
         }
-        if(ImGui::MenuItem(ICON_BTSP_FOLDERSYMLINK " Save As...", "Ctrl+Shift+S"))
+        if(ImGui::MenuItem(ICON_FG_SAVE " Save As...", "Ctrl+Shift+S"))
         {
             requestSaveSceneAs();
         }
         ImGui::EndDisabled();
         ImGui::Separator();
-        if(ImGui::MenuItem(ICON_BTSP_FOLDER " Back to Home", nullptr, false,
+        if(ImGui::MenuItem(ICON_FG_FOLDER " Back to Home", nullptr, false,
                            !mSession->IsBuilding()))
         {
             mSession->CloseToHome();
         }
-        if(ImGui::MenuItem(ICON_BTSP_SHUTDOWN " Exit", "Alt+F4"))
+        if(ImGui::MenuItem(ICON_FG_POWER " Exit", "Alt+F4"))
         {
             mWindow->Close();
         }
@@ -630,11 +630,11 @@ void MainLayer::drawProjectMenu()
     if(ImGui::BeginMenu("Project"))
     {
         ImGui::BeginDisabled(!mSession->HasProject());
-        if(ImGui::MenuItem(ICON_BTSP_CONTROLLER " Input Map..."))
+        if(ImGui::MenuItem(ICON_FG_GAME_CONTROLLER " Input Map..."))
         {
             InputMapLayer::IsOpen = true;
         }
-        if(ImGui::MenuItem(ICON_BTSP_GEAR " Project Settings..."))
+        if(ImGui::MenuItem(ICON_FG_SETTINGS " Project Settings..."))
         {
             ProjectSettingsLayer::IsOpen = true;
         }
@@ -643,7 +643,7 @@ void MainLayer::drawProjectMenu()
         const bool hasProject = mSession->HasProject();
         const bool idle       = hasProject && !mSession->IsBuilding();
         const bool canBuild   = idle && !mSimulation->IsPlaying();
-        if(ImGui::MenuItem(ICON_BTSP_CODE " Open in Code Editor", "Ctrl+Shift+E", false,
+        if(ImGui::MenuItem(ICON_FG_CODE " Open in Code Editor", "Ctrl+Shift+E", false,
                            hasProject))
         {
             mSession->OpenInCodeEditor();
@@ -658,7 +658,7 @@ void MainLayer::drawProjectMenu()
         }
         ImGui::Separator();
         ImGui::BeginDisabled(!canBuild);
-        if(ImGui::MenuItem(ICON_BTSP_DOWNLOAD " Publish Game..."))
+        if(ImGui::MenuItem(ICON_FG_DOWNLOAD " Publish Game..."))
         {
             requestPublishGame();
         }
@@ -673,32 +673,32 @@ void MainLayer::drawGameMenu()
     {
         if(!mSimulation->IsPlaying())
         {
-            if(ImGui::MenuItem(ICON_BTSP_PLAY " Play", "Ctrl+P"))
+            if(ImGui::MenuItem(ICON_FG_PLAY " Play", "Ctrl+P"))
             {
                 mSession->RequestPlay(*mSimulation);
             }
         }
         else if(mSimulation->IsPaused())
         {
-            if(ImGui::MenuItem(ICON_BTSP_PLAY " Resume", "Ctrl+P"))
+            if(ImGui::MenuItem(ICON_FG_PLAY " Resume", "Ctrl+P"))
             {
                 mSimulation->Resume();
             }
         }
         else
         {
-            if(ImGui::MenuItem(ICON_BTSP_PAUSE " Pause", "Ctrl+P"))
+            if(ImGui::MenuItem(ICON_FG_PAUSE " Pause", "Ctrl+P"))
             {
                 mSimulation->Pause();
             }
         }
 
         ImGui::BeginDisabled(!mSimulation->IsPlaying());
-        if(ImGui::MenuItem(ICON_BTSP_SKIPFORWARD " Step", "Ctrl+."))
+        if(ImGui::MenuItem(ICON_FG_STEP " Step", "Ctrl+."))
         {
             mSimulation->Step();
         }
-        if(ImGui::MenuItem(ICON_BTSP_SKIPEND " Stop", "Ctrl+Shift+P"))
+        if(ImGui::MenuItem(ICON_FG_STOP " Stop", "Ctrl+Shift+P"))
         {
             mSimulation->Stop();
         }
@@ -706,12 +706,12 @@ void MainLayer::drawGameMenu()
 
         ImGui::SeparatorText("Diagnostics");
         const bool showColliders = mSimulation->GetShowColliders();
-        if(ImGui::MenuItem(ICON_BTSP_BOUNDINGBOX " Show Colliders", "Ctrl+Shift+C", showColliders))
+        if(ImGui::MenuItem(ICON_FG_BOUNDING_BOX " Show Colliders", "Ctrl+Shift+C", showColliders))
         {
             mSimulation->SetShowColliders(!showColliders);
         }
         bool profileOnPlay = mSimulation->GetProfileOnPlay();
-        if(ImGui::MenuItem(ICON_BTSP_ACTIVITY " Profile on Play", nullptr, profileOnPlay,
+        if(ImGui::MenuItem(ICON_FG_ACTIVITY " Profile on Play", nullptr, profileOnPlay,
                            !mSimulation->IsPlaying()))
         {
             mSimulation->SetProfileOnPlay(!profileOnPlay);
@@ -723,7 +723,7 @@ void MainLayer::drawGameMenu()
         const bool canPlayWindow = mSession->HasProject() && !mSession->IsBuilding();
         bool playInNewWindow     = mSession->GetPlayInNewWindow();
         ImGui::BeginDisabled(!canPlayWindow && !playInNewWindow);
-        if(ImGui::MenuItem(ICON_BTSP_PLAY " Play in New Window", nullptr, playInNewWindow))
+        if(ImGui::MenuItem(ICON_FG_PLAY " Play in New Window", nullptr, playInNewWindow))
         {
             mSession->SetPlayInNewWindow(!playInNewWindow);
         }
@@ -736,7 +736,7 @@ void MainLayer::drawWindowMenu()
 {
     if(ImGui::BeginMenu("Window"))
     {
-        if(ImGui::MenuItem(ICON_BTSP_GEAR " Preferences...", "Ctrl+,"))
+        if(ImGui::MenuItem(ICON_FG_SETTINGS " Preferences...", "Ctrl+,"))
         {
             PreferencesLayer::IsOpen = true;
         }

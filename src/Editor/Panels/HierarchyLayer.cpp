@@ -2,7 +2,7 @@
 #include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/ResourcesLayer.hpp"
 #include "Editor/Ui/AudioComponentInspector.hpp"
@@ -200,15 +200,15 @@ const char *HierarchyLayer::getLightIcon(fra::LightType type)
     switch(type)
     {
     case fra::LightType::Point:
-        return ICON_BTSP_BRIGHTNESSHIGH;
+        return ICON_FG_POINT_LIGHT;
     case fra::LightType::Directional:
-        return ICON_BTSP_SUN;
+        return ICON_FG_DIRECTIONAL_LIGHT;
     case fra::LightType::Spot:
-        return ICON_BTSP_LIGHT;
+        return ICON_FG_LIGHT;
     case fra::LightType::Area:
-        return ICON_BTSP_BOUNDINGBOX;
+        return ICON_FG_BOUNDING_BOX;
     }
-    return ICON_BTSP_LIGHT;
+    return ICON_FG_LIGHT;
 }
 
 fg::LightComponent HierarchyLayer::makeDefaultLight(fra::LightType type)
@@ -372,41 +372,41 @@ const char *HierarchyLayer::resolveEntityIcon(fr::Entity entity) const
 
     if(mRegistry->HasComponent<fg::CameraComponent>(entity))
     {
-        return ICON_BTSP_CAMERAVIDEO;
+        return ICON_FG_VIDEO;
     }
     if(mRegistry->HasComponent<fg::AudioListenerComponent>(entity))
     {
-        return ICON_BTSP_MIC;
+        return ICON_FG_MICROPHONE;
     }
     if(mRegistry->HasComponent<fg::AudioSourceComponent>(entity))
     {
-        return ICON_BTSP_VOLUMEUP;
+        return ICON_FG_VOLUME_UP;
     }
     if(mRegistry->HasComponent<fg::PostProcessComponent>(entity))
     {
-        return ICON_BTSP_LAYERS;
+        return ICON_FG_LAYERS;
     }
     if(mRegistry->HasComponent<fg::ParticleEmitterComponent>(entity))
     {
-        return ICON_BTSP_STAR;
+        return ICON_FG_STAR;
     }
     if(mRegistry->HasComponent<fg::BillboardComponent>(entity) ||
        mRegistry->HasComponent<fg::BillboardTextComponent>(entity) ||
        mRegistry->HasComponent<fg::HealthBarComponent>(entity))
     {
-        return ICON_BTSP_IMAGE;
+        return ICON_FG_IMAGE;
     }
     if(mRegistry->HasComponent<fg::PrefabComponent>(entity))
     {
-        return ICON_BTSP_COLLECTION;
+        return ICON_FG_PREFAB;
     }
     if(mRegistry->HasComponent<fg::MeshComponent>(entity))
     {
-        return ICON_BTSP_BOX;
+        return ICON_FG_CUBE;
     }
     if(mRegistry->HasComponent<fg::RigidBodyComponent>(entity))
     {
-        return ICON_BTSP_BOUNDINGBOX;
+        return ICON_FG_BOUNDING_BOX;
     }
     return "";
 }
@@ -1307,7 +1307,7 @@ void HierarchyLayer::drawEntityMenuItems()
     {
         createTerrainEntity();
     }
-    if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Create Light"))
+    if(ImGui::BeginMenu(ICON_FG_LIGHT " Create Light"))
     {
         for(auto type: {fra::LightType::Point, fra::LightType::Directional, fra::LightType::Spot,
                         fra::LightType::Area})
@@ -1320,29 +1320,29 @@ void HierarchyLayer::drawEntityMenuItems()
         }
         ImGui::EndMenu();
     }
-    if(ImGui::MenuItem(ICON_BTSP_IMAGE " Create Billboard"))
+    if(ImGui::MenuItem(ICON_FG_IMAGE " Create Billboard"))
     {
         createBillboardEntity();
     }
-    if(ImGui::MenuItem(ICON_BTSP_STAR " Create Particles"))
+    if(ImGui::MenuItem(ICON_FG_STAR " Create Particles"))
     {
         createParticleEntity();
     }
-    if(ImGui::MenuItem(ICON_BTSP_LAYERS " Create Post Process"))
+    if(ImGui::MenuItem(ICON_FG_LAYERS " Create Post Process"))
     {
         createPostProcessEntity();
     }
     ImGui::SeparatorText("Audio");
-    if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Create Audio Source"))
+    if(ImGui::MenuItem(ICON_FG_VOLUME_UP " Create Audio Source"))
     {
         createAudioSourceEntity();
     }
-    if(ImGui::MenuItem(ICON_BTSP_MIC " Create Audio Listener"))
+    if(ImGui::MenuItem(ICON_FG_MICROPHONE " Create Audio Listener"))
     {
         createAudioListenerEntity();
     }
     ImGui::Separator();
-    if(ImGui::MenuItem(ICON_BTSP_COLLECTION " Create Prefab from Selection", nullptr, false,
+    if(ImGui::MenuItem(ICON_FG_PREFAB " Create Prefab from Selection", nullptr, false,
                        mSelection->HasSelection()))
     {
         createPrefabFromSelection();
@@ -1437,7 +1437,7 @@ void HierarchyLayer::drawComponentMenu()
                 addTerrainToSelection();
             }
 
-            if(ImGui::BeginMenu(ICON_BTSP_IMAGE " Billboards"))
+            if(ImGui::BeginMenu(ICON_FG_IMAGE " Billboards"))
             {
                 if(ImGui::MenuItem("Billboard"))
                 {
@@ -1461,7 +1461,7 @@ void HierarchyLayer::drawComponentMenu()
             {
                 addPostProcessToSelection();
             }
-            if(ImGui::BeginMenu(ICON_BTSP_LIGHT " Light"))
+            if(ImGui::BeginMenu(ICON_FG_LIGHT " Light"))
             {
                 for(auto type: {fra::LightType::Point, fra::LightType::Directional,
                                 fra::LightType::Spot, fra::LightType::Area})
@@ -1476,11 +1476,11 @@ void HierarchyLayer::drawComponentMenu()
                 ImGui::EndMenu();
             }
             ImGui::SeparatorText("Audio");
-            if(ImGui::MenuItem(ICON_BTSP_VOLUMEUP " Audio Source"))
+            if(ImGui::MenuItem(ICON_FG_VOLUME_UP " Audio Source"))
             {
                 addAudioSourceToSelection();
             }
-            if(ImGui::MenuItem(ICON_BTSP_MIC " Audio Listener"))
+            if(ImGui::MenuItem(ICON_FG_MICROPHONE " Audio Listener"))
             {
                 addAudioListenerToSelection();
             }

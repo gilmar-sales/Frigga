@@ -1,6 +1,6 @@
 #include "FrameStatsOverlay.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
 
 #include <Freyr/Containers/Archetype.hpp>
@@ -126,7 +126,7 @@ void FrameStatsOverlay::Draw(const ImVec2 &imageMin, const ImVec2 &imageSize,
         const auto &average = mSummary.average;
         const auto  gpu     = average.gpuMs ? std::format("{:.1f}", *average.gpuMs) : "--";
         const auto  title =
-            std::format(ICON_BTSP_SPEEDOMETER " {:.1f} ms  CPU {:.1f}  GPU {}###FrameStatsHeader",
+            std::format(ICON_FG_METER " {:.1f} ms  CPU {:.1f}  GPU {}###FrameStatsHeader",
                         average.frameMs, average.CpuMs(), gpu);
         if(ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
         {

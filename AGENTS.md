@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Personal C++26 game engine + ImGui editor. Deeper architecture narrative: `CLAUDE.md`.
-When touching Editor UI, also read `src/Editor/AGENTS.md` (font/DPI scale rules).
+When touching Editor UI, also read `src/Editor/AGENTS.md` (Carbon design system, icons, font/DPI scale rules).
 
 ## Toolchain
 

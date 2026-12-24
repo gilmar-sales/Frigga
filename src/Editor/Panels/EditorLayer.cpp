@@ -1,7 +1,7 @@
 #include "EditorLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Viewport/EditorViewportHost.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -317,7 +317,7 @@ void EditorLayer::drawToolbar()
 {
     const float pad = EditorUiScale::S(8);
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + EditorUiScale::S(5)});
-    if(ImGui::Button(ICON_BTSP_PLAY " Play"))
+    if(ImGui::Button(ICON_FG_PLAY " Play"))
     {
         mSession->RequestPlay(*mSimulation);
     }
@@ -336,7 +336,7 @@ void EditorLayer::drawToolbar()
         "Profile on Play applies there.");
 
     ImGui::SameLine();
-    const char *settings = ICON_BTSP_LAYERS "  " ICON_BTSP_CHEVRONDOWN "##Overlays";
+    const char *settings = ICON_FG_LAYERS "  " ICON_FG_CHEVRON_DOWN "##Overlays";
     const float width =
         ImGui::CalcTextSize(settings, nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x;
     const float right     = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width - pad;
@@ -391,7 +391,7 @@ void EditorLayer::drawOverlaySettings()
         Carbon::Checkbox("Module components", &mDrawComponentGizmos);
         ImGui::SetItemTooltip("Gizmos drawn by gameplay module components");
 
-        ImGui::SeparatorText(ICON_BTSP_BOUNDINGBOX " Colliders");
+        ImGui::SeparatorText(ICON_FG_BOUNDING_BOX " Colliders");
         bool colliders = mSimulation->GetShowColliders();
         if(Carbon::Checkbox("Show colliders", &colliders)) mSimulation->SetShowColliders(colliders);
         ImGui::SetItemTooltip("Toggle collider outlines (Ctrl+Shift+C)");
@@ -399,7 +399,7 @@ void EditorLayer::drawOverlaySettings()
         Carbon::Checkbox("Highlight selected collider", &mHighlightCollider);
         ImGui::EndDisabled();
 
-        ImGui::SeparatorText(ICON_BTSP_ACTIVITY " Profiling");
+        ImGui::SeparatorText(ICON_FG_ACTIVITY " Profiling");
         bool profile = mSimulation->GetProfileOnPlay();
         if(Carbon::Checkbox("Profile on Play", &profile)) mSimulation->SetProfileOnPlay(profile);
         ImGui::TextDisabled("Record a Perfetto trace until Stop.");

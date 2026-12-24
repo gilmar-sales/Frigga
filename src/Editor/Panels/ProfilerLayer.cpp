@@ -2,7 +2,7 @@
 #include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/App/DockLayout.hpp"
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
 
 #include <SDL3/SDL_dialog.h>
@@ -366,7 +366,7 @@ void ProfilerLayer::drawToolbar()
                           std::filesystem::current_path().string().c_str());
     ImGui::SameLine();
     ImGui::BeginDisabled(mFileDialog.Busy());
-    if(ImGui::Button(ICON_BTSP_FOLDEROPEN " Open..."))
+    if(ImGui::Button(ICON_FG_FOLDER_OPEN " Open..."))
     {
         mFileDialog.Show(SDL_FILEDIALOG_OPENFILE,
                          static_cast<SDL_Window *>(mWindow->NativeWindow()), kTraceFilters,
@@ -387,14 +387,14 @@ void ProfilerLayer::drawToolbar()
     if(mTrace)
     {
         ImGui::SameLine();
-        if(ImGui::Button(ICON_BTSP_ARROWSFULLSCREEN " Fit"))
+        if(ImGui::Button(ICON_FG_FIT " Fit"))
         {
             setView(0.0, static_cast<double>(mTrace->DurationNs()));
         }
         ImGui::SetItemTooltip("Show the whole trace");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
-        if(ImGui::InputTextWithHint("##Filter", ICON_BTSP_SEARCH " Highlight scopes",
+        if(ImGui::InputTextWithHint("##Filter", ICON_FG_SEARCH " Highlight scopes",
                                     mFilter.data(), mFilter.size()))
         {
             applyFilter();

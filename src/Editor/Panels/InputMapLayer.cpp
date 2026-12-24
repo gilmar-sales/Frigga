@@ -1,7 +1,7 @@
 #include "InputMapLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
 
 #include <Frigga/Input/InputMapIO.hpp>
@@ -982,7 +982,7 @@ void InputMapLayer::onGui()
 
     ImGui::SetNextWindowSize(ImVec2(EditorUiScale::S(780.0f), EditorUiScale::S(560.0f)),
                              ImGuiCond_FirstUseEver);
-    if(!ImGui::Begin(ICON_BTSP_CONTROLLER " Input Map", &IsOpen, ImGuiWindowFlags_NoCollapse))
+    if(!ImGui::Begin(ICON_FG_GAME_CONTROLLER " Input Map", &IsOpen, ImGuiWindowFlags_NoCollapse))
     {
         ImGui::End();
         return;

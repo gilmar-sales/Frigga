@@ -2,7 +2,7 @@
 #include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/HierarchyLayer.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -150,23 +150,23 @@ namespace
         switch(kind)
         {
         case ResourcesLayer::EntryKind::Primitive:
-            return ICON_BTSP_BOXSEAM;
+            return ICON_FG_SHAPES;
         case ResourcesLayer::EntryKind::Model:
-            return ICON_BTSP_BOX;
+            return ICON_FG_CUBE;
         case ResourcesLayer::EntryKind::Texture:
-            return ICON_BTSP_IMAGE;
+            return ICON_FG_IMAGE;
         case ResourcesLayer::EntryKind::Material:
-            return ICON_BTSP_LAYERS;
+            return ICON_FG_LAYERS;
         case ResourcesLayer::EntryKind::Prefab:
-            return ICON_BTSP_COLLECTION;
+            return ICON_FG_PREFAB;
         case ResourcesLayer::EntryKind::Bank:
-            return ICON_BTSP_MUSICNOTE;
+            return ICON_FG_MUSIC;
         case ResourcesLayer::EntryKind::AudioClip:
-            return ICON_BTSP_VOLUMEUP;
+            return ICON_FG_VOLUME_UP;
         case ResourcesLayer::EntryKind::File:
-            return ICON_BTSP_FILE;
+            return ICON_FG_DOCUMENT;
         }
-        return ICON_BTSP_FILE;
+        return ICON_FG_DOCUMENT;
     }
 
     ImVec4 KindColor(ResourcesLayer::EntryKind kind)
@@ -601,7 +601,7 @@ bool ResourcesLayer::drawFolderRow(const AssetFolder &folder, ViewMode mode)
                        (mode == ViewMode::Details ? ImGuiSelectableFlags_SpanAllColumns
                                                   : ImGuiSelectableFlags_None);
     ImGui::PushStyleColor(ImGuiCol_Text, Carbon::Color().supportWarning);
-    const std::string label = std::format("{}  {}", ICON_BTSP_FOLDER, folder.name);
+    const std::string label = std::format("{}  {}", ICON_FG_FOLDER, folder.name);
     const bool clicked      = ImGui::Selectable(label.c_str(), selected, flags);
     ImGui::PopStyleColor();
     if(clicked)
@@ -750,7 +750,7 @@ void ResourcesLayer::drawGridView(const AssetFolder &folder)
         const auto id       = std::format("folder_{}", child.name);
         const auto dropDest = currentRelativePath() / child.name;
         drawCell(
-            id.c_str(), ICON_BTSP_FOLDER, Carbon::Color().supportWarning, child.name, selected,
+            id.c_str(), ICON_FG_FOLDER, Carbon::Color().supportWarning, child.name, selected,
             [&] { selectFolder(child); }, [&] { enterFolder(child.name); }, &dropDest);
         column = (column + 1) % columns;
         if(column == 0)
@@ -931,7 +931,7 @@ void ResourcesLayer::drawSearchResults()
 void ResourcesLayer::drawBreadcrumbs()
 {
     ImGui::BeginDisabled(mFolderPath.empty());
-    if(ImGui::Button(ICON_BTSP_ARROWLEFT))
+    if(ImGui::Button(ICON_FG_ARROW_LEFT))
     {
         goUp();
     }
@@ -1430,51 +1430,51 @@ void ResourcesLayer::drawToolbar()
 {
     const bool playing = mSimulation->IsPlaying();
     ImGui::BeginDisabled(playing);
-    if(ImGui::Button(ICON_BTSP_BOX " Import Model"))
+    if(ImGui::Button(ICON_FG_CUBE " Import Model"))
     {
         requestImportModel();
     }
     ImGui::SameLine();
-    if(ImGui::Button(ICON_BTSP_IMAGE " Import Texture"))
+    if(ImGui::Button(ICON_FG_IMAGE " Import Texture"))
     {
         requestImportTexture();
     }
     ImGui::SameLine();
-    if(ImGui::Button(ICON_BTSP_VOLUMEUP " Import Audio"))
+    if(ImGui::Button(ICON_FG_VOLUME_UP " Import Audio"))
     {
         requestImportAudio();
     }
     ImGui::SameLine();
-    if(ImGui::Button(ICON_BTSP_LAYERS " New Material"))
+    if(ImGui::Button(ICON_FG_LAYERS " New Material"))
     {
         createMaterialAsset();
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if(ImGui::Button(ICON_BTSP_RELOAD " Refresh"))
+    if(ImGui::Button(ICON_FG_RENEW " Refresh"))
     {
         mNeedsRefresh = true;
     }
 
     ImGui::SameLine();
-    const float buttonsWidth = ImGui::CalcTextSize(ICON_BTSP_FILETEXT ICON_BTSP_COLLECTION
-                                                   ICON_BTSP_WINDOWS)
+    const float buttonsWidth = ImGui::CalcTextSize(ICON_FG_LIST ICON_FG_GRID
+                                                   ICON_FG_SETTINGS_ADJUST)
                                    .x +
                                ImGui::GetStyle().ItemSpacing.x * 6.0f +
                                ImGui::GetStyle().FramePadding.x * 6.0f;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
                          std::max(0.0f, ImGui::GetContentRegionAvail().x - buttonsWidth));
-    if(ViewModeButton("list", ICON_BTSP_FILETEXT, "List", mViewMode == ViewMode::List))
+    if(ViewModeButton("list", ICON_FG_LIST, "List", mViewMode == ViewMode::List))
     {
         mViewMode = ViewMode::List;
     }
     ImGui::SameLine();
-    if(ViewModeButton("grid", ICON_BTSP_COLLECTION, "Grid", mViewMode == ViewMode::Grid))
+    if(ViewModeButton("grid", ICON_FG_GRID, "Grid", mViewMode == ViewMode::Grid))
     {
         mViewMode = ViewMode::Grid;
     }
     ImGui::SameLine();
-    if(ViewModeButton("details", ICON_BTSP_SLIDERS, "Details", mViewMode == ViewMode::Details))
+    if(ViewModeButton("details", ICON_FG_SETTINGS_ADJUST, "Details", mViewMode == ViewMode::Details))
     {
         mViewMode = ViewMode::Details;
     }
@@ -1484,7 +1484,7 @@ void ResourcesLayer::drawInspector()
 {
     if(mSelectedFolder)
     {
-        ImGui::TextUnformatted(ICON_BTSP_FOLDER " Folder");
+        ImGui::TextUnformatted(ICON_FG_FOLDER " Folder");
         ImGui::Text("Name: %s", mSelectedFolder->c_str());
         if(ImGui::Button("Open"))
         {
@@ -1642,7 +1642,7 @@ void ResourcesLayer::onGui()
     ImGui::SetNextItemWidth(-1.0f);
     char filterBuf[128] {};
     std::snprintf(filterBuf, sizeof(filterBuf), "%s", mFilter.c_str());
-    if(ImGui::InputTextWithHint("##resource_filter", ICON_BTSP_SEARCH " Filter...", filterBuf,
+    if(ImGui::InputTextWithHint("##resource_filter", ICON_FG_SEARCH " Filter...", filterBuf,
                                 sizeof(filterBuf)))
     {
         mFilter = filterBuf;

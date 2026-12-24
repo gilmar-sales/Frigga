@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
 #include <Frigga/ECS/Components/TransformComponent.hpp>
 #include <Frigga/ECS/TransformUtil.hpp>
@@ -52,7 +52,7 @@ class ComponentGizmos final: public fg::FriGizmos
 
         const ImVec2 point = screen(p);
         const auto rgba    = ImGui::ColorConvertFloat4ToU32({color.x, color.y, color.z, color.w});
-        fg::EditorIconBillboard::Draw(ImGui::GetWindowDrawList(), point, ICON_BTSP_GEOALT, rgba,
+        fg::EditorIconBillboard::Draw(ImGui::GetWindowDrawList(), point, ICON_FG_LOCATION, rgba,
                                       selected);
 
         const auto mouse            = ImGui::GetMousePos();

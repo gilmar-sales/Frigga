@@ -1,7 +1,7 @@
 #include "ModulesLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Paths/EditorPaths.hpp"
 #include "Editor/Theme/UiScale.hpp"

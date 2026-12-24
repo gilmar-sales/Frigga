@@ -2,7 +2,7 @@
 #include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
 
 #include <algorithm>
@@ -80,26 +80,26 @@ void StatusBar::drawMiniProgress(float width)
         determinate      = task.determinate;
         if(task.state == EditorBackgroundTaskState::Succeeded)
         {
-            label    = ICON_BTSP_CHECKCIRCLE;
+            label    = ICON_FG_CHECK_CIRCLE;
             tint     = Carbon::Color().supportSuccess;
             progress = 1.0f;
         }
         else if(task.state == EditorBackgroundTaskState::Failed)
         {
-            label    = ICON_BTSP_CLOSECIRCLE;
+            label    = ICON_FG_CLOSE_CIRCLE;
             tint     = Carbon::Color().supportError;
             progress = 1.0f;
         }
         else if(running)
         {
-            label = ICON_BTSP_ACTIVITY;
+            label = ICON_FG_ACTIVITY;
         }
     }
 
     if(label == nullptr && !running && tasks.empty())
     {
         ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("%s", ICON_BTSP_BELL);
+        ImGui::TextDisabled("%s", ICON_FG_BELL);
         return;
     }
 
@@ -211,8 +211,8 @@ void StatusBar::drawStrip(const ImGuiViewport *viewport, float barHeight)
     // is exactly one frame height; center each control in it explicitly instead of
     // nudging by a constant so the row stays centered at any DPI/scale.
     const float contentH = ImGui::GetFrameHeight();
-    const char *buildLabel  = ICON_BTSP_HAMMER " Build##statusBuild";
-    const char *reloadLabel = ICON_BTSP_RELOAD " Reload##statusReload";
+    const char *buildLabel  = ICON_FG_BUILD " Build##statusBuild";
+    const char *reloadLabel = ICON_FG_RENEW " Reload##statusReload";
     const float actionPad   = Carbon::Px(32.0f); // Carbon::Button side padding.
 
     const float progressWidth    = EditorUiScale::S(140.0f);
@@ -319,7 +319,7 @@ void StatusBar::drawTasksPanel(const ImGuiViewport *viewport, float barHeight)
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("Background Tasks");
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - EditorUiScale::S(18.0f));
-    if(ImGui::SmallButton(ICON_BTSP_CLOSECIRCLE "##closeTasks"))
+    if(ImGui::SmallButton(ICON_FG_CLOSE_CIRCLE "##closeTasks"))
     {
         mTasksExpanded = false;
     }
@@ -354,7 +354,7 @@ void StatusBar::drawTasksPanel(const ImGuiViewport *viewport, float barHeight)
         }
 
         ImGui::BeginDisabled(mTaskIndex == 0);
-        if(ImGui::Button(ICON_BTSP_CHEVRONLEFT "##taskPrev", ImVec2(navBtn, 0.0f)))
+        if(ImGui::Button(ICON_FG_CHEVRON_LEFT "##taskPrev", ImVec2(navBtn, 0.0f)))
         {
             --mTaskIndex;
         }
@@ -368,7 +368,7 @@ void StatusBar::drawTasksPanel(const ImGuiViewport *viewport, float barHeight)
         ImGui::TextDisabled("%s", counter);
         ImGui::SameLine(0.0f, navGap);
         ImGui::BeginDisabled(mTaskIndex + 1 >= tasks.size());
-        if(ImGui::Button(ICON_BTSP_CHEVRONRIGHT "##taskNext", ImVec2(navBtn, 0.0f)))
+        if(ImGui::Button(ICON_FG_CHEVRON_RIGHT "##taskNext", ImVec2(navBtn, 0.0f)))
         {
             ++mTaskIndex;
         }
@@ -390,16 +390,16 @@ void StatusBar::drawTasksPanel(const ImGuiViewport *viewport, float barHeight)
 void StatusBar::drawTaskCard(const EditorBackgroundTask &task)
 {
     ImVec4 stateColor = ImGui::GetStyleColorVec4(ImGuiCol_Text);
-    const char *icon  = ICON_BTSP_ACTIVITY;
+    const char *icon  = ICON_FG_ACTIVITY;
     if(task.state == EditorBackgroundTaskState::Succeeded)
     {
         stateColor = Carbon::Color().supportSuccess;
-        icon       = ICON_BTSP_CHECKCIRCLE;
+        icon       = ICON_FG_CHECK_CIRCLE;
     }
     else if(task.state == EditorBackgroundTaskState::Failed)
     {
         stateColor = Carbon::Color().supportError;
-        icon       = ICON_BTSP_CLOSECIRCLE;
+        icon       = ICON_FG_CLOSE_CIRCLE;
     }
 
     ImGui::TextColored(stateColor, "%s  %s", icon, task.title.c_str());

@@ -651,7 +651,7 @@ function(frigga_install_game GAME_TARGET GAME_NAME)
                     PATTERN "ProjectTemplate" EXCLUDE
                     PATTERN "Shaders" EXCLUDE
                     PATTERN "OpenSans.ttf" EXCLUDE
-                    PATTERN "BootstrapIconsFont.ttf" EXCLUDE)
+                    PATTERN "CarbonIcons.ttf" EXCLUDE)
             if(EXISTS "${FRIGGA_SDK}/Resources/Shaders")
                 file(GLOB _frigga_shader_directories
                      LIST_DIRECTORIES true
@@ -666,7 +666,7 @@ function(frigga_install_game GAME_TARGET GAME_NAME)
                     endif()
                 endforeach()
             endif()
-            foreach(_frigga_font IN ITEMS OpenSans.ttf BootstrapIconsFont.ttf)
+            foreach(_frigga_font IN ITEMS OpenSans.ttf CarbonIcons.ttf)
                 if(EXISTS "${FRIGGA_SDK}/Resources/Fonts/${_frigga_font}")
                     install(FILES "${FRIGGA_SDK}/Resources/Fonts/${_frigga_font}"
                             DESTINATION Resources/Fonts)

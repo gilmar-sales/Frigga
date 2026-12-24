@@ -1,7 +1,7 @@
 #include "HomeLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/BootstrapIconsFont.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Paths/EditorPaths.hpp"
 #include "Editor/Theme/UiScale.hpp"
 
@@ -147,7 +147,7 @@ void HomeLayer::drawNewProjectPanel()
 
     ImGui::Dummy(ImVec2(0.0f, Carbon::Px(8.0f)));
     if(Carbon::Button("Create project", Carbon::ButtonKind::Primary, -1.0f, Carbon::kSizeLg,
-                      ICON_BTSP_FOLDERPLUS))
+                      ICON_FG_FOLDER_ADD))
     {
         mUiError.clear();
         const auto tmpl =
@@ -159,7 +159,7 @@ void HomeLayer::drawNewProjectPanel()
     }
 
     if(Carbon::Button("Open project…", Carbon::ButtonKind::Tertiary, -1.0f, Carbon::kSizeLg,
-                      ICON_BTSP_FOLDEROPEN))
+                      ICON_FG_FOLDER_OPEN))
     {
         requestOpenProjectDialog();
     }
@@ -192,13 +192,13 @@ void HomeLayer::drawRecentProjects()
 
         bool openProject = clicked;
         if(Carbon::Button("Open", Carbon::ButtonKind::Ghost, 0.0f, Carbon::kSizeSm,
-                          ICON_BTSP_FOLDEROPEN))
+                          ICON_FG_FOLDER_OPEN))
         {
             openProject = true;
         }
         ImGui::SameLine(0.0f, 0.0f);
         if(Carbon::Button("Code editor", Carbon::ButtonKind::Ghost, 0.0f, Carbon::kSizeSm,
-                          ICON_BTSP_CODE))
+                          ICON_FG_CODE))
         {
             mUiError.clear();
             if(!mSession->OpenInCodeEditor(entry.path))
@@ -208,7 +208,7 @@ void HomeLayer::drawRecentProjects()
         }
         ImGui::SameLine(0.0f, 0.0f);
         if(Carbon::Button("Delete", Carbon::ButtonKind::DangerGhost, 0.0f, Carbon::kSizeSm,
-                          ICON_BTSP_TRASH))
+                          ICON_FG_TRASH))
         {
             mPendingDelete = PendingDelete {.projectFile = entry.path, .name = entry.name};
             mOpenDeleteConfirm = true;
@@ -278,7 +278,7 @@ void HomeLayer::drawDeleteConfirmPopup()
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if(Carbon::Button("Delete", Carbon::ButtonKind::Danger, buttonWidth, 64.0f, ICON_BTSP_TRASH))
+    if(Carbon::Button("Delete", Carbon::ButtonKind::Danger, buttonWidth, 64.0f, ICON_FG_TRASH))
     {
         if(mPendingDelete)
         {
