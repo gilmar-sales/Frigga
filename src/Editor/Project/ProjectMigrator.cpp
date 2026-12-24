@@ -6,9 +6,25 @@
 
 #include <algorithm>
 #include <sstream>
+#include <string_view>
 
 namespace
 {
+    /// Whether @p parent holds an entry spelled exactly @p name. exists() cannot tell
+    /// modules/ from Modules/ on case-insensitive file systems.
+    bool HasEntry(const std::filesystem::path &parent, std::string_view name)
+    {
+        std::error_code ec;
+        for(const auto &entry: std::filesystem::directory_iterator(parent, ec))
+        {
+            if(entry.path().filename().string() == name)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool ApplyManagedLayout(const std::filesystem::path &projectRoot, ProjectDescriptor &desc,
                             std::string &error)
     {
@@ -57,15 +73,17 @@ ProjectMigrationResult ProjectMigrator::Migrate(const std::filesystem::path &pro
 
     const auto projectRoot = projectFile.parent_path();
     const auto legacyModules = projectRoot / "modules";
-    const auto modules        = projectRoot / ProjectDescriptor::ModulesDirName;
-    const bool needsModuleRename =
-        std::filesystem::exists(legacyModules) && !std::filesystem::exists(modules);
-    const auto legacyScenes = projectRoot / "scenes";
-    const auto nestedScenes = projectRoot / "Resources" / "Scenes";
-    const auto scenes       = projectRoot / "Scenes";
-    const bool needsSceneRename =
-        (std::filesystem::exists(legacyScenes) || std::filesystem::exists(nestedScenes)) &&
-        !std::filesystem::exists(scenes);
+    const auto modules       = projectRoot / ProjectDescriptor::ModulesDirName;
+    const bool hasLegacyModules = HasEntry(projectRoot, "modules");
+    const bool hasModules = HasEntry(projectRoot, ProjectDescriptor::ModulesDirName);
+    const bool needsModuleRename = hasLegacyModules && !hasModules;
+    const auto legacyScenes      = projectRoot / "scenes";
+    const auto nestedScenes      = projectRoot / "Resources" / "Scenes";
+    const auto scenes            = projectRoot / "Scenes";
+    const bool hasLegacyScenes   = HasEntry(projectRoot, "scenes");
+    const bool hasNestedScenes   = HasEntry(projectRoot / "Resources", "Scenes");
+    const bool hasScenes         = HasEntry(projectRoot, "Scenes");
+    const bool needsSceneRename  = (hasLegacyScenes || hasNestedScenes) && !hasScenes;
     if(!force && result.fromVersion == ProjectDescriptor::CurrentFormatVersion &&
        !needsModuleRename && !needsSceneRename)
     {
@@ -81,7 +99,7 @@ ProjectMigrationResult ProjectMigrator::Migrate(const std::filesystem::path &pro
         return result;
     }
 
-    if(std::filesystem::exists(legacyModules) && std::filesystem::exists(modules))
+    if(hasLegacyModules && hasModules)
     {
         result.error = "Both modules/ and Modules/ exist; merge them before opening the project";
         return result;
@@ -96,9 +114,7 @@ ProjectMigrationResult ProjectMigrator::Migrate(const std::filesystem::path &pro
             return result;
         }
     }
-    if((std::filesystem::exists(legacyScenes) && std::filesystem::exists(nestedScenes)) ||
-       ((std::filesystem::exists(legacyScenes) || std::filesystem::exists(nestedScenes)) &&
-        std::filesystem::exists(scenes)))
+    if((hasLegacyScenes && hasNestedScenes) || ((hasLegacyScenes || hasNestedScenes) && hasScenes))
     {
         result.error = "Multiple scene folders exist; merge them into Scenes/ before opening the project";
         return result;
@@ -106,7 +122,7 @@ ProjectMigrationResult ProjectMigrator::Migrate(const std::filesystem::path &pro
     if(needsSceneRename)
     {
         std::error_code ec;
-        const auto source = std::filesystem::exists(legacyScenes) ? legacyScenes : nestedScenes;
+        const auto source = hasLegacyScenes ? legacyScenes : nestedScenes;
         std::filesystem::create_directories(scenes.parent_path(), ec);
         if(!ec)
         {
