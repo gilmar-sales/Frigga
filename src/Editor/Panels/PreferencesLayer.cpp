@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -801,6 +802,23 @@ void PreferencesLayer::drawAppearanceTab()
         applyTheme(prefs.appearance.themeIndex);
         persist();
     }
+
+    constexpr double kScales[]     = {0.75, 0.85, 1.0, 1.15, 1.25, 1.5};
+    constexpr const char *kLabels[] = {"75%", "85%", "100%", "115%", "125%", "150%"};
+    int scaleIndex                 = 2;
+    for(int i = 0; i < IM_ARRAYSIZE(kScales); ++i)
+    {
+        if(std::abs(prefs.appearance.uiScale - kScales[i]) < 0.01)
+        {
+            scaleIndex = i;
+        }
+    }
+    if(ImGui::Combo("UI scale", &scaleIndex, kLabels, IM_ARRAYSIZE(kLabels)))
+    {
+        prefs.appearance.uiScale = kScales[scaleIndex];
+        persist();
+    }
+    ImGui::TextDisabled("On top of the monitor's scale. Smaller values give more screen space.");
 
     ImGui::SeparatorText("Code editor");
     char command[256] {};

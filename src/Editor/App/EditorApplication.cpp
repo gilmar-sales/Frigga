@@ -54,7 +54,8 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
     PushLayer(mScope->GetServiceProvider()->GetService<PreferencesLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<InputMapLayer>());
 
-    EditorUiScale::Sync(mWindow->GetScale());
+    mPreferences = serviceProvider->GetService<EditorPreferences>();
+    syncUiScale();
     EditorWindowLayout::SyncDisplayScale(*mWindow);
 
     static const ImWchar icons_ranges[] = {ICON_MIN_BTSP, ICON_MAX_BTSP, 0};
@@ -67,6 +68,12 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
     {
         std::fprintf(stderr, "Unable to start Editor MCP service: %s\n", mcpError.c_str());
     }
+}
+
+void EditorApplication::syncUiScale()
+{
+    EditorUiScale::SetUserScale(static_cast<float>(mPreferences->appearance.uiScale));
+    EditorUiScale::Sync(mWindow->GetScale());
 }
 
 void EditorApplication::syncPlayPipelines()
@@ -152,7 +159,7 @@ void EditorApplication::Update()
         mMcp.Poll();
     }
     // Poll every frame: monitor moves often skip DISPLAY_SCALE_CHANGED until resize.
-    EditorUiScale::Sync(mWindow->GetScale());
+    syncUiScale();
     EditorWindowLayout::SyncDisplayScale(*mWindow);
 
     // Apply Play/Stop queued on the previous GUI frame before viewport claims so

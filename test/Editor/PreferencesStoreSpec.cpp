@@ -94,3 +94,15 @@ TEST(PreferencesStoreSpec, DefaultsMatchFreyaWhenKeysAreMissing)
 
     fs::remove(path);
 }
+
+TEST(PreferencesStoreSpec, RoundTripsUiScale)
+{
+    const auto path = TempPreferencesPath("ui-scale.json");
+    fs::remove(path);
+
+    EditorPreferences written;
+    written.appearance.uiScale = 0.85;
+    PreferencesStore::Save(written, path);
+
+    EXPECT_DOUBLE_EQ(PreferencesStore::Load(path)->appearance.uiScale, 0.85);
+}

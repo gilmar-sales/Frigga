@@ -13,6 +13,8 @@
 struct AppearancePreferences
 {
     int themeIndex = 0;
+    /// User interface size relative to the monitor's display scale.
+    double uiScale = 1.0;
 };
 
 /// Per-viewport Freya pass qualities (Shadow / SSAO / TAA / Bloom).

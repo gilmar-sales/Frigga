@@ -161,7 +161,7 @@ void SplashLayer::onGui()
     ImDrawList *draw               = ImGui::GetWindowDrawList();
 
     // A 720x500 card, centered when the window could not take the splash size.
-    const float unit = std::min(EditorUiScale::DisplayScale(),
+    const float unit = std::min(EditorUiScale::DisplayScale() / EditorUiScale::gUserScale,
                                 std::min(viewport->WorkSize.x / 720.0f,
                                          viewport->WorkSize.y / 500.0f));
     const ImVec2 card {720.0f * unit, 500.0f * unit};

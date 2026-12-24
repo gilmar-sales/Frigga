@@ -21,6 +21,16 @@ namespace EditorUiScale
         return scale > 0.0f ? scale : 1.0f;
     }
 
+    inline constexpr float kMinUserScale = 0.5f;
+    inline constexpr float kMaxUserScale = 2.0f;
+    inline float gUserScale              = 1.0f;
+
+    /// The user's preference on top of the display scale; takes effect on the next Sync.
+    inline void SetUserScale(float scale)
+    {
+        gUserScale = std::clamp(scale, kMinUserScale, kMaxUserScale);
+    }
+
     /// Keep ImGui::GetIO().FontGlobalScale aligned with the window's current display.
     ///
     /// Call every frame (or at least whenever the window may have changed monitors).
@@ -35,7 +45,7 @@ namespace EditorUiScale
         }
 
         ImGuiIO   &io    = ImGui::GetIO();
-        const float scale = ClampDisplayScale(displayContentScale);
+        const float scale = ClampDisplayScale(displayContentScale) * gUserScale;
         if(std::abs(io.FontGlobalScale - scale) > 0.001f)
         {
             io.FontGlobalScale = scale;
@@ -61,7 +71,7 @@ namespace EditorUiScale
         }
     }
 
-    /// Display content scale currently applied by Sync (1.0 = 100%).
+    /// Display content scale times the user scale, as applied by Sync (1.0 = 100%).
     [[nodiscard]] inline float DisplayScale()
     {
         if(ImGui::GetCurrentContext() == nullptr)
@@ -81,12 +91,14 @@ namespace EditorUiScale
             return 1.0f;
         }
 
-        const float display           = DisplayScale();
+        // The work area is measured without the user scale, which would otherwise be
+        // cancelled by the factor below.
+        const float display           = DisplayScale() / gUserScale;
         const ImGuiViewport *viewport     = ImGui::GetMainViewport();
         const float workHeight =
             viewport != nullptr ? viewport->WorkSize.y / display : kReferenceWorkHeight;
         const float raw = workHeight / kReferenceWorkHeight;
-        return display * std::clamp(raw, kMinLayoutScale, kMaxLayoutScale);
+        return DisplayScale() * std::clamp(raw, kMinLayoutScale, kMaxLayoutScale);
     }
 
     [[nodiscard]] inline float S(float value)

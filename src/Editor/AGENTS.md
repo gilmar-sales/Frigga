@@ -12,6 +12,7 @@ Central helper: `Theme/UiScale.hpp` (`EditorUiScale`).
 - `Sync` also re-applies the theme so `ImGuiStyle` sizes follow the display scale; `LayoutScale` includes it too (divide by `DisplayScale()` when passing a factor to a font scale).
 - The main window is sized in 100%-scale units: `EditorWindowLayout::SyncDisplayScale` resizes it with the display scale.
 - Dock panels are pixel-sized in ImGui; `MainLayer` scales them with the dockspace (`KeepDockProportions`) so layouts keep their proportions across monitors.
+- `appearance.uiScale` (Preferences) multiplies the display scale inside `Sync`; window sizes ignore it.
 - Fonts stay authored at base point sizes; display density is applied through `Sync`, not by reloading atlases per monitor move.
 
 ### Checklist

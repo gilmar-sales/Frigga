@@ -17,6 +17,7 @@
 #include "Mcp/EditorMcpService.hpp"
 #include "Diagnostics/FrameStatsHistory.hpp"
 #include "EditorStartup.hpp"
+#include "Preferences/EditorPreferences.hpp"
 #include "ProjectSession.hpp"
 
 #include <chrono>
@@ -37,6 +38,9 @@ class EditorApplication final: public fg::AbstractApplication
 
   private:
     void syncPlayPipelines();
+    /// Applies the display and user UI scales to ImGui.
+    void syncUiScale();
+    skr::Arc<EditorPreferences> mPreferences;
     void recordFrameStats();
     /// Opens the play window as a secondary Freya window in this process.
     bool OpenPlayWindow();
