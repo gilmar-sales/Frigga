@@ -688,7 +688,7 @@ void ProjectSession::AdvanceProjectLoad()
 
     case LoadStage::Finish: {
         mLoadStage = LoadStage::Idle;
-        EditorWindowLayout::EndSplash(*mWindow);
+        EditorWindowLayout::EndSplash(*mWindow, /*maximizing=*/true);
         auto desc = mDescriptor;
         enterEditor(mLoadProjectFile, std::move(desc), /*loadModule=*/false);
         if(std::exchange(mLoadOpensCodeEditor, false))
@@ -741,7 +741,7 @@ void ProjectSession::abortProjectLoad()
         std::lock_guard lock(mMutex);
         mStatusMessage.clear();
     }
-    EditorWindowLayout::EndSplash(*mWindow);
+    EditorWindowLayout::EndSplash(*mWindow, /*maximizing=*/false);
 }
 
 bool ProjectSession::OpenForPlayWindow(const std::filesystem::path &projectFile)

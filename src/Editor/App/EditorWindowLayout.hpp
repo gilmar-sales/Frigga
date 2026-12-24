@@ -16,8 +16,9 @@ namespace EditorWindowLayout
     /// Turns the window into a centered, borderless splash screen.
     void BeginSplash(fra::Window &window);
 
-    /// Undoes BeginSplash (no-op without one).
-    void EndSplash(fra::Window &window);
+    /// Undoes BeginSplash (no-op without one). Pass @p maximizing when PrepareForEditor follows:
+    /// the window is then not placed again on Wayland, which would spoil its restored position.
+    void EndSplash(fra::Window &window, bool maximizing);
 
     /// Saves current window bounds and maximizes for the editor session.
     void PrepareForEditor(fra::Window &window);

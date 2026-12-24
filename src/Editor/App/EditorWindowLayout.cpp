@@ -6,6 +6,7 @@
 #include <cmath>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -81,6 +82,36 @@ namespace
         SDL_SetWindowSize(window, targetWidth, targetHeight);
         SDL_SetWindowPosition(window, targetX, targetY);
     }
+
+    /// Wayland compositors answer a decoration change with a size that keeps the old outer
+    /// frame. Wait for it here, or it arrives later and overrides the next SDL_SetWindowSize.
+    void SetBordered(SDL_Window *window, bool bordered)
+    {
+        SDL_SetWindowBordered(window, bordered);
+        SDL_SyncWindow(window);
+    }
+
+    /// Changes the borders and bounds together. Wayland ignores window positions and resizes
+    /// from the top-left corner, so there the window is mapped again at its new size and the
+    /// compositor places it like a newly opened one, unless @p replace is false.
+    void Reframe(SDL_Window *window, bool bordered, const SDL_Rect &bounds, bool replace)
+    {
+        const char *driver = SDL_GetCurrentVideoDriver();
+        const bool remap   = replace && driver != nullptr && std::string_view(driver) == "wayland" &&
+                           (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) == 0;
+        if(remap)
+        {
+            SDL_HideWindow(window);
+        }
+        SetBordered(window, bordered);
+        SDL_SetWindowSize(window, bounds.w, bounds.h);
+        SDL_SetWindowPosition(window, bounds.x, bounds.y);
+        if(remap)
+        {
+            SDL_ShowWindow(window);
+            SDL_RaiseWindow(window);
+        }
+    }
 } // namespace
 
 namespace EditorWindowLayout
@@ -138,13 +169,13 @@ namespace EditorWindowLayout
 
         const int width  = static_cast<int>(std::lround(kSplashWidth * gAppliedScale));
         const int height = static_cast<int>(std::lround(kSplashHeight * gAppliedScale));
-        SDL_SetWindowBordered(sdlWindow, false);
-        SDL_SetWindowSize(sdlWindow, width, height);
-        SDL_SetWindowPosition(sdlWindow, bounds.x + (bounds.width - width) / 2,
-                              bounds.y + (bounds.height - height) / 2);
+        Reframe(sdlWindow, false,
+                SDL_Rect {bounds.x + (bounds.width - width) / 2,
+                          bounds.y + (bounds.height - height) / 2, width, height},
+                true);
     }
 
-    void EndSplash(fra::Window &window)
+    void EndSplash(fra::Window &window, bool maximizing)
     {
         auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
         if(sdlWindow == nullptr || !gSplashBounds)
@@ -155,9 +186,8 @@ namespace EditorWindowLayout
         const SavedBounds bounds = *gSplashBounds;
         gSplashBounds.reset();
 
-        SDL_SetWindowBordered(sdlWindow, true);
-        SDL_SetWindowSize(sdlWindow, bounds.width, bounds.height);
-        SDL_SetWindowPosition(sdlWindow, bounds.x, bounds.y);
+        Reframe(sdlWindow, true, SDL_Rect {bounds.x, bounds.y, bounds.width, bounds.height},
+                !maximizing);
         SDL_SyncWindow(sdlWindow);
         if(std::abs(gAppliedScale - bounds.scale) > 0.001f)
         {
