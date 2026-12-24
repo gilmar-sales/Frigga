@@ -8,7 +8,7 @@ Personal C++ game engine and ImGui editor built on [Freyr](https://github.com/gi
 
 ![Frigga Editor — Gameplay workflow](docs/images/editor-gameplay.png)
 
-**Status:** early prototype (v0.12.0). The Gameplay workflow is usable: author scenes of primitives, lights, and cameras; save/load JSON; run a play/edit physics simulation. Animation workflow supports clip preview and anim graphs. **Audio workflow** uses [miniaudio](https://github.com/mackron/miniaudio) (JSON event banks, clips, mixer, waveform preview). **Shading workflow** provides material browsing, PBR property editing, and an isolated preview viewport (shader graph remains a placeholder). Gameplay code is edited in VS Code (Ctrl+Shift+E) and debugged by attaching GDB to the running Editor.
+**Status:** early prototype (v0.13.0). The Gameplay workflow is usable: author scenes of primitives, lights, and cameras; save/load JSON; run a play/edit physics simulation. Animation workflow supports clip preview and anim graphs. **Audio workflow** uses [miniaudio](https://github.com/mackron/miniaudio) (JSON event banks, clips, mixer, waveform preview). **Shading workflow** provides material browsing, PBR property editing, and an isolated preview viewport (shader graph remains a placeholder). Gameplay code is edited in VS Code (Ctrl+Shift+E) and debugged by attaching GDB to the running Editor.
 
 ## Screenshots
 
@@ -275,7 +275,7 @@ tools/             MCP bridges (frigga-mcp, docs-mcp), VS Code extension
 
 Gameplay assets (models, textures, prefabs, fonts) live in each project's `Resources/`, not in the engine tree.
 
-Pinned FetchContent tags (see `cmake/FriggaDependencies.cmake`): Skirnir `v0.25.1`, Freyr `v0.43.0`, Freya `v0.73.1`, Jolt `v5.7.0`, ImGui `docking` fork.
+Pinned FetchContent tags (see `cmake/FriggaDependencies.cmake`): Skirnir `v0.25.1`, Freyr `v0.43.0`, Freya `v0.88.0`, Jolt `v5.7.0`, ImGui `docking` fork.
 
 ## License
 

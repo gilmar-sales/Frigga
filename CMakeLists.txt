@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.29)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(FRIGGA_VERSION "0.12.0" CACHE STRING "Frigga package version")
+set(FRIGGA_VERSION "0.13.0" CACHE STRING "Frigga package version")
 set(FRIGGA_SDK_ABI_VERSION "14")
 project(Frigga LANGUAGES CXX VERSION ${FRIGGA_VERSION})
 
