@@ -44,6 +44,7 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
       mPlayWindow(serviceProvider->GetService<fg::PlayWindowOutput>())
 {
     mStartupProject = serviceProvider->GetService<EditorStartup>()->project;
+    mStartupSplash  = serviceProvider->GetService<StartupSplash>();
     GetMainServiceProvider()->GetService<ProjectSession>()->SetPlayWindowOpener(
         [this] { return OpenPlayWindow(); });
 
@@ -143,6 +144,12 @@ void EditorApplication::recordFrameStats()
 void EditorApplication::Update()
 {
     recordFrameStats();
+    // By the second frame the first one is on screen, so the window no longer opens black.
+    if(mStartupSplash && mWindow && ++mStartupFrames == 2)
+    {
+        mStartupSplash->Reveal(*mWindow);
+        mStartupSplash.reset();
+    }
     if(const auto project = std::exchange(mStartupProject, std::nullopt))
     {
         const auto session = GetMainServiceProvider()->GetService<ProjectSession>();

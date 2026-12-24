@@ -9,6 +9,7 @@
 #include "Editor/Viewport/ViewportTarget.hpp"
 #include "HomeLayer.hpp"
 #include "SplashLayer.hpp"
+#include "StartupSplash.hpp"
 #include "MainLayer.hpp"
 #include "Panels/HierarchyLayer.hpp"
 #include "Panels/InputMapLayer.hpp"
@@ -53,6 +54,8 @@ class EditorApplication final: public fg::AbstractApplication
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fg::Input> mInput;
     EditorMcpService mMcp;
+    skr::Arc<StartupSplash> mStartupSplash;
+    int mStartupFrames = 0;
     std::optional<std::filesystem::path> mStartupProject;
     /// Throttle MCP polling to ~30 Hz (Poll every frame wastes a mutex + queue
     /// swap at display rate; MCP clients tolerate 33 ms latency).

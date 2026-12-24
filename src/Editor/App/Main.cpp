@@ -4,6 +4,7 @@
 #include "Editor/Theme/EditorTheme.hpp"
 #include "HomeLayer.hpp"
 #include "SplashLayer.hpp"
+#include "StartupSplash.hpp"
 #include "Editor/Selection/AnimationMaskContext.hpp"
 #include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Panels/ArchetypesLayer.hpp"
@@ -140,6 +141,9 @@ int main(int argc, char *argv[])
     fg::CrashReporter::SetContext("log_file", logFile != nullptr ? logFile : defaultLog);
     fg::CrashReporter::AddBreadcrumb(startup.playWindow ? "Play window startup" : "Editor startup");
 
+    // Up before anything slow; the play window is the game, so it opens without it.
+    const auto splash = startup.playWindow ? nullptr : skr::MakeArc<StartupSplash>();
+
     const auto startupPreferences = PreferencesStore::Load();
 
     // The play window runs the game, so it takes the project's window and ECS settings.
@@ -257,7 +261,10 @@ int main(int argc, char *argv[])
         return 0;
     }
 
+    appBuilder.GetServiceCollection()->AddSingleton<StartupSplash>(
+        [splash](skr::ServiceProvider &) { return splash; });
     auto app = appBuilder.Build<EditorApplication>();
+    splash->EndHiddenWindows();
 
     ApplyTheme(static_cast<EditorTheme>(startupPreferences->appearance.themeIndex));
 
