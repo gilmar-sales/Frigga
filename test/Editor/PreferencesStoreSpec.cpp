@@ -106,3 +106,16 @@ TEST(PreferencesStoreSpec, RoundTripsUiScale)
 
     EXPECT_DOUBLE_EQ(PreferencesStore::Load(path)->appearance.uiScale, 0.85);
 }
+
+TEST(PreferencesStoreSpec, ControllerStyleDefaultsToXboxAndRoundTrips)
+{
+    const auto path = TempPreferencesPath("controller-style.json");
+    fs::remove(path);
+
+    EditorPreferences written;
+    EXPECT_EQ(written.appearance.controllerStyle, 0);
+    written.appearance.controllerStyle = 1;
+    PreferencesStore::Save(written, path);
+
+    EXPECT_EQ(PreferencesStore::Load(path)->appearance.controllerStyle, 1);
+}

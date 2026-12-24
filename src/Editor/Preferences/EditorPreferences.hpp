@@ -15,6 +15,8 @@ struct AppearancePreferences
     int themeIndex = 0;
     /// User interface size relative to the monitor's display scale.
     double uiScale = 1.0;
+    /// Controller drawings for gamepad bindings: 0=Xbox, 1=PlayStation.
+    int controllerStyle = 0;
 };
 
 /// Per-viewport Freya pass qualities (Shadow / SSAO / TAA / Bloom).

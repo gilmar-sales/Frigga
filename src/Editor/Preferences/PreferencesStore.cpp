@@ -485,7 +485,8 @@ void PreferencesStore::Save(const EditorPreferences &preferences,
     json << "{\n";
     json << "  \"appearance\": {\n";
     json << "    \"themeIndex\": " << preferences.appearance.themeIndex << ",\n";
-    json << "    \"uiScale\": " << preferences.appearance.uiScale << "\n";
+    json << "    \"uiScale\": " << preferences.appearance.uiScale << ",\n";
+    json << "    \"controllerStyle\": " << preferences.appearance.controllerStyle << "\n";
     json << "  },\n";
     json << "  \"graphics\": {\n";
     json << "    \"width\": " << g.width << ",\n";

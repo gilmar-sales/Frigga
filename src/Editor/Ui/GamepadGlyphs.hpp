@@ -10,12 +10,23 @@
 
 #include <algorithm>
 
-/// Controller button drawings (ICON_FG_PAD_*) for the engine's gamepad inputs.
+/// Controller button drawings (ICON_FG_PAD_*) for the engine's gamepad inputs, in the Xbox or
+/// PlayStation style.
 namespace GamepadGlyphs
 {
+    /// Matches AppearancePreferences::controllerStyle.
+    enum class Style
+    {
+        Xbox,
+        PlayStation,
+    };
+
+    /// Item names for ImGui::Combo, in Style order.
+    inline constexpr const char *kStyleNames = "Xbox\0PlayStation\0";
+
     struct Glyph
     {
-        const char *icon; ///< nullptr when the sheet has no drawing for the input
+        const char *icon; ///< nullptr when the sheets have no drawing for the input
         const char *label;
         ImU32 color; ///< 0 follows the theme's text color
     };
@@ -26,11 +37,16 @@ namespace GamepadGlyphs
     inline constexpr ImU32 kBlue   = IM_COL32(0x03, 0x9A, 0xC9, 0xFF);
     inline constexpr ImU32 kYellow = IM_COL32(0xF1, 0xD5, 0x14, 0xFF);
 
+    inline constexpr ImU32 kCross    = IM_COL32(0x82, 0x90, 0xBA, 0xFF);
+    inline constexpr ImU32 kCircle   = IM_COL32(0xD6, 0x5C, 0x5C, 0xFF);
+    inline constexpr ImU32 kSquare   = IM_COL32(0xD9, 0x8C, 0xB2, 0xFF);
+    inline constexpr ImU32 kTriangle = IM_COL32(0x08, 0xBF, 0xB5, 0xFF);
+
     /// Glyph font sizes, in Carbon pixels.
     inline constexpr float kLarge = 34.0f;
     inline constexpr float kSmall = 26.0f;
 
-    inline Glyph Of(fra::GamepadButton button)
+    inline Glyph XboxGlyph(fra::GamepadButton button)
     {
         using enum fra::GamepadButton;
         switch(button)
@@ -54,7 +70,31 @@ namespace GamepadGlyphs
         }
     }
 
-    inline Glyph Of(fra::GamepadAxis axis)
+    inline Glyph PlayStationGlyph(fra::GamepadButton button)
+    {
+        using enum fra::GamepadButton;
+        switch(button)
+        {
+        case GamepadButtonSouth: return {ICON_FG_PAD_PS_CROSS, "Cross", kCross};
+        case GamepadButtonEast: return {ICON_FG_PAD_PS_CIRCLE, "Circle", kCircle};
+        case GamepadButtonWest: return {ICON_FG_PAD_PS_SQUARE, "Square", kSquare};
+        case GamepadButtonNorth: return {ICON_FG_PAD_PS_TRIANGLE, "Triangle", kTriangle};
+        case GamepadButtonBack: return {ICON_FG_PAD_PS_SHARE, "Share", 0};
+        case GamepadButtonGuide: return {ICON_FG_PAD_PS_HOME, "PS", 0};
+        case GamepadButtonStart: return {ICON_FG_PAD_PS_OPTIONS, "Options", 0};
+        case GamepadButtonLeftStick: return {ICON_FG_PAD_PS_L3, "L3", 0};
+        case GamepadButtonRightStick: return {ICON_FG_PAD_PS_R3, "R3", 0};
+        case GamepadButtonLeftShoulder: return {ICON_FG_PAD_PS_L1, "L1", 0};
+        case GamepadButtonRightShoulder: return {ICON_FG_PAD_PS_R1, "R1", 0};
+        case GamepadButtonDpadUp: return {ICON_FG_PAD_PS_DPAD_UP, "D-pad up", 0};
+        case GamepadButtonDpadDown: return {ICON_FG_PAD_PS_DPAD_DOWN, "D-pad down", 0};
+        case GamepadButtonDpadLeft: return {ICON_FG_PAD_PS_DPAD_LEFT, "D-pad left", 0};
+        case GamepadButtonDpadRight: return {ICON_FG_PAD_PS_DPAD_RIGHT, "D-pad right", 0};
+        default: return {nullptr, "?", 0};
+        }
+    }
+
+    inline Glyph XboxGlyph(fra::GamepadAxis axis)
     {
         using enum fra::GamepadAxis;
         switch(axis)
@@ -67,6 +107,28 @@ namespace GamepadGlyphs
         case GamepadAxisRightTrigger: return {ICON_FG_PAD_RT, "RT", 0};
         default: return {nullptr, "?", 0};
         }
+    }
+
+    inline Glyph PlayStationGlyph(fra::GamepadAxis axis)
+    {
+        using enum fra::GamepadAxis;
+        switch(axis)
+        {
+        case GamepadAxisLeftX: return {ICON_FG_PAD_PS_STICK_LEFT_X, "Left stick X", 0};
+        case GamepadAxisLeftY: return {ICON_FG_PAD_PS_STICK_LEFT_Y, "Left stick Y", 0};
+        case GamepadAxisRightX: return {ICON_FG_PAD_PS_STICK_RIGHT_X, "Right stick X", 0};
+        case GamepadAxisRightY: return {ICON_FG_PAD_PS_STICK_RIGHT_Y, "Right stick Y", 0};
+        case GamepadAxisLeftTrigger: return {ICON_FG_PAD_PS_L2, "L2", 0};
+        case GamepadAxisRightTrigger: return {ICON_FG_PAD_PS_R2, "R2", 0};
+        default: return {nullptr, "?", 0};
+        }
+    }
+
+    /// @p input is a fra::GamepadButton or fra::GamepadAxis.
+    template <typename T>
+    Glyph Of(T input, Style style)
+    {
+        return style == Style::PlayStation ? PlayStationGlyph(input) : XboxGlyph(input);
     }
 
     /// Width the drawing takes at @p size Carbon pixels.

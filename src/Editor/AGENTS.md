@@ -48,9 +48,9 @@ The UI uses [Carbon icons](https://github.com/carbon-design-system/carbon/tree/m
 
 ### Controller buttons
 
-`ICON_FG_PAD_*` are Xbox-style button drawings in the same font, for showing gamepad bindings. They are not Carbon icons. Draw them through `Ui/GamepadGlyphs.hpp`, which maps `fra::GamepadButton` / `GamepadAxis` to glyph, label and color and sizes them large enough to read (at text size the letters are illegible). `Guide` has no drawing.
+`ICON_FG_PAD_*` (Xbox) and `ICON_FG_PAD_PS_*` (PlayStation) are button drawings in the same font, for showing gamepad bindings. Xbox is the default; `appearance.controllerStyle` in the preferences picks the style. They are not Carbon icons. Draw them through `Ui/GamepadGlyphs.hpp`, which maps `fra::GamepadButton` / `GamepadAxis` to glyph, label and color and sizes them large enough to read (at text size the letters are illegible). The Xbox sheet has no drawing for `Guide`.
 
-The source sheet is `tools/editor-icons/gamepad/sheet.svg`; `extract_gamepad.py` cuts it into one SVG per glyph (needs `fonttools` and `skia-pathops`). After changing either, run it and then `generate.py`, and add new names to `GAMEPAD` in `generate.py`.
+The source sheets are `tools/editor-icons/gamepad/xbox-sheet.svg` and `playstation-sheet.svg`; `extract_gamepad.py` cuts them into one SVG per glyph (needs `fonttools` and `skia-pathops`). After changing either, run it and then `generate.py`, and add new names to `GAMEPAD` in `generate.py`.
 
 ### Adding an icon
 

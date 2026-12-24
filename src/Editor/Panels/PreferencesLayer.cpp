@@ -4,6 +4,7 @@
 
 #include "../Preferences/PreferencesStore.hpp"
 #include "Editor/Theme/Carbon.hpp"
+#include "Editor/Ui/GamepadGlyphs.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
 
 #include <Frigga/Gui/GuiLayer.hpp>
@@ -179,6 +180,12 @@ void PreferencesLayer::drawAppearanceTab()
         persist();
     }
     ImGui::TextDisabled("On top of the monitor's scale. Smaller values give more screen space.");
+
+    if(ImGui::Combo("Controller icons", &prefs.appearance.controllerStyle,
+                    GamepadGlyphs::kStyleNames))
+    {
+        persist();
+    }
 
     ImGui::SeparatorText("Code editor");
     char command[256] {};

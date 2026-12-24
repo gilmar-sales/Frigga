@@ -99,7 +99,10 @@ GAMEPAD = [
     (f"PAD_{name.upper().replace('-', '_')}", name)
     for name in (
         "a b x y lb rb lt rt view menu ls rs dpad-up dpad-down dpad-left dpad-right "
-        "stick-left-x stick-left-y stick-right-x stick-right-y"
+        "stick-left-x stick-left-y stick-right-x stick-right-y "
+        "ps-cross ps-circle ps-square ps-triangle ps-l1 ps-r1 ps-l2 ps-r2 ps-share "
+        "ps-options ps-home ps-l3 ps-r3 ps-dpad-up ps-dpad-down ps-dpad-left ps-dpad-right "
+        "ps-stick-left-x ps-stick-left-y ps-stick-right-x ps-stick-right-y"
     ).split()
 ]
 
