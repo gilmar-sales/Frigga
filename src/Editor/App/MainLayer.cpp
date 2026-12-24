@@ -60,6 +60,38 @@ namespace
         }
         return std::max(width, EditorUiScale::S(350.0f));
     }
+
+    void ScaleDockNode(ImGuiDockNode *node, ImVec2 ratio)
+    {
+        if(node == nullptr)
+        {
+            return;
+        }
+        node->SizeRef.x *= ratio.x;
+        node->SizeRef.y *= ratio.y;
+        ScaleDockNode(node->ChildNodes[0], ratio);
+        ScaleDockNode(node->ChildNodes[1], ratio);
+    }
+
+    /// ImGui keeps docked panels at a fixed pixel size and gives any size change to the central
+    /// node. Scale them with the dockspace instead, so a layout keeps its proportions on another
+    /// monitor, both live and when restored from imgui.ini.
+    void KeepDockProportions(ImGuiID dockspaceId, ImVec2 size)
+    {
+        ImGuiDockNode *root = ImGui::DockBuilderGetNode(dockspaceId);
+        // A minimized or collapsing window would squash every panel to its minimum.
+        if(root == nullptr || root->Size.x < 1.0f || root->Size.y < 1.0f || size.x < 320.0f ||
+           size.y < 240.0f)
+        {
+            return;
+        }
+        if(root->Size.x != size.x || root->Size.y != size.y)
+        {
+            const ImVec2 ratio {size.x / root->Size.x, size.y / root->Size.y};
+            ScaleDockNode(root->ChildNodes[0], ratio);
+            ScaleDockNode(root->ChildNodes[1], ratio);
+        }
+    }
 } // namespace
 
 MainLayer::MainLayer(skr::Arc<fg::Scene> scene, skr::Arc<fg::LayerStack> layerStack,
@@ -439,7 +471,10 @@ void MainLayer::onGuiBegin()
 
             auto dockspace_flags = ImGuiDockNodeFlags_None;
             // One dockspace tree per workflow tab so layouts stay independent.
+            // "v2": layouts saved before panels scaled with the window are rebuilt once.
+            ImGui::PushID("v2");
             auto dockspace_id    = ImGui::GetID(m_activeTabName);
+            ImGui::PopID();
 
             if(m_resetDockLayout || ImGui::DockBuilderGetNode(dockspace_id) == nullptr)
             {
@@ -447,6 +482,7 @@ void MainLayer::onGuiBegin()
                 m_activeTab->buildDefaultDockLayout(dockspace_id);
             }
 
+            KeepDockProportions(dockspace_id, ImGui::GetContentRegionAvail());
             ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), dockspace_flags);
         }
 
