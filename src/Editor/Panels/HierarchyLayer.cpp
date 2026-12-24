@@ -2085,18 +2085,21 @@ void HierarchyLayer::drawComponents()
 
             if(drawComponentHeader(header, "transform"))
             {
-                bool changed = ImGui::DragFloat3("Position", &transform.position[0], 0.1f);
+                bool changed = ImGui::DragFloat3("Position", &transform.position[0], 0.1f, 0.0f, 0.0f, "%.3f",
+                                                        ImGuiSliderFlags_ColorMarkers);
                 fg::DragCursorLock::HoldForLastItem();
 
                 fra::Vec3 &degrees = mRotationEdit.Sync(selection, transform.rotation);
-                const bool rotated = ImGui::DragFloat3("Rotation", &degrees[0], 0.1f);
+                const bool rotated = ImGui::DragFloat3("Rotation", &degrees[0], 0.1f, 0.0f, 0.0f, "%.3f",
+                                                        ImGuiSliderFlags_ColorMarkers);
                 fg::DragCursorLock::HoldForLastItem();
                 if(rotated)
                 {
                     transform.rotation = mRotationEdit.Commit();
                     changed            = true;
                 }
-                changed |= ImGui::DragFloat3("Scale", &transform.scale[0], 0.1f);
+                changed |= ImGui::DragFloat3("Scale", &transform.scale[0], 0.1f, 0.0f, 0.0f, "%.3f",
+                                                        ImGuiSliderFlags_ColorMarkers);
                 fg::DragCursorLock::HoldForLastItem();
                 if(changed)
                 {
@@ -2782,7 +2785,7 @@ void HierarchyLayer::drawComponents()
                 {
                 case fg::ColliderShape::Box:
                     ImGui::DragFloat3("Half Extents", &rigidBody.halfExtents[0], 0.01f, 0.001f,
-                                      1000.0f);
+                                      1000.0f, "%.3f", ImGuiSliderFlags_ColorMarkers);
                     break;
                 case fg::ColliderShape::Sphere:
                     ImGui::DragFloat("Radius", &rigidBody.radius, 0.01f, 0.001f, 1000.0f);
@@ -2796,7 +2799,8 @@ void HierarchyLayer::drawComponents()
                     break;
                 }
 
-                ImGui::DragFloat3("Center Offset", &rigidBody.centerOffset[0], 0.01f);
+                ImGui::DragFloat3("Center Offset", &rigidBody.centerOffset[0], 0.01f, 0.0f, 0.0f,
+                                  "%.3f", ImGuiSliderFlags_ColorMarkers);
                 if(ImGui::IsItemHovered())
                 {
                     ImGui::SetTooltip(

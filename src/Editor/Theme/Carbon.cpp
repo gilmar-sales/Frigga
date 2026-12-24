@@ -400,7 +400,7 @@ namespace Carbon
         return Selection(checked, [&] {
             if(checked)
             {
-                ImGui::PushStyleColor(ImGuiCol_FrameBg, gTokens.buttonPrimary);
+                ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, gTokens.buttonPrimary);
                 ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, gTokens.buttonPrimaryHover);
                 ImGui::PushStyleColor(ImGuiCol_CheckMark, gTokens.textOnColor);
             }
