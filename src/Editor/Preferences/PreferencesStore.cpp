@@ -488,7 +488,6 @@ void PreferencesStore::Save(const EditorPreferences &preferences,
     json << "    \"uiScale\": " << preferences.appearance.uiScale << "\n";
     json << "  },\n";
     json << "  \"graphics\": {\n";
-    json << "    \"title\": \"" << EscapeJson(g.title) << "\",\n";
     json << "    \"width\": " << g.width << ",\n";
     json << "    \"height\": " << g.height << ",\n";
     json << "    \"vSync\": " << g.vSync << ",\n";

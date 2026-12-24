@@ -32,7 +32,6 @@ inline constexpr int kDeferredDebugViewMax = 12;
 struct GraphicsPreferences
 {
     /// Window
-    std::string   title       = "Frigga Application";
     std::uint32_t width       = 1280;
     std::uint32_t height      = 720;
     bool          vSync       = true;

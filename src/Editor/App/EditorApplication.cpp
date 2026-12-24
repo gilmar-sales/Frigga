@@ -52,6 +52,7 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
     PushLayer(mScope->GetServiceProvider()->GetService<MainLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MaterialPicker>());
     PushLayer(mScope->GetServiceProvider()->GetService<PreferencesLayer>());
+    PushLayer(mScope->GetServiceProvider()->GetService<ProjectSettingsLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<InputMapLayer>());
 
     mPreferences = serviceProvider->GetService<EditorPreferences>();
@@ -240,8 +241,14 @@ bool EditorApplication::OpenPlayWindow()
         return true;
     }
 
-    auto window = CreateWindow([](fra::WindowOptionsBuilder &options) {
-        options.SetTitle("Frigga Play").SetWidth(1280).SetHeight(720).SetFullscreen(false);
+    const auto  session = GetMainServiceProvider()->GetService<ProjectSession>();
+    const auto &game    = session->ProjectGraphicsConfig();
+    const auto  title = session->GetDescriptor().branding.displayName;
+    auto window = CreateWindow([&](fra::WindowOptionsBuilder &options) {
+        options.SetTitle(title.empty() ? "Frigga Play" : title)
+            .SetWidth(game.width)
+            .SetHeight(game.height)
+            .SetFullscreen(false);
     });
     if(!window)
     {

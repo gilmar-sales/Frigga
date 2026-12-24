@@ -27,3 +27,10 @@ Central helper: `Theme/UiScale.hpp` (`EditorUiScale`).
 - Never hard-code UI colors: use `Carbon::Color()` tokens (`supportError`, `interactive`, `layer01`, ...). Scene gizmo and data-visualization palettes are the exception.
 - Interactive color is Carbon purple. At most one `Primary` button per view; destructive actions use `Danger` / `DangerGhost`.
 - Use `Carbon::Button`, `Carbon::TextInput`, `Carbon::Heading`; sizes come from `Carbon::Px` on the spacing scale (4, 8, 12, 16, 24, 32, 48). Corners stay square.
+
+## Settings windows
+
+- `Panels/PreferencesLayer` (Window → Preferences, `preferences.json`): this installation only — the Editor window, viewport quality, shader development, theme, UI scale.
+- `Panels/ProjectSettingsLayer` (Project → Project Settings): saved with the project — game title (`publish.displayName`) and ECS options (`ecs`) in `frigga.project`, game window and rendering in `graphics.json`.
+- The Editor renders with a copy of the project's graphics in its preferences (`Project/ProjectGraphics`). A new rendering option goes in `GraphicsConfig`, its IO and `ProjectGraphics`.
+- The window title is `Frigga`, or `Frigga - {project}` (`EditorWindowLayout::SetProjectTitle`).

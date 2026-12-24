@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <string>
 
 namespace
 {
@@ -107,6 +108,17 @@ namespace EditorWindowLayout
         {
             ResizeBy(sdlWindow, ratio);
         }
+    }
+
+    void SetProjectTitle(fra::Window &window, std::string_view projectName)
+    {
+        std::string title = "Frigga";
+        if(!projectName.empty())
+        {
+            title += " - ";
+            title += projectName;
+        }
+        SDL_SetWindowTitle(static_cast<SDL_Window *>(window.NativeWindow()), title.c_str());
     }
 
     void BeginSplash(fra::Window &window)

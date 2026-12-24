@@ -151,3 +151,23 @@ TEST(RuntimeProject, RejectsMalformedJsonAndInvalidFieldTypes)
     std::error_code ec;
     std::filesystem::remove_all(root, ec);
 }
+
+TEST(RuntimeProject, LoadsEcsOptions)
+{
+    const auto root = std::filesystem::temp_directory_path() /
+                      ("frigga-runtime-ecs-" +
+                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(root);
+    const auto projectFile = root / "frigga.project";
+    std::ofstream(projectFile)
+        << R"json({"name": "Ecs", "ecs": {"archetypeChunkCapacity": 64, "threadCount": 2}})json";
+
+    RuntimeProject project;
+    std::string error;
+    ASSERT_TRUE(RuntimeProject::Load(projectFile, project, error)) << error;
+    EXPECT_EQ(project.archetypeChunkCapacity, 64u);
+    EXPECT_EQ(project.threadCount, 2u);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}

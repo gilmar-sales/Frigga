@@ -269,6 +269,10 @@ bool ProjectFile::Save(const std::filesystem::path &projectFile, const ProjectDe
     json << "  \"name\": \"" << EscapeJson(written.name) << "\",\n";
     json << "  \"template\": \"" << EscapeJson(written.TemplateId()) << "\",\n";
     json << "  \"scene\": \"" << EscapeJson(written.sceneRelativePath) << "\",\n";
+    json << "  \"ecs\": {\n";
+    json << "    \"archetypeChunkCapacity\": " << written.ecs.archetypeChunkCapacity << ",\n";
+    json << "    \"threadCount\": " << written.ecs.threadCount << "\n";
+    json << "  },\n";
     json << "  \"publish\": {\n";
     json << "    \"displayName\": \"" << EscapeJson(written.branding.displayName) << "\",\n";
     json << "    \"executableName\": \"" << EscapeJson(written.branding.executableName)
@@ -430,6 +434,25 @@ std::optional<ProjectDescriptor> ProjectFile::Load(const std::filesystem::path &
     if(!templateId.empty())
     {
         desc.sceneTemplate = ProjectDescriptor::TemplateFromId(templateId);
+    }
+
+    simdjson::dom::object ecs {};
+    bool hasEcs = false;
+    if(!readObject(root, "ecs", ecs, hasEcs))
+    {
+        return std::nullopt;
+    }
+    if(hasEcs)
+    {
+        int chunkCapacity = static_cast<int>(desc.ecs.archetypeChunkCapacity);
+        int threadCount   = static_cast<int>(desc.ecs.threadCount);
+        if(!readInt(ecs, "archetypeChunkCapacity", chunkCapacity) ||
+           !readInt(ecs, "threadCount", threadCount) || chunkCapacity < 1 || threadCount < 1)
+        {
+            return std::nullopt;
+        }
+        desc.ecs.archetypeChunkCapacity = static_cast<std::uint64_t>(chunkCapacity);
+        desc.ecs.threadCount            = static_cast<std::uint64_t>(threadCount);
     }
 
     simdjson::dom::object publish {};

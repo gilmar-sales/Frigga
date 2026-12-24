@@ -13,6 +13,7 @@
 #include "Panels/HierarchyLayer.hpp"
 #include "Panels/InputMapLayer.hpp"
 #include "Panels/PreferencesLayer.hpp"
+#include "Panels/ProjectSettingsLayer.hpp"
 #include "Panels/ResourcesLayer.hpp"
 #include "Mcp/EditorMcpService.hpp"
 #include "Diagnostics/FrameStatsHistory.hpp"

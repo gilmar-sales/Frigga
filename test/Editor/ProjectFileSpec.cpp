@@ -167,3 +167,40 @@ TEST(ProjectEnginePaths, RefreshReplacesUnusableLinuxHints)
     std::error_code ec;
     std::filesystem::remove_all(localRoot, ec);
 }
+
+TEST(ProjectFile, SavesAndLoadsEcsOptions)
+{
+    const auto root = MakeTempRoot("frigga-project-ecs");
+    std::filesystem::create_directories(root);
+    const auto projectFile = root / ProjectFile::FileName;
+
+    ProjectDescriptor descriptor;
+    descriptor.name                       = "Sample";
+    descriptor.ecs.archetypeChunkCapacity = 128;
+    descriptor.ecs.threadCount            = 8;
+    ASSERT_TRUE(ProjectFile::Save(projectFile, descriptor));
+
+    const auto loaded = ProjectFile::Load(projectFile);
+    ASSERT_TRUE(loaded);
+    EXPECT_EQ(loaded->ecs.archetypeChunkCapacity, 128u);
+    EXPECT_EQ(loaded->ecs.threadCount, 8u);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}
+
+TEST(ProjectFile, ProjectsWithoutEcsOptionsUseTheDefaults)
+{
+    const auto root = MakeTempRoot("frigga-project-no-ecs");
+    std::filesystem::create_directories(root);
+    const auto projectFile = root / ProjectFile::FileName;
+    std::ofstream(projectFile) << R"json({"version": 5, "name": "Old"})json";
+
+    const auto loaded = ProjectFile::Load(projectFile);
+    ASSERT_TRUE(loaded);
+    EXPECT_EQ(loaded->ecs.archetypeChunkCapacity, 512u);
+    EXPECT_EQ(loaded->ecs.threadCount, 4u);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}

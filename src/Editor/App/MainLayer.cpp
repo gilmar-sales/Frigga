@@ -6,6 +6,7 @@
 #include "Panels/HierarchyLayer.hpp"
 #include "Panels/InputMapLayer.hpp"
 #include "Panels/PreferencesLayer.hpp"
+#include "Panels/ProjectSettingsLayer.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Workflows/AnimationWorkflow.hpp"
 #include "Workflows/AudioWorkflow.hpp"
@@ -632,6 +633,10 @@ void MainLayer::drawProjectMenu()
         if(ImGui::MenuItem(ICON_BTSP_CONTROLLER " Input Map..."))
         {
             InputMapLayer::IsOpen = true;
+        }
+        if(ImGui::MenuItem(ICON_BTSP_GEAR " Project Settings..."))
+        {
+            ProjectSettingsLayer::IsOpen = true;
         }
         ImGui::EndDisabled();
         ImGui::SeparatorText("Code");

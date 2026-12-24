@@ -10,6 +10,7 @@
 #include "../Publish/PublishPipeline.hpp"
 
 #include <Frigga/Asset/AssetFwd.hpp>
+#include <Frigga/Graphics/GraphicsConfig.hpp>
 #include <Frigga/Input/Input.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
 #include <Frigga/Scene/Scene.hpp>
@@ -194,6 +195,23 @@ class ProjectSession
     bool ExportModule(std::string_view moduleId);
     bool SetModuleEnabled(std::string_view moduleId, bool enabled);
     bool SaveDescriptor();
+    /// Name the published game shows in its window title. Empty falls back to the project name.
+    bool SetGameTitle(std::string title);
+    /// Freyr options of the game; the Editor's own world keeps the ones it started with.
+    bool SetGameEcsOptions(const ProjectEcsOptions &options);
+
+    /// The open project's graphics.json. Rendering fields are refreshed from the Editor's
+    /// working copy when saving; the game window fields are edited here.
+    [[nodiscard]] fg::GraphicsConfig &ProjectGraphicsConfig()
+    {
+        return mProjectGraphics;
+    }
+    /// False when graphics.json could not be read, so it is never overwritten.
+    [[nodiscard]] bool HasProjectGraphics() const
+    {
+        return mHasProjectGraphics;
+    }
+    bool SaveProjectGraphics();
 
     /// Writes the live pipeline/system layout to `{project}/ecs.json`.
     bool SaveEcsLayout();
@@ -266,7 +284,7 @@ class ProjectSession
     void applyLocalEnginePaths(ProjectDescriptor &desc);
     void touchRecent();
     void loadProjectInputBindings(const std::filesystem::path &projectRoot);
-    void ensureProjectGraphicsConfig(const std::filesystem::path &projectRoot);
+    void loadProjectGraphics(const std::filesystem::path &projectRoot);
     void bindProjectResources(const std::filesystem::path &projectRoot);
     void unbindProjectResources();
     bool canChangeProject();
@@ -308,6 +326,8 @@ class ProjectSession
     bool mMaterialLibraryLoaded = false;
     std::optional<std::filesystem::path> mPendingStartupScene;
     ProjectDescriptor mDescriptor {};
+    fg::GraphicsConfig mProjectGraphics {};
+    bool mHasProjectGraphics = false;
 
     LoadStage mLoadStage = LoadStage::Idle;
     std::filesystem::path mLoadProjectFile;
