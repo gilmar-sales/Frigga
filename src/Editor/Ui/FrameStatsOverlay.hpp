@@ -11,8 +11,8 @@
 #include <cstdint>
 #include <vector>
 
-/// Collapsible frame statistics drawn over the top-left corner of a viewport image.
-/// The header keeps frame, CPU and GPU times visible while collapsed.
+/// Frame statistics: a toolbar button that keeps frame, CPU and GPU times visible, and a details
+/// panel over the top-right corner of the viewport image, closed until that button is clicked.
 class FrameStatsOverlay
 {
   public:
@@ -20,7 +20,10 @@ class FrameStatsOverlay
                       skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Registry> registry,
                       skr::Arc<fra::TexturePool> textures, skr::Arc<fra::LightService> lights);
 
-    /// Call after the viewport image, in the same window.
+    /// Right-aligned in the current toolbar row. Call every frame: it also refreshes the numbers.
+    void DrawToolbarButton();
+
+    /// Details, when open. Call after the viewport image, in the same window.
     void Draw(const ImVec2 &imageMin, const ImVec2 &imageSize, std::uint32_t renderWidth,
               std::uint32_t renderHeight);
 
@@ -48,6 +51,7 @@ class FrameStatsOverlay
     std::vector<float>                      mFrameTimes;
     std::size_t                             mEntities     = 0;
     float                                   mRefreshTimer = 0.0f;
+    bool                                    mExpanded     = false;
     ImVec2                                  mRectMin {};
     ImVec2                                  mRectMax {};
 };

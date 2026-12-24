@@ -70,6 +70,8 @@ struct EditorBackgroundTask
     float progress                  = 0.0f;
     bool determinate                = false;
     std::string logTail;
+    /// Number of the first line in `logTail`; grows as older lines (and logs) are dropped.
+    std::uint64_t logFirstLine = 0;
 };
 
 /**
@@ -134,7 +136,6 @@ class ProjectSession
     /// 0..1 when known from Ninja; otherwise an animated indeterminate value for UI.
     [[nodiscard]] float GetBuildProgress() const;
     [[nodiscard]] bool IsBuildProgressDeterminate() const;
-    [[nodiscard]] std::string GetBuildLogTail() const;
 
     /// Background jobs for the Rider-style status / notifications strip (currently: module build).
     [[nodiscard]] std::vector<EditorBackgroundTask> GetBackgroundTasks() const;
@@ -295,6 +296,8 @@ class ProjectSession
     void applyBuildResult();
     bool reloadModule();
     void appendBuildLog(std::string_view line);
+    /// Requires mMutex.
+    void clearBuildLog();
     void writeEditorSessionMarker();
     void clearEditorSessionMarker();
     [[nodiscard]] std::filesystem::path moduleLibraryAbsolute() const;
@@ -347,6 +350,7 @@ class ProjectSession
     std::filesystem::path mPublishDestination;
     std::string mPublishStageLabel; ///< guarded by mMutex
     std::string mPublishError;      ///< guarded by mMutex
-    std::string mBuildLogTail;
+    std::string mBuildLogTail;           ///< guarded by mMutex
+    std::uint64_t mBuildLogFirstLine = 0; ///< guarded by mMutex
     std::jthread mBuildThread;
 };

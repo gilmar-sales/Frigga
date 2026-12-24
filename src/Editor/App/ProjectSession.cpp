@@ -240,12 +240,6 @@ bool ProjectSession::IsBuildProgressDeterminate() const
     return mBuildProgressDeterminate.load(std::memory_order_acquire);
 }
 
-std::string ProjectSession::GetBuildLogTail() const
-{
-    std::lock_guard lock(mMutex);
-    return mBuildLogTail;
-}
-
 std::vector<EditorBackgroundTask> ProjectSession::GetBackgroundTasks() const
 {
     const auto phase = GetBuildPhase();
@@ -302,7 +296,11 @@ std::vector<EditorBackgroundTask> ProjectSession::GetBackgroundTasks() const
     {
         task.progress = 1.0f;
     }
-    task.logTail = GetBuildLogTail();
+    {
+        std::lock_guard lock(mMutex);
+        task.logTail      = mBuildLogTail;
+        task.logFirstLine = mBuildLogFirstLine;
+    }
     return {std::move(task)};
 }
 
@@ -1433,7 +1431,7 @@ bool ProjectSession::BuildModule(std::string cmakeTarget)
     {
         std::lock_guard lock(mMutex);
         mLastError.clear();
-        mBuildLogTail.clear();
+        clearBuildLog();
         mStatusMessage =
             cmakeTarget.empty() ? "Building modules…" : "Building module " + cmakeTarget + "…";
     }
@@ -1489,7 +1487,7 @@ bool ProjectSession::PublishGame(const std::filesystem::path &destination, publi
         std::lock_guard lock(mMutex);
         mLastError.clear();
         mPublishError.clear();
-        mBuildLogTail.clear();
+        clearBuildLog();
         mPublishStageLabel = std::string(publish::StageLabel(publish::Stage::Validate));
         mStatusMessage     = "Publishing game…";
     }
@@ -1547,8 +1545,25 @@ void ProjectSession::appendBuildLog(std::string_view line)
     constexpr std::size_t kMaxTail = 4000;
     if(mBuildLogTail.size() > kMaxTail)
     {
-        mBuildLogTail.erase(0, mBuildLogTail.size() - kMaxTail);
+        // Drop whole lines when possible, so the remaining ones keep their text and number.
+        auto drop          = mBuildLogTail.size() - kMaxTail;
+        const auto newline = mBuildLogTail.find('\n', drop - 1);
+        if(newline != std::string::npos && newline + 1 < mBuildLogTail.size())
+        {
+            drop = newline + 1;
+        }
+        mBuildLogFirstLine += static_cast<std::uint64_t>(
+            std::count(mBuildLogTail.begin(),
+                       mBuildLogTail.begin() + static_cast<std::ptrdiff_t>(drop), '\n'));
+        mBuildLogTail.erase(0, drop);
     }
+}
+
+void ProjectSession::clearBuildLog()
+{
+    mBuildLogFirstLine +=
+        static_cast<std::uint64_t>(std::ranges::count(mBuildLogTail, '\n')) + 1;
+    mBuildLogTail.clear();
 }
 
 int ProjectSession::runBuildJob(std::stop_token stop, const std::filesystem::path &root,
@@ -1691,20 +1706,23 @@ bool ProjectSession::reloadModule()
         return false;
     }
 
+    const auto typeIds = mModuleHost->GetRegisteredTypeIds();
+    std::string listed;
+    for(const auto &id : typeIds)
+    {
+        if(!listed.empty())
+        {
+            listed += ", ";
+        }
+        listed += id;
+    }
+    const auto summary = "Loaded " + std::to_string(mModuleHost->LoadedCount()) + " module(s), " +
+                         std::to_string(typeIds.size()) + " component(s)";
+    // The status bar only has room for the counts; the names go to the log.
+    mLogger->LogInformation("{}: {}", summary, listed.empty() ? "(none)" : listed);
     {
         std::lock_guard lock(mMutex);
-        const auto typeIds = mModuleHost->GetRegisteredTypeIds();
-        std::string listed;
-        for(const auto &id: typeIds)
-        {
-            if(!listed.empty())
-            {
-                listed += ", ";
-            }
-            listed += id;
-        }
-        mStatusMessage = "Loaded " + std::to_string(mModuleHost->LoadedCount()) +
-                         " module(s) | components: " + (listed.empty() ? "(none)" : listed);
+        mStatusMessage = summary;
     }
     SyncEcsLayout();
     writeEditorSessionMarker();

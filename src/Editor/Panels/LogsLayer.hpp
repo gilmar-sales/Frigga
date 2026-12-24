@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Editor/Ui/SelectableText.hpp"
+
 #include <Frigga/Core/Layer.hpp>
 
 #include <Skirnir/Common/Arc.hpp>
@@ -9,6 +11,7 @@
 #include <Skirnir/Logging/Logger.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -34,6 +37,7 @@ class LogsLayer: public fg::Layer,
   private:
     struct Entry
     {
+        std::uint64_t sequence = 0;
         skr::LogLevel level;
         std::string   timestamp;
         std::string   category;
@@ -49,6 +53,7 @@ class LogsLayer: public fg::Layer,
 
     std::mutex        mMutex;
     std::deque<Entry> mEntries;
+    std::uint64_t     mNextSequence = 0;
     std::size_t       mMaxEntries = 1000;
 
     bool mAutoScroll  = true;
@@ -63,4 +68,7 @@ class LogsLayer: public fg::Layer,
     int mSourceIndex   = 0;
     /// 0 = all categories, 1..N = single category (what is currently executing).
     int mCategoryIndex = 0;
+
+    SelectableText mListText;
+    SelectableText mTaskText;
 };

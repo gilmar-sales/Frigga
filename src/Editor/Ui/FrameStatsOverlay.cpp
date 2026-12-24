@@ -97,9 +97,54 @@ void FrameStatsOverlay::refresh()
     });
 }
 
+void FrameStatsOverlay::DrawToolbarButton()
+{
+    refresh();
+
+    const auto &average = mSummary.average;
+    const auto gpu      = average.gpuMs ? std::format("{:.1f}", *average.gpuMs) : "--";
+    const char *chevron = mExpanded ? ICON_FG_CHEVRON_DOWN : ICON_FG_CHEVRON_RIGHT;
+    auto label  = std::format("{}  " ICON_FG_METER " {:.1f} ms  CPU {:.1f}  GPU {}", chevron,
+                              average.frameMs, average.CpuMs(), gpu);
+    // Sized for three digits, so the button does not move as the numbers change.
+    auto sample = std::format("{}  " ICON_FG_METER " 000.0 ms  CPU 000.0  GPU 000.0", chevron);
+
+    const float padding = ImGui::GetStyle().FramePadding.x * 2.0f;
+    const float right   = ImGui::GetWindowContentRegionMax().x - EditorUiScale::S(8.0f);
+    ImGui::SameLine();
+    const float left = ImGui::GetCursorPosX();
+    if(ImGui::CalcTextSize(sample.c_str()).x + padding > right - left)
+    {
+        // Narrow panel: the frame time alone.
+        label  = std::format("{}  " ICON_FG_METER " {:.1f} ms", chevron, average.frameMs);
+        sample = std::format("{}  " ICON_FG_METER " 000.0 ms", chevron);
+    }
+    const float width = std::max(ImGui::CalcTextSize(sample.c_str()).x,
+                                 ImGui::CalcTextSize(label.c_str()).x) +
+                        padding;
+    ImGui::SetCursorPosX(std::max(left, right - width));
+    label += "###FrameStatsToggle";
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+    if(ImGui::Button(label.c_str(), ImVec2(width, 0.0f)))
+    {
+        mExpanded = !mExpanded;
+    }
+    ImGui::PopStyleVar();
+    if(ImGui::IsItemHovered())
+    {
+        ImGui::SetTooltip(mExpanded ? "Hide performance details" : "Show performance details");
+    }
+}
+
 void FrameStatsOverlay::Draw(const ImVec2 &imageMin, const ImVec2 &imageSize,
                              std::uint32_t renderWidth, std::uint32_t renderHeight)
 {
+    if(!mExpanded)
+    {
+        mRectMin = mRectMax = {};
+        return;
+    }
+
     const float margin = EditorUiScale::S(8.0f);
     const float width  = std::min(ImGui::GetFontSize() * 19.0f, imageSize.x - margin * 2.0f);
     const float height = imageSize.y - margin * 2.0f;
@@ -109,9 +154,7 @@ void FrameStatsOverlay::Draw(const ImVec2 &imageMin, const ImVec2 &imageSize,
         return;
     }
 
-    refresh();
-
-    ImGui::SetCursorScreenPos({imageMin.x + margin, imageMin.y + margin});
+    ImGui::SetCursorScreenPos({imageMin.x + imageSize.x - margin - width, imageMin.y + margin});
     ImGui::SetNextWindowSizeConstraints({width, 0.0f}, {width, height});
     ImGui::SetNextWindowBgAlpha(0.85f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, EditorUiScale::V(8.0f, 6.0f));
@@ -123,17 +166,9 @@ void FrameStatsOverlay::Draw(const ImVec2 &imageMin, const ImVec2 &imageSize,
                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                          fits ? ImGuiWindowFlags_NoScrollbar : ImGuiWindowFlags_None))
     {
-        const auto &average = mSummary.average;
-        const auto  gpu     = average.gpuMs ? std::format("{:.1f}", *average.gpuMs) : "--";
-        const auto  title =
-            std::format(ICON_FG_METER " {:.1f} ms  CPU {:.1f}  GPU {}###FrameStatsHeader",
-                        average.frameMs, average.CpuMs(), gpu);
-        if(ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
-        {
-            drawTimings();
-            drawGpuPasses();
-            drawScene(renderWidth, renderHeight);
-        }
+        drawTimings();
+        drawGpuPasses();
+        drawScene(renderWidth, renderHeight);
     }
     ImGui::EndChild();
     ImGui::PopStyleColor();

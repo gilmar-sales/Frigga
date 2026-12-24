@@ -10,6 +10,7 @@
 
 #include <SDL3/SDL.h>
 #include "Editor/Ui/MaterialPicker.hpp"
+#include "Editor/Ui/SelectableText.hpp"
 #include "Editor/Theme/UiScale.hpp"
 #include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
@@ -179,7 +180,8 @@ void EditorApplication::Update()
     }
 
     auto &flags = ImGui::GetIO().ConfigFlags;
-    if(mSimulation && mSimulation->IsPlaying())
+    // Logs stay selectable and copyable from the keyboard while the game runs.
+    if(mSimulation && mSimulation->IsPlaying() && !SelectableText::HasKeyboardFocus())
     {
         flags |= ImGuiConfigFlags_NoKeyboard;
     }

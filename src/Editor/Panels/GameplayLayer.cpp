@@ -199,6 +199,12 @@ void GameplayLayer::onGuiEnd()
     if(mGameplayWindowOpen && mSimulation->IsPlaying() && mPlayWindow->IsActive())
     {
         ImGui::TextDisabled("The game is running in the Frigga Play window.");
+        int width  = 0;
+        int height = 0;
+        SDL_GetWindowSizeInPixels(static_cast<SDL_Window *>(mPlayWindow->window->NativeWindow()),
+                                  &width, &height);
+        mFrameStats.Draw(mLayoutImageMin, mLayoutAvail, static_cast<std::uint32_t>(width),
+                         static_cast<std::uint32_t>(height));
     }
     else if(mGameplayWindowOpen && mSimulation->IsPlaying())
     {
@@ -327,6 +333,8 @@ void GameplayLayer::drawToolbar()
 
     ImGui::SameLine();
     ImGui::TextDisabled(mSimulation->IsPaused() ? "Paused" : "Playing");
+
+    mFrameStats.DrawToolbarButton();
 
     ImGui::PopStyleVar();
     ImGui::Dummy(EditorUiScale::V(0.0f, 4.0f));

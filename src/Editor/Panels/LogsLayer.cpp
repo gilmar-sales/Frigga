@@ -98,6 +98,7 @@ void LogsLayer::Write(const skr::LogRecord &record)
     }
 
     std::lock_guard<std::mutex> lock(mMutex);
+    entry.sequence = mNextSequence++;
     mEntries.push_back(std::move(entry));
     if(mEntries.size() > mMaxEntries)
     {
@@ -143,11 +144,20 @@ void LogsLayer::drawToolbar(const std::vector<std::string> &sources)
     {
         std::lock_guard<std::mutex> lock(mMutex);
         mEntries.clear();
+        mListText.Clear();
     }
     ImGui::SameLine();
     Carbon::Checkbox("Auto-scroll", &mAutoScroll);
+    if(ImGui::IsItemHovered())
+    {
+        ImGui::SetTooltip("Pauses while text is selected. Press Esc in the log to resume.");
+    }
     ImGui::SameLine();
-    Carbon::Checkbox("Timestamp", &mShowTimestamp);
+    if(Carbon::Checkbox("Timestamp", &mShowTimestamp))
+    {
+        // The columns of every line change.
+        mListText.Clear();
+    }
     ImGui::SameLine();
     Carbon::Checkbox("Error", &mFilterError);
     ImGui::SameLine();
@@ -186,67 +196,66 @@ void LogsLayer::drawToolbar(const std::vector<std::string> &sources)
 
 void LogsLayer::drawList(const std::string &categoryFilter)
 {
-    std::deque<Entry> snapshot;
+    std::vector<diagnostics::TextLine> lines;
+    std::vector<SelectableText::Style> styles;
+    const auto shown = [&](const Entry &entry) {
+        if(!categoryFilter.empty() && entry.category != categoryFilter)
+        {
+            return false;
+        }
+        switch(entry.level)
+        {
+        case skr::LogLevel::Error:
+        case skr::LogLevel::Fatal:
+            return mFilterError;
+        case skr::LogLevel::Warning:
+            return mFilterWarn;
+        case skr::LogLevel::Information:
+            return mFilterInfo;
+        case skr::LogLevel::Debug:
+            return mFilterDebug;
+        case skr::LogLevel::Trace:
+            return mFilterTrace;
+        default:
+            return true;
+        }
+    };
+
     {
+        const ImU32 muted = ImGui::GetColorU32(ImGuiCol_TextDisabled);
         std::lock_guard<std::mutex> lock(mMutex);
-        snapshot = mEntries;
-    }
-
-    const float availHeight = ImGui::GetContentRegionAvail().y;
-    if(ImGui::BeginChild("##LogsList", ImVec2(0, availHeight), false,
-                         ImGuiWindowFlags_HorizontalScrollbar))
-    {
-        ImGui::PushFont(Carbon::MonoFont(), 0.0f);
-        std::size_t shown = 0;
-        for(const auto &entry : snapshot)
+        lines.reserve(mEntries.size());
+        styles.reserve(mEntries.size());
+        for(const auto &entry : mEntries)
         {
-            if(!categoryFilter.empty() && entry.category != categoryFilter)
+            if(!shown(entry))
             {
                 continue;
             }
-            const bool matches = [&] {
-                switch(entry.level)
-                {
-                case skr::LogLevel::Error:
-                case skr::LogLevel::Fatal:
-                    return mFilterError;
-                case skr::LogLevel::Warning:
-                    return mFilterWarn;
-                case skr::LogLevel::Information:
-                    return mFilterInfo;
-                case skr::LogLevel::Debug:
-                    return mFilterDebug;
-                case skr::LogLevel::Trace:
-                    return mFilterTrace;
-                default:
-                    return true;
-                }
-            }();
-            if(!matches)
-            {
-                continue;
-            }
+            std::string text = mShowTimestamp ? entry.timestamp + " " : std::string {};
+            const auto categoryBegin = text.size();
+            text += entry.category;
+            const auto categoryEnd = text.size();
+            text += " " + entry.message;
 
-            ImGui::PushStyleColor(ImGuiCol_Text, LevelColor(entry.level));
-            if(mShowTimestamp)
+            // Room for the lines of one message between consecutive entries.
+            constexpr std::uint64_t kLinesPerEntry = 1u << 20;
+            const ImU32 color                      = Carbon::U32(LevelColor(entry.level));
+            bool first                             = true;
+            for(auto &line : diagnostics::SplitLines(text, entry.sequence * kLinesPerEntry))
             {
-                ImGui::TextUnformatted(entry.timestamp.c_str());
-                ImGui::SameLine();
+                lines.push_back(std::move(line));
+                styles.push_back({.color      = color,
+                                  .mutedBegin = first ? categoryBegin : 0,
+                                  .mutedEnd   = first ? categoryEnd : 0,
+                                  .mutedColor = muted});
+                first = false;
             }
-            ImGui::TextDisabled("%s", entry.category.c_str());
-            ImGui::SameLine();
-            ImGui::TextUnformatted(entry.message.c_str());
-            ImGui::PopStyleColor();
-            ++shown;
         }
-
-        if(mAutoScroll && shown > 0)
-        {
-            ImGui::SetScrollHereY(1.0f);
-        }
-        ImGui::PopFont();
     }
-    ImGui::EndChild();
+
+    mListText.Draw("##LogsList", ImGui::GetContentRegionAvail(), lines, styles,
+                   {.follow = mAutoScroll, .parentFocused = ImGui::IsWindowFocused()});
 }
 
 void LogsLayer::drawTaskView(const EditorBackgroundTask &task)
@@ -301,23 +310,22 @@ void LogsLayer::drawTaskView(const EditorBackgroundTask &task)
     const float availHeight = ImGui::GetContentRegionAvail().y;
     const float logHeight =
         availHeight > EditorUiScale::S(28.0f) ? availHeight - EditorUiScale::S(28.0f) : availHeight;
-    if(ImGui::BeginChild("##TaskLog", ImVec2(0, logHeight), true,
-                         ImGuiWindowFlags_HorizontalScrollbar))
+    if(task.logTail.empty())
     {
-        if(task.logTail.empty())
+        if(ImGui::BeginChild("##TaskLogEmpty", ImVec2(0, logHeight), ImGuiChildFlags_Borders))
         {
             ImGui::TextDisabled("No output yet.");
         }
-        else
-        {
-            ImGui::TextUnformatted(task.logTail.c_str());
-            if(mAutoScroll && task.state == EditorBackgroundTaskState::Running)
-            {
-                ImGui::SetScrollHereY(1.0f);
-            }
-        }
+        ImGui::EndChild();
     }
-    ImGui::EndChild();
+    else
+    {
+        mTaskText.Draw("##TaskLog", ImVec2(0, logHeight),
+                       diagnostics::SplitLines(task.logTail, task.logFirstLine), {},
+                       {.childFlags    = ImGuiChildFlags_Borders,
+                        .follow        = mAutoScroll && task.state == EditorBackgroundTaskState::Running,
+                        .parentFocused = ImGui::IsWindowFocused()});
+    }
 
     if(!task.logTail.empty() && ImGui::SmallButton("Copy log"))
     {

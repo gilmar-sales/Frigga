@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/App/ProjectSession.hpp"
+#include "Editor/Ui/SelectableText.hpp"
 
 #include <Frigga/Asset/AssetFwd.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
@@ -41,4 +42,5 @@ class StatusBar
     bool mTasksExpanded = false;
     /// Carousel position into GetBackgroundTasks() (clamped every frame).
     std::size_t mTaskIndex = 0;
+    SelectableText mTaskLog;
 };

@@ -200,13 +200,6 @@ void StatusBar::drawStrip(const ImGuiViewport *viewport, float barHeight)
     ImGui::SameLine(0.0f, 0.0f);
     ImGui::TextColored(playColor, "%s", playLabel);
 
-    const auto status = mSession->GetStatusMessage();
-    if(!status.empty())
-    {
-        ImGui::SameLine(0.0f, EditorUiScale::S(12.0f));
-        ImGui::TextDisabled("%s", status.c_str());
-    }
-
     // Right cluster: module actions + mini task progress. The strip content height
     // is exactly one frame height; center each control in it explicitly instead of
     // nudging by a constant so the row stays centered at any DPI/scale.
@@ -219,7 +212,33 @@ void StatusBar::drawStrip(const ImGuiViewport *viewport, float barHeight)
     const float moduleGroupWidth = ImGui::CalcTextSize(buildLabel, nullptr, true).x +
                                    ImGui::CalcTextSize(reloadLabel, nullptr, true).x +
                                    actionPad * 2.0f + Carbon::Px(8.0f);
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - progressWidth - moduleGroupWidth);
+    const float clusterX = ImGui::GetWindowContentRegionMax().x - progressWidth - moduleGroupWidth;
+
+    if(const auto status = mSession->GetStatusMessage(); !status.empty())
+    {
+        // Errors can be long or span lines: show what fits before the cluster, the rest on hover.
+        ImGui::SameLine(0.0f, EditorUiScale::S(12.0f));
+        const float room = clusterX - ImGui::GetCursorPosX() - EditorUiScale::S(12.0f);
+        if(room > 0.0f)
+        {
+            const auto line       = status.substr(0, status.find('\n'));
+            const ImVec2 textSize = ImGui::CalcTextSize(line.c_str());
+            const ImVec2 min      = ImGui::GetCursorScreenPos() +
+                               ImVec2(0.0f, ImGui::GetStyle().FramePadding.y);
+            const ImVec2 max = min + ImVec2(std::min(room, textSize.x), textSize.y);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), min, max, max.x, line.c_str(),
+                                      line.c_str() + line.size(), &textSize);
+            ImGui::PopStyleColor();
+            ImGui::Dummy(ImVec2(max.x - min.x, contentH));
+            if((textSize.x > room || line.size() < status.size()) && ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("%s", status.c_str());
+            }
+        }
+    }
+
+    ImGui::SameLine(clusterX);
     const float clusterTop = ImGui::GetCursorPosY();
 
     {
@@ -437,14 +456,10 @@ void StatusBar::drawTaskCard(const EditorBackgroundTask &task)
 
     if(!task.logTail.empty())
     {
-        ImGui::BeginChild("##taskLog", ImVec2(0.0f, EditorUiScale::S(72.0f)),
-                          ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
-        ImGui::TextUnformatted(task.logTail.c_str());
-        if(task.state == EditorBackgroundTaskState::Running)
-        {
-            ImGui::SetScrollHereY(1.0f);
-        }
-        ImGui::EndChild();
+        mTaskLog.Draw("##taskLog", ImVec2(0.0f, EditorUiScale::S(72.0f)),
+                      diagnostics::SplitLines(task.logTail, task.logFirstLine), {},
+                      {.childFlags = ImGuiChildFlags_Borders,
+                       .follow     = task.state == EditorBackgroundTaskState::Running});
     }
 
     const bool running = task.state == EditorBackgroundTaskState::Running;
