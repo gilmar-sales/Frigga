@@ -64,6 +64,26 @@ namespace FRIGGA_NAMESPACE
     {
         Fixed = 0,
         Hinge,
+        /// Ball-and-socket: anchors coincide, rotation is free.
+        Point,
+        /// Keeps the anchors within [limitMin, limitMax] metres of each other (rope, rod).
+        Distance,
+        /// Translation along one axis only (piston, sliding door). Supports limits and motor.
+        Slider,
+        /// Ball-and-socket whose axis may deviate up to coneHalfAngle radians.
+        Cone,
+        /// Shoulder-like: swing within coneHalfAngle, twist within [limitMin, limitMax] radians.
+        SwingTwist,
+    };
+
+    /// Motor on a Hinge (angle, rad) or Slider (position, m) joint. Other types ignore it.
+    enum class PhysicsJointMotorMode : std::uint8_t
+    {
+        Off = 0,
+        /// Drive toward a target speed (rad/s or m/s).
+        Velocity,
+        /// Drive toward a target angle (rad) or position (m), relative to the initial pose.
+        Position,
     };
 
     struct FRI_API PhysicsBodyDesc
@@ -200,8 +220,26 @@ namespace FRIGGA_NAMESPACE
         PhysicsBodyHandle bodyB {};
         fra::Vec3 localAnchorA {0.0f};
         fra::Vec3 localAnchorB {0.0f};
-        /// Hinge axis in body A local space.
+        /// Joint axis in body A local space: hinge axis, slider direction, cone/twist axis.
         fra::Vec3 hingeAxisLocalA {0.0f, 1.0f, 0.0f};
+
+        /// Ignore bodyB and attach bodyA to the world at its current anchor position. A Distance
+        /// joint without autoAnchorB instead treats localAnchorB as a world offset from there.
+        bool attachToWorld = false;
+        /// Derive localAnchorB from where localAnchorA is now, so the joint starts satisfied.
+        bool autoAnchorB = false;
+
+        /// Hinge (rad), Slider (m), Distance (m) and SwingTwist twist (rad) limits.
+        bool useLimits = false;
+        float limitMin = 0.0f;
+        float limitMax = 0.0f;
+        /// Cone and SwingTwist swing half angle, in radians.
+        float coneHalfAngle = 0.5f;
+
+        PhysicsJointMotorMode motorMode = PhysicsJointMotorMode::Off;
+        float motorTarget = 0.0f;
+        /// Maximum force (N) or torque (Nm) the motor may apply.
+        float motorMaxForce = 1000.0f;
     };
 
 } // namespace FRIGGA_NAMESPACE

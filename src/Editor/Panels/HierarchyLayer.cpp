@@ -1,3 +1,5 @@
+#include <Frigga/ECS/Components/NavigationComponents.hpp>
+#include <Frigga/ECS/Components/PhysicsJointComponent.hpp>
 #include "HierarchyLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Scene/SceneEvents.hpp>
@@ -113,6 +115,8 @@ namespace
         {"Health Bar",     "healthbar",   HasAny<fg::HealthBarComponent>      },
         {"Light",          "light",       HasAny<fg::LightComponent>          },
         {"Mesh",           "mesh",        HasAny<fg::MeshComponent>           },
+        {"Navigation", "nav", HasAny<fg::NavMeshSurfaceComponent, fg::NavAgentComponent, fg::NavFollowComponent, fg::NavPatrolComponent>},
+        {"Physics Joint", "joint", HasAny<fg::PhysicsJointComponent>},
         {"Particles",      "particles",   HasAny<fg::ParticleEmitterComponent>},
         {"Post Process",   "postprocess", HasAny<fg::PostProcessComponent>    },
         {"Prefab",         "prefab",      HasAny<fg::PrefabComponent>         },
@@ -1793,6 +1797,7 @@ void HierarchyLayer::drawComponentMenu()
             {
                 addRigidBodyToSelection();
             }
+            drawNavigationMenu(entity);
             ImGui::SeparatorText("Rendering");
             if(ImGui::MenuItem("Mesh"))
             {
@@ -2594,6 +2599,7 @@ bool HierarchyLayer::entityHasVisibleComponents(fr::Entity entity) const
        mRegistry->HasComponent<fg::RigidBodyComponent>(entity) ||
        mRegistry->HasComponent<fg::AnimatorComponent>(entity) ||
        mRegistry->HasComponent<fg::BillboardComponent>(entity) ||
+       HasAny<fg::NavMeshSurfaceComponent, fg::NavAgentComponent, fg::NavFollowComponent, fg::NavPatrolComponent, fg::PhysicsJointComponent>(*mRegistry, entity) ||
        mRegistry->HasComponent<fg::ParticleEmitterComponent>(entity) ||
        mRegistry->HasComponent<fg::HealthBarComponent>(entity) ||
        mRegistry->HasComponent<fg::BillboardTextComponent>(entity) ||
@@ -3123,6 +3129,8 @@ void HierarchyLayer::drawComponents()
                 }
             }
         });
+
+    drawNavigationInspector(selection);
 
     mRegistry->TryGetComponents<fg::AudioListenerComponent>(
         selection, [this, selection](fg::AudioListenerComponent &listener) {

@@ -1,3 +1,5 @@
+#include <Frigga/Navigation/NavigationWorld.hpp>
+#include <Frigga/ECS/Components/NavigationComponents.hpp>
 #include "GameplayLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 
@@ -214,7 +216,7 @@ void GameplayLayer::onGuiEnd()
             }
             syncMouseCapture();
             // Editing gizmos (lights, cameras, audio) belong to the Editor viewport only;
-            // colliders are the one opt-in debug view, toggled from the toolbar.
+            // physics and navigation overlays are available during play.
             drawColliders(mLayoutImageMin, mLayoutAvail);
             mFrameStats.Draw(mLayoutImageMin, mLayoutAvail, mViewport.Width(),
                              mViewport.Height());
@@ -338,7 +340,15 @@ void GameplayLayer::drawToolbar()
 
 void GameplayLayer::drawColliders(const ImVec2 &imageMin, const ImVec2 &imageSize)
 {
-    if(!mSimulation->GetShowColliders())
+    const auto &navigation = mSimulation->GetNavigationWorld();
+    bool drawMesh = false;
+    if(navigation && navigation->Mesh().IsBuilt())
+    {
+        mRegistry->CreateMutation()->Each([&](fr::Entity, const fg::NavMeshSurfaceComponent &s) {
+            drawMesh |= s.built && s.drawDebug;
+        });
+    }
+    if(!drawMesh && !mSimulation->GetShowColliders())
     {
         return;
     }
@@ -350,6 +360,15 @@ void GameplayLayer::drawColliders(const ImVec2 &imageMin, const ImVec2 &imageSiz
         return;
     }
 
+    if(drawMesh)
+    {
+        fg::ColliderDebugDraw::DrawNavMesh(ImGui::GetWindowDrawList(), navigation->Mesh(), view,
+                                           projection, imageMin, imageSize);
+    }
+    if(!mSimulation->GetShowColliders())
+    {
+        return;
+    }
     const fr::Entity selected =
         mSelection->HasSelection() ? mSelection->Get() : SelectionContext::Invalid;
     fg::ColliderDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, mPrimitives, view,

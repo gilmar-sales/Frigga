@@ -37,6 +37,9 @@ namespace FRIGGA_NAMESPACE
         void PostUpdate(float deltaTime) override;
 
       private:
+        /// Creates joints whose bodies now exist and pushes motor changes.
+        void syncJoints();
+
         struct FRI_API BodyPose
         {
             fr::EntityHandle entity;

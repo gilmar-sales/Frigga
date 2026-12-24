@@ -70,6 +70,11 @@ namespace FRIGGA_NAMESPACE
                                        const fra::Vec3 &localAnchorA = {},
                                        const fra::Vec3 &localAnchorB = {},
                                        const fra::Vec3 &hingeAxisLocalA = {0.0f, 1.0f, 0.0f});
+        /// Full control over limits, motors and the joint type; bodyA/bodyB are filled from the
+        /// entities (entityB is ignored when desc.attachToWorld is set).
+        PhysicsJointHandle CreateJoint(fr::Entity entityA, fr::Entity entityB,
+                                       PhysicsJointDesc desc);
+        void SetJointMotor(PhysicsJointHandle handle, PhysicsJointMotorMode mode, float target);
         void DestroyJoint(PhysicsJointHandle handle);
 
         // --- Queries ---

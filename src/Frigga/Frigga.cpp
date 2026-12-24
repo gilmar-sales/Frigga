@@ -22,6 +22,8 @@
 #include <Frigga/ECS/Components/MaterialComponent.hpp>
 #include <Frigga/ECS/Components/MeshComponent.hpp>
 #include <Frigga/ECS/Components/NameComponent.hpp>
+#include <Frigga/ECS/Components/NavigationComponents.hpp>
+#include <Frigga/ECS/Components/PhysicsJointComponent.hpp>
 #include <Frigga/ECS/Components/ParticleEmitterComponent.hpp>
 #include <Frigga/ECS/Components/LayerComponent.hpp>
 #include <Frigga/ECS/Components/PrefabComponent.hpp>
@@ -30,11 +32,14 @@
 #include <Frigga/ECS/Components/WorldTransformComponent.hpp>
 #include <Frigga/ECS/Systems/AnimationSystem.hpp>
 #include <Frigga/ECS/Systems/AudioSystem.hpp>
+#include <Frigga/ECS/Systems/NavigationSystem.hpp>
 #include <Frigga/ECS/Systems/PhysicsSystem.hpp>
 #include <Frigga/ECS/TransformPolicy.hpp>
 #include <Frigga/ECS/UserComponentRegistry.hpp>
 #include <Frigga/Input/Input.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
+#include <Frigga/Navigation/NavigationController.hpp>
+#include <Frigga/Navigation/NavigationWorld.hpp>
 #include <Frigga/Render/SceneRenderer.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 #include <Frigga/Physics/JoltPhysicsWorld.hpp>
@@ -66,11 +71,18 @@ namespace FRIGGA_NAMESPACE
                     .WithComponent<AudioListenerComponent>()
                     .WithComponent<PrefabComponent>()
                     .WithComponent<LayerComponent>()
+                    .WithComponent<PhysicsJointComponent>()
+                    .WithComponent<NavMeshSurfaceComponent>()
+                    .WithComponent<NavAgentComponent>()
+                    .WithComponent<NavFollowComponent>()
+                    .WithComponent<NavPatrolComponent>()
                     .WithPipeline([](fr::PipelineBuilder &pipeline) {
                         pipeline.WithName("Simulation").WithRate(60).WithSystem<PhysicsSystem>();
                     })
                     .WithPipeline([](fr::PipelineBuilder &pipeline) {
-                        pipeline.WithName("Main").WithSystem<AudioSystem>();
+                        pipeline.WithName("Main")
+                            .WithSystem<NavigationSystem>()
+                            .WithSystem<AudioSystem>();
                     })
                     .WithHierarchyPropagation<TransformPolicy>()
                     .WithPipeline([](fr::PipelineBuilder &pipeline) {
@@ -100,6 +112,8 @@ namespace FRIGGA_NAMESPACE
         services.AddSingleton<fg::AudioController>();
         services.AddSingleton<fg::IPhysicsWorld, fg::JoltPhysicsWorld>();
         services.AddSingleton<fg::Physics>();
+        services.AddSingleton<fg::NavigationWorld>();
+        services.AddSingleton<fg::NavigationController>();
         services.AddSingleton<fg::Scene>();
         services.AddSingleton<fg::SceneSimulationState>();
         services.AddSingleton<fg::SceneLoader>();

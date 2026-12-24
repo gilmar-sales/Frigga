@@ -37,6 +37,11 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     FG_DECLARE_DTO_JSON(ScenePostProcessDto);
     FG_DECLARE_DTO_JSON(SceneAudioSourceDto);
     FG_DECLARE_DTO_JSON(SceneAudioListenerDto);
+    FG_DECLARE_DTO_JSON(SceneNavMeshSurfaceDto);
+    FG_DECLARE_DTO_JSON(SceneNavAgentDto);
+    FG_DECLARE_DTO_JSON(SceneNavFollowDto);
+    FG_DECLARE_DTO_JSON(SceneNavPatrolDto);
+    FG_DECLARE_DTO_JSON(ScenePhysicsJointDto);
     FG_DECLARE_DTO_JSON(ScenePropertyDto);
     FG_DECLARE_DTO_JSON(SceneLayerDto);
     FG_DECLARE_DTO_JSON(AnimGraphParamDef);

@@ -1,11 +1,15 @@
 #include <Frigga/ECS/Systems/PhysicsSystem.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 
+#include "Frigga/ECS/Components/NameComponent.hpp"
+#include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 
 #include <algorithm>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace FRIGGA_NAMESPACE
@@ -84,6 +88,8 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
+        syncJoints();
+
         mRegistry->CreateMutation()
             ->WithLabel("Push kinematic transforms")
             .EachAsync([this](fr::Entity entity, const TransformComponent &,
@@ -95,6 +101,76 @@ namespace FRIGGA_NAMESPACE
                 const auto pose = TransformUtil::GetWorldPose(*mRegistry, entity);
                 mPhysicsWorld->SetTransform(rigidBody.body, pose.position, pose.rotation);
             });
+    }
+
+    void PhysicsSystem::syncJoints()
+    {
+        std::vector<fr::Entity> pending;
+        mRegistry->CreateMutation()->Each(
+            [&](fr::Entity entity, PhysicsJointComponent &joint, const RigidBodyComponent &body) {
+                if(!mPhysicsWorld->IsJointValid(joint.joint))
+                {
+                    if(body.body.IsValid())
+                    {
+                        pending.push_back(entity);
+                    }
+                    return;
+                }
+                if(joint.motorMode != joint.appliedMotorMode ||
+                   joint.motorTarget != joint.appliedMotorTarget)
+                {
+                    mPhysicsWorld->SetJointMotor(joint.joint, joint.motorMode, joint.motorTarget);
+                    joint.appliedMotorMode   = joint.motorMode;
+                    joint.appliedMotorTarget = joint.motorTarget;
+                }
+            });
+        if(pending.empty())
+        {
+            return;
+        }
+
+        std::unordered_map<std::string, fr::Entity> names;
+        mRegistry->CreateMutation()->Each([&](fr::Entity entity, const NameComponent &name) {
+            names.try_emplace(name.name, entity);
+        });
+
+        for(const auto entity: pending)
+        {
+            mRegistry->TryGetComponents<PhysicsJointComponent, RigidBodyComponent>(
+                entity, [&](PhysicsJointComponent &joint, const RigidBodyComponent &body) {
+                    PhysicsJointDesc desc {
+                        .type            = joint.type,
+                        .bodyA           = body.body,
+                        .localAnchorA    = joint.anchor,
+                        .localAnchorB    = joint.connectedAnchor,
+                        .hingeAxisLocalA = joint.axis,
+                        .attachToWorld   = joint.connectedEntity.empty(),
+                        .autoAnchorB     = joint.autoConnectedAnchor,
+                        .useLimits       = joint.useLimits,
+                        .limitMin        = joint.limitMin,
+                        .limitMax        = joint.limitMax,
+                        .coneHalfAngle   = joint.coneHalfAngle,
+                        .motorMode       = joint.motorMode,
+                        .motorTarget     = joint.motorTarget,
+                        .motorMaxForce   = joint.motorMaxForce,
+                    };
+                    if(!desc.attachToWorld)
+                    {
+                        const auto other = names.find(joint.connectedEntity);
+                        if(other == names.end() || other->second == entity)
+                        {
+                            return;
+                        }
+                        mRegistry->TryGetComponents<RigidBodyComponent>(
+                            other->second, [&](const RigidBodyComponent &connected) {
+                                desc.bodyB = connected.body;
+                            });
+                    }
+                    joint.joint              = mPhysicsWorld->CreateJoint(desc);
+                    joint.appliedMotorMode   = joint.motorMode;
+                    joint.appliedMotorTarget = joint.motorTarget;
+                });
+        }
     }
 
     void PhysicsSystem::Update(float deltaTime)

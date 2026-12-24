@@ -9,6 +9,9 @@
 #include "Frigga/Animation/AnimationController.hpp"
 #include "Frigga/Asset/AssetRegistry.hpp"
 #include "Frigga/Audio/AudioController.hpp"
+#include "Frigga/ECS/Components/NavigationComponents.hpp"
+#include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
+#include "Frigga/Navigation/NavigationController.hpp"
 #include "Frigga/Core/AbstractApplication.hpp"
 
 namespace FRIGGA_NAMESPACE

@@ -444,6 +444,30 @@ namespace FRIGGA_NAMESPACE
         return mWorld->CreateJoint(desc);
     }
 
+    PhysicsJointHandle Physics::CreateJoint(fr::Entity entityA, fr::Entity entityB,
+                                            PhysicsJointDesc desc)
+    {
+        if(!mWorld)
+        {
+            return {};
+        }
+        desc.bodyA = BodyHandle(mRegistry, entityA);
+        desc.bodyB = desc.attachToWorld ? PhysicsBodyHandle {} : BodyHandle(mRegistry, entityB);
+        if(!desc.bodyA.IsValid() || (!desc.attachToWorld && !desc.bodyB.IsValid()))
+        {
+            return {};
+        }
+        return mWorld->CreateJoint(desc);
+    }
+
+    void Physics::SetJointMotor(PhysicsJointHandle handle, PhysicsJointMotorMode mode, float target)
+    {
+        if(mWorld)
+        {
+            mWorld->SetJointMotor(handle, mode, target);
+        }
+    }
+
     void Physics::DestroyJoint(PhysicsJointHandle handle)
     {
         if(mWorld)

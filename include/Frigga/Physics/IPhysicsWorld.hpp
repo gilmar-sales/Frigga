@@ -51,6 +51,22 @@ namespace FRIGGA_NAMESPACE
         virtual PhysicsJointHandle CreateJoint(const PhysicsJointDesc &desc) = 0;
         virtual void DestroyJoint(PhysicsJointHandle handle) = 0;
 
+        /// False once the joint was destroyed, including when one of its bodies was.
+        [[nodiscard]] virtual bool IsJointValid(PhysicsJointHandle handle) const
+        {
+            return handle.IsValid();
+        }
+        /// Retarget a Hinge or Slider motor. Ignored for other joint types.
+        virtual void SetJointMotor(PhysicsJointHandle, PhysicsJointMotorMode, float /*target*/) {}
+
+        /// Appends the world-space triangles of every static, non-sensor body whose collision
+        /// layer is set in layerMask. Triangles are counter-clockwise seen from outside.
+        virtual void CollectStaticGeometry(std::uint16_t /*layerMask*/,
+                                           std::vector<fra::Vec3> & /*vertices*/,
+                                           std::vector<std::uint32_t> & /*indices*/) const
+        {
+        }
+
         [[nodiscard]] virtual RaycastHit Raycast(const fra::Vec3 &origin,
                                                  const fra::Vec3 &direction, float maxDistance,
                                                  const QueryFilter &filter = {}) const = 0;

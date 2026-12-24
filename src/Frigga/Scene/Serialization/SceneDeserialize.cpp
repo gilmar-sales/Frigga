@@ -438,6 +438,41 @@ namespace FRIGGA_NAMESPACE
                 audioListener = AudioListenerComponent {.active = entityDto.audioListener->active};
             }
 
+            std::optional<NavMeshSurfaceComponent> navMeshSurface;
+            if(entityDto.navMeshSurface && !FromDto(*entityDto.navMeshSurface, navMeshSurface.emplace()))
+            {
+                error = std::format("Invalid navMeshSurface on '{}'", entityDto.name);
+                return false;
+            }
+
+            std::optional<NavAgentComponent> navAgent;
+            if(entityDto.navAgent && !FromDto(*entityDto.navAgent, navAgent.emplace()))
+            {
+                error = std::format("Invalid navAgent on '{}'", entityDto.name);
+                return false;
+            }
+
+            std::optional<NavFollowComponent> navFollow;
+            if(entityDto.navFollow && !FromDto(*entityDto.navFollow, navFollow.emplace()))
+            {
+                error = std::format("Invalid navFollow on '{}'", entityDto.name);
+                return false;
+            }
+
+            std::optional<NavPatrolComponent> navPatrol;
+            if(entityDto.navPatrol && !FromDto(*entityDto.navPatrol, navPatrol.emplace()))
+            {
+                error = std::format("Invalid navPatrol on '{}'", entityDto.name);
+                return false;
+            }
+
+            std::optional<PhysicsJointComponent> physicsJoint;
+            if(entityDto.physicsJoint && !FromDto(*entityDto.physicsJoint, physicsJoint.emplace()))
+            {
+                error = std::format("Invalid physicsJoint on '{}'", entityDto.name);
+                return false;
+            }
+
             auto loadOptionalTexture = [&](const std::optional<std::string> &path,
                                            std::optional<std::uint32_t> &outId) {
                 if(!path || path->empty())
@@ -667,6 +702,11 @@ namespace FRIGGA_NAMESPACE
                 .animator       = std::move(animator),
                 .audioSource    = std::move(audioSource),
                 .audioListener  = audioListener,
+                .navMeshSurface = std::move(navMeshSurface),
+                .navAgent = std::move(navAgent),
+                .navFollow = std::move(navFollow),
+                .navPatrol = std::move(navPatrol),
+                .physicsJoint = std::move(physicsJoint),
                 .terrainHeights = entityDto.terrainHeights,
                 .billboard      = billboard,
                 .particles      = particles,
@@ -716,7 +756,7 @@ namespace FRIGGA_NAMESPACE
         createdEntities.reserve(blueprint.entities.size());
 
         for(auto &[name, transform, mesh, material, camera, light, rigidBody, animator, audioSource,
-                   audioListener, terrainHeights, billboard, particles, healthBar, billboardText,
+                   audioListener, navMeshSurface, navAgent, navFollow, navPatrol, physicsJoint, terrainHeights, billboard, particles, healthBar, billboardText,
                    postProcess, userComponents, prefabSource, editorLayer, parent] :
             blueprint.entities)
         {
@@ -851,6 +891,32 @@ namespace FRIGGA_NAMESPACE
             if(audioListener)
             {
                 registry->AddComponents(entity, *audioListener);
+                scene.FlushEcs();
+            }
+
+            if(navMeshSurface)
+            {
+                registry->AddComponents(entity, *navMeshSurface);
+                scene.FlushEcs();
+            }
+            if(navAgent)
+            {
+                registry->AddComponents(entity, *navAgent);
+                scene.FlushEcs();
+            }
+            if(navFollow)
+            {
+                registry->AddComponents(entity, *navFollow);
+                scene.FlushEcs();
+            }
+            if(navPatrol)
+            {
+                registry->AddComponents(entity, *navPatrol);
+                scene.FlushEcs();
+            }
+            if(physicsJoint)
+            {
+                registry->AddComponents(entity, *physicsJoint);
                 scene.FlushEcs();
             }
 

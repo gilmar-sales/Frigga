@@ -19,6 +19,8 @@
 #include "Frigga/ECS/Components/MeshComponent.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/Components/ParticleEmitterComponent.hpp"
+#include "Frigga/ECS/Components/NavigationComponents.hpp"
+#include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
 #include "Frigga/ECS/Components/PostProcessComponent.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
@@ -44,6 +46,11 @@ namespace FRIGGA_NAMESPACE
         std::optional<AnimatorComponent>        animator;
         std::optional<AudioSourceComponent>     audioSource;
         std::optional<AudioListenerComponent>   audioListener;
+        std::optional<NavMeshSurfaceComponent> navMeshSurface;
+        std::optional<NavAgentComponent> navAgent;
+        std::optional<NavFollowComponent> navFollow;
+        std::optional<NavPatrolComponent> navPatrol;
+        std::optional<PhysicsJointComponent> physicsJoint;
         std::optional<std::vector<float>>       terrainHeights;
         std::optional<BillboardComponent>       billboard;
         std::optional<ParticleEmitterComponent> particles;

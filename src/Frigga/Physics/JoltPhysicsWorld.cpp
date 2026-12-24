@@ -22,11 +22,17 @@
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
+#include <Jolt/Physics/Constraints/ConeConstraint.h>
+#include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
+#include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Constraints/SliderConstraint.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/RegisterTypes.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdarg>
@@ -569,7 +575,15 @@ namespace FRIGGA_NAMESPACE
         float interpolationAlpha  = 0.0f;
 
         std::unordered_map<std::uint32_t, BodyPoseSample> bodyPoses;
-        std::unordered_map<std::uint32_t, JPH::Ref<JPH::Constraint>> joints;
+        struct Joint
+        {
+            JPH::Ref<JPH::Constraint> constraint;
+            /// Handle ids of the connected bodies (bodyB is invalid for world attachments).
+            std::uint32_t bodyA = PhysicsBodyHandle::InvalidId;
+            std::uint32_t bodyB = PhysicsBodyHandle::InvalidId;
+            PhysicsJointType type = PhysicsJointType::Fixed;
+        };
+        std::unordered_map<std::uint32_t, Joint> joints;
 
         std::mutex eventMutex;
         std::unordered_set<std::pair<std::uint64_t, std::uint64_t>, EntityPairHash> contactDedupe;
@@ -724,11 +738,11 @@ namespace FRIGGA_NAMESPACE
 
     void JoltPhysicsWorld::Clear()
     {
-        for(auto &[id, constraint]: mImpl->joints)
+        for(auto &[id, joint]: mImpl->joints)
         {
-            if(constraint != nullptr)
+            if(joint.constraint != nullptr)
             {
-                mImpl->physicsSystem.RemoveConstraint(constraint);
+                mImpl->physicsSystem.RemoveConstraint(joint.constraint);
             }
         }
         mImpl->joints.clear();
@@ -1059,6 +1073,20 @@ namespace FRIGGA_NAMESPACE
 
         mImpl->bodyPoses.erase(handle.id);
 
+        // Constraints keep raw body pointers: drop every joint touching this body first.
+        for(auto it = mImpl->joints.begin(); it != mImpl->joints.end();)
+        {
+            if(it->second.bodyA == handle.id || it->second.bodyB == handle.id)
+            {
+                mImpl->physicsSystem.RemoveConstraint(it->second.constraint);
+                it = mImpl->joints.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+
         const JPH::BodyID id(handle.id);
         auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
         if(bodyInterface.IsAdded(id))
@@ -1242,68 +1270,226 @@ namespace FRIGGA_NAMESPACE
         bodyInterface.AddAngularImpulse(id, JPH::Vec3(impulse.x, impulse.y, impulse.z));
     }
 
+    namespace
+    {
+        [[nodiscard]] JPH::Vec3 ToJoltAxis(const fra::Vec3 &axis)
+        {
+            const JPH::Vec3 v(axis.x, axis.y, axis.z);
+            return v.LengthSq() < 1.0e-8f ? JPH::Vec3::sAxisY() : v.Normalized();
+        }
+
+        void ApplyMotor(JPH::TwoBodyConstraint &constraint, PhysicsJointType type,
+                        PhysicsJointMotorMode mode, float target)
+        {
+            const auto state = mode == PhysicsJointMotorMode::Velocity
+                                   ? JPH::EMotorState::Velocity
+                               : mode == PhysicsJointMotorMode::Position ? JPH::EMotorState::Position
+                                                                         : JPH::EMotorState::Off;
+            if(type == PhysicsJointType::Hinge)
+            {
+                auto &hinge = static_cast<JPH::HingeConstraint &>(constraint);
+                hinge.SetMotorState(state);
+                if(mode == PhysicsJointMotorMode::Velocity)
+                {
+                    hinge.SetTargetAngularVelocity(target);
+                }
+                else if(mode == PhysicsJointMotorMode::Position)
+                {
+                    hinge.SetTargetAngle(target);
+                }
+            }
+            else if(type == PhysicsJointType::Slider)
+            {
+                auto &slider = static_cast<JPH::SliderConstraint &>(constraint);
+                slider.SetMotorState(state);
+                if(mode == PhysicsJointMotorMode::Velocity)
+                {
+                    slider.SetTargetVelocity(target);
+                }
+                else if(mode == PhysicsJointMotorMode::Position)
+                {
+                    slider.SetTargetPosition(target);
+                }
+            }
+        }
+    } // namespace
+
     PhysicsJointHandle JoltPhysicsWorld::CreateJoint(const PhysicsJointDesc &desc)
     {
         using namespace JPH;
 
-        if(!desc.bodyA.IsValid() || !desc.bodyB.IsValid())
+        if(!desc.bodyA.IsValid() || (!desc.attachToWorld && !desc.bodyB.IsValid()))
         {
             return {};
         }
 
         const BodyID idA(desc.bodyA.id);
-        const BodyID idB(desc.bodyB.id);
+        const BodyID idB = desc.attachToWorld ? BodyID() : BodyID(desc.bodyB.id);
         BodyInterface &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
-        if(!bodyInterface.IsAdded(idA) || !bodyInterface.IsAdded(idB))
+        if(!bodyInterface.IsAdded(idA) || (!desc.attachToWorld && !bodyInterface.IsAdded(idB)))
         {
             return {};
         }
 
-        TwoBodyConstraint *constraint = nullptr;
+        if(idA == idB || (bodyInterface.GetMotionType(idA) != EMotionType::Dynamic &&
+                         (desc.attachToWorld || bodyInterface.GetMotionType(idB) != EMotionType::Dynamic)))
+        {
+            return {};
+        }
+
+        // Everything below is expressed in each body's center-of-mass space; the world body has
+        // its origin at zero, so for it that space is world space.
+        const RMat44 comA = bodyInterface.GetCenterOfMassTransform(idA);
+        const RMat44 comB =
+            desc.attachToWorld ? RMat44::sIdentity() : bodyInterface.GetCenterOfMassTransform(idB);
+        const Vec3 anchorA(desc.localAnchorA.x, desc.localAnchorA.y, desc.localAnchorA.z);
+        const RVec3 worldAnchorA = comA * anchorA;
+        const Vec3 localB =
+            (desc.autoAnchorB || desc.attachToWorld)
+                ? Vec3(comB.InversedRotationTranslation() * worldAnchorA)
+                : Vec3(desc.localAnchorB.x, desc.localAnchorB.y, desc.localAnchorB.z);
+
+        const Vec3 axisA   = ToJoltAxis(desc.hingeAxisLocalA);
+        const Vec3 worldAxis = comA.Multiply3x3(axisA);
+        const Vec3 axisB   = comB.Multiply3x3Transposed(worldAxis).Normalized();
+        const Vec3 normalA = axisA.GetNormalizedPerpendicular();
+        const Vec3 normalB = comB.Multiply3x3Transposed(comA.Multiply3x3(normalA)).Normalized();
+
+        Ref<TwoBodyConstraintSettings> settings;
         switch(desc.type)
         {
         case PhysicsJointType::Fixed: {
-            FixedConstraintSettings settings;
-            settings.mSpace           = EConstraintSpace::LocalToBodyCOM;
-            settings.mAutoDetectPoint = false;
-            settings.mPoint1 =
-                RVec3(desc.localAnchorA.x, desc.localAnchorA.y, desc.localAnchorA.z);
-            settings.mPoint2 =
-                RVec3(desc.localAnchorB.x, desc.localAnchorB.y, desc.localAnchorB.z);
-            constraint = bodyInterface.CreateConstraint(&settings, idA, idB);
+            auto *s             = new FixedConstraintSettings;
+            s->mSpace           = EConstraintSpace::LocalToBodyCOM;
+            s->mAutoDetectPoint = false;
+            s->mPoint1          = RVec3(anchorA);
+            s->mPoint2          = RVec3(localB);
+            // Lock the bodies at their current relative orientation.
+            s->mAxisX1 = normalA;
+            s->mAxisY1 = axisA;
+            s->mAxisX2 = normalB;
+            s->mAxisY2 = axisB;
+            settings   = s;
             break;
         }
         case PhysicsJointType::Hinge: {
-            HingeConstraintSettings settings;
-            settings.mSpace = EConstraintSpace::LocalToBodyCOM;
-            settings.mPoint1 =
-                RVec3(desc.localAnchorA.x, desc.localAnchorA.y, desc.localAnchorA.z);
-            settings.mPoint2 =
-                RVec3(desc.localAnchorB.x, desc.localAnchorB.y, desc.localAnchorB.z);
-            Vec3 hingeAxis(desc.hingeAxisLocalA.x, desc.hingeAxisLocalA.y, desc.hingeAxisLocalA.z);
-            if(hingeAxis.LengthSq() < 1.0e-8f)
+            auto *s         = new HingeConstraintSettings;
+            s->mSpace       = EConstraintSpace::LocalToBodyCOM;
+            s->mPoint1      = RVec3(anchorA);
+            s->mPoint2      = RVec3(localB);
+            s->mHingeAxis1  = axisA;
+            s->mHingeAxis2  = axisB;
+            s->mNormalAxis1 = normalA;
+            s->mNormalAxis2 = normalB;
+            if(desc.useLimits)
             {
-                hingeAxis = Vec3::sAxisY();
+                // Jolt requires min <= 0 <= max, both within [-pi, pi].
+                s->mLimitsMin = std::clamp(desc.limitMin, -JPH_PI, 0.0f);
+                s->mLimitsMax = std::clamp(desc.limitMax, 0.0f, JPH_PI);
             }
-            hingeAxis              = hingeAxis.Normalized();
-            const Vec3 normalAxis  = hingeAxis.GetNormalizedPerpendicular();
-            settings.mHingeAxis1   = hingeAxis;
-            settings.mHingeAxis2   = hingeAxis;
-            settings.mNormalAxis1  = normalAxis;
-            settings.mNormalAxis2  = normalAxis;
-            constraint             = bodyInterface.CreateConstraint(&settings, idA, idB);
+            s->mMotorSettings.SetTorqueLimit(std::max(desc.motorMaxForce, 0.0f));
+            settings = s;
+            break;
+        }
+        case PhysicsJointType::Point: {
+            auto *s    = new PointConstraintSettings;
+            s->mSpace  = EConstraintSpace::LocalToBodyCOM;
+            s->mPoint1 = RVec3(anchorA);
+            s->mPoint2 = RVec3(localB);
+            settings   = s;
+            break;
+        }
+        case PhysicsJointType::Distance: {
+            auto *s    = new DistanceConstraintSettings;
+            s->mSpace  = EConstraintSpace::LocalToBodyCOM;
+            s->mPoint1 = RVec3(anchorA);
+            // A rope/rod between two anchors: localAnchorB is used as given unless auto.
+            s->mPoint2 = desc.attachToWorld && !desc.autoAnchorB
+                             ? RVec3(worldAnchorA + Vec3(desc.localAnchorB.x, desc.localAnchorB.y,
+                                                         desc.localAnchorB.z))
+                             : RVec3(localB);
+            if(desc.useLimits)
+            {
+                s->mMinDistance = std::max(desc.limitMin, 0.0f);
+                s->mMaxDistance = std::max(desc.limitMax, s->mMinDistance);
+            }
+            settings = s;
+            break;
+        }
+        case PhysicsJointType::Slider: {
+            auto *s             = new SliderConstraintSettings;
+            s->mSpace           = EConstraintSpace::LocalToBodyCOM;
+            s->mAutoDetectPoint = false;
+            s->mPoint1          = RVec3(anchorA);
+            s->mPoint2          = RVec3(localB);
+            s->mSliderAxis1     = axisA;
+            s->mSliderAxis2     = axisB;
+            s->mNormalAxis1     = normalA;
+            s->mNormalAxis2     = normalB;
+            if(desc.useLimits)
+            {
+                s->mLimitsMin = std::min(desc.limitMin, 0.0f);
+                s->mLimitsMax = std::max(desc.limitMax, 0.0f);
+            }
+            s->mMotorSettings.SetForceLimit(std::max(desc.motorMaxForce, 0.0f));
+            settings = s;
+            break;
+        }
+        case PhysicsJointType::Cone: {
+            auto *s           = new ConeConstraintSettings;
+            s->mSpace         = EConstraintSpace::LocalToBodyCOM;
+            s->mPoint1        = RVec3(anchorA);
+            s->mPoint2        = RVec3(localB);
+            s->mTwistAxis1    = axisA;
+            s->mTwistAxis2    = axisB;
+            s->mHalfConeAngle = std::clamp(desc.coneHalfAngle, 0.0f, JPH_PI);
+            settings          = s;
+            break;
+        }
+        case PhysicsJointType::SwingTwist: {
+            auto *s         = new SwingTwistConstraintSettings;
+            s->mSpace       = EConstraintSpace::LocalToBodyCOM;
+            s->mPosition1   = RVec3(anchorA);
+            s->mPosition2   = RVec3(localB);
+            s->mTwistAxis1  = axisA;
+            s->mTwistAxis2  = axisB;
+            s->mPlaneAxis1  = normalA;
+            s->mPlaneAxis2  = normalB;
+            const float swing        = std::clamp(desc.coneHalfAngle, 0.0f, JPH_PI);
+            s->mNormalHalfConeAngle  = swing;
+            s->mPlaneHalfConeAngle   = swing;
+            s->mTwistMinAngle =
+                desc.useLimits ? std::clamp(desc.limitMin, -JPH_PI, 0.0f) : -JPH_PI;
+            s->mTwistMaxAngle = desc.useLimits ? std::clamp(desc.limitMax, 0.0f, JPH_PI) : JPH_PI;
+            settings          = s;
             break;
         }
         }
 
+        if(settings == nullptr)
+        {
+            return {};
+        }
+
+        TwoBodyConstraint *constraint =
+            bodyInterface.CreateConstraint(settings.GetPtr(), idA, idB);
         if(constraint == nullptr)
         {
             return {};
         }
 
         mImpl->physicsSystem.AddConstraint(constraint);
+        ApplyMotor(*constraint, desc.type, desc.motorMode, desc.motorTarget);
+        bodyInterface.ActivateConstraint(constraint);
+
         const std::uint32_t id = mImpl->nextJointId++;
-        mImpl->joints.emplace(id, constraint);
+        mImpl->joints.emplace(id, Impl::Joint {
+                                      .constraint = constraint,
+                                      .bodyA      = desc.bodyA.id,
+                                      .bodyB      = desc.attachToWorld ? PhysicsBodyHandle::InvalidId
+                                                                       : desc.bodyB.id,
+                                      .type       = desc.type,
+                                  });
         return PhysicsJointHandle {.id = id};
     }
 
@@ -1320,11 +1506,77 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        if(it->second != nullptr)
+        if(it->second.constraint != nullptr)
         {
-            mImpl->physicsSystem.RemoveConstraint(it->second);
+            mImpl->physicsSystem.RemoveConstraint(it->second.constraint);
         }
         mImpl->joints.erase(it);
+    }
+
+    bool JoltPhysicsWorld::IsJointValid(PhysicsJointHandle handle) const
+    {
+        return handle.IsValid() && mImpl->joints.contains(handle.id);
+    }
+
+    void JoltPhysicsWorld::SetJointMotor(PhysicsJointHandle handle, PhysicsJointMotorMode mode,
+                                         float target)
+    {
+        const auto it = mImpl->joints.find(handle.id);
+        if(!handle.IsValid() || it == mImpl->joints.end())
+        {
+            return;
+        }
+        auto &constraint = static_cast<JPH::TwoBodyConstraint &>(*it->second.constraint);
+        ApplyMotor(constraint, it->second.type, mode, target);
+        mImpl->physicsSystem.GetBodyInterface().ActivateConstraint(&constraint);
+    }
+
+    void JoltPhysicsWorld::CollectStaticGeometry(std::uint16_t layerMask,
+                                                 std::vector<fra::Vec3> &vertices,
+                                                 std::vector<std::uint32_t> &indices) const
+    {
+        using namespace JPH;
+
+        BodyIDVector bodies;
+        mImpl->physicsSystem.GetBodies(bodies);
+        const BodyLockInterface &locks = mImpl->physicsSystem.GetBodyLockInterface();
+
+        constexpr int kBatch = 256;
+        static_assert(kBatch >= Shape::cGetTrianglesMinTrianglesRequested);
+        std::array<Float3, kBatch * 3> batch {};
+
+        for(const BodyID id: bodies)
+        {
+            BodyLockRead lock(locks, id);
+            if(!lock.Succeeded())
+            {
+                continue;
+            }
+            const Body &body = lock.GetBody();
+            if(!body.IsStatic() || body.IsSensor() ||
+               (layerMask & (1u << body.GetObjectLayer())) == 0)
+            {
+                continue;
+            }
+
+            const TransformedShape shape = body.GetTransformedShape();
+            Shape::GetTrianglesContext context;
+            shape.GetTrianglesStart(context, AABox::sBiggest(), RVec3::sZero());
+            for(;;)
+            {
+                const int count = shape.GetTrianglesNext(context, kBatch, batch.data());
+                if(count <= 0)
+                {
+                    break;
+                }
+                const auto base = static_cast<std::uint32_t>(vertices.size());
+                for(int i = 0; i < count * 3; ++i)
+                {
+                    vertices.emplace_back(batch[i].x, batch[i].y, batch[i].z);
+                    indices.push_back(base + static_cast<std::uint32_t>(i));
+                }
+            }
+        }
     }
 
     namespace

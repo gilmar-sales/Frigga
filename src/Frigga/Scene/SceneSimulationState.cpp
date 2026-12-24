@@ -3,6 +3,8 @@
 
 #include "Frigga/Audio/AudioController.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
+#include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
+#include "Frigga/Navigation/NavigationWorld.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Physics/CharacterPhysics.hpp"
 #include "Frigga/Physics/MeshColliderHull.hpp"
@@ -18,10 +20,11 @@ namespace FRIGGA_NAMESPACE
         const skr::Arc<Scene> &scene, const skr::Arc<PrimitiveMeshFactory> &primitives,
         const skr::Arc<UserComponentRegistry> &userComponents,
         const skr::Arc<skr::Logger<SceneSimulationState>> &logger,
-        const skr::Arc<AudioController> &audioController)
+        const skr::Arc<AudioController> &audioController,
+        const skr::Arc<NavigationWorld> &navigation)
         : mRegistry(registry), mPhysicsWorld(physicsWorld), mScene(scene),
           mPrimitives(primitives), mUserComponents(userComponents), mLogger(logger),
-          mAudioController(audioController)
+          mAudioController(audioController), mNavigation(navigation)
     {
     }
 
@@ -374,6 +377,12 @@ namespace FRIGGA_NAMESPACE
 
     void SceneSimulationState::teardownPhysicsWorld()
     {
+        if(mNavigation)
+        {
+            mNavigation->Reset();
+        }
+        mRegistry->CreateMutation()->Each(
+            [](PhysicsJointComponent &joint) { joint.joint.Reset(); });
         mRegistry->CreateMutation()->Each(
             [&](RigidBodyComponent &rigidBody) {
                 if(rigidBody.body.IsValid())

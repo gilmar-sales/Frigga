@@ -12,6 +12,9 @@ target_link_libraries(FriggaAsset PRIVATE assimp)
 frigga_add_module(FriggaScene DIRS Scene)
 frigga_add_module(FriggaECS DIRS ECS)
 frigga_add_module(FriggaPhysics DIRS Physics)
+frigga_add_module(FriggaNavigation DIRS Navigation)
+# Include directories only; the static archives are linked by Frigga below.
+target_link_libraries(FriggaNavigation PRIVATE Recast Detour DetourCrowd)
 frigga_add_module(FriggaAudio DIRS Audio)
 frigga_add_module(FriggaInput DIRS Input)
 frigga_add_module(FriggaModule DIRS Module)
@@ -43,10 +46,15 @@ endif ()
 
 # Jolt, miniaudio and perfetto-style internals are linked privately; the shared dependencies are
 # part of the public interface so consumers import them from their own DLLs.
+# Recast/Detour are static and linked privately: their headers never reach the public API, and
+# OBJECT libraries do not propagate link dependencies, so they are attached to Frigga itself.
 target_link_libraries(Frigga
         PRIVATE
         Frigga::Deps
         assimp
+        Recast
+        Detour
+        DetourCrowd
         PUBLIC
         "$<COMPILE_ONLY:Frigga::Deps>"
         Freya::Freya

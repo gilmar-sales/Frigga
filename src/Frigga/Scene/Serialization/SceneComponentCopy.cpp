@@ -218,6 +218,66 @@ namespace FRIGGA_NAMESPACE
                 return false;
             }
         }
+        else if(kind == "navMeshSurface")
+        {
+            bool found = false;
+            registry->TryGetComponents<NavMeshSurfaceComponent>(entity, [&](NavMeshSurfaceComponent &component) {
+                document.navMeshSurface = ToDto(component);
+                found = true;
+            });
+            if(!found)
+            {
+                return false;
+            }
+        }
+        else if(kind == "navAgent")
+        {
+            bool found = false;
+            registry->TryGetComponents<NavAgentComponent>(entity, [&](NavAgentComponent &component) {
+                document.navAgent = ToDto(component);
+                found = true;
+            });
+            if(!found)
+            {
+                return false;
+            }
+        }
+        else if(kind == "navFollow")
+        {
+            bool found = false;
+            registry->TryGetComponents<NavFollowComponent>(entity, [&](NavFollowComponent &component) {
+                document.navFollow = ToDto(component);
+                found = true;
+            });
+            if(!found)
+            {
+                return false;
+            }
+        }
+        else if(kind == "navPatrol")
+        {
+            bool found = false;
+            registry->TryGetComponents<NavPatrolComponent>(entity, [&](NavPatrolComponent &component) {
+                document.navPatrol = ToDto(component);
+                found = true;
+            });
+            if(!found)
+            {
+                return false;
+            }
+        }
+        else if(kind == "physicsJoint")
+        {
+            bool found = false;
+            registry->TryGetComponents<PhysicsJointComponent>(entity, [&](PhysicsJointComponent &component) {
+                document.physicsJoint = ToDto(component);
+                found = true;
+            });
+            if(!found)
+            {
+                return false;
+            }
+        }
         else if(kind == "billboard")
         {
             bool found = false;

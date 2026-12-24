@@ -600,3 +600,26 @@ TEST(JoltPhysicsEvents, SensorReportsEnterAndExitWithoutBlockingBody)
     EXPECT_LT(PositionOf(world, ball).y, -2.0f) << "sensors have no collision response";
     EXPECT_TRUE(world.DrainContactEvents().empty()) << "sensor overlaps are triggers, not contacts";
 }
+
+TEST(JoltPhysicsJoints, WorldAttachmentsAreRemovedWithBody)
+{
+    fg::JoltPhysicsWorld world;
+    using Type = fg::PhysicsJointType;
+    for(auto type: {Type::Fixed, Type::Hinge, Type::Point, Type::Distance, Type::Slider, Type::Cone,
+                    Type::SwingTwist})
+    {
+        SCOPED_TRACE(static_cast<int>(type));
+        const auto body = world.CreateBody(MakeBox({0, 5, 0}));
+        fg::PhysicsJointDesc desc;
+        desc.bodyA         = body;
+        desc.type          = type;
+        desc.attachToWorld = true;
+        auto joint         = world.CreateJoint(desc);
+        ASSERT_TRUE(world.IsJointValid(joint));
+        world.SetJointMotor(joint, fg::PhysicsJointMotorMode::Velocity, 1);
+        world.StepFixed(2);
+        world.DestroyBody(body);
+        EXPECT_FALSE(world.IsJointValid(joint));
+        world.StepFixed(1);
+    }
+}

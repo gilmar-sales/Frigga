@@ -1,3 +1,4 @@
+#include <Frigga/Navigation/NavMesh.hpp>
 #include <Frigga/Physics/ColliderDebugDraw.hpp>
 
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
@@ -235,6 +236,19 @@ namespace FRIGGA_NAMESPACE
             }
         }
     } // namespace
+
+    void ColliderDebugDraw::DrawNavMesh(ImDrawList *drawList, const NavMesh &mesh,
+                                        const fra::Mat4 &view, const fra::Mat4 &projection,
+                                        const ImVec2 &imageMin, const ImVec2 &imageSize)
+    {
+        std::vector<std::pair<fra::Vec3, fra::Vec3>> edges;
+        mesh.CollectPolygonEdges(edges);
+        const auto vp = FlipYProjection(projection) * view;
+        for(const auto &[a, b] : edges)
+        {
+            DrawSegment(drawList, vp, imageMin, imageSize, a, b, IM_COL32(40, 224, 184, 220), 1.5f);
+        }
+    }
 
     void ColliderDebugDraw::Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
                                  const skr::Arc<PrimitiveMeshFactory> & /*primitives*/,

@@ -55,6 +55,11 @@ namespace FRIGGA_NAMESPACE
 
         PhysicsJointHandle CreateJoint(const PhysicsJointDesc &desc) override;
         void DestroyJoint(PhysicsJointHandle handle) override;
+        [[nodiscard]] bool IsJointValid(PhysicsJointHandle handle) const override;
+        void SetJointMotor(PhysicsJointHandle handle, PhysicsJointMotorMode mode,
+                           float target) override;
+        void CollectStaticGeometry(std::uint16_t layerMask, std::vector<fra::Vec3> &vertices,
+                                   std::vector<std::uint32_t> &indices) const override;
 
         [[nodiscard]] RaycastHit Raycast(const fra::Vec3 &origin, const fra::Vec3 &direction,
                                          float maxDistance,

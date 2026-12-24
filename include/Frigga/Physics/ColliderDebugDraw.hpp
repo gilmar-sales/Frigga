@@ -16,6 +16,10 @@ namespace FRIGGA_NAMESPACE
     class FRI_API ColliderDebugDraw
     {
       public:
+        static void DrawNavMesh(ImDrawList *drawList, const class NavMesh &mesh,
+                                const fra::Mat4 &view, const fra::Mat4 &projection,
+                                const ImVec2 &imageMin, const ImVec2 &imageSize);
+
         static void Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
                          const skr::Arc<PrimitiveMeshFactory> &primitives, const fra::Mat4 &view,
                          const fra::Mat4 &vulkanProjection, const ImVec2 &imageMin,

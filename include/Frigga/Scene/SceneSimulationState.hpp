@@ -21,6 +21,7 @@ namespace FRIGGA_NAMESPACE
 {
 
     class AudioController;
+    class NavigationWorld;
 
     enum class SimulationMode : std::uint8_t
     {
@@ -37,7 +38,8 @@ namespace FRIGGA_NAMESPACE
                              const skr::Arc<PrimitiveMeshFactory> &primitives,
                              const skr::Arc<UserComponentRegistry> &userComponents,
                              const skr::Arc<skr::Logger<SceneSimulationState>> &logger,
-                             const skr::Arc<AudioController> &audioController = {});
+                             const skr::Arc<AudioController> &audioController = {},
+                             const skr::Arc<NavigationWorld> &navigation = {});
 
         /// True while the play session is active (running or paused).
         [[nodiscard]] bool IsPlaying() const
@@ -59,6 +61,11 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] SimulationMode GetMode() const
         {
             return mMode;
+        }
+
+        [[nodiscard]] const skr::Arc<NavigationWorld> &GetNavigationWorld() const
+        {
+            return mNavigation;
         }
 
         [[nodiscard]] bool GetShowColliders() const
@@ -175,6 +182,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<UserComponentRegistry> mUserComponents;
         skr::Arc<skr::Logger<SceneSimulationState>> mLogger;
         skr::Arc<AudioController> mAudioController;
+        skr::Arc<NavigationWorld> mNavigation;
         SimulationMode mMode = SimulationMode::Edit;
         bool mPaused                 = false;
         bool mStepRequested          = false;

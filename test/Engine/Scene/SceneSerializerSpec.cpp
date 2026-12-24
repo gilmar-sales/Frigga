@@ -1,3 +1,7 @@
+#include <Frigga/ECS/Systems/NavigationSystem.hpp>
+#include <Frigga/ECS/Components/PhysicsJointComponent.hpp>
+#include <Frigga/Navigation/NavigationWorld.hpp>
+#include <Frigga/Navigation/NavigationController.hpp>
 #include "EmptyApp.hpp"
 
 #include <fstream>
@@ -249,6 +253,11 @@ class SceneSerializerSpec: public ::testing::Test
                            .WithComponent<fg::BillboardTextComponent>()
                            .WithComponent<fg::HealthBarComponent>()
                            .WithComponent<fg::ParticleEmitterComponent>()
+                           .WithComponent<fg::NavMeshSurfaceComponent>()
+                           .WithComponent<fg::NavAgentComponent>()
+                           .WithComponent<fg::NavFollowComponent>()
+                           .WithComponent<fg::NavPatrolComponent>()
+                           .WithComponent<fg::PhysicsJointComponent>()
                            .WithComponent<fg::PostProcessComponent>()
                            .WithComponent<fg::PrefabComponent>()
                            .WithComponent<fg::LayerComponent>();
@@ -1549,4 +1558,120 @@ TEST_F(SceneSerializerSpec, DuplicateEntity_KeepsLiveMaterialAndRejectsNull)
 
     EXPECT_FALSE(fg::SceneSerializer::DuplicateEntity(*mScene, fr::NullEntity, copy));
     EXPECT_EQ(copy, fr::NullEntity);
+}
+
+TEST_F(SceneSerializerSpec, NavigationAndJointPersistOnlyAuthoringFields)
+{
+    fg::NavAgentComponent agent;
+    agent.maxSpeed       = 7;
+    agent.crowdAgent     = 42;
+    agent.hasDestination = true;
+    fg::PhysicsJointComponent joint;
+    joint.type            = fg::PhysicsJointType::Slider;
+    joint.connectedEntity = "Track";
+    joint.motorMode       = fg::PhysicsJointMotorMode::Velocity;
+    joint.motorTarget     = 2;
+    const auto source     = mRegistry->CreateEntity(
+        fg::NameComponent{
+            .name = "Test"
+    },
+        fg::TransformComponent{}, agent, joint, fg::NavMeshSurfaceComponent{.includeLayers = 3},
+        fg::NavPatrolComponent{.points = {{1, 2, 3}, {4, 5, 6}}, .loop = false});
+    const auto other = mRegistry->CreateEntity(fg::NameComponent{.name = "Track"},
+                                               fg::NavFollowComponent{.targetName = "Test"});
+    mRegistry->ExecuteTasks();
+    std::string json;
+    for(auto kind: {"navAgent", "physicsJoint", "navMeshSurface", "navPatrol"})
+    {
+        ASSERT_TRUE(fg::SceneSerializer::CopyComponent(*mScene, source, kind, json)) << kind;
+        ASSERT_TRUE(fg::SceneSerializer::PasteComponent(*mScene, source, json)) << kind;
+    }
+    ASSERT_TRUE(fg::SceneSerializer::CopyComponent(*mScene, other, "navFollow", json));
+    ASSERT_TRUE(fg::SceneSerializer::Serialize(*mScene, json));
+    EXPECT_EQ(json.find("crowdAgent"), std::string::npos);
+    mRegistry->DestroyEntity(source);
+    mRegistry->DestroyEntity(other);
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+    int count = 0;
+    mRegistry->CreateMutation()->Each(
+        [&](fr::Entity, const fg::NavAgentComponent &a, const fg::PhysicsJointComponent &j,
+            const fg::NavMeshSurfaceComponent &s, const fg::NavPatrolComponent &p) {
+            ++count;
+            EXPECT_FLOAT_EQ(a.maxSpeed, 7);
+            EXPECT_EQ(a.crowdAgent, -1);
+            EXPECT_FALSE(a.hasDestination);
+            EXPECT_EQ(j.type, fg::PhysicsJointType::Slider);
+            EXPECT_EQ(j.connectedEntity, "Track");
+            EXPECT_FLOAT_EQ(j.motorTarget, 2);
+            EXPECT_EQ(s.includeLayers, 3);
+            ASSERT_EQ(p.points.size(), 2u);
+            EXPECT_FLOAT_EQ(p.points[1].z, 6);
+            EXPECT_FALSE(p.loop);
+        });
+    EXPECT_EQ(count, 1);
+}
+
+TEST_F(SceneSerializerSpec, NavigationPlaysOnStaticFloorAndResetsOnStop)
+{
+    auto physics = skr::MakeArc<fg::JoltPhysicsWorld>();
+    auto world   = skr::MakeArc<fg::NavigationWorld>();
+    auto logger =
+        skr::MakeArc<skr::Logger<fg::SceneSimulationState>>(skr::MakeArc<skr::LoggerOptions>());
+    auto simulation = skr::MakeArc<fg::SceneSimulationState>(
+        mRegistry, physics, mScene, mPrimitives, mUserComponents, logger,
+        skr::Arc<fg::AudioController>{}, world);
+    fg::NavigationSystem system(mRegistry, world, physics, simulation);
+    fg::NavigationController controller(mRegistry, world);
+    const auto floor = mRegistry->CreateEntity(
+        fg::NameComponent{
+            .name = "Floor"
+    },
+        fg::TransformComponent{.position = {0, -0.5f, 0}},
+        fg::RigidBodyComponent{.motion         = fg::BodyMotionType::Static,
+                               .halfExtents    = {12, 0.5f, 12},
+                               .collisionLayer = 0},
+        fg::NavMeshSurfaceComponent{.includeLayers = 1});
+    const auto agent = mRegistry->CreateEntity(fg::NameComponent{.name = "Walker"},
+                                               fg::TransformComponent{}, fg::NavAgentComponent{});
+    mRegistry->ExecuteTasks();
+    simulation->Play();
+    ASSERT_TRUE(controller.SetDestination(agent, {5, 0, 0}));
+    constexpr float dt = 1.f / 60;
+    system.Update(dt);
+    ASSERT_TRUE(controller.IsReady());
+    EXPECT_EQ(controller.GetState(agent), fg::NavAgentState::Moving);
+    controller.RequestRebuild();
+    for(int i = 0; i < 240; ++i) system.Update(dt);
+    EXPECT_EQ(controller.GetState(agent), fg::NavAgentState::Arrived);
+    EXPECT_NEAR(fg::TransformUtil::GetWorldPose(*mRegistry, agent).position.x, 5, 0.35f);
+    ASSERT_TRUE(controller.Stop(agent));
+    system.Update(dt);
+    EXPECT_EQ(controller.GetState(agent), fg::NavAgentState::Idle);
+    // Exercise the automatic behaviours with the same agent and live crowd.
+    mRegistry->AddComponents(agent, fg::NavPatrolComponent{.points = {{3, 0, 0}, {0, 0, 0}},
+                                                         .loop = false});
+    mRegistry->ExecuteTasks();
+    for(int i = 0; i < 300; ++i) system.Update(dt);
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::NavPatrolComponent>(
+        agent, [](const auto &patrol) { EXPECT_TRUE(patrol.finished); }));
+    EXPECT_NEAR(fg::TransformUtil::GetWorldPose(*mRegistry, agent).position.x, 0, 0.35f);
+    mRegistry->RemoveComponent<fg::NavPatrolComponent>(agent);
+    const auto target = mRegistry->CreateEntity(fg::NameComponent{.name = "Target"},
+                                                fg::TransformComponent{.position = {-4, 0, 0}});
+    mRegistry->AddComponents(agent, fg::NavFollowComponent{.targetName = "Target"});
+    mRegistry->ExecuteTasks();
+    for(int i = 0; i < 180; ++i) system.Update(dt);
+    EXPECT_NEAR(fg::TransformUtil::GetWorldPose(*mRegistry, agent).position.x, -4, 0.35f);
+    mRegistry->DestroyEntity(target);
+    mRegistry->ExecuteTasks();
+    system.Update(dt);
+    EXPECT_EQ(controller.GetState(agent), fg::NavAgentState::Idle);
+    mRegistry->TryGetComponents<fg::NavMeshSurfaceComponent>(floor,
+                                                             [](auto &s) { s.includeLayers = 0; });
+    controller.RequestRebuild();
+    system.Update(dt);
+    EXPECT_FALSE(controller.IsReady());
+    simulation->Stop();
+    EXPECT_FALSE(controller.IsReady());
 }

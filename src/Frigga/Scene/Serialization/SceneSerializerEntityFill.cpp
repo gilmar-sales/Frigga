@@ -144,6 +144,21 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             dto.audioListener = SceneAudioListenerDto {.active = listener.active};
         });
 
+        registry.TryGetComponents<NavMeshSurfaceComponent>(
+            entity, [&](NavMeshSurfaceComponent &component) { dto.navMeshSurface = ToDto(component); });
+
+        registry.TryGetComponents<NavAgentComponent>(
+            entity, [&](NavAgentComponent &component) { dto.navAgent = ToDto(component); });
+
+        registry.TryGetComponents<NavFollowComponent>(
+            entity, [&](NavFollowComponent &component) { dto.navFollow = ToDto(component); });
+
+        registry.TryGetComponents<NavPatrolComponent>(
+            entity, [&](NavPatrolComponent &component) { dto.navPatrol = ToDto(component); });
+
+        registry.TryGetComponents<PhysicsJointComponent>(
+            entity, [&](PhysicsJointComponent &component) { dto.physicsJoint = ToDto(component); });
+
         registry.TryGetComponents<BillboardComponent>(entity, [&](BillboardComponent &bb) {
             dto.billboard = SceneBillboardDto {
                 .size        = {bb.size.x, bb.size.y},

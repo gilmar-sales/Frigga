@@ -12,6 +12,8 @@
 #include "Frigga/ECS/Components/BillboardComponent.hpp"
 #include "Frigga/ECS/Components/LightComponent.hpp"
 #include "Frigga/ECS/Components/MaterialComponent.hpp"
+#include "Frigga/ECS/Components/NavigationComponents.hpp"
+#include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/Components/UserDataComponent.hpp"
 #include "Frigga/Physics/PhysicsTypes.hpp"
@@ -31,6 +33,18 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 
     ScenePostProcessDto ToPostProcessDto(const PostProcessComponent &fx);
     bool ReadPostProcess(const ScenePostProcessDto &dto, PostProcessComponent &fx);
+
+    // ---- Navigation and joints
+    SceneNavMeshSurfaceDto ToDto(const NavMeshSurfaceComponent &component);
+    bool FromDto(const SceneNavMeshSurfaceDto &dto, NavMeshSurfaceComponent &component);
+    SceneNavAgentDto ToDto(const NavAgentComponent &component);
+    bool FromDto(const SceneNavAgentDto &dto, NavAgentComponent &component);
+    SceneNavFollowDto ToDto(const NavFollowComponent &component);
+    bool FromDto(const SceneNavFollowDto &dto, NavFollowComponent &component);
+    SceneNavPatrolDto ToDto(const NavPatrolComponent &component);
+    bool FromDto(const SceneNavPatrolDto &dto, NavPatrolComponent &component);
+    ScenePhysicsJointDto ToDto(const PhysicsJointComponent &component);
+    bool FromDto(const ScenePhysicsJointDto &dto, PhysicsJointComponent &component);
 
     // ---- Migrations
     [[nodiscard]] std::string MigrateRigidBodyCenterOffset(std::string json);

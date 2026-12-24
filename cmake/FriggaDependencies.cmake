@@ -174,6 +174,32 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(miniaudio)
 
+# Recast/Detour: navmesh generation (Recast), path queries and agent crowds (DetourCrowd).
+# Static on purpose: Recast keeps no process-global state the Editor or the game modules must
+# share, so each binary may own a copy, the same way simdjson is handled. Only the libraries
+# the navigation module links are needed; demo, examples and the upstream tests are not built.
+set(RECASTNAVIGATION_DEMO OFF CACHE BOOL "" FORCE)
+set(RECASTNAVIGATION_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(RECASTNAVIGATION_TESTS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+        recastnavigation
+        GIT_REPOSITORY "https://github.com/recastnavigation/recastnavigation.git"
+        GIT_TAG "v1.6.0"
+        GIT_SHALLOW TRUE
+)
+# Scoped: BUILD_SHARED_LIBS and the policy floor are restored right after, so later subprojects
+# are unaffected. Recast 1.6.0 still declares cmake_minimum_required(3.1), which CMake 4 rejects
+# without this floor; the policy only matters while its own CMakeLists is processed.
+set(_frigga_saved_shared "${BUILD_SHARED_LIBS}")
+set(_frigga_saved_policy "${CMAKE_POLICY_VERSION_MINIMUM}")
+set(BUILD_SHARED_LIBS OFF)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+frigga_fetch_optimized(recastnavigation)
+set(BUILD_SHARED_LIBS "${_frigga_saved_shared}")
+set(CMAKE_POLICY_VERSION_MINIMUM "${_frigga_saved_policy}")
+unset(_frigga_saved_shared)
+unset(_frigga_saved_policy)
+
 # --- FriggaDeps: shared external dependencies + build settings ---------------
 add_library(FriggaDeps INTERFACE)
 add_library(Frigga::Deps ALIAS FriggaDeps)

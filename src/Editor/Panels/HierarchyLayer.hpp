@@ -134,6 +134,8 @@ class HierarchyLayer: public fg::Layer
     void drawTextureSlot(const char *label, PendingTextureSlot slot,
                          std::optional<std::uint32_t> &textureId, bool &changed);
     void drawComponentContextMenu(std::string_view kind);
+    void drawNavigationInspector(fr::Entity entity);
+    void drawNavigationMenu(fr::Entity entity);
     [[nodiscard]] bool drawComponentHeader(const char *label, std::string_view kind,
                                            bool *open = nullptr);
     void handleComponentClipboardInput();

@@ -22,6 +22,11 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             if(key == "animator")      return ReadValue(member, out.animator);
             if(key == "audioSource")   return ReadValue(member, out.audioSource);
             if(key == "audioListener") return ReadValue(member, out.audioListener);
+            if(key == "navMeshSurface") return ReadValue(member, out.navMeshSurface);
+            if(key == "navAgent") return ReadValue(member, out.navAgent);
+            if(key == "navFollow") return ReadValue(member, out.navFollow);
+            if(key == "navPatrol") return ReadValue(member, out.navPatrol);
+            if(key == "physicsJoint") return ReadValue(member, out.physicsJoint);
             if(key == "billboard")     return ReadValue(member, out.billboard);
             if(key == "particles")     return ReadValue(member, out.particles);
             if(key == "healthBar")     return ReadValue(member, out.healthBar);
@@ -49,6 +54,11 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         SIMDJSON_TRY(writer.Member("animator", dto.animator));
         SIMDJSON_TRY(writer.Member("audioSource", dto.audioSource));
         SIMDJSON_TRY(writer.Member("audioListener", dto.audioListener));
+        SIMDJSON_TRY(writer.Member("navMeshSurface", dto.navMeshSurface));
+        SIMDJSON_TRY(writer.Member("navAgent", dto.navAgent));
+        SIMDJSON_TRY(writer.Member("navFollow", dto.navFollow));
+        SIMDJSON_TRY(writer.Member("navPatrol", dto.navPatrol));
+        SIMDJSON_TRY(writer.Member("physicsJoint", dto.physicsJoint));
         SIMDJSON_TRY(writer.Member("billboard", dto.billboard));
         SIMDJSON_TRY(writer.Member("particles", dto.particles));
         SIMDJSON_TRY(writer.Member("healthBar", dto.healthBar));

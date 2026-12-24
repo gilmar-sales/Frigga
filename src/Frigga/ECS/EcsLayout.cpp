@@ -79,6 +79,7 @@ namespace FRIGGA_NAMESPACE
     {
         return LabelEndsWith(label, "AnimationSystem") ||
                LabelEndsWith(label, "PhysicsSystem") || LabelEndsWith(label, "AudioSystem") ||
+               LabelEndsWith(label, "NavigationSystem") ||
                IsHierarchySystemLabel(label);
     }
 

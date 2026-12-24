@@ -242,6 +242,69 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         bool active = true;
     };
 
+    // Vectors carry no default initialisers: simdjson reflection appends into seeded ones.
+    struct SceneNavMeshSurfaceDto
+    {
+        float agentRadius = 0.5f;
+        float agentHeight = 2.0f;
+        float agentMaxClimb = 0.4f;
+        float agentMaxSlopeDegrees = 45.0f;
+        float cellSize = 0.3f;
+        float cellHeight = 0.2f;
+        float maxEdgeLength = 12.0f;
+        float maxSimplificationError = 1.3f;
+        int64_t minRegionArea = 8;
+        int64_t mergeRegionArea = 20;
+        int64_t maxVerticesPerPoly = 6;
+        float detailSampleDistance = 6.0f;
+        float detailSampleMaxError = 1.0f;
+        int64_t includeLayers = 0xffff;
+        bool drawDebug = false;
+    };
+
+    struct SceneNavAgentDto
+    {
+        float radius = 0.5f;
+        float height = 2.0f;
+        float maxSpeed = 3.5f;
+        float maxAcceleration = 8.0f;
+        float stoppingDistance = 0.3f;
+        float baseOffset = 0.0f;
+        bool updateRotation = true;
+        float turnSpeedDegrees = 540.0f;
+        bool avoidance = true;
+    };
+
+    struct SceneNavFollowDto
+    {
+        std::string targetName;
+        float repathDistance = 0.75f;
+    };
+
+    struct SceneNavPatrolDto
+    {
+        std::vector<float> points; // xyz triples
+        bool loop = true;
+        float waitSeconds = 0.0f;
+    };
+
+    struct ScenePhysicsJointDto
+    {
+        std::string type;
+        std::string connectedEntity;
+        std::vector<float> anchor;
+        std::vector<float> connectedAnchor;
+        bool autoConnectedAnchor = true;
+        std::vector<float> axis;
+        bool useLimits = false;
+        float limitMin = 0.0f;
+        float limitMax = 0.0f;
+        float coneHalfAngle = 0.5f;
+        std::string motorMode;
+        float motorTarget = 0.0f;
+        float motorMaxForce = 1000.0f;
+    };
+
     struct ScenePropertyDto
     {
         std::string                name;
@@ -271,6 +334,11 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<SceneAnimatorDto>    animator;
         std::optional<SceneAudioSourceDto> audioSource;
         std::optional<SceneAudioListenerDto> audioListener;
+        std::optional<SceneNavMeshSurfaceDto> navMeshSurface;
+        std::optional<SceneNavAgentDto> navAgent;
+        std::optional<SceneNavFollowDto> navFollow;
+        std::optional<SceneNavPatrolDto> navPatrol;
+        std::optional<ScenePhysicsJointDto> physicsJoint;
         std::optional<std::vector<float>> terrainHeights;
         std::optional<SceneBillboardDto>   billboard;
         std::optional<SceneParticleEmitterDto> particles;
@@ -329,6 +397,11 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<SceneAnimatorDto>    animator;
         std::optional<SceneAudioSourceDto> audioSource;
         std::optional<SceneAudioListenerDto> audioListener;
+        std::optional<SceneNavMeshSurfaceDto> navMeshSurface;
+        std::optional<SceneNavAgentDto> navAgent;
+        std::optional<SceneNavFollowDto> navFollow;
+        std::optional<SceneNavPatrolDto> navPatrol;
+        std::optional<ScenePhysicsJointDto> physicsJoint;
         std::optional<SceneBillboardDto>   billboard;
         std::optional<SceneParticleEmitterDto> particles;
         std::optional<SceneHealthBarDto>   healthBar;

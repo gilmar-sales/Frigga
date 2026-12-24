@@ -351,6 +351,66 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
+        if(document.kind == "navMeshSurface" && document.navMeshSurface)
+        {
+            NavMeshSurfaceComponent component;
+            if(!FromDto(*document.navMeshSurface, component))
+            {
+                return false;
+            }
+            UpsertComponent(*registry, entity, std::move(component));
+            scene.FlushEcs();
+            return true;
+        }
+
+        if(document.kind == "navAgent" && document.navAgent)
+        {
+            NavAgentComponent component;
+            if(!FromDto(*document.navAgent, component))
+            {
+                return false;
+            }
+            UpsertComponent(*registry, entity, std::move(component));
+            scene.FlushEcs();
+            return true;
+        }
+
+        if(document.kind == "navFollow" && document.navFollow)
+        {
+            NavFollowComponent component;
+            if(!FromDto(*document.navFollow, component))
+            {
+                return false;
+            }
+            UpsertComponent(*registry, entity, std::move(component));
+            scene.FlushEcs();
+            return true;
+        }
+
+        if(document.kind == "navPatrol" && document.navPatrol)
+        {
+            NavPatrolComponent component;
+            if(!FromDto(*document.navPatrol, component))
+            {
+                return false;
+            }
+            UpsertComponent(*registry, entity, std::move(component));
+            scene.FlushEcs();
+            return true;
+        }
+
+        if(document.kind == "physicsJoint" && document.physicsJoint)
+        {
+            PhysicsJointComponent component;
+            if(!FromDto(*document.physicsJoint, component))
+            {
+                return false;
+            }
+            UpsertComponent(*registry, entity, std::move(component));
+            scene.FlushEcs();
+            return true;
+        }
+
         if(document.kind == "billboard" && document.billboard)
         {
             const auto &bbDto = *document.billboard;
