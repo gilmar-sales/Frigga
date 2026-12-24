@@ -1315,10 +1315,10 @@ bool ResourcesLayer::HandleDrop(const ResourceDragPayload &payload, fr::Entity p
     case EntryKind::Material:
         if(parent != fr::NullEntity)
         {
-            const auto previous = mSelection->Get();
+            const auto previous = *mSelection;
             mSelection->Select(parent);
             assignMaterialToSelection(payload.materialId);
-            mSelection->Select(previous);
+            *mSelection = previous;
             return true;
         }
         assignMaterialToSelection(payload.materialId);

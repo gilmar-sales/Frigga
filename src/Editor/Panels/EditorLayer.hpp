@@ -4,6 +4,7 @@
 #include "Editor/Selection/SelectionContext.hpp"
 #include "TerrainPanel.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
+#include "Editor/Viewport/FocusBounds.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Editor/Viewport/ViewportTarget.hpp"
 
@@ -57,6 +58,11 @@ class EditorLayer: public fg::Layer
     /// Moves the editor camera, keeping its direction, so the selection and its children fill
     /// the view.
     void focusSelection();
+    /// World box of the meshes and terrains of @p entity and its children; invalid without any.
+    [[nodiscard]] EditorViewport::FocusBounds geometryBounds(fr::Entity entity) const;
+    /// Outlines each entity of a group; a single selection already has the gizmo.
+    void drawGroupOutlines(const fra::Mat4 &viewProjection) const;
+    void applyPick(fr::Entity entity);
     void handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
                        std::optional<fr::Entity> markerHit);
     void consumePickResult();
@@ -95,6 +101,8 @@ class EditorLayer: public fg::Layer
     bool mViewportHovered        = false;
     bool mViewportFocused        = false;
     fr::Entity mTerrainPick = SelectionContext::Invalid;
+    /// Ctrl or Shift was held on the last viewport click.
+    bool mPickAdditive = false;
 
     ImGuizmo::OPERATION mOperation = ImGuizmo::TRANSLATE;
     ImGuizmo::MODE mMode           = ImGuizmo::LOCAL;

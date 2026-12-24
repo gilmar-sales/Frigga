@@ -9,6 +9,7 @@
 #include "Editor/Viewport/ViewAxes.hpp"
 #include "Editor/Viewport/ComponentGizmos.hpp"
 #include "Editor/Viewport/FocusBounds.hpp"
+#include "Editor/Viewport/GroupTransform.hpp"
 #include "Editor/Viewport/TerrainHit.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
@@ -25,6 +26,7 @@
 #include "Frigga/Editor/InfiniteGridDraw.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -271,6 +273,10 @@ void EditorLayer::onGuiEnd()
                     markerHit = gizmos.HoveredMarker();
                 }
             }
+            if(hasCamera)
+            {
+                drawGroupOutlines(projection * view);
+            }
             drawGizmos(mLayoutImageMin, mLayoutAvail, !sculpt && !navigating && !toolClick);
             if(!terrainHit) handlePicking(mLayoutImageMin, mLayoutAvail, markerHit);
             if(showTools)
@@ -293,9 +299,10 @@ void EditorLayer::onGuiEnd()
             mNavMode         = NavMode::None;
         }
 
-        // Hovering is enough for shortcuts, so typing in another panel must not trigger them.
+        // Hovering is enough for shortcuts, so typing in another panel or its Ctrl shortcuts
+        // must not trigger them.
         if((mViewportHovered || mViewportFocused) && mNavMode == NavMode::None &&
-           !ImGuizmo::IsUsing() && !ImGui::GetIO().WantTextInput)
+           !ImGuizmo::IsUsing() && !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl)
         {
             if(ImGui::IsKeyPressed(ImGuiKey_W))
             {
@@ -515,15 +522,24 @@ void EditorLayer::consumePickResult()
     if(id == SelectionContext::Invalid && fallback != SelectionContext::Invalid &&
        mRegistry->IsAlive(fallback) && mRegistry->HasComponent<fg::TerrainComponent>(fallback))
     {
-        mSelection->Select(fallback);
-    }
-    else if(id == SelectionContext::Invalid)
-    {
-        mSelection->Clear();
+        applyPick(fallback);
     }
     else
     {
-        mSelection->Select(static_cast<fr::Entity>(id));
+        applyPick(id == SelectionContext::Invalid ? SelectionContext::Invalid
+                                                  : static_cast<fr::Entity>(id));
+    }
+}
+
+void EditorLayer::applyPick(fr::Entity entity)
+{
+    if(!mPickAdditive)
+    {
+        mSelection->Select(entity);
+    }
+    else if(entity != SelectionContext::Invalid)
+    {
+        mSelection->Toggle(entity);
     }
 }
 
@@ -552,9 +568,10 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
         return;
     }
 
+    mPickAdditive = io.KeyCtrl || io.KeyShift;
     if(markerHit)
     {
-        mSelection->Select(*markerHit);
+        applyPick(*markerHit);
         return;
     }
 
@@ -569,7 +586,7 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
                                                              imageSize, mouse)
                                 : std::nullopt)
         {
-            mSelection->Select(*cameraHit);
+            applyPick(*cameraHit);
             return;
         }
         if(const auto audioHit =
@@ -577,7 +594,7 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
                                                              imageSize, mouse)
                                 : std::nullopt)
         {
-            mSelection->Select(*audioHit);
+            applyPick(*audioHit);
             return;
         }
         if(const auto lightHit =
@@ -585,7 +602,7 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
                                                              imageSize, mouse)
                                 : std::nullopt)
         {
-            mSelection->Select(*lightHit);
+            applyPick(*lightHit);
             return;
         }
     }
@@ -743,18 +760,10 @@ void EditorLayer::handleNavigation()
     }
 }
 
-void EditorLayer::focusSelection()
+EditorViewport::FocusBounds EditorLayer::geometryBounds(fr::Entity root) const
 {
-    const fr::Entity selected = mSelection->Get();
-    if(!mSelection->HasSelection() || !mRegistry->IsAlive(selected))
-    {
-        return;
-    }
-
-    EditorViewport::FocusBounds geometry;
-    // Lights, cameras and empty groups have no size of their own.
-    EditorViewport::FocusBounds positions;
-    std::vector<fr::Entity> pending {selected};
+    EditorViewport::FocusBounds bounds;
+    std::vector<fr::Entity> pending {root};
     while(!pending.empty())
     {
         const fr::Entity entity = pending.back();
@@ -766,28 +775,123 @@ void EditorLayer::focusSelection()
             continue;
         }
 
-        const fra::Mat4 world    = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
-        const fra::Vec3 position = fra::Vec3(world[3]);
-        positions.Add(position - fra::Vec3(1.0f));
-        positions.Add(position + fra::Vec3(1.0f));
-
+        const fra::Mat4 world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
         mRegistry->TryGetComponents<fg::MeshComponent>(entity, [&](fg::MeshComponent &component) {
             const auto handle = fg::AsMeshHandle(component.meshId);
             if(mMeshPool->Contains(handle))
             {
                 const auto &mesh = mMeshPool->GetMesh(handle);
-                geometry.Add(world, mesh.aabbMin, mesh.aabbMax);
+                bounds.Add(world, mesh.aabbMin, mesh.aabbMax);
             }
         });
         mRegistry->TryGetComponents<fg::TerrainComponent>(
             entity, [&](fg::TerrainComponent &terrain) {
                 const auto &settings = terrain.data.Settings();
                 const fra::Vec3 half {settings.width * 0.5f, 0.0f, settings.depth * 0.5f};
-                geometry.Add(world, -half, half);
+                bounds.Add(world, -half, half);
             });
     }
+    return bounds;
+}
 
-    const auto &bounds = geometry.valid ? geometry : positions;
+void EditorLayer::drawGroupOutlines(const fra::Mat4 &viewProjection) const
+{
+    if(mSelection->Count() < 2)
+    {
+        return;
+    }
+
+    auto *draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(mLayoutImageMin,
+                       {mLayoutImageMin.x + mLayoutAvail.x, mLayoutImageMin.y + mLayoutAvail.y},
+                       true);
+    const auto project = [&](const fra::Vec3 &point) -> std::optional<ImVec2> {
+        const auto clip = viewProjection * fra::Vec4(point, 1.0f);
+        if(clip.w <= 1e-3f)
+        {
+            return std::nullopt;
+        }
+        return ImVec2(mLayoutImageMin.x + (clip.x / clip.w * 0.5f + 0.5f) * mLayoutAvail.x,
+                      mLayoutImageMin.y + (clip.y / clip.w * 0.5f + 0.5f) * mLayoutAvail.y);
+    };
+    for(const auto entity: mSelection->Items())
+    {
+        if(!mRegistry->IsAlive(entity) ||
+           !mRegistry->HasComponent<fg::TransformComponent>(entity))
+        {
+            continue;
+        }
+        const bool active = entity == mSelection->Get();
+        const ImU32 color = active ? IM_COL32(255, 255, 255, 230) : IM_COL32(190, 149, 255, 200);
+        const float width = EditorUiScale::S(active ? 2.0f : 1.5f);
+        const auto bounds = geometryBounds(entity);
+        if(!bounds.valid)
+        {
+            const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
+            if(const auto center = project(fra::Vec3(world[3])))
+            {
+                draw->AddCircle(*center, EditorUiScale::S(18.0f), color, 0, width);
+            }
+            continue;
+        }
+        std::array<std::optional<ImVec2>, 8> corners;
+        for(int corner = 0; corner < 8; ++corner)
+        {
+            corners[corner] = project({(corner & 1) ? bounds.max.x : bounds.min.x,
+                                       (corner & 2) ? bounds.max.y : bounds.min.y,
+                                       (corner & 4) ? bounds.max.z : bounds.min.z});
+        }
+        for(int corner = 0; corner < 8; ++corner)
+        {
+            for(const int axis: {1, 2, 4})
+            {
+                const auto &from = corners[corner];
+                const auto &to   = corners[corner | axis];
+                if((corner & axis) == 0 && from && to)
+                {
+                    draw->AddLine(*from, *to, color, width);
+                }
+            }
+        }
+    }
+    draw->PopClipRect();
+}
+
+void EditorLayer::focusSelection()
+{
+    EditorViewport::FocusBounds geometry;
+    // Lights, cameras and empty groups have no size of their own.
+    EditorViewport::FocusBounds positions;
+    for(const auto selected: mSelection->Items())
+    {
+        if(!mRegistry->IsAlive(selected))
+        {
+            continue;
+        }
+        if(const auto bounds = geometryBounds(selected); bounds.valid)
+        {
+            geometry.Add(bounds.min);
+            geometry.Add(bounds.max);
+            continue;
+        }
+        const auto addPosition = [&](fr::Entity entity) {
+            if(mRegistry->HasComponent<fg::TransformComponent>(entity))
+            {
+                const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
+                positions.Add(fra::Vec3(world[3]) - fra::Vec3(1.0f));
+                positions.Add(fra::Vec3(world[3]) + fra::Vec3(1.0f));
+            }
+        };
+        addPosition(selected);
+        mRegistry->ForEachDescendant(selected, addPosition);
+    }
+
+    auto bounds = geometry;
+    if(positions.valid)
+    {
+        bounds.Add(positions.min);
+        bounds.Add(positions.max);
+    }
     if(!bounds.valid)
     {
         return;
@@ -926,9 +1030,32 @@ void EditorLayer::drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bo
             ImGuizmo::Manipulate(&view[0].x, &proj[0].x, mOperation, mMode,
                                  &model[0].x);
 
-            if(ImGuizmo::IsUsing())
+            if(!ImGuizmo::IsUsing())
+            {
+                return;
+            }
+            if(mSelection->Count() == 1)
             {
                 fg::TransformUtil::SetWorldMatrix(*mRegistry, selected, model);
+                return;
+            }
+            const auto before = fg::TransformUtil::GetWorldPose(*mRegistry, selected);
+            const auto after  = fg::TransformUtil::Decompose(model);
+            for(const auto entity: mSelection->Roots(*mRegistry))
+            {
+                if(entity == selected)
+                {
+                    fg::TransformUtil::SetWorldMatrix(*mRegistry, entity, model);
+                }
+                else if(mRegistry->HasComponent<fg::TransformComponent>(entity))
+                {
+                    const auto pose = EditorViewport::FollowActive(
+                        before, after, fg::TransformUtil::GetWorldPose(*mRegistry, entity));
+                    fra::Mat4 world = fra::Translate(fra::Mat4(1.0f), pose.position);
+                    world           = world * fra::ToMat4(pose.rotation);
+                    fg::TransformUtil::SetWorldMatrix(*mRegistry, entity,
+                                                      fra::Scale(world, pose.scale));
+                }
             }
         });
 }

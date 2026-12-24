@@ -74,10 +74,11 @@ class HierarchyLayer: public fg::Layer
     [[nodiscard]] bool hasUserComponentType(std::string_view typeId) const;
     void parentNewEntity(fr::Entity entity);
     void createPrefabFromSelection();
-    /// Queues a copy of `entity` and its children; the copy is created and selected in onUpdate.
-    void duplicateEntity(fr::Entity entity);
-    /// Queues the removal of `entity` and its children, asking first when it has any.
-    void deleteEntity(fr::Entity entity);
+    /// Queues a copy of the selection and its children; onUpdate creates and selects the copies.
+    void duplicateSelection();
+    /// Queues the removal of the selection and its children, asking first when that is more than
+    /// one entity.
+    void deleteSelection();
     void drawEntityAndComponentMenus();
     /// `path` is a stable key (names + duplicate index from the root) used to keep the
     /// expanded state across Play/Stop, which recreates every entity with a new id.
@@ -182,7 +183,15 @@ class HierarchyLayer: public fg::Layer
                                                    const std::string &name,
                                                    std::unordered_map<std::string, int> &seen);
     void revealSelectionInHierarchy(const std::vector<fr::Entity> &roots);
-    void selectInPanel(fr::Entity entity);
+    /// Click on a row: Ctrl toggles it, Shift extends the selection from the last clicked row.
+    void clickRow(fr::Entity entity);
+    /// Right click: keeps a selection that already contains the row.
+    void selectForMenu(fr::Entity entity);
+    void selectAllRows();
+    /// Call after changing the selection from this panel.
+    void selectionChangedInPanel(fr::Entity clicked);
+    /// Moves a dragged row, or the whole selection when the row is part of it.
+    void reparentDragged(fr::Entity dragged, fr::Entity parent);
     void collapseAll();
 
     struct HierarchyRow
@@ -222,10 +231,18 @@ class HierarchyLayer: public fg::Layer
         fr::Entity parent;
     };
     std::vector<PendingEntityParent> mPendingEntityParents;
-    std::optional<fr::EntityHandle> mPendingDuplicate;
-    std::optional<fr::EntityHandle> mPendingDelete;
+    std::vector<fr::EntityHandle> mPendingDuplicate;
+    std::vector<fr::EntityHandle> mPendingDelete;
     /// Waiting for the answer of the delete dialog.
-    std::optional<fr::EntityHandle> mConfirmDelete;
+    std::vector<fr::EntityHandle> mConfirmDelete;
+    /// Part of the selection is locked and stays.
+    bool mDeleteKeepsLocked = false;
+    bool mWasPlaying        = false;
+    /// Selectable rows from top to bottom: last complete frame, and the one being drawn.
+    std::vector<fr::Entity> mVisibleRows;
+    std::vector<fr::Entity> mDrawnRows;
+    /// Row where a Shift+click range starts.
+    fr::Entity mRangeAnchor = SelectionContext::Invalid;
 
     /// Cache of texture id -> display label for drawTextureSlot. Cleared
     /// whenever the texture catalog size changes (import/remove).

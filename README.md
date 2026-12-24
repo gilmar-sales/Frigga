@@ -236,6 +236,8 @@ cd build-release && ./Editor
 | Toggle collider overlays         | Ctrl+Shift+C                        |
 | Gizmo translate / rotate / scale | W / E / R (editor viewport focused) |
 | Frame selection                  | F (editor viewport or Hierarchy)    |
+| Add to selection                 | Ctrl+click (Hierarchy or viewport)  |
+| Select a range / all shown       | Shift+click / Ctrl+A (Hierarchy)    |
 | Search entities                  | Ctrl+F (Hierarchy)                  |
 | Rename / duplicate / delete      | F2 / Ctrl+D / Del (Hierarchy)       |
 
