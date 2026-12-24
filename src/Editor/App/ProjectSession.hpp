@@ -189,6 +189,37 @@ class ProjectSession
     /// Opens any project folder / frigga.project path in the preferred code editor.
     bool OpenInCodeEditor(const std::filesystem::path &projectFileOrRoot);
 
+    /// Loads a project for the standalone play window (headless: no Editor mode, layout or
+    /// recent-project side effects). Fails when a gameplay module is not built yet.
+    bool OpenForPlayWindow(const std::filesystem::path &projectFile);
+    /// Starts `Editor --play-window --project <open project>` as a detached process with its own
+    /// window. @p profile adds `--profile` (Freyr Perfetto trace of that session only).
+    bool LaunchPlayWindow(bool profile);
+
+    /// Play mode switch. When on, Play (toolbar, Game menu, Ctrl+P) starts the project in a
+    /// standalone play window instead of an Editor play session, so the Editor stops rendering
+    /// the game. Session-only: not persisted.
+    [[nodiscard]] bool GetPlayInNewWindow() const
+    {
+        return mPlayInNewWindow;
+    }
+    void SetPlayInNewWindow(bool enabled)
+    {
+        mPlayInNewWindow = enabled;
+    }
+    /// Starts play according to the mode. In new-window mode it launches the play window with
+    /// profiling taken from "Profile on Play", unless the Editor is already playing. Otherwise it
+    /// starts the Editor play session.
+    void RequestPlay(fg::SceneSimulationState &simulation);
+
+    /// Installed by the Editor app: opens the play window as a secondary Freya window of the
+    /// running process (shares assets and the ECS world). Returns false when it cannot open.
+    using PlayWindowOpener = std::function<bool()>;
+    void SetPlayWindowOpener(PlayWindowOpener opener)
+    {
+        mPlayWindowOpener = std::move(opener);
+    }
+
   private:
     bool enterEditor(const std::filesystem::path &projectFile, ProjectDescriptor desc,
                      bool loadModule = true);
@@ -231,6 +262,8 @@ class ProjectSession
     skr::Arc<publish::IProcessRunner> mProcessRunner;
     skr::Arc<publish::IAssetService> mAssetService;
     skr::Arc<publish::PipelineFactory> mPipelineFactory;
+    bool mPlayInNewWindow = false;
+    PlayWindowOpener mPlayWindowOpener;
 
     EditorSessionMode mMode = EditorSessionMode::Home;
     std::optional<std::filesystem::path> mProjectFile;

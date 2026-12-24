@@ -5,6 +5,8 @@
 #include <Frigga/Input/Input.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
 
+#include "Editor/Viewport/PlayWindowOutput.hpp"
+#include "Editor/Viewport/ViewportTarget.hpp"
 #include "HomeLayer.hpp"
 #include "MainLayer.hpp"
 #include "Panels/HierarchyLayer.hpp"
@@ -30,10 +32,15 @@ class EditorApplication final: public fg::AbstractApplication
     void OnAfterBeginFrame() override;
     void OnBeforePresent() override;
     [[nodiscard]] bool ShouldBootstrapViewportFallback() const override;
+    void UpdateSecondaryWindow(const skr::Arc<fra::Window> &window) override;
 
   private:
     void syncPlayPipelines();
     void recordFrameStats();
+    /// Opens the play window as a secondary Freya window in this process.
+    bool OpenPlayWindow();
+    /// Stops Play when the play window is closed, and closes it when Play ends.
+    void syncPlayWindow();
 
     skr::Arc<fr::Registry> mRegistry;
     skr::Arc<fr::SystemManager> mSystemManager;
@@ -52,4 +59,9 @@ class EditorApplication final: public fg::AbstractApplication
     diagnostics::FrameSample mFrameSample {};
     Clock::time_point mWaitStart {};
     bool mStatsPlaying = false;
+
+    /// Present only while playing in a new window.
+    skr::Arc<fg::PlayWindowOutput> mPlayWindow;
+    /// Claims the main renderer's offscreen output at the play window's size.
+    skr::Arc<fg::ViewportTarget> mPlayViewport;
 };

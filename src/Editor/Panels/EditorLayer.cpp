@@ -45,13 +45,14 @@ EditorLayer::EditorLayer(skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Registry
                          skr::Arc<SelectionContext> selection, skr::Arc<fg::Scene> scene,
                          skr::Arc<fg::SceneSimulationState> simulation,
                          skr::Arc<fg::UserComponentRegistry> userComponents,
-                         skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain)
+                         skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain,
+                         skr::Arc<ProjectSession> session)
     : fg::Layer("Editor"), mRenderer(std::move(renderer)), mRegistry(std::move(registry)),
       mPrimitives(std::move(primitives)), mSelection(std::move(selection)),
       mScene(std::move(scene)), mSimulation(std::move(simulation)),
       mUserComponents(std::move(userComponents)),
       mPreferences(std::move(preferences)), mTerrain(std::move(terrain)),
-      mViewport(mRenderer)
+      mSession(std::move(session)), mViewport(mRenderer)
 {
 }
 
@@ -317,9 +318,21 @@ void EditorLayer::drawToolbar()
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + EditorUiScale::S(5)});
     if(ImGui::Button(ICON_BTSP_PLAY " Play"))
     {
-        mSimulation->Play();
+        mSession->RequestPlay(*mSimulation);
     }
-    ImGui::SetItemTooltip("Play simulation (Ctrl+P)");
+    ImGui::SetItemTooltip(mSession->GetPlayInNewWindow()
+                              ? "Play in a separate window with only the game (Ctrl+P)"
+                              : "Play simulation (Ctrl+P)");
+
+    ImGui::SameLine();
+    bool playInNewWindow = mSession->GetPlayInNewWindow();
+    if(ImGui::Checkbox("New Window", &playInNewWindow))
+    {
+        mSession->SetPlayInNewWindow(playInNewWindow);
+    }
+    ImGui::SetItemTooltip(
+        "Play opens the game in its own window, so the Editor does not render it. "
+        "Profile on Play applies there.");
 
     ImGui::SameLine();
     const char *settings = ICON_BTSP_LAYERS "  " ICON_BTSP_CHEVRONDOWN "##Overlays";

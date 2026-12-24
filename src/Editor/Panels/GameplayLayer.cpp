@@ -15,6 +15,7 @@
 #include <Frigga/ECS/Components/TransformComponent.hpp>
 #include <Frigga/ECS/TransformUtil.hpp>
 
+#include <SDL3/SDL.h>
 #include <algorithm>
 #include <cstdint>
 #include <imgui.h>
@@ -30,14 +31,15 @@ GameplayLayer::GameplayLayer(skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Regi
                              skr::Arc<fg::Input> input, skr::Arc<fra::Window> window,
                              skr::Arc<diagnostics::FrameStatsHistory> frameStats,
                              skr::Arc<fra::TexturePool> textures,
-                             skr::Arc<fra::LightService> lights)
+                             skr::Arc<fra::LightService> lights,
+                             skr::Arc<fg::PlayWindowOutput> playWindow)
     : fg::Layer("Gameplay"), mRenderer(std::move(renderer)), mRegistry(std::move(registry)),
       mScene(std::move(scene)), mPrimitives(std::move(primitives)),
       mSimulation(std::move(simulation)), mSelection(std::move(selection)),
       mPhysicsWorld(std::move(physicsWorld)), mUserComponents(std::move(userComponents)),
       mPreferences(std::move(preferences)),
       mInput(std::move(input)), mWindow(std::move(window)),
-      mViewport(mRenderer),
+      mPlayWindow(std::move(playWindow)), mViewport(mRenderer),
       mFrameStats(std::move(frameStats), mRenderer, mRegistry, std::move(textures),
                   std::move(lights))
 {
@@ -177,6 +179,13 @@ void GameplayLayer::onGuiBegin()
             mRenderer->GetUiContext().SetPointerFramebuffer(-1.0f, -1.0f);
         }
     }
+
+    // Last, so it wins over the panel's hover state, and before the game runs this frame:
+    // mouse move events carry window coordinates that the HUD pointer must override.
+    if(mPlayWindow->IsActive())
+    {
+        syncPlayWindowInput();
+    }
 }
 
 void GameplayLayer::onGuiEnd()
@@ -186,7 +195,11 @@ void GameplayLayer::onGuiEnd()
         return;
     }
 
-    if(mGameplayWindowOpen && mSimulation->IsPlaying())
+    if(mGameplayWindowOpen && mSimulation->IsPlaying() && mPlayWindow->IsActive())
+    {
+        ImGui::TextDisabled("The game is running in the Frigga Play window.");
+    }
+    else if(mGameplayWindowOpen && mSimulation->IsPlaying())
     {
         if(mViewport.IsActive())
         {
@@ -381,9 +394,39 @@ bool GameplayLayer::computeActiveCamera(fra::Mat4 &viewOut, fra::Mat4 &projectio
     return true;
 }
 
+void GameplayLayer::syncPlayWindowInput()
+{
+    auto *const window = static_cast<SDL_Window *>(mPlayWindow->window->NativeWindow());
+    const bool focused = SDL_GetKeyboardFocus() == window;
+
+    float fbX = -1.0f;
+    float fbY = -1.0f;
+    if(SDL_GetMouseFocus() == window)
+    {
+        SDL_GetMouseState(&fbX, &fbY);
+        const float density = SDL_GetWindowPixelDensity(window);
+        fbX *= density;
+        fbY *= density;
+    }
+    mRenderer->GetUiContext().SetPointerFramebuffer(fbX, fbY);
+
+    if(mInput)
+    {
+        mInput->SetGameplayViewportHovered(focused);
+    }
+    const bool wantGrab =
+        focused && mSimulation->IsRunning() && mInput &&
+        (mInput->IsCursorLocked() || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK) != 0);
+    if(wantGrab != mPlayWindow->window->IsMouseGrab())
+    {
+        mPlayWindow->window->SetMouseGrab(wantGrab);
+    }
+}
+
 void GameplayLayer::syncFreyaUiPointer()
 {
-    if(!mRenderer)
+    // The play window drives the game pointer itself (syncPlayWindowInput).
+    if(!mRenderer || mPlayWindow->IsActive())
     {
         return;
     }

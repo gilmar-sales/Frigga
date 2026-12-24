@@ -144,7 +144,7 @@ namespace publish
     }
 
     bool IProcessRunner::LaunchDetached(const std::string &,
-                                        const std::filesystem::path &)
+                                        const std::filesystem::path &, bool)
     {
         return false;
     }
@@ -406,12 +406,12 @@ namespace publish
     }
 
     bool SystemProcessRunner::LaunchDetached(const std::string &command,
-                                             const std::filesystem::path &workDir)
+                                             const std::filesystem::path &workDir, bool showWindow)
     {
         STARTUPINFOW si {};
         si.cb      = sizeof(si);
         si.dwFlags = STARTF_USESHOWWINDOW;
-        si.wShowWindow = SW_HIDE;
+        si.wShowWindow = showWindow ? SW_SHOWNORMAL : SW_HIDE;
 
         PROCESS_INFORMATION pi {};
         std::wstring cmdLine = ShellCommandLine(command);
@@ -555,7 +555,7 @@ namespace publish
     }
 
     bool SystemProcessRunner::LaunchDetached(const std::string &command,
-                                             const std::filesystem::path &workDir)
+                                             const std::filesystem::path &workDir, bool)
     {
         std::string shell = command;
         if(!workDir.empty())

@@ -637,6 +637,129 @@ bool ProjectSession::OpenProject(const std::filesystem::path &projectFile)
     return enterEditor(projectFile, std::move(*loaded), /*loadModule=*/false);
 }
 
+bool ProjectSession::OpenForPlayWindow(const std::filesystem::path &projectFile)
+{
+    // Headless counterpart of OpenProject for the standalone play window: same module, scene,
+    // resource and ECS setup, but no Editor mode switch, window layout, recent-project entry,
+    // Cursor MCP scaffold or editor-session marker. The play window never owns the project.
+    {
+        std::lock_guard lock(mMutex);
+        mLastError.clear();
+    }
+    auto loaded = ProjectFile::Load(projectFile);
+    if(!loaded)
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = "Invalid or missing frigga.project: " + projectFile.string();
+        return false;
+    }
+    if(!migrateProjectFile(projectFile, *loaded, false))
+    {
+        return false;
+    }
+    applyLocalEnginePaths(*loaded);
+
+    mProjectFile         = projectFile;
+    mDescriptor          = *loaded;
+    const auto root      = projectFile.parent_path();
+    const auto scenePath = root / loaded->sceneRelativePath;
+    bindProjectResources(root);
+
+    const auto fail = [this](std::string message) {
+        mModuleHost->Unload();
+        unbindProjectResources();
+        mProjectFile.reset();
+        mDescriptor = {};
+        std::lock_guard lock(mMutex);
+        mLastError = std::move(message);
+        mLogger->LogError("{}", mLastError);
+        return false;
+    };
+
+    if(anyEnabledModuleMissing())
+    {
+        return fail("Gameplay modules are not built; build the project before Play in New Window");
+    }
+    // A project without gameplay modules is valid: loadEnabledModules() has nothing to load.
+    if(!mDescriptor.LoadOrder().empty() && !loadEnabledModules())
+    {
+        mLogger->LogWarning("Modules failed to load before scene: {}", mModuleHost->GetLastError());
+    }
+    if(!mScene->LoadScene(scenePath))
+    {
+        return fail("Failed to load scene: " + scenePath.string());
+    }
+    loadProjectInputBindings(root);
+    SyncEcsLayout();
+    return true;
+}
+
+void ProjectSession::RequestPlay(fg::SceneSimulationState &simulation)
+{
+    if(mPlayInNewWindow && !simulation.IsPlaying())
+    {
+        if(mPlayWindowOpener)
+        {
+            if(!mPlayWindowOpener())
+            {
+                std::lock_guard lock(mMutex);
+                mLastError = "Unable to open the play window";
+                mLogger->LogError("{}", mLastError);
+                return;
+            }
+            simulation.Play();
+            return;
+        }
+        LaunchPlayWindow(simulation.GetProfileOnPlay());
+        return;
+    }
+    simulation.Play();
+}
+
+bool ProjectSession::LaunchPlayWindow(bool profile)
+{
+    {
+        std::lock_guard lock(mMutex);
+        mLastError.clear();
+    }
+    if(!mProjectFile)
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = "No project open";
+        return false;
+    }
+    if(IsBuilding())
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = "Wait for the module build to finish before Play in New Window";
+        return false;
+    }
+
+    // The child process loads the scene from disk: unsaved Editor edits are not included.
+    const auto root   = mProjectFile->parent_path();
+    std::string shell = "\"" + ExecutablePath().string() + "\" --play-window --project \"" +
+                        mProjectFile->string() + "\"";
+    if(profile)
+    {
+        shell += " --profile";
+    }
+
+    const bool launched = mProcessRunner
+                              ? mProcessRunner->LaunchDetached(shell, root, true)
+                              : publish::SystemProcessRunner().LaunchDetached(shell, root, true);
+    if(!launched)
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = "Failed to start the play window";
+        mLogger->LogError("{}", mLastError);
+        return false;
+    }
+    std::lock_guard lock(mMutex);
+    mStatusMessage = profile ? "Play window started with profiling (trace is written on close)"
+                             : "Play window started";
+    return true;
+}
+
 void ProjectSession::loadProjectInputBindings(const std::filesystem::path &projectRoot)
 {
     if(!mInput)

@@ -9,13 +9,19 @@ struct EditorStartup
 {
     /// `--project <frigga.project or its directory>`: opened on the first frame.
     std::optional<std::filesystem::path> project;
+    /// `--play-window`: run the project in a standalone game window (no Editor UI) instead of
+    /// the Editor. Requires `--project`.
+    bool playWindow = false;
+    /// `--profile`: with `--play-window`, record a Freyr Perfetto trace of the play session.
+    bool profile = false;
 
     static EditorStartup Parse(int argc, char *argv[])
     {
         EditorStartup startup;
-        for(int i = 1; i + 1 < argc; ++i)
+        for(int i = 1; i < argc; ++i)
         {
-            if(std::string_view(argv[i]) == "--project")
+            const std::string_view argument = argv[i];
+            if(argument == "--project" && i + 1 < argc)
             {
                 auto path = std::filesystem::absolute(argv[++i]);
                 if(std::filesystem::is_directory(path))
@@ -23,6 +29,14 @@ struct EditorStartup
                     path /= "frigga.project";
                 }
                 startup.project = std::move(path);
+            }
+            else if(argument == "--play-window")
+            {
+                startup.playWindow = true;
+            }
+            else if(argument == "--profile")
+            {
+                startup.profile = true;
             }
         }
         return startup;

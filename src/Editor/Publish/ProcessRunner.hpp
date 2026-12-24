@@ -66,9 +66,11 @@ namespace publish
                                   const std::function<void(std::string_view)> &onLine = {});
 
         /// Fire-and-forget launch (e.g. "open in code editor") without any console
-        /// window and without waiting. Returns false when the spawn failed.
+        /// window and without waiting. Returns false when the spawn failed. @p showWindow keeps
+        /// the launched program's own window visible (a GUI child such as the play window).
         virtual bool LaunchDetached(const std::string &command,
-                                    const std::filesystem::path &workDir = {});
+                                    const std::filesystem::path &workDir = {},
+                                    bool showWindow                      = false);
     };
 
     class SystemProcessRunner final : public IProcessRunner
@@ -78,8 +80,8 @@ namespace publish
                 const std::function<void(std::string_view)> &onLine) override;
         ProcessResult Run(const ProcessOptions &options,
                           const std::function<void(std::string_view)> &onLine = {}) override;
-        bool LaunchDetached(const std::string &command,
-                            const std::filesystem::path &workDir = {}) override;
+        bool LaunchDetached(const std::string &command, const std::filesystem::path &workDir = {},
+                            bool showWindow = false) override;
     };
 
     /// Parse Ninja-style "[12/74]" progress. Returns true when a fraction was found.

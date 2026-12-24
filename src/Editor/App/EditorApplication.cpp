@@ -1,6 +1,12 @@
 #include "EditorApplication.hpp"
 
 #include "Editor/Viewport/EditorViewportHost.hpp"
+
+#include <Freya/Advanced.hpp>
+#include <Freya/Events/Keyboard.hpp>
+#include <Freya/Events/Mouse.hpp>
+
+#include <SDL3/SDL.h>
 #include "Editor/Ui/MaterialPicker.hpp"
 #include "Editor/Theme/UiScale.hpp"
 #include "Editor/Theme/BootstrapIconsFont.hpp"
@@ -12,6 +18,12 @@ namespace
     {
         return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start)
             .count();
+    }
+
+    template<typename T>
+    void Forward(fra::EventManager &from, const skr::Arc<fra::EventManager> &to)
+    {
+        from.Subscribe<T>([to](const T &event) { to->Send<T>(event); });
     }
 } // namespace
 
@@ -26,9 +38,12 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
            serviceProvider->GetService<diagnostics::TraceSlot>(),
            serviceProvider->GetService<skr::LoggerOptions>(),
            serviceProvider->GetService<skr::Logger<EditorMcpService>>()),
-      mFrameStats(serviceProvider->GetService<diagnostics::FrameStatsHistory>())
+      mFrameStats(serviceProvider->GetService<diagnostics::FrameStatsHistory>()),
+      mPlayWindow(serviceProvider->GetService<fg::PlayWindowOutput>())
 {
     mStartupProject = serviceProvider->GetService<EditorStartup>()->project;
+    GetMainServiceProvider()->GetService<ProjectSession>()->SetPlayWindowOpener(
+        [this] { return OpenPlayWindow(); });
 
     PushLayer(mScope->GetServiceProvider()->GetService<HomeLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MainLayer>());
@@ -160,6 +175,7 @@ void EditorApplication::Update()
         flags &= ~ImGuiConfigFlags_NoKeyboard;
     }
 
+    syncPlayWindow();
     EditorViewportHost::BeginFrame();
 
     if(mSimulation)
@@ -178,6 +194,19 @@ void EditorApplication::Update()
 
 void EditorApplication::OnAfterGuiLayout()
 {
+    // Last request wins: the play window outranks every Editor panel.
+    if(mPlayWindow->IsActive() && mPlayViewport)
+    {
+        int width  = 0;
+        int height = 0;
+        SDL_GetWindowSizeInPixels(static_cast<SDL_Window *>(mPlayWindow->window->NativeWindow()),
+                                  &width, &height);
+        if(width > 0 && height > 0)
+        {
+            EditorViewportHost::Request({mPlayViewport.get(), static_cast<std::uint32_t>(width),
+                                         static_cast<std::uint32_t>(height), true});
+        }
+    }
     EditorViewportHost::ApplyClaims();
     // BeginFrame follows: it waits for a free frame slot and a swapchain image.
     mWaitStart = Clock::now();
@@ -197,4 +226,83 @@ void EditorApplication::OnBeforePresent()
 bool EditorApplication::ShouldBootstrapViewportFallback() const
 {
     return !EditorViewportHost::HasActiveClaim();
+}
+
+bool EditorApplication::OpenPlayWindow()
+{
+    if(mPlayWindow->IsActive())
+    {
+        return true;
+    }
+
+    auto window = CreateWindow([](fra::WindowOptionsBuilder &options) {
+        options.SetTitle("Frigga Play").SetWidth(1280).SetHeight(720).SetFullscreen(false);
+    });
+    if(!window)
+    {
+        return false;
+    }
+    mPlayWindow->window = std::move(window);
+
+    // Freya delivers keyboard and mouse events only to the source window's EventManager, while
+    // Input, the game HUD and gameplay modules listen on the main window's. Gamepad events
+    // already reach every window. The subscriptions die with the play window's scope.
+    const auto from = GetWindowServices(*mPlayWindow->window)->GetService<fra::EventManager>();
+    const auto to   = GetMainServiceProvider()->GetService<fra::EventManager>();
+    Forward<fra::KeyPressedEvent>(*from, to);
+    Forward<fra::KeyReleasedEvent>(*from, to);
+    Forward<fra::TextInputEvent>(*from, to);
+    Forward<fra::MouseMoveEvent>(*from, to);
+    Forward<fra::MouseButtonPressedEvent>(*from, to);
+    Forward<fra::MouseButtonReleasedEvent>(*from, to);
+    Forward<fra::MouseWheelEvent>(*from, to);
+    // Input reads the wheel from ImGui, which ignores windows it does not own.
+    from->Subscribe<fra::MouseWheelEvent>([input = mInput](const fra::MouseWheelEvent &event) {
+        if(input)
+        {
+            input->InjectMouseScroll(event.y);
+        }
+    });
+
+    if(!mPlayViewport)
+    {
+        mPlayViewport = skr::MakeArc<fg::ViewportTarget>(mRenderer);
+    }
+    return true;
+}
+
+void EditorApplication::syncPlayWindow()
+{
+    if(!mPlayWindow->window)
+    {
+        return;
+    }
+
+    const bool playing = mSimulation && mSimulation->IsPlaying();
+    if(mPlayWindow->window->IsRunning() && playing)
+    {
+        return;
+    }
+    if(playing)
+    {
+        mSimulation->Stop();
+        mSimulation->FlushPending();
+        syncPlayPipelines();
+    }
+    mPlayWindow->window->Close();
+    mPlayWindow->window.reset();
+    if(mPlayViewport)
+    {
+        mPlayViewport->Suspend();
+    }
+}
+
+void EditorApplication::UpdateSecondaryWindow(const skr::Arc<fra::Window> &window)
+{
+    // The main frame, with the game in its offscreen output, is already submitted.
+    if(!window || window != mPlayWindow->window || !window->IsRunning())
+    {
+        return;
+    }
+    (void)fra::Advanced(*GetRenderer(*window)).PresentViewportOf(*mRenderer);
 }

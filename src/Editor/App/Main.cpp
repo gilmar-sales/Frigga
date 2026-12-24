@@ -1,3 +1,4 @@
+#include "Editor/Viewport/PlayWindowOutput.hpp"
 #include "EditorStartup.hpp"
 #include "EditorApplication.hpp"
 #include "Editor/Theme/EditorTheme.hpp"
@@ -17,6 +18,7 @@
 #include "Panels/ProfilerLayer.hpp"
 #include "Panels/ResourcesLayer.hpp"
 #include "Panels/ScenesLayer.hpp"
+#include "PlayWindowApplication.hpp"
 #include "Preferences/EditorPreferences.hpp"
 #include "Preferences/PreferencesStore.hpp"
 #include "ProjectSession.hpp"
@@ -119,12 +121,19 @@ int main(int argc, char *argv[])
         return publish::RunPublishCli(argc, argv);
     }
 
+    const auto startup = EditorStartup::Parse(argc, argv);
+    // The play window is a second process: separate crash and log files so it never shares
+    // (and truncates) the Editor's.
     const char *crashFile = std::getenv("FRIGGA_CRASH_FILE");
-    fg::CrashReporter::Install(crashFile != nullptr ? crashFile : "frigga-crash.log");
-    fg::CrashReporter::SetContext("application", "Frigga Editor");
-    const char *logFile = std::getenv("FRIGGA_LOG_FILE");
-    fg::CrashReporter::SetContext("log_file", logFile != nullptr ? logFile : "frigga.log");
-    fg::CrashReporter::AddBreadcrumb("Editor startup");
+    fg::CrashReporter::Install(
+        crashFile != nullptr ? crashFile
+                             : (startup.playWindow ? "frigga-play-crash.log" : "frigga-crash.log"));
+    fg::CrashReporter::SetContext("application",
+                                  startup.playWindow ? "Frigga Play Window" : "Frigga Editor");
+    const char *logFile    = std::getenv("FRIGGA_LOG_FILE");
+    const char *defaultLog = startup.playWindow ? "frigga-play.log" : "frigga.log";
+    fg::CrashReporter::SetContext("log_file", logFile != nullptr ? logFile : defaultLog);
+    fg::CrashReporter::AddBreadcrumb(startup.playWindow ? "Play window startup" : "Editor startup");
 
     const auto startupPreferences = PreferencesStore::Load();
 
@@ -133,7 +142,7 @@ int main(int argc, char *argv[])
             .WithConfiguration([](skr::ConfigurationBuilder &configurationBuilder) {
                 PreferencesStore::Configure(configurationBuilder);
             })
-            .WithExtension<skr::LoggingExtension>([](skr::LoggingExtension &logging) {
+            .WithExtension<skr::LoggingExtension>([&startup](skr::LoggingExtension &logging) {
                 const char *logFile  = std::getenv("FRIGGA_LOG_FILE");
                 const char *jsonFile = std::getenv("FRIGGA_LOG_JSON");
                 const char *console  = std::getenv("FRIGGA_LOG_CONSOLE");
@@ -145,7 +154,9 @@ int main(int argc, char *argv[])
                 {
                     logging.AddConsoleSink();
                 }
-                logging.AddFileSink(logFile != nullptr ? logFile : "frigga.log");
+                logging.AddFileSink(logFile != nullptr
+                                        ? logFile
+                                        : (startup.playWindow ? "frigga-play.log" : "frigga.log"));
                 if(jsonFile != nullptr && *jsonFile != '\0')
                 {
                     logging.AddJsonSink(jsonFile);
@@ -168,8 +179,8 @@ int main(int argc, char *argv[])
     appBuilder.GetServiceCollection()
         ->AddSingleton<EditorPreferences>(
             [startupPreferences](skr::ServiceProvider &) { return startupPreferences; })
-        .AddSingleton<EditorStartup>([startup = EditorStartup::Parse(argc, argv)](
-                                         skr::ServiceProvider &) {
+        .AddSingleton<fg::PlayWindowOutput>()
+        .AddSingleton<EditorStartup>([startup](skr::ServiceProvider &) {
             return skr::MakeArc<EditorStartup>(startup);
         })
         .AddSingleton<SelectionContext>()
@@ -204,6 +215,15 @@ int main(int argc, char *argv[])
         .AddTransient<AudioWorkflow>()
         .AddTransient<ShadingWorkflow>()
         .AddTransient<EcsWorkflow>();
+
+    if(startup.playWindow)
+    {
+        // Standalone game window: same services, but no Editor layers, MCP service or theme.
+        auto playApp = appBuilder.Build<PlayWindowApplication>();
+        playApp->Run();
+        playApp->EndPlaySession();
+        return 0;
+    }
 
     auto app = appBuilder.Build<EditorApplication>();
 

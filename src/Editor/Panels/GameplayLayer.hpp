@@ -3,6 +3,7 @@
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
 #include "Editor/Ui/FrameStatsOverlay.hpp"
+#include "Editor/Viewport/PlayWindowOutput.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Editor/Viewport/ViewportTarget.hpp"
 
@@ -28,7 +29,8 @@ class GameplayLayer: public fg::Layer
                   skr::Arc<EditorPreferences> preferences, skr::Arc<fg::Input> input,
                   skr::Arc<fra::Window> window,
                   skr::Arc<diagnostics::FrameStatsHistory> frameStats,
-                  skr::Arc<fra::TexturePool> textures, skr::Arc<fra::LightService> lights);
+                  skr::Arc<fra::TexturePool> textures, skr::Arc<fra::LightService> lights,
+                  skr::Arc<fg::PlayWindowOutput> playWindow);
     ~GameplayLayer() override = default;
 
     void onAttach() override;
@@ -43,6 +45,8 @@ class GameplayLayer: public fg::Layer
     void drawColliders(const ImVec2 &imageMin, const ImVec2 &imageSize);
     void syncMouseCapture();
     void syncFreyaUiPointer();
+    /// Pointer, focus and mouse grab while the game is shown in the play window.
+    void syncPlayWindowInput();
     bool computeActiveCamera(fra::Mat4 &viewOut, fra::Mat4 &projectionOut);
 
     skr::Arc<fra::Renderer> mRenderer;
@@ -56,6 +60,7 @@ class GameplayLayer: public fg::Layer
     skr::Arc<EditorPreferences> mPreferences;
     skr::Arc<fg::Input> mInput;
     skr::Arc<fra::Window> mWindow;
+    skr::Arc<fg::PlayWindowOutput> mPlayWindow;
     fg::ViewportTarget mViewport;
     FrameStatsOverlay mFrameStats;
     EditorViewport::AppliedQualityCache mQualityCache {};

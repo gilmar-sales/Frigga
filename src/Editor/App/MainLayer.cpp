@@ -161,7 +161,14 @@ void MainLayer::handleShortcuts()
 
     if(io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_P, false))
     {
-        mSimulation->TogglePlayPause();
+        if(mSimulation->IsPlaying())
+        {
+            mSimulation->TogglePlayPause();
+        }
+        else
+        {
+            mSession->RequestPlay(*mSimulation);
+        }
         return;
     }
 
@@ -626,7 +633,7 @@ void MainLayer::drawGameMenu()
         {
             if(ImGui::MenuItem(ICON_BTSP_PLAY " Play", "Ctrl+P"))
             {
-                mSimulation->Play();
+                mSession->RequestPlay(*mSimulation);
             }
         }
         else if(mSimulation->IsPaused())
@@ -667,6 +674,18 @@ void MainLayer::drawGameMenu()
         {
             mSimulation->SetProfileOnPlay(!profileOnPlay);
         }
+
+        // Mode switch: Play opens a separate window with no Editor UI, so the Editor stops
+        // rendering the game. "Profile on Play" applies to that window too.
+        ImGui::SeparatorText("Play Window");
+        const bool canPlayWindow = mSession->HasProject() && !mSession->IsBuilding();
+        bool playInNewWindow     = mSession->GetPlayInNewWindow();
+        ImGui::BeginDisabled(!canPlayWindow && !playInNewWindow);
+        if(ImGui::MenuItem(ICON_BTSP_PLAY " Play in New Window", nullptr, playInNewWindow))
+        {
+            mSession->SetPlayInNewWindow(!playInNewWindow);
+        }
+        ImGui::EndDisabled();
         ImGui::EndMenu();
     }
 }
