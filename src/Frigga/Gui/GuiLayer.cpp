@@ -13,6 +13,7 @@
 #include <algorithm>
 
 #include <Freya/Advanced.hpp>
+#include <Freya/Core/Window.hpp>
 #include <Freya/Events/EventManager.hpp>
 #include <Freya/Events/Window.hpp>
 #include <Freya/WindowOptions.hpp>
@@ -23,6 +24,37 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
+        class WindowPointer final: public DragCursorLock::Pointer
+        {
+          public:
+            explicit WindowPointer(fra::Window &window) : mWindow(window)
+            {
+            }
+
+            bool HasKeyboardFocus() const override
+            {
+                return mWindow.HasKeyboardFocus();
+            }
+
+            bool IsRelativeMouseMode() const override
+            {
+                return mWindow.IsRelativeMouseMode();
+            }
+
+            void SetRelativeMouseMode(bool enabled) override
+            {
+                mWindow.SetRelativeMouseMode(enabled);
+            }
+
+            void WarpMouse(float x, float y) override
+            {
+                mWindow.WarpMouse(x, y);
+            }
+
+          private:
+            fra::Window &mWindow;
+        };
+
         bool &PendingPipelineRecreate()
         {
             static bool pending = false;
@@ -240,8 +272,8 @@ namespace FRIGGA_NAMESPACE
         // FramebufferScale apply twice: soft viewports and mis-scaled UI.
 
         ImGui::Render();
-        DragCursorLock::EndFrame(static_cast<SDL_Window *>(
-            fra::Advanced(*renderer).GetImGuiNativeHandles().window));
+        WindowPointer pointer(*mServiceProvider->GetService<fra::Window>());
+        DragCursorLock::EndFrame(&pointer);
 
         // After Freya BeginFrame (possible swapchain/UI-pass rebuild).
         flushPendingPipelineRecreate();

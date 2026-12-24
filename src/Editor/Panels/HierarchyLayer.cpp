@@ -39,7 +39,6 @@
 #include "Frigga/Scene/Prefab.hpp"
 #include "Frigga/Scene/SceneSerializer.hpp"
 
-#include <SDL3/SDL_dialog.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -55,12 +54,12 @@
 
 namespace
 {
-    const SDL_DialogFileFilter kTextureFilters[] = {
+    const fra::FileDialogFilter kTextureFilters[] = {
         {"Images",    "png;jpg;jpeg;tga;bmp;hdr;webp"},
         {"All files", "*"                            },
     };
 
-    const SDL_DialogFileFilter kPrefabFilters[] = {
+    const fra::FileDialogFilter kPrefabFilters[] = {
         {"Prefabs",   "prefab"},
         {"All files", "*"     },
     };
@@ -891,7 +890,7 @@ void HierarchyLayer::requestSavePrefabDialog(fr::Entity entity)
 
     std::error_code ec;
     std::filesystem::create_directories(fg::Prefab::DefaultDirectory(*mAssets), ec);
-    mFileDialog.Show(SDL_FILEDIALOG_SAVEFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::SaveFile, mWindow.get(),
                      kPrefabFilters, path.string(), mAssets->CatalogGeneration(),
                      onPrefabSaveDialog, this);
 }
@@ -1552,7 +1551,7 @@ void HierarchyLayer::requestTextureForSlot(PendingTextureSlot slot)
     mPendingTextureEntity = mRegistry->HandleOf(mSelection->Get());
     mPendingTexturePath.reset();
 
-    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
                      kTextureFilters, {}, mAssets->CatalogGeneration(), onTextureDialog, this);
 }
 
@@ -3160,7 +3159,7 @@ void HierarchyLayer::drawComponents()
             {
                 ImGui::PushID("terrain");
                 mTerrain->Select(selection);
-                mTerrain->Draw(terrain.data, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+                mTerrain->Draw(terrain.data, mWindow.get(),
                                mAssets->CatalogGeneration());
                 ImGui::PopID();
             }

@@ -5,7 +5,6 @@
 #include "Paths/EditorPaths.hpp"
 #include "Editor/Theme/UiScale.hpp"
 
-#include <SDL3/SDL_dialog.h>
 
 #include <cstdio>
 #include <cstring>
@@ -14,7 +13,7 @@
 
 namespace
 {
-    const SDL_DialogFileFilter kProjectFilters[] = {
+    const fra::FileDialogFilter kProjectFilters[] = {
         {"Frigga Project", "project"},
         {"All files", "*"},
     };
@@ -298,14 +297,14 @@ void HomeLayer::drawDeleteConfirmPopup()
 
 void HomeLayer::requestOpenProjectDialog()
 {
-    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
                      kProjectFilters, mParentDir, mSession->ProjectGeneration(),
                      onOpenProjectDialog, this);
 }
 
 void HomeLayer::requestBrowseParentDialog()
 {
-    mFileDialog.Show(SDL_FILEDIALOG_OPENFOLDER, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::OpenFolder, mWindow.get(),
                      {}, mParentDir, mSession->ProjectGeneration(), onBrowseParentDialog, this);
 }
 

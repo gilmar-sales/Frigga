@@ -9,7 +9,7 @@
 
 namespace
 {
-    constexpr SDL_DialogFileFilter kRaw[] = {
+    constexpr fra::FileDialogFilter kRaw[] = {
         {"RAW 16-bit little endian", "raw"}
     };
     constexpr int kSide = fg::TerrainComponent::Side;
@@ -72,7 +72,7 @@ void TerrainPanel::transfer(fg::TerrainData &data)
     mStatus = output ? "Exported RAW16." : "Could not write RAW16.";
 }
 
-void TerrainPanel::Draw(fg::TerrainData &data, SDL_Window *window, std::uint64_t generation)
+void TerrainPanel::Draw(fg::TerrainData &data, fra::Window *window, std::uint64_t generation)
 {
     mDialog.Poll(generation);
     transfer(data);
@@ -114,7 +114,7 @@ void TerrainPanel::Draw(fg::TerrainData &data, SDL_Window *window, std::uint64_t
         mImport  = importing;
         mDiscard = false;
         mDialog.Show(
-            importing ? SDL_FILEDIALOG_OPENFILE : SDL_FILEDIALOG_SAVEFILE, window, kRaw,
+            importing ? fra::FileDialogKind::OpenFile : fra::FileDialogKind::SaveFile, window, kRaw,
             importing ? "" : "terrain.raw", generation,
             [](void *context, const std::filesystem::path &path) {
                 auto &panel = *static_cast<TerrainPanel *>(context);

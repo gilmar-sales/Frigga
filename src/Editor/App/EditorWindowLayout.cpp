@@ -1,12 +1,11 @@
 #include "EditorWindowLayout.hpp"
 
-#include <SDL3/SDL.h>
+#include <Freya/Platform/Platform.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
 #include <string>
-#include <string_view>
 
 namespace
 {
@@ -28,88 +27,80 @@ namespace
     constexpr float kSplashHeight = 500.0f;
 
     /// Window-coordinate units per 100%-scale unit: the display scale on Windows and X11, 1.0
-    /// where SDL window sizes are already logical (macOS, Wayland).
-    float WindowScale(SDL_Window *window)
+    /// where window sizes are already logical (macOS, Wayland).
+    float WindowScale(const fra::Window &window)
     {
-        const float display = SDL_GetWindowDisplayScale(window);
-        const float density = SDL_GetWindowPixelDensity(window);
-        return display > 0.0f && density > 0.0f ? display / density : 1.0f;
+        return window.GetDisplayScale() / window.GetPixelDensity();
     }
 
     /// Scales the window around its center, shrinking uniformly and moving it as needed to
     /// stay inside the display's usable area.
-    void ResizeBy(SDL_Window *window, float ratio)
+    void ResizeBy(fra::Window &window, float ratio)
     {
-        int x      = 0;
-        int y      = 0;
-        int width  = 0;
-        int height = 0;
-        SDL_GetWindowPosition(window, &x, &y);
-        SDL_GetWindowSize(window, &width, &height);
+        const auto position = window.GetPosition();
+        const auto size     = window.GetSize();
 
-        float newWidth  = static_cast<float>(width) * ratio;
-        float newHeight = static_cast<float>(height) * ratio;
+        float newWidth  = static_cast<float>(size.width) * ratio;
+        float newHeight = static_cast<float>(size.height) * ratio;
 
-        SDL_Rect usable {};
-        const bool bounded =
-            SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &usable);
-        int top    = 0;
-        int left   = 0;
-        int bottom = 0;
-        int right  = 0;
-        SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right);
+        const auto display = window.GetDisplay();
+        const bool bounded = display.id != 0;
+        const auto usable  = display.usableBounds;
+        const auto border  = window.GetBordersSize();
         if(bounded)
         {
             const float fit = std::min(
-                {1.0f, static_cast<float>(usable.w - left - right) / newWidth,
-                 static_cast<float>(usable.h - top - bottom) / newHeight});
+                {1.0f, static_cast<float>(usable.width - border.left - border.right) / newWidth,
+                 static_cast<float>(usable.height - border.top - border.bottom) / newHeight});
             newWidth *= fit;
             newHeight *= fit;
         }
 
         const int targetWidth  = static_cast<int>(std::lround(newWidth));
         const int targetHeight = static_cast<int>(std::lround(newHeight));
-        int targetX            = x + (width - targetWidth) / 2;
-        int targetY            = y + (height - targetHeight) / 2;
+        int targetX            = position.x + (size.width - targetWidth) / 2;
+        int targetY            = position.y + (size.height - targetHeight) / 2;
         if(bounded)
         {
-            targetX = std::max(usable.x + left,
-                               std::min(targetX, usable.x + usable.w - right - targetWidth));
-            targetY = std::max(usable.y + top,
-                               std::min(targetY, usable.y + usable.h - bottom - targetHeight));
+            targetX = std::max(
+                usable.x + border.left,
+                std::min(targetX, usable.x + usable.width - border.right - targetWidth));
+            targetY = std::max(
+                usable.y + border.top,
+                std::min(targetY, usable.y + usable.height - border.bottom - targetHeight));
         }
 
-        SDL_SetWindowSize(window, targetWidth, targetHeight);
-        SDL_SetWindowPosition(window, targetX, targetY);
+        window.SetSize({targetWidth, targetHeight});
+        window.SetPosition({targetX, targetY});
     }
 
-    /// Wayland compositors answer a decoration change with a size that keeps the old outer
-    /// frame. Wait for it here, or it arrives later and overrides the next SDL_SetWindowSize.
-    void SetBordered(SDL_Window *window, bool bordered)
+    SavedBounds CurrentBounds(const fra::Window &window, float scale)
     {
-        SDL_SetWindowBordered(window, bordered);
-        SDL_SyncWindow(window);
+        const auto position = window.GetPosition();
+        const auto size     = window.GetSize();
+        return {position.x, position.y, size.width, size.height, scale};
     }
 
     /// Changes the borders and bounds together. Wayland ignores window positions and resizes
     /// from the top-left corner, so there the window is mapped again at its new size and the
     /// compositor places it like a newly opened one, unless @p replace is false.
-    void Reframe(SDL_Window *window, bool bordered, const SDL_Rect &bounds, bool replace)
+    void Reframe(fra::Window &window, bool bordered, const fra::ScreenRect &bounds, bool replace)
     {
-        const char *driver = SDL_GetCurrentVideoDriver();
-        const bool remap   = replace && driver != nullptr && std::string_view(driver) == "wayland" &&
-                           (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) == 0;
+        const bool remap =
+            replace && fra::Platform::VideoDriver() == "wayland" && !window.IsHidden();
         if(remap)
         {
-            SDL_HideWindow(window);
+            window.Hide();
         }
-        SetBordered(window, bordered);
-        SDL_SetWindowSize(window, bounds.w, bounds.h);
-        SDL_SetWindowPosition(window, bounds.x, bounds.y);
+        // Waits for the compositor: Wayland answers a decoration change with a size that keeps
+        // the old outer frame, which would otherwise override the next SetSize.
+        window.SetBorderless(!bordered);
+        window.SetSize({bounds.width, bounds.height});
+        window.SetPosition({bounds.x, bounds.y});
         if(remap)
         {
-            SDL_ShowWindow(window);
-            SDL_RaiseWindow(window);
+            window.Show();
+            window.Raise();
         }
     }
 } // namespace
@@ -118,13 +109,12 @@ namespace EditorWindowLayout
 {
     void SyncDisplayScale(fra::Window &window)
     {
-        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
-        if(sdlWindow == nullptr)
+        if(window.NativeWindow() == nullptr)
         {
             return;
         }
 
-        const float scale = WindowScale(sdlWindow);
+        const float scale = WindowScale(window);
         if(std::abs(scale - gAppliedScale) <= 0.001f)
         {
             return;
@@ -134,10 +124,9 @@ namespace EditorWindowLayout
         gAppliedScale     = scale;
 
         // Maximized and fullscreen windows are sized by the display.
-        constexpr SDL_WindowFlags managed = SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN;
-        if(!window.IsFullscreen() && (SDL_GetWindowFlags(sdlWindow) & managed) == 0)
+        if(!window.IsFullscreen() && !window.IsMaximized())
         {
-            ResizeBy(sdlWindow, ratio);
+            ResizeBy(window, ratio);
         }
     }
 
@@ -149,36 +138,31 @@ namespace EditorWindowLayout
             title += " - ";
             title += projectName;
         }
-        SDL_SetWindowTitle(static_cast<SDL_Window *>(window.NativeWindow()), title.c_str());
+        window.SetTitle(title);
     }
 
     void BeginSplash(fra::Window &window)
     {
-        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
-        if(sdlWindow == nullptr || gSplashBounds || window.IsFullscreen() ||
-           (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_MAXIMIZED) != 0)
+        if(window.NativeWindow() == nullptr || gSplashBounds || window.IsFullscreen() ||
+           window.IsMaximized())
         {
             return;
         }
 
-        SavedBounds bounds {};
-        SDL_GetWindowPosition(sdlWindow, &bounds.x, &bounds.y);
-        SDL_GetWindowSize(sdlWindow, &bounds.width, &bounds.height);
-        bounds.scale  = gAppliedScale;
-        gSplashBounds = bounds;
+        const SavedBounds bounds = CurrentBounds(window, gAppliedScale);
+        gSplashBounds            = bounds;
 
         const int width  = static_cast<int>(std::lround(kSplashWidth * gAppliedScale));
         const int height = static_cast<int>(std::lround(kSplashHeight * gAppliedScale));
-        Reframe(sdlWindow, false,
-                SDL_Rect {bounds.x + (bounds.width - width) / 2,
-                          bounds.y + (bounds.height - height) / 2, width, height},
+        Reframe(window, false,
+                fra::ScreenRect {bounds.x + (bounds.width - width) / 2,
+                                 bounds.y + (bounds.height - height) / 2, width, height},
                 true);
     }
 
     void EndSplash(fra::Window &window, bool maximizing)
     {
-        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
-        if(sdlWindow == nullptr || !gSplashBounds)
+        if(window.NativeWindow() == nullptr || !gSplashBounds)
         {
             return;
         }
@@ -186,56 +170,38 @@ namespace EditorWindowLayout
         const SavedBounds bounds = *gSplashBounds;
         gSplashBounds.reset();
 
-        Reframe(sdlWindow, true, SDL_Rect {bounds.x, bounds.y, bounds.width, bounds.height},
-                !maximizing);
-        SDL_SyncWindow(sdlWindow);
+        Reframe(window, true,
+                fra::ScreenRect {bounds.x, bounds.y, bounds.width, bounds.height}, !maximizing);
+        window.Sync();
         if(std::abs(gAppliedScale - bounds.scale) > 0.001f)
         {
-            ResizeBy(sdlWindow, gAppliedScale / bounds.scale);
-            SDL_SyncWindow(sdlWindow);
+            ResizeBy(window, gAppliedScale / bounds.scale);
+            window.Sync();
         }
     }
 
     void Maximize(fra::Window &window)
     {
-        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
-        if(sdlWindow != nullptr && !window.IsFullscreen())
+        if(!window.IsFullscreen())
         {
-            SDL_MaximizeWindow(sdlWindow);
+            window.Maximize();
         }
     }
 
     void PrepareForEditor(fra::Window &window)
     {
-        if(window.IsFullscreen())
+        if(window.IsFullscreen() || window.NativeWindow() == nullptr)
         {
             return;
         }
 
-        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
-        if(sdlWindow == nullptr)
-        {
-            return;
-        }
-
-        SavedBounds bounds {};
-        SDL_GetWindowPosition(sdlWindow, &bounds.x, &bounds.y);
-        SDL_GetWindowSize(sdlWindow, &bounds.width, &bounds.height);
-        bounds.scale = gAppliedScale;
-        gSavedBounds = bounds;
-        SDL_MaximizeWindow(sdlWindow);
+        gSavedBounds = CurrentBounds(window, gAppliedScale);
+        window.Maximize();
     }
 
     void RestoreForHome(fra::Window &window)
     {
-        if(window.IsFullscreen() || !gSavedBounds)
-        {
-            gSavedBounds.reset();
-            return;
-        }
-
-        auto *sdlWindow = static_cast<SDL_Window *>(window.NativeWindow());
-        if(sdlWindow == nullptr)
+        if(window.IsFullscreen() || !gSavedBounds || window.NativeWindow() == nullptr)
         {
             gSavedBounds.reset();
             return;
@@ -244,14 +210,14 @@ namespace EditorWindowLayout
         const SavedBounds bounds = *gSavedBounds;
         gSavedBounds.reset();
 
-        SDL_RestoreWindow(sdlWindow);
-        SDL_SetWindowSize(sdlWindow, bounds.width, bounds.height);
-        SDL_SetWindowPosition(sdlWindow, bounds.x, bounds.y);
+        window.Restore();
+        window.SetSize({bounds.width, bounds.height});
+        window.SetPosition({bounds.x, bounds.y});
         // The display scale may have changed while the editor was maximized.
         if(std::abs(gAppliedScale - bounds.scale) > 0.001f)
         {
-            SDL_SyncWindow(sdlWindow);
-            ResizeBy(sdlWindow, gAppliedScale / bounds.scale);
+            window.Sync();
+            ResizeBy(window, gAppliedScale / bounds.scale);
         }
     }
 } // namespace EditorWindowLayout

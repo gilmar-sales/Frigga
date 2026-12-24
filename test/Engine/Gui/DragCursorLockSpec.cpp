@@ -6,6 +6,37 @@
 
 namespace
 {
+    class SdlPointer final: public fg::DragCursorLock::Pointer
+    {
+      public:
+        explicit SdlPointer(SDL_Window *window) : mWindow(window)
+        {
+        }
+
+        bool HasKeyboardFocus() const override
+        {
+            return SDL_GetKeyboardFocus() == mWindow;
+        }
+
+        bool IsRelativeMouseMode() const override
+        {
+            return SDL_GetWindowRelativeMouseMode(mWindow);
+        }
+
+        void SetRelativeMouseMode(bool enabled) override
+        {
+            SDL_SetWindowRelativeMouseMode(mWindow, enabled);
+        }
+
+        void WarpMouse(float x, float y) override
+        {
+            SDL_WarpMouseInWindow(mWindow, x, y);
+        }
+
+      private:
+        SDL_Window *mWindow;
+    };
+
     /// Real SDL (dummy driver) and real ImGui, driven frame by frame like GuiLayer does.
     class DragCursorLockSpec: public testing::Test
     {
@@ -59,7 +90,8 @@ namespace
             }
             ImGui::End();
             ImGui::Render();
-            fg::DragCursorLock::EndFrame(mWindow);
+            SdlPointer pointer(mWindow);
+            fg::DragCursorLock::EndFrame(&pointer);
         }
 
         /// Like SDL: x is clamped to the window, xrel is the raw movement.

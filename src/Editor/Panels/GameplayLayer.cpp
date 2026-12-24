@@ -16,7 +16,7 @@
 #include <Frigga/ECS/Components/TransformComponent.hpp>
 #include <Frigga/ECS/TransformUtil.hpp>
 
-#include <SDL3/SDL.h>
+#include <Freya/Platform/Platform.hpp>
 #include <algorithm>
 #include <cstdint>
 #include <imgui.h>
@@ -199,12 +199,8 @@ void GameplayLayer::onGuiEnd()
     if(mGameplayWindowOpen && mSimulation->IsPlaying() && mPlayWindow->IsActive())
     {
         ImGui::TextDisabled("The game is running in the Frigga Play window.");
-        int width  = 0;
-        int height = 0;
-        SDL_GetWindowSizeInPixels(static_cast<SDL_Window *>(mPlayWindow->window->NativeWindow()),
-                                  &width, &height);
-        mFrameStats.Draw(mLayoutImageMin, mLayoutAvail, static_cast<std::uint32_t>(width),
-                         static_cast<std::uint32_t>(height));
+        const auto size = mPlayWindow->window->GetPixelSize();
+        mFrameStats.Draw(mLayoutImageMin, mLayoutAvail, size.width, size.height);
     }
     else if(mGameplayWindowOpen && mSimulation->IsPlaying())
     {
@@ -405,17 +401,16 @@ bool GameplayLayer::computeActiveCamera(fra::Mat4 &viewOut, fra::Mat4 &projectio
 
 void GameplayLayer::syncPlayWindowInput()
 {
-    auto *const window = static_cast<SDL_Window *>(mPlayWindow->window->NativeWindow());
-    const bool focused = SDL_GetKeyboardFocus() == window;
+    const auto &window = *mPlayWindow->window;
+    const bool focused = window.HasKeyboardFocus();
 
     float fbX = -1.0f;
     float fbY = -1.0f;
-    if(SDL_GetMouseFocus() == window)
+    if(window.HasMouseFocus())
     {
-        SDL_GetMouseState(&fbX, &fbY);
-        const float density = SDL_GetWindowPixelDensity(window);
-        fbX *= density;
-        fbY *= density;
+        const auto pointer = window.GetMousePosition();
+        fbX                = pointer.x;
+        fbY                = pointer.y;
     }
     mRenderer->GetUiContext().SetPointerFramebuffer(fbX, fbY);
 
@@ -425,7 +420,7 @@ void GameplayLayer::syncPlayWindowInput()
     }
     const bool wantGrab =
         focused && mSimulation->IsRunning() && mInput &&
-        (mInput->IsCursorLocked() || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK) != 0);
+        (mInput->IsCursorLocked() || fra::Platform::GetMouseState().IsDown(fra::MouseButton::Right));
     if(wantGrab != mPlayWindow->window->IsMouseGrab())
     {
         mPlayWindow->window->SetMouseGrab(wantGrab);

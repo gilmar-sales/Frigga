@@ -5,7 +5,6 @@
 #include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
 
-#include <SDL3/SDL_dialog.h>
 
 #include <algorithm>
 #include <cctype>
@@ -22,7 +21,7 @@ namespace
 
     constexpr double kMinViewNs = 200.0;
 
-    const SDL_DialogFileFilter kTraceFilters[] = {
+    const fra::FileDialogFilter kTraceFilters[] = {
         {"Perfetto trace", "pftrace;perfetto-trace"},
         {"All files",      "*"                     },
     };
@@ -368,8 +367,8 @@ void ProfilerLayer::drawToolbar()
     ImGui::BeginDisabled(mFileDialog.Busy());
     if(ImGui::Button(ICON_FG_FOLDER_OPEN " Open..."))
     {
-        mFileDialog.Show(SDL_FILEDIALOG_OPENFILE,
-                         static_cast<SDL_Window *>(mWindow->NativeWindow()), kTraceFilters,
+        mFileDialog.Show(fra::FileDialogKind::OpenFile,
+                         mWindow.get(), kTraceFilters,
                          std::filesystem::current_path().string(), 0, onOpenDialog, this);
     }
     ImGui::EndDisabled();

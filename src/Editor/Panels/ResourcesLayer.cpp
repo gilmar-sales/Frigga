@@ -16,7 +16,6 @@
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Scene/Prefab.hpp"
 
-#include <SDL3/SDL_dialog.h>
 
 #include <algorithm>
 #include <cctype>
@@ -31,17 +30,17 @@ namespace
 {
     constexpr const char *kResourcesRoot = "Resources";
 
-    const SDL_DialogFileFilter kModelFilters[] = {
+    const fra::FileDialogFilter kModelFilters[] = {
         {"3D Models", "gltf;glb;fbx;obj;dae;3ds"},
         {"All files", "*"},
     };
 
-    const SDL_DialogFileFilter kTextureFilters[] = {
+    const fra::FileDialogFilter kTextureFilters[] = {
         {"Images", "png;jpg;jpeg;tga;bmp;hdr;webp"},
         {"All files", "*"},
     };
 
-    const SDL_DialogFileFilter kAudioFilters[] = {
+    const fra::FileDialogFilter kAudioFilters[] = {
         {"Audio", "audiobank.json;json;wav;ogg;mp3;flac"},
         {"Audio Banks", "audiobank.json;json"},
         {"Audio Clips", "wav;ogg;mp3;flac"},
@@ -1037,20 +1036,20 @@ void ResourcesLayer::onImportAudioDialog(void *userdata, const std::filesystem::
 
 void ResourcesLayer::requestImportModel()
 {
-    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
                      kModelFilters, {}, mAssets->CatalogGeneration(), onImportModelDialog, this);
 }
 
 void ResourcesLayer::requestImportTexture()
 {
-    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
                      kTextureFilters, {}, mAssets->CatalogGeneration(), onImportTextureDialog,
                      this);
 }
 
 void ResourcesLayer::requestImportAudio()
 {
-    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
                      kAudioFilters, {}, mAssets->CatalogGeneration(), onImportAudioDialog, this);
 }
 

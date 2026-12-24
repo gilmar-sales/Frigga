@@ -1,41 +1,12 @@
 #include "EditorPaths.hpp"
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_filesystem.h>
-#include <SDL3/SDL_stdinc.h>
+#include <Freya/Platform/Paths.hpp>
 
 #include <cstdlib>
 #include <mutex>
 
 namespace
 {
-    /**
-     * Isolated SDL backend. Swap or mock this without touching call sites.
-     */
-    class SdlPathProvider
-    {
-      public:
-        [[nodiscard]] static std::filesystem::path PreferredDir(const char *org, const char *app)
-        {
-            if(char *raw = SDL_GetPrefPath(org, app))
-            {
-                std::filesystem::path path(raw);
-                SDL_free(raw);
-                return path;
-            }
-            return {};
-        }
-
-        [[nodiscard]] static std::filesystem::path UserHomeDir()
-        {
-            if(const char *raw = SDL_GetUserFolder(SDL_FOLDER_HOME))
-            {
-                return std::filesystem::path(raw);
-            }
-            return {};
-        }
-    };
-
     [[nodiscard]] std::filesystem::path FallbackPreferredDir(const char *org, const char *app)
     {
 #if defined(_WIN32)
@@ -83,7 +54,7 @@ namespace
 
 std::filesystem::path EditorPaths::PreferredDir()
 {
-    auto path = SdlPathProvider::PreferredDir(OrgName, AppName);
+    auto path = fra::Paths::PrefPath(OrgName, AppName);
     if(path.empty())
     {
         path = FallbackPreferredDir(OrgName, AppName);
@@ -93,7 +64,7 @@ std::filesystem::path EditorPaths::PreferredDir()
 
 std::filesystem::path EditorPaths::UserHomeDir()
 {
-    auto path = SdlPathProvider::UserHomeDir();
+    auto path = fra::Paths::UserFolder(fra::UserFolderKind::Home);
     if(path.empty())
     {
         path = FallbackHomeDir();
@@ -129,9 +100,6 @@ std::filesystem::path EditorPaths::PreferencesFile()
 void EditorPaths::EnsureDirectories()
 {
     std::call_once(g_dirsOnce, [] {
-        // Pref/user folder APIs are available without video; a zero-subsystem init
-        // keeps them reliable when called before Freya brings up SDL.
-        (void)SDL_Init(0);
         std::error_code ec;
         std::filesystem::create_directories(PreferredDir(), ec);
         std::filesystem::create_directories(DefaultProjectsDir(), ec);

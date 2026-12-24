@@ -5,11 +5,10 @@
 #include "Editor/Ui/MaterialInspector.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
 
-#include <SDL3/SDL_dialog.h>
 
 namespace
 {
-    const SDL_DialogFileFilter kTextureFilters[] = {
+    const fra::FileDialogFilter kTextureFilters[] = {
         {"Images", "png;jpg;jpeg;tga;bmp;hdr;exr"},
         {"All files", "*"},
     };
@@ -100,7 +99,7 @@ void MaterialPropertiesLayer::requestTextureImport(EditorMaterialUi::TextureSlot
     mHasPendingTextureSlot = true;
     mPendingTexturePath.reset();
 
-    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
                      kTextureFilters, {}, mAssets->CatalogGeneration(), onTextureDialog, this);
 }
 

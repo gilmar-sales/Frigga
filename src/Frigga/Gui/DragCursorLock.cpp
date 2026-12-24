@@ -1,6 +1,6 @@
 #include <Frigga/Gui/DragCursorLock.hpp>
 
-#include <SDL3/SDL.h>
+#include <SDL3/SDL_events.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -50,18 +50,18 @@ namespace FRIGGA_NAMESPACE::DragCursorLock
         return true;
     }
 
-    void EndFrame(SDL_Window *window)
+    void EndFrame(Pointer *pointer)
     {
         State &state       = GetState();
         ImGuiIO &io        = ImGui::GetIO();
-        const bool focused = window != nullptr && SDL_GetKeyboardFocus() == window;
+        const bool focused = pointer != nullptr && pointer->HasKeyboardFocus();
         const bool want    = std::exchange(state.requested, false) && focused;
 
         if(want && !state.locked)
         {
             // Already relative: gameplay owns the cursor.
-            if(!SDL_GetWindowRelativeMouseMode(window) &&
-               SDL_SetWindowRelativeMouseMode(window, true))
+            if(!pointer->IsRelativeMouseMode() &&
+               (pointer->SetRelativeMouseMode(true), pointer->IsRelativeMouseMode()))
             {
                 state.locked     = true;
                 state.origin     = io.MouseClickedPos[ImGuiMouseButton_Left];
@@ -73,10 +73,10 @@ namespace FRIGGA_NAMESPACE::DragCursorLock
             state.locked = false;
             if(focused)
             {
-                // In relative mode this only moves SDL's position, where the cursor reappears.
-                SDL_WarpMouseInWindow(window, state.origin.x, state.origin.y);
+                // In relative mode this only moves the stored position, where the cursor reappears.
+                pointer->WarpMouse(state.origin.x, state.origin.y);
             }
-            SDL_SetWindowRelativeMouseMode(window, false);
+            pointer->SetRelativeMouseMode(false);
             if(focused)
             {
                 io.AddMousePosEvent(state.origin.x, state.origin.y);

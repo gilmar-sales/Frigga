@@ -6,14 +6,13 @@
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 
-#include <SDL3/SDL_dialog.h>
 
 #include <algorithm>
 #include <cstdio>
 
 namespace
 {
-    const SDL_DialogFileFilter kBankFilters[] = {
+    const fra::FileDialogFilter kBankFilters[] = {
         {"Audio Banks", "audiobank.json;json"},
         {"All files", "*"},
     };
@@ -50,7 +49,7 @@ void AudioAssetsLayer::onGui()
     if(ImGui::Button("Import Bank"))
     {
         mFileDialog.Show(
-            SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+            fra::FileDialogKind::OpenFile, mWindow.get(),
             kBankFilters, {}, mAssets->CatalogGeneration(),
             [](void *userdata, const std::filesystem::path &path) {
                 auto *self = static_cast<AudioAssetsLayer *>(userdata);

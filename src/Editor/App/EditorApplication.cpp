@@ -8,7 +8,6 @@
 #include <Freya/Events/Keyboard.hpp>
 #include <Freya/Events/Mouse.hpp>
 
-#include <SDL3/SDL.h>
 #include "Editor/Ui/MaterialPicker.hpp"
 #include "Editor/Ui/SelectableText.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -212,14 +211,10 @@ void EditorApplication::OnAfterGuiLayout()
     // Last request wins: the play window outranks every Editor panel.
     if(mPlayWindow->IsActive() && mPlayViewport)
     {
-        int width  = 0;
-        int height = 0;
-        SDL_GetWindowSizeInPixels(static_cast<SDL_Window *>(mPlayWindow->window->NativeWindow()),
-                                  &width, &height);
-        if(width > 0 && height > 0)
+        const auto size = mPlayWindow->window->GetPixelSize();
+        if(size.width > 0 && size.height > 0)
         {
-            EditorViewportHost::Request({mPlayViewport.get(), static_cast<std::uint32_t>(width),
-                                         static_cast<std::uint32_t>(height), true});
+            EditorViewportHost::Request({mPlayViewport.get(), size.width, size.height, true});
         }
     }
     EditorViewportHost::ApplyClaims();
@@ -257,7 +252,9 @@ bool EditorApplication::OpenPlayWindow()
         options.SetTitle(title.empty() ? "Frigga Play" : title)
             .SetWidth(game.width)
             .SetHeight(game.height)
-            .SetFullscreen(false);
+            .SetFullscreen(false)
+            // The main window may default to hidden (startup splash).
+            .SetHidden(false);
     });
     if(!window)
     {
@@ -274,6 +271,7 @@ bool EditorApplication::OpenPlayWindow()
     Forward<fra::KeyPressedEvent>(*from, to);
     Forward<fra::KeyReleasedEvent>(*from, to);
     Forward<fra::TextInputEvent>(*from, to);
+    Forward<fra::TextEditingEvent>(*from, to);
     Forward<fra::MouseMoveEvent>(*from, to);
     Forward<fra::MouseButtonPressedEvent>(*from, to);
     Forward<fra::MouseButtonReleasedEvent>(*from, to);

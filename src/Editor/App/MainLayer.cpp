@@ -22,7 +22,6 @@
 #include <Frigga/Gui/Extensions/Extensions.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
 
-#include <SDL3/SDL_dialog.h>
 
 #include <algorithm>
 #include <cmath>
@@ -35,7 +34,7 @@
 
 namespace
 {
-    const SDL_DialogFileFilter kSceneFilters[] = {
+    const fra::FileDialogFilter kSceneFilters[] = {
         {"Frigga Scene", "json"},
         {"All files", "*"},
     };
@@ -380,7 +379,7 @@ void MainLayer::requestPublishGame()
 {
     const auto location =
         (mSession->GetProjectRoot().value_or(std::filesystem::current_path()) / "dist").string();
-    mFileDialog.Show(SDL_FILEDIALOG_OPENFOLDER, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::OpenFolder, mWindow.get(),
                      {}, location, mSession->ProjectGeneration(), onPublishGameDialog, this);
 }
 
@@ -423,7 +422,7 @@ void MainLayer::onPublishGameDialog(void *userdata, const std::filesystem::path 
 void MainLayer::openSceneDialog()
 {
     const auto defaultLocation = mScene->HasPath() ? mScene->GetPath().string() : std::string{};
-    mFileDialog.Show(SDL_FILEDIALOG_OPENFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
                      kSceneFilters, defaultLocation, mSession->ProjectGeneration(),
                      onOpenSceneDialog, this);
 }
@@ -433,7 +432,7 @@ void MainLayer::saveSceneDialog()
     const auto location =
         mScene->HasPath() ? mScene->GetPath().string() : std::string{"untitled.json"};
 
-    mFileDialog.Show(SDL_FILEDIALOG_SAVEFILE, static_cast<SDL_Window *>(mWindow->NativeWindow()),
+    mFileDialog.Show(fra::FileDialogKind::SaveFile, mWindow.get(),
                      kSceneFilters, location, mSession->ProjectGeneration(), onSaveSceneDialog,
                      this);
 }

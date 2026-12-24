@@ -197,6 +197,11 @@ int main(int argc, char *argv[])
                     {
                         builder.SetTitle(playProject->branding.displayName);
                     }
+                    // Revealed once it has something to show.
+                    if(splash && splash->Visible())
+                    {
+                        builder.SetHidden(true);
+                    }
                 });
             })
             .WithExtension<fr::FreyrExtension>([&](fr::FreyrExtension &freyr) {
@@ -264,7 +269,6 @@ int main(int argc, char *argv[])
     appBuilder.GetServiceCollection()->AddSingleton<StartupSplash>(
         [splash](skr::ServiceProvider &) { return splash; });
     auto app = appBuilder.Build<EditorApplication>();
-    splash->EndHiddenWindows();
 
     ApplyTheme(static_cast<EditorTheme>(startupPreferences->appearance.themeIndex));
 

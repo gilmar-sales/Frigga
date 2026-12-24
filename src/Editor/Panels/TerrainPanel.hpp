@@ -14,7 +14,7 @@ class TerrainPanel
         mEntity = entity;
     }
     void Reset();
-    void Draw(fg::TerrainData &data, SDL_Window *window, std::uint64_t generation);
+    void Draw(fg::TerrainData &data, fra::Window *window, std::uint64_t generation);
     bool Sculpting() const
     {
         return mSculpt;
