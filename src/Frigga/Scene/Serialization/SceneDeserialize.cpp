@@ -13,6 +13,31 @@ namespace FRIGGA_NAMESPACE
 {
     using namespace SceneSerializationDetail;
 
+    namespace
+    {
+        /// Decodes the codec component of @p entityDto into @p out. Returns false and sets @p error
+        /// when the DTO is invalid. An absent DTO leaves @p out empty.
+        template <typename Component>
+        bool DecodeInto(const SceneEntityDto &entityDto, std::optional<Component> &out,
+                        std::string &error)
+        {
+            using Codec     = ComponentCodec<Component>;
+            const auto &dto = entityDto.*Codec::kEntityMember;
+            if(!dto)
+            {
+                return true;
+            }
+            Component parsed {};
+            if(const auto part = Codec::Decode(*dto, parsed); !part.empty())
+            {
+                error = DecodeErrorText<Codec>(*dto, part, entityDto.name);
+                return false;
+            }
+            out = std::move(parsed);
+            return true;
+        }
+    } // namespace
+
     bool SceneSerializationDetail::ParseScene(std::string_view json, SceneDocument &document,
                                               std::string &error)
     {
@@ -218,15 +243,9 @@ namespace FRIGGA_NAMESPACE
             NameComponent name {.name = entityDto.name};
 
             std::optional<TransformComponent> transform;
-            if(entityDto.transform)
+            if(!DecodeInto(entityDto, transform, error))
             {
-                TransformComponent parsed {};
-                if(!FromDto(*entityDto.transform, parsed))
-                {
-                    error = std::format("Invalid transform for entity '{}'", entityDto.name);
-                    return false;
-                }
-                transform = parsed;
+                return false;
             }
 
             std::optional<MeshComponent> mesh;
@@ -299,48 +318,15 @@ namespace FRIGGA_NAMESPACE
             }
 
             std::optional<CameraComponent> camera;
-            if(entityDto.camera)
+            if(!DecodeInto(entityDto, camera, error))
             {
-                const auto &cameraDto = *entityDto.camera;
-                camera                = CameraComponent {
-                                   .fovDegrees = cameraDto.fovDegrees,
-                                   .nearPlane  = cameraDto.nearPlane,
-                                   .farPlane   = cameraDto.farPlane,
-                                   .primary    = cameraDto.primary,
-                                   .locked     = cameraDto.locked,
-                };
+                return false;
             }
 
             std::optional<LightComponent> light;
-            if(entityDto.light)
+            if(!DecodeInto(entityDto, light, error))
             {
-                const auto &lightDto = *entityDto.light;
-                fra::LightType type  = fra::LightType::Point;
-                if(!TryParseLightType(lightDto.type, type))
-                {
-                    error = std::format("Unknown light type '{}' on entity '{}'", lightDto.type,
-                                            entityDto.name);
-                    return false;
-                }
-
-                fra::Vec3 color {1.0f, 1.0f, 1.0f};
-                if(!lightDto.color.empty() && !ReadVec3(lightDto.color, color))
-                {
-                    error = std::format("Invalid light color on entity '{}'", entityDto.name);
-                    return false;
-                }
-
-                light = LightComponent {
-                    .type              = type,
-                    .color             = color,
-                    .radius            = lightDto.radius,
-                    .intensity         = lightDto.intensity,
-                    .innerAngleDegrees = lightDto.innerAngleDegrees,
-                    .outerAngleDegrees = lightDto.outerAngleDegrees,
-                    .halfWidth         = lightDto.halfWidth.value_or(1.0f),
-                    .halfHeight        = lightDto.halfHeight.value_or(1.0f),
-                    .castShadows       = lightDto.castShadows.value_or(false),
-                };
+                return false;
             }
 
             std::optional<RigidBodyComponent> rigidBody;
@@ -413,59 +399,44 @@ namespace FRIGGA_NAMESPACE
             }
 
             std::optional<AudioSourceComponent> audioSource;
-            if(entityDto.audioSource)
+            if(!DecodeInto(entityDto, audioSource, error))
             {
-                const auto &audioDto = *entityDto.audioSource;
-                audioSource = AudioSourceComponent {
-                    .eventPath   = audioDto.eventPath,
-                    .volume      = audioDto.volume,
-                    .pitch       = audioDto.pitch,
-                    .playOnAwake = audioDto.playOnAwake,
-                    .loop        = audioDto.loop,
-                    .is3D        = audioDto.is3D,
-                    .minDistance = audioDto.minDistance,
-                    .maxDistance = audioDto.maxDistance,
-                };
+                return false;
             }
 
             std::optional<AudioListenerComponent> audioListener;
-            if(entityDto.audioListener)
+            if(!DecodeInto(entityDto, audioListener, error))
             {
-                audioListener = AudioListenerComponent {.active = entityDto.audioListener->active};
+                return false;
             }
 
             std::optional<NavMeshSurfaceComponent> navMeshSurface;
-            if(entityDto.navMeshSurface && !FromDto(*entityDto.navMeshSurface, navMeshSurface.emplace()))
+            if(!DecodeInto(entityDto, navMeshSurface, error))
             {
-                error = std::format("Invalid navMeshSurface on '{}'", entityDto.name);
                 return false;
             }
 
             std::optional<NavAgentComponent> navAgent;
-            if(entityDto.navAgent && !FromDto(*entityDto.navAgent, navAgent.emplace()))
+            if(!DecodeInto(entityDto, navAgent, error))
             {
-                error = std::format("Invalid navAgent on '{}'", entityDto.name);
                 return false;
             }
 
             std::optional<NavFollowComponent> navFollow;
-            if(entityDto.navFollow && !FromDto(*entityDto.navFollow, navFollow.emplace()))
+            if(!DecodeInto(entityDto, navFollow, error))
             {
-                error = std::format("Invalid navFollow on '{}'", entityDto.name);
                 return false;
             }
 
             std::optional<NavPatrolComponent> navPatrol;
-            if(entityDto.navPatrol && !FromDto(*entityDto.navPatrol, navPatrol.emplace()))
+            if(!DecodeInto(entityDto, navPatrol, error))
             {
-                error = std::format("Invalid navPatrol on '{}'", entityDto.name);
                 return false;
             }
 
             std::optional<PhysicsJointComponent> physicsJoint;
-            if(entityDto.physicsJoint && !FromDto(*entityDto.physicsJoint, physicsJoint.emplace()))
+            if(!DecodeInto(entityDto, physicsJoint, error))
             {
-                error = std::format("Invalid physicsJoint on '{}'", entityDto.name);
                 return false;
             }
 
@@ -571,17 +542,9 @@ namespace FRIGGA_NAMESPACE
             }
 
             std::optional<HealthBarComponent> healthBar;
-            if(entityDto.healthBar)
+            if(!DecodeInto(entityDto, healthBar, error))
             {
-                HealthBarComponent bar {};
-                if(const auto field = ComponentCodec<HealthBarComponent>::Decode(
-                       *entityDto.healthBar, bar);
-                   !field.empty())
-                {
-                    error = std::format("Invalid healthBar.{} on '{}'", field, entityDto.name);
-                    return false;
-                }
-                healthBar = bar;
+                return false;
             }
 
             std::optional<BillboardTextComponent> billboardText;
@@ -620,16 +583,9 @@ namespace FRIGGA_NAMESPACE
             }
 
             std::optional<PostProcessComponent> postProcess;
-            if(entityDto.postProcess)
+            if(!DecodeInto(entityDto, postProcess, error))
             {
-                const auto &fxDto = *entityDto.postProcess;
-                PostProcessComponent fx {};
-                if(!ReadPostProcess(fxDto, fx))
-                {
-                    error = std::format("Invalid postProcess on '{}'", entityDto.name);
-                    return false;
-                }
-                postProcess = fx;
+                return false;
             }
 
             std::vector<UserComponentInstance> userComponents;

@@ -111,102 +111,13 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
-        if(document.kind == "transform" && document.transform)
+        // Codec-backed kinds (kinds are distinct, so the order of the other blocks is moot).
+        const ComponentPasteTarget target {*registry, entity, scene.IsMainCamera(entity)};
+        const auto flush = [&scene] { scene.FlushEcs(); };
+        if(const auto handled =
+               PasteCodecKind(CodecComponents {}, document.kind, document, target, flush))
         {
-            TransformComponent parsed {};
-            if(!FromDto(*document.transform, parsed))
-            {
-                return false;
-            }
-            UpsertComponent(*registry, entity, parsed);
-            scene.FlushEcs();
-            TransformUtil::RefreshWorld(*registry, entity);
-            TransformUtil::MarkDirty(*registry, entity);
-            return true;
-        }
-
-        if(document.kind == "camera" && document.camera)
-        {
-            const auto &cameraDto = *document.camera;
-            const bool preserveFlags =
-                scene.IsMainCamera(entity) ||
-                [&] {
-                    bool locked = false;
-                    registry->TryGetComponents<CameraComponent>(
-                        entity, [&](CameraComponent &camera) { locked = camera.locked; });
-                    return locked;
-                }();
-
-            CameraComponent camera {
-                .fovDegrees = cameraDto.fovDegrees,
-                .nearPlane  = cameraDto.nearPlane,
-                .farPlane   = cameraDto.farPlane,
-                .primary    = preserveFlags ? false : cameraDto.primary,
-                .locked     = preserveFlags ? false : cameraDto.locked,
-            };
-
-            if(registry->HasComponent<CameraComponent>(entity))
-            {
-                registry->TryGetComponents<CameraComponent>(entity, [&](CameraComponent &existing) {
-                    existing.fovDegrees = camera.fovDegrees;
-                    existing.nearPlane  = camera.nearPlane;
-                    existing.farPlane   = camera.farPlane;
-                    if(!preserveFlags)
-                    {
-                        existing.primary = camera.primary;
-                        existing.locked  = camera.locked;
-                    }
-                });
-            }
-            else
-            {
-                if(preserveFlags)
-                {
-                    camera.primary = false;
-                    camera.locked  = false;
-                }
-                registry->AddComponents(entity, camera);
-            }
-
-            if(!preserveFlags && camera.primary)
-            {
-                registry->CreateMutation()->Each(
-                    [entity](fr::Entity candidate, CameraComponent &cam) {
-                        cam.primary = (candidate == entity);
-                    });
-            }
-
-            scene.FlushEcs();
-            return true;
-        }
-
-        if(document.kind == "light" && document.light)
-        {
-            const auto &lightDto = *document.light;
-            fra::LightType type  = fra::LightType::Point;
-            if(!TryParseLightType(lightDto.type, type))
-            {
-                return false;
-            }
-            fra::Vec3 color {1.0f, 1.0f, 1.0f};
-            if(!lightDto.color.empty() && !ReadVec3(lightDto.color, color))
-            {
-                return false;
-            }
-            UpsertComponent(*registry, entity,
-                            LightComponent {
-                                .type              = type,
-                                .color             = color,
-                                .radius            = lightDto.radius,
-                                .intensity         = lightDto.intensity,
-                                .innerAngleDegrees = lightDto.innerAngleDegrees,
-                                .outerAngleDegrees = lightDto.outerAngleDegrees,
-                                .halfWidth         = lightDto.halfWidth.value_or(1.0f),
-                                .halfHeight        = lightDto.halfHeight.value_or(1.0f),
-                                .castShadows       = lightDto.castShadows.value_or(false),
-                            });
-            scene.FlushEcs();
-            return true;
+            return *handled;
         }
 
         if(document.kind == "mesh" && document.mesh)
@@ -326,92 +237,6 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
-        if(document.kind == "audioSource" && document.audioSource)
-        {
-            const auto &audioDto = *document.audioSource;
-            AudioSourceComponent audio {
-                .eventPath   = audioDto.eventPath,
-                .volume      = audioDto.volume,
-                .pitch       = audioDto.pitch,
-                .playOnAwake = audioDto.playOnAwake,
-                .loop        = audioDto.loop,
-                .is3D        = audioDto.is3D,
-                .minDistance = audioDto.minDistance,
-                .maxDistance = audioDto.maxDistance,
-            };
-            UpsertComponent(*registry, entity, audio);
-            scene.FlushEcs();
-            return true;
-        }
-
-        if(document.kind == "audioListener" && document.audioListener)
-        {
-            AudioListenerComponent listener {.active = document.audioListener->active};
-            UpsertComponent(*registry, entity, listener);
-            scene.FlushEcs();
-            return true;
-        }
-
-        if(document.kind == "navMeshSurface" && document.navMeshSurface)
-        {
-            NavMeshSurfaceComponent component;
-            if(!FromDto(*document.navMeshSurface, component))
-            {
-                return false;
-            }
-            UpsertComponent(*registry, entity, std::move(component));
-            scene.FlushEcs();
-            return true;
-        }
-
-        if(document.kind == "navAgent" && document.navAgent)
-        {
-            NavAgentComponent component;
-            if(!FromDto(*document.navAgent, component))
-            {
-                return false;
-            }
-            UpsertComponent(*registry, entity, std::move(component));
-            scene.FlushEcs();
-            return true;
-        }
-
-        if(document.kind == "navFollow" && document.navFollow)
-        {
-            NavFollowComponent component;
-            if(!FromDto(*document.navFollow, component))
-            {
-                return false;
-            }
-            UpsertComponent(*registry, entity, std::move(component));
-            scene.FlushEcs();
-            return true;
-        }
-
-        if(document.kind == "navPatrol" && document.navPatrol)
-        {
-            NavPatrolComponent component;
-            if(!FromDto(*document.navPatrol, component))
-            {
-                return false;
-            }
-            UpsertComponent(*registry, entity, std::move(component));
-            scene.FlushEcs();
-            return true;
-        }
-
-        if(document.kind == "physicsJoint" && document.physicsJoint)
-        {
-            PhysicsJointComponent component;
-            if(!FromDto(*document.physicsJoint, component))
-            {
-                return false;
-            }
-            UpsertComponent(*registry, entity, std::move(component));
-            scene.FlushEcs();
-            return true;
-        }
-
         if(document.kind == "billboard" && document.billboard)
         {
             const auto &bbDto = *document.billboard;
@@ -484,18 +309,6 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
-        if(document.kind == ComponentCodec<HealthBarComponent>::kKey && document.healthBar)
-        {
-            HealthBarComponent bar {};
-            if(!ComponentCodec<HealthBarComponent>::Decode(*document.healthBar, bar).empty())
-            {
-                return false;
-            }
-            UpsertComponent(*registry, entity, bar);
-            scene.FlushEcs();
-            return true;
-        }
-
         if(document.kind == "billboardText" && document.billboardText)
         {
             const auto &textDto = *document.billboardText;
@@ -525,20 +338,6 @@ namespace FRIGGA_NAMESPACE
                 return false;
             }
             UpsertComponent(*registry, entity, label);
-            scene.FlushEcs();
-            return true;
-        }
-
-        if((document.kind == "postProcess" || document.kind == "fullscreenEffect") &&
-           document.postProcess)
-        {
-            const auto &fxDto = *document.postProcess;
-            PostProcessComponent fx {};
-            if(!ReadPostProcess(fxDto, fx))
-            {
-                return false;
-            }
-            UpsertComponent(*registry, entity, fx);
             scene.FlushEcs();
             return true;
         }

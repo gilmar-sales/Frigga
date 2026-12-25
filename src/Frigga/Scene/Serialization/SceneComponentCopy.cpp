@@ -15,8 +15,18 @@ namespace FRIGGA_NAMESPACE
 
         ComponentClipboardDocument document {.kind = std::string {kind}};
 
+        // Codec-backed kinds first; the user kind prefix never matches a codec key.
+        const auto codecHandled =
+            CopyCodecKind(CodecComponents {}, kind, *registry, entity, document);
         std::string_view userTypeId {};
-        if(TryParseUserKind(kind, userTypeId))
+        if(codecHandled)
+        {
+            if(!*codecHandled)
+            {
+                return false;
+            }
+        }
+        else if(TryParseUserKind(kind, userTypeId))
         {
             if(!scene.mUserComponents)
             {
@@ -41,58 +51,6 @@ namespace FRIGGA_NAMESPACE
                 userDto.properties.push_back(PropertyToDto(property));
             }
             document.userComponent = std::move(userDto);
-        }
-        else if(kind == "transform")
-        {
-            bool found = false;
-            registry->TryGetComponents<TransformComponent>(entity, [&](TransformComponent &transform) {
-                document.transform = ToDto(transform);
-                found              = true;
-            });
-            if(!found)
-            {
-                return false;
-            }
-        }
-        else if(kind == "camera")
-        {
-            bool found = false;
-            registry->TryGetComponents<CameraComponent>(entity, [&](CameraComponent &camera) {
-                document.camera = SceneCameraDto {
-                    .fovDegrees = camera.fovDegrees,
-                    .nearPlane  = camera.nearPlane,
-                    .farPlane   = camera.farPlane,
-                    .primary    = camera.primary,
-                    .locked     = camera.locked,
-                };
-                found = true;
-            });
-            if(!found)
-            {
-                return false;
-            }
-        }
-        else if(kind == "light")
-        {
-            bool found = false;
-            registry->TryGetComponents<LightComponent>(entity, [&](LightComponent &light) {
-                document.light = SceneLightDto {
-                    .type              = LightTypeToString(light.type),
-                    .color             = {light.color.x, light.color.y, light.color.z},
-                    .radius            = light.radius,
-                    .intensity         = light.intensity,
-                    .innerAngleDegrees = light.innerAngleDegrees,
-                    .outerAngleDegrees = light.outerAngleDegrees,
-                    .halfWidth         = light.halfWidth,
-                    .halfHeight        = light.halfHeight,
-                    .castShadows       = light.castShadows,
-                };
-                found = true;
-            });
-            if(!found)
-            {
-                return false;
-            }
         }
         else if(kind == "mesh")
         {
@@ -185,100 +143,6 @@ namespace FRIGGA_NAMESPACE
                 return false;
             }
         }
-        else if(kind == "audioSource")
-        {
-            bool found = false;
-            registry->TryGetComponents<AudioSourceComponent>(entity, [&](AudioSourceComponent &audio) {
-                document.audioSource = SceneAudioSourceDto {
-                    .eventPath   = audio.eventPath,
-                    .volume      = audio.volume,
-                    .pitch       = audio.pitch,
-                    .playOnAwake = audio.playOnAwake,
-                    .loop        = audio.loop,
-                    .is3D        = audio.is3D,
-                    .minDistance = audio.minDistance,
-                    .maxDistance = audio.maxDistance,
-                };
-                found = true;
-            });
-            if(!found)
-            {
-                return false;
-            }
-        }
-        else if(kind == "audioListener")
-        {
-            bool found = false;
-            registry->TryGetComponents<AudioListenerComponent>(
-                entity, [&](AudioListenerComponent &listener) {
-                    document.audioListener = SceneAudioListenerDto {.active = listener.active};
-                    found = true;
-                });
-            if(!found)
-            {
-                return false;
-            }
-        }
-        else if(kind == "navMeshSurface")
-        {
-            bool found = false;
-            registry->TryGetComponents<NavMeshSurfaceComponent>(entity, [&](NavMeshSurfaceComponent &component) {
-                document.navMeshSurface = ToDto(component);
-                found = true;
-            });
-            if(!found)
-            {
-                return false;
-            }
-        }
-        else if(kind == "navAgent")
-        {
-            bool found = false;
-            registry->TryGetComponents<NavAgentComponent>(entity, [&](NavAgentComponent &component) {
-                document.navAgent = ToDto(component);
-                found = true;
-            });
-            if(!found)
-            {
-                return false;
-            }
-        }
-        else if(kind == "navFollow")
-        {
-            bool found = false;
-            registry->TryGetComponents<NavFollowComponent>(entity, [&](NavFollowComponent &component) {
-                document.navFollow = ToDto(component);
-                found = true;
-            });
-            if(!found)
-            {
-                return false;
-            }
-        }
-        else if(kind == "navPatrol")
-        {
-            bool found = false;
-            registry->TryGetComponents<NavPatrolComponent>(entity, [&](NavPatrolComponent &component) {
-                document.navPatrol = ToDto(component);
-                found = true;
-            });
-            if(!found)
-            {
-                return false;
-            }
-        }
-        else if(kind == "physicsJoint")
-        {
-            bool found = false;
-            registry->TryGetComponents<PhysicsJointComponent>(entity, [&](PhysicsJointComponent &component) {
-                document.physicsJoint = ToDto(component);
-                found = true;
-            });
-            if(!found)
-            {
-                return false;
-            }
-        }
         else if(kind == "billboard")
         {
             bool found = false;
@@ -331,13 +195,6 @@ namespace FRIGGA_NAMESPACE
                 return false;
             }
         }
-        else if(kind == ComponentCodec<HealthBarComponent>::kKey)
-        {
-            if(!EncodeComponentInto<HealthBarComponent>(*registry, entity, document.healthBar))
-            {
-                return false;
-            }
-        }
         else if(kind == "billboardText")
         {
             bool found = false;
@@ -357,19 +214,6 @@ namespace FRIGGA_NAMESPACE
                         .align        = BillboardAlignToString(label.align),
                         .layer        = BillboardLayerToString(label.layer),
                     };
-                    found = true;
-                });
-            if(!found)
-            {
-                return false;
-            }
-        }
-        else if(kind == "postProcess")
-        {
-            bool found = false;
-            registry->TryGetComponents<PostProcessComponent>(
-                entity, [&](PostProcessComponent &fx) {
-                    document.postProcess = ToPostProcessDto(fx);
                     found = true;
                 });
             if(!found)

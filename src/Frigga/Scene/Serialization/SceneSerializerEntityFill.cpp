@@ -20,11 +20,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                                  bool keepRuntimeMaterialIds)
     {
         SceneEntityDto dto {.name = std::string(name)};
+        EncodeCodecComponents(CodecComponents {}, registry, entity, dto);
+
         registry.TryGetComponents<TerrainComponent>(
             entity, [&](TerrainComponent &terrain) { dto.terrain = TerrainToDto(terrain); });
-
-        registry.TryGetComponents<TransformComponent>(
-            entity, [&](TransformComponent &transform) { dto.transform = ToDto(transform); });
 
         registry.TryGetComponents<MeshComponent>(entity, [&](MeshComponent &mesh) {
             SceneMeshDto meshDto {.castShadows = mesh.castShadows};
@@ -65,30 +64,6 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             }
         });
 
-        registry.TryGetComponents<CameraComponent>(entity, [&](CameraComponent &camera) {
-            dto.camera = SceneCameraDto {
-                .fovDegrees = camera.fovDegrees,
-                .nearPlane  = camera.nearPlane,
-                .farPlane   = camera.farPlane,
-                .primary    = camera.primary,
-                .locked     = camera.locked,
-            };
-        });
-
-        registry.TryGetComponents<LightComponent>(entity, [&](LightComponent &light) {
-            dto.light = SceneLightDto {
-                .type              = LightTypeToString(light.type),
-                .color             = {light.color.x, light.color.y, light.color.z},
-                .radius            = light.radius,
-                .intensity         = light.intensity,
-                .innerAngleDegrees = light.innerAngleDegrees,
-                .outerAngleDegrees = light.outerAngleDegrees,
-                .halfWidth         = light.halfWidth,
-                .halfHeight        = light.halfHeight,
-                .castShadows       = light.castShadows,
-            };
-        });
-
         registry.TryGetComponents<RigidBodyComponent>(entity, [&](RigidBodyComponent &rb) {
             dto.rigidBody = SceneRigidBodyDto {
                 .motion            = MotionToString(rb.motion),
@@ -122,38 +97,6 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                 .animGraph         = animator.animGraph,
             };
         });
-
-        registry.TryGetComponents<AudioSourceComponent>(entity, [&](AudioSourceComponent &audio) {
-            dto.audioSource = SceneAudioSourceDto {
-                .eventPath    = audio.eventPath,
-                .volume       = audio.volume,
-                .pitch        = audio.pitch,
-                .playOnAwake  = audio.playOnAwake,
-                .loop         = audio.loop,
-                .is3D         = audio.is3D,
-                .minDistance  = audio.minDistance,
-                .maxDistance  = audio.maxDistance,
-            };
-        });
-
-        registry.TryGetComponents<AudioListenerComponent>(entity, [&](AudioListenerComponent &listener) {
-            dto.audioListener = SceneAudioListenerDto {.active = listener.active};
-        });
-
-        registry.TryGetComponents<NavMeshSurfaceComponent>(
-            entity, [&](NavMeshSurfaceComponent &component) { dto.navMeshSurface = ToDto(component); });
-
-        registry.TryGetComponents<NavAgentComponent>(
-            entity, [&](NavAgentComponent &component) { dto.navAgent = ToDto(component); });
-
-        registry.TryGetComponents<NavFollowComponent>(
-            entity, [&](NavFollowComponent &component) { dto.navFollow = ToDto(component); });
-
-        registry.TryGetComponents<NavPatrolComponent>(
-            entity, [&](NavPatrolComponent &component) { dto.navPatrol = ToDto(component); });
-
-        registry.TryGetComponents<PhysicsJointComponent>(
-            entity, [&](PhysicsJointComponent &component) { dto.physicsJoint = ToDto(component); });
 
         registry.TryGetComponents<BillboardComponent>(entity, [&](BillboardComponent &bb) {
             dto.billboard = SceneBillboardDto {
@@ -191,8 +134,6 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                 };
             });
 
-        EncodeComponentInto<HealthBarComponent>(registry, entity, dto.healthBar);
-
         registry.TryGetComponents<BillboardTextComponent>(
             entity, [&](BillboardTextComponent &label) {
                 dto.billboardText = SceneBillboardTextDto {
@@ -209,11 +150,6 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                     .align        = BillboardAlignToString(label.align),
                     .layer        = BillboardLayerToString(label.layer),
                 };
-            });
-
-        registry.TryGetComponents<PostProcessComponent>(
-            entity, [&](PostProcessComponent &fx) {
-                dto.postProcess = ToPostProcessDto(fx);
             });
 
         registry.TryGetComponents<LayerComponent>(entity, [&](LayerComponent &component) {
