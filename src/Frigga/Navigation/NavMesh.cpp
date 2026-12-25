@@ -11,6 +11,8 @@
 #include <Recast.h>
 
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -184,11 +186,52 @@ namespace FRIGGA_NAMESPACE
             Failed,
         };
 
-        /// Runs the Recast pipeline for one tile of the grid anchored at `origin`. Triangles
-        /// that do not overlap the tile (plus its border) are skipped.
+        /// Triangle indices of every tile in [x0, x1] x [z0, z1] (row major), including the
+        /// border of each tile. One pass over the geometry instead of one per tile.
+        std::vector<std::vector<int>> BinTriangles(const Geometry &geo, const rcConfig &base,
+                                                   const float *origin, int x0, int x1, int z0,
+                                                   int z1)
+        {
+            const float tileWorld = static_cast<float>(base.tileSize) * base.cs;
+            const float pad       = static_cast<float>(base.borderSize) * base.cs;
+            const int width       = x1 - x0 + 1;
+            std::vector<std::vector<int>> bins(static_cast<std::size_t>(width) * (z1 - z0 + 1));
+            for(int t = 0; t < geo.TriCount(); ++t)
+            {
+                const int *idx  = &geo.tris[static_cast<std::size_t>(t) * 3];
+                const float *a  = &geo.verts[static_cast<std::size_t>(idx[0]) * 3];
+                const float *b  = &geo.verts[static_cast<std::size_t>(idx[1]) * 3];
+                const float *c  = &geo.verts[static_cast<std::size_t>(idx[2]) * 3];
+                const auto from = [&](int axis) {
+                    const float low = std::min({a[axis], b[axis], c[axis]});
+                    return std::ceil((low - origin[axis] - pad) / tileWorld) - 1.0f;
+                };
+                const auto to = [&](int axis) {
+                    const float high = std::max({a[axis], b[axis], c[axis]});
+                    return std::floor((high - origin[axis] + pad) / tileWorld);
+                };
+                const int tx0 = static_cast<int>(std::max(from(0), static_cast<float>(x0)));
+                const int tx1 = static_cast<int>(std::min(to(0), static_cast<float>(x1)));
+                const int tz0 = static_cast<int>(std::max(from(2), static_cast<float>(z0)));
+                const int tz1 = static_cast<int>(std::min(to(2), static_cast<float>(z1)));
+                for(int tz = tz0; tz <= tz1; ++tz)
+                {
+                    for(int tx = tx0; tx <= tx1; ++tx)
+                    {
+                        auto &bin = bins[static_cast<std::size_t>(tz - z0) * width + (tx - x0)];
+                        bin.insert(bin.end(), idx, idx + 3);
+                    }
+                }
+            }
+            return bins;
+        }
+
+        /// Runs the Recast pipeline for one tile of the grid anchored at `origin`, over the
+        /// triangles binned to it.
         TileBuild BuildTile(rcContext &ctx, const Geometry &geo, const NavMeshSettings &s,
                             const rcConfig &base, const float *origin, int tx, int tz,
-                            unsigned char **outData, int *outSize)
+                            const std::vector<int> &tileTris, unsigned char **outData,
+                            int *outSize)
         {
             *outData = nullptr;
             *outSize = 0;
@@ -204,30 +247,6 @@ namespace FRIGGA_NAMESPACE
             cfg.bmax[1]  = geo.bmax[1];
             cfg.bmax[2]  = origin[2] + static_cast<float>(tz + 1) * tileWorld + pad;
 
-            std::vector<int> tileTris;
-            for(int t = 0; t < geo.TriCount(); ++t)
-            {
-                const int *idx    = &geo.tris[static_cast<std::size_t>(t) * 3];
-                float minX        = 0.0f;
-                float maxX        = 0.0f;
-                float minZ        = 0.0f;
-                float maxZ        = 0.0f;
-                for(int k = 0; k < 3; ++k)
-                {
-                    const float x = geo.verts[static_cast<std::size_t>(idx[k]) * 3];
-                    const float z = geo.verts[static_cast<std::size_t>(idx[k]) * 3 + 2];
-                    minX          = k == 0 ? x : std::min(minX, x);
-                    maxX          = k == 0 ? x : std::max(maxX, x);
-                    minZ          = k == 0 ? z : std::min(minZ, z);
-                    maxZ          = k == 0 ? z : std::max(maxZ, z);
-                }
-                if(maxX < cfg.bmin[0] || minX > cfg.bmax[0] || maxZ < cfg.bmin[2] ||
-                   minZ > cfg.bmax[2])
-                {
-                    continue;
-                }
-                tileTris.insert(tileTris.end(), idx, idx + 3);
-            }
             if(tileTris.empty())
             {
                 return TileBuild::Empty;
@@ -466,7 +485,7 @@ namespace FRIGGA_NAMESPACE
     NavMesh &NavMesh::operator=(NavMesh &&) noexcept = default;
 
     bool NavMesh::Build(std::span<const fra::Vec3> vertices, std::span<const std::uint32_t> indices,
-                        const NavMeshSettings &s)
+                        const NavMeshSettings &s, NavMeshBuildProgress *progress)
     {
         Clear();
         if(!mImpl)
@@ -504,22 +523,54 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
 
-        rcContext ctx(false);
-        int added = 0;
-        for(int tz = 0; tz < gridH; ++tz)
+        // Tiles are independent: build them on every core, then add them in grid order.
+        const auto bins = BinTriangles(geo, base, params.orig, 0, gridW - 1, 0, gridH - 1);
+        struct Built
         {
-            for(int tx = 0; tx < gridW; ++tx)
+            unsigned char *data = nullptr;
+            int size            = 0;
+        };
+        std::vector<Built> built(bins.size());
+        std::atomic<std::size_t> next = 0;
+        std::atomic<std::size_t> done = 0;
+        const auto work = [&] {
+            rcContext ctx(false);
+            for(std::size_t i = next++; i < bins.size(); i = next++)
             {
-                unsigned char *data = nullptr;
-                int size            = 0;
-                if(BuildTile(ctx, geo, s, base, params.orig, tx, tz, &data, &size) ==
-                   TileBuild::Built)
+                if(progress && progress->cancel)
                 {
-                    added += AddTileData(*mesh, data, size) ? 1 : 0;
+                    return;
+                }
+                BuildTile(ctx, geo, s, base, params.orig, static_cast<int>(i) % gridW,
+                          static_cast<int>(i) / gridW, bins[i], &built[i].data, &built[i].size);
+                const std::size_t finished = ++done;
+                if(progress)
+                {
+                    progress->fraction =
+                        static_cast<float>(finished) / static_cast<float>(bins.size());
                 }
             }
+        };
+        {
+            // One core is left for the frame that keeps running meanwhile.
+            const std::size_t cores = std::max(2u, std::thread::hardware_concurrency()) - 1;
+            std::vector<std::jthread> workers;
+            for(std::size_t i = 1; i < std::min(cores, bins.size()); ++i)
+            {
+                workers.emplace_back(work);
+            }
+            work();
         }
-        if(added == 0)
+        int added = 0;
+        for(const auto &tile: built)
+        {
+            if(tile.data)
+            {
+                added += AddTileData(*mesh, tile.data, tile.size) ? 1 : 0;
+            }
+        }
+        // A cancelled bake is incomplete; the tiles added so far go away with `mesh`.
+        if(added == 0 || (progress && progress->cancel))
         {
             return false;
         }
@@ -571,6 +622,7 @@ namespace FRIGGA_NAMESPACE
 
         const rcConfig base = MakeConfig(s);
         rcContext ctx(false);
+        const auto bins = BinTriangles(geo, base, origin, x0, x1, z0, z1);
         for(int tz = z0; tz <= z1; ++tz)
         {
             for(int tx = x0; tx <= x1; ++tx)
@@ -582,7 +634,9 @@ namespace FRIGGA_NAMESPACE
                 }
                 unsigned char *data = nullptr;
                 int size            = 0;
-                if(BuildTile(ctx, geo, s, base, origin, tx, tz, &data, &size) ==
+                const auto &bin = bins[static_cast<std::size_t>(tz - z0) * (x1 - x0 + 1) +
+                                       (tx - x0)];
+                if(BuildTile(ctx, geo, s, base, origin, tx, tz, bin, &data, &size) ==
                    TileBuild::Built)
                 {
                     AddTileData(mesh, data, size);

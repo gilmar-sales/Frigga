@@ -52,14 +52,17 @@ EditorLayer::EditorLayer(skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Registry
                          skr::Arc<fg::SceneSimulationState> simulation,
                          skr::Arc<fg::UserComponentRegistry> userComponents,
                          skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain,
-                         skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool)
+                         skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool,
+                         skr::Arc<fg::NavigationWorld> navigation)
     : fg::Layer("Editor"), mRenderer(std::move(renderer)), mRegistry(std::move(registry)),
       mPrimitives(std::move(primitives)), mSelection(std::move(selection)),
       mScene(std::move(scene)), mSimulation(std::move(simulation)),
       mUserComponents(std::move(userComponents)),
       mPreferences(std::move(preferences)), mTerrain(std::move(terrain)),
-      mSession(std::move(session)), mMeshPool(std::move(meshPool)), mViewport(mRenderer)
+      mSession(std::move(session)), mMeshPool(std::move(meshPool)), mViewport(mRenderer), mNavigation(std::move(navigation))
 {
+    // The toolbar shows the progress, so the bake must not block the frame.
+    mNavigation->SetAsyncBake(true);
 }
 
 void EditorLayer::onAttach()
@@ -339,13 +342,7 @@ void EditorLayer::drawToolbar()
 {
     const float pad = EditorUiScale::S(8);
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + EditorUiScale::S(5)});
-    if(ImGui::Button(ICON_FG_PLAY " Play"))
-    {
-        mSession->RequestPlay(*mSimulation);
-    }
-    ImGui::SetItemTooltip(mSession->GetPlayInNewWindow()
-                              ? "Play in a separate window with only the game (Ctrl+P)"
-                              : "Play simulation (Ctrl+P)");
+    drawPlayButton();
 
     ImGui::SameLine();
     bool playInNewWindow = mSession->GetPlayInNewWindow();
@@ -390,6 +387,28 @@ void EditorLayer::drawToolbar()
     ImGui::SetItemTooltip("Viewport overlays and profiling");
     drawOverlaySettings();
     ImGui::Dummy(EditorUiScale::V(0, 2));
+}
+
+void EditorLayer::drawPlayButton()
+{
+    if(const auto progress = mNavigation->BakeProgress())
+    {
+        char label[32] {};
+        std::snprintf(label, sizeof(label), "NavMesh %.0f%%", *progress * 100.0f);
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, Carbon::Color().buttonPrimary);
+        ImGui::ProgressBar(*progress, {EditorUiScale::S(150), ImGui::GetFrameHeight()}, label);
+        ImGui::PopStyleColor();
+        ImGui::SetItemTooltip("Baking the navigation mesh. The game is already running;\n"
+                              "agents start moving when it finishes. Stop cancels.");
+        return;
+    }
+    if(ImGui::Button(ICON_FG_PLAY " Play"))
+    {
+        mSession->RequestPlay(*mSimulation);
+    }
+    ImGui::SetItemTooltip(mSession->GetPlayInNewWindow()
+                              ? "Play in a separate window with only the game (Ctrl+P)"
+                              : "Play simulation (Ctrl+P)");
 }
 
 void EditorLayer::drawOverlaySettings()

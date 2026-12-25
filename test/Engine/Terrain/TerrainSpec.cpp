@@ -1,9 +1,12 @@
+#include <Frigga/Navigation/NavigationWorld.hpp>
 #include <Frigga/Physics/JoltPhysicsWorld.hpp>
 #include <Frigga/Terrain/Terrain.hpp>
 
 #include <gtest/gtest.h>
 
 #include <cfloat>
+#include <thread>
+#include <filesystem>
 
 namespace
 {
@@ -98,9 +101,68 @@ TEST(TerrainSpec, HeightFieldColliderFollowsTheGroundAndSkipsHoles)
     const auto body = world->CreateHeightField(desc, heights, 65);
     ASSERT_TRUE(body.IsValid());
 
+    // Navigation takes the terrain from its data, not from the collider.
+    std::vector<fra::Vec3> vertices;
+    std::vector<std::uint32_t> indices;
+    world->CollectStaticGeometry(0xffff, vertices, indices);
+    EXPECT_TRUE(indices.empty());
+
     const auto ground = world->Raycast({-5, 20, -5}, {0, -1, 0}, 100.0f);
     ASSERT_TRUE(ground.hit);
     EXPECT_NEAR(ground.point.y, 2.0f, 0.3f);
     EXPECT_FALSE(world->Raycast({16, 20, 16}, {0, -1, 0}, 100.0f).hit);
     world->DestroyBody(body);
+}
+
+TEST(TerrainSpec, NavigationBakeIsSavedAndReused)
+{
+    const auto file = std::filesystem::temp_directory_path() / "frigga-terrain-spec.navmesh";
+    std::filesystem::remove(file);
+    const std::vector<fra::Vec3> vertices = {{-10, 0, -10}, {-10, 0, 10}, {10, 0, 10},
+                                             {10, 0, -10}};
+    const std::vector<std::uint32_t> indices = {0, 1, 2, 0, 2, 3};
+
+    fg::NavigationWorld world;
+    world.SetCacheFile(file);
+    ASSERT_TRUE(world.BuildOrLoad(vertices, indices, {}));
+    ASSERT_TRUE(std::filesystem::exists(file));
+    const auto written = std::filesystem::last_write_time(file);
+    const auto tiles   = world.Mesh().TileCount();
+
+    // Same triangles in another order: loaded, not rewritten.
+    world.Reset();
+    const std::vector<std::uint32_t> reordered = {0, 2, 3, 0, 1, 2};
+    ASSERT_TRUE(world.BuildOrLoad(vertices, reordered, {}));
+    EXPECT_EQ(std::filesystem::last_write_time(file), written);
+    EXPECT_EQ(world.Mesh().TileCount(), tiles);
+
+    // Other settings: baked again.
+    ASSERT_TRUE(world.BuildOrLoad(vertices, indices, {.agentRadius = 1.0f}));
+    EXPECT_EQ(world.Mesh().Settings().agentRadius, 1.0f);
+    std::filesystem::remove(file);
+}
+
+TEST(TerrainSpec, NavigationBakesInTheBackgroundAndCancels)
+{
+    const std::vector<fra::Vec3> vertices = {{-40, 0, -40}, {-40, 0, 40}, {40, 0, 40},
+                                             {40, 0, -40}};
+    const std::vector<std::uint32_t> indices = {0, 1, 2, 0, 2, 3};
+
+    fg::NavigationWorld world;
+    world.SetAsyncBake(true);
+    world.Bake(vertices, indices, {});
+    ASSERT_TRUE(world.Baking());
+    std::optional<bool> built;
+    while(!(built = world.TakeBake()))
+    {
+        std::this_thread::yield();
+    }
+    EXPECT_TRUE(*built);
+    EXPECT_TRUE(world.Mesh().IsBuilt());
+    EXPECT_FALSE(world.BakeProgress());
+
+    world.Bake(vertices, indices, {});
+    world.Reset();
+    EXPECT_FALSE(world.Baking());
+    EXPECT_FALSE(world.Mesh().IsBuilt());
 }

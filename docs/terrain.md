@@ -53,6 +53,16 @@ registry.TryGetComponents<fg::TerrainComponent>(entity, [](fg::TerrainComponent 
 A renderização acompanha `data` sozinha. Colisão e NavMesh usam o terreno no momento em que
 são construídos: uma edição durante o Play não os atualiza.
 
+## NavMesh
+
+Ao dar Play, o NavMesh é assado em segundo plano e o botão **Play** vira uma barra de
+progresso. O jogo já está rodando; os agentes começam a se mover quando o bake termina, e
+**Stop** o cancela. O resultado fica em `<cena>.navmesh`, ao lado da cena, e é reaproveitado
+enquanto a geometria e as configurações forem as mesmas. É um arquivo gerado e pode ser
+apagado. O terreno entra no bake com amostragem compatível com o tamanho das células.
+
+Na janela separada de Play e no jogo publicado o bake é síncrono.
+
 ## Formato
 
 Cenas e prefabs usam a versão 14, com o campo `terrain`. O antigo `terrainHeights` (65 × 65)

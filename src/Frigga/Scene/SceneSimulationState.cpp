@@ -113,6 +113,15 @@ namespace FRIGGA_NAMESPACE
         mRegistry->ExecuteTasks();
         snapshotScene();
         buildPhysicsWorld();
+        if(mNavigation)
+        {
+            auto cache = std::filesystem::path(mScene->GetPath());
+            if(!cache.empty())
+            {
+                cache.replace_extension(".navmesh");
+            }
+            mNavigation->SetCacheFile(std::move(cache));
+        }
         mMode                   = SimulationMode::Play;
         ++mPlaySession;
         mPaused                 = false;

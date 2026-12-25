@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <Frigga/Export.hpp>
 
 #include "Frigga/Macro.hpp"
@@ -38,6 +39,13 @@ namespace FRIGGA_NAMESPACE
         bool operator==(const NavMeshSettings &) const = default;
     };
 
+    /// Lets another thread follow and stop a Build.
+    struct NavMeshBuildProgress
+    {
+        std::atomic<float> fraction {0.0f};
+        std::atomic<bool> cancel {false};
+    };
+
     /// A baked navigation mesh over one set of world-space triangles (Recast + Detour).
     /// Build and queries are not thread-safe for the same instance.
     class FRI_API NavMesh
@@ -53,7 +61,8 @@ namespace FRIGGA_NAMESPACE
         /// Bakes walkable area from triangles (indices are triplets into vertices), one tile at a
         /// time. Replaces any previous bake. Returns false when no walkable area is produced.
         bool Build(std::span<const fra::Vec3> vertices, std::span<const std::uint32_t> indices,
-                   const NavMeshSettings &settings = {});
+                   const NavMeshSettings &settings = {},
+                   NavMeshBuildProgress *progress = nullptr);
         /// Re-bakes only the tiles overlapping the box [min, max] (XZ), replacing them in place.
         /// Falls back to a full Build when there is no bake yet or the settings differ from it.
         /// Tiles outside the original grid are ignored. Agents standing on a rebuilt tile must

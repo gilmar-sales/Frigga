@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Frigga/Navigation/NavigationWorld.hpp>
 #include "Editor/App/ProjectSession.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
 #include "TerrainPanel.hpp"
@@ -29,7 +30,8 @@ class EditorLayer: public fg::Layer
                 skr::Arc<fg::Scene> scene, skr::Arc<fg::SceneSimulationState> simulation,
                 skr::Arc<fg::UserComponentRegistry> userComponents,
                 skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain,
-                skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool);
+                skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool,
+                skr::Arc<fg::NavigationWorld> navigation);
     ~EditorLayer() override = default;
 
     void onAttach() override;
@@ -50,6 +52,8 @@ class EditorLayer: public fg::Layer
     };
 
     void drawToolbar();
+    /// Play, or the progress of the navmesh bake that Play started.
+    void drawPlayButton();
     void drawTransformTools(ImVec2 origin, float size);
     void drawOverlaySettings();
     void drawViewGizmo(ImVec2 center, bool hovered);
@@ -88,6 +92,7 @@ class EditorLayer: public fg::Layer
     skr::Arc<EditorPreferences> mPreferences;
     skr::Arc<TerrainPanel> mTerrain;
     skr::Arc<ProjectSession> mSession;
+    skr::Arc<fg::NavigationWorld> mNavigation;
     skr::Arc<fra::MeshPool> mMeshPool;
     fg::ViewportTarget mViewport;
     EditorViewport::AppliedQualityCache mQualityCache {};

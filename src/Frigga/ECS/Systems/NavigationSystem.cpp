@@ -45,8 +45,10 @@ namespace FRIGGA_NAMESPACE
                    a.maxAcceleration == b.maxAcceleration && a.avoidance == b.avoidance;
         }
 
-        void AppendTerrain(fr::Registry &registry, std::vector<fra::Vec3> &vertices,
-                           std::vector<std::uint32_t> &indices)
+        /// Terrain triangles for the bake. Samples finer than the voxels or the agent only
+        /// slow Recast down, so the heightfield is taken every `stride` samples.
+        void AppendTerrain(fr::Registry &registry, const NavMeshSettings &settings,
+                           std::vector<fra::Vec3> &vertices, std::vector<std::uint32_t> &indices)
         {
             registry.CreateMutation()->Each([&](fr::Entity entity, const TransformComponent &,
                                                 const TerrainComponent &terrain) {
@@ -57,10 +59,26 @@ namespace FRIGGA_NAMESPACE
                 const auto &data      = terrain.data;
                 const auto side       = data.Desc().resolution;
                 const fra::Mat4 world = TransformUtil::GetWorldMatrix(registry, entity);
-                const auto base       = static_cast<std::uint32_t>(vertices.size());
-                for(std::uint32_t z = 0; z < side; ++z)
+                const auto scale      = TransformUtil::GetWorldPose(registry, entity).scale;
+                const auto spacing    = data.Spacing();
+                const float coarsest  = std::max(spacing.x * std::abs(scale.x),
+                                                 spacing.y * std::abs(scale.z));
+                const float wanted    = std::max(settings.cellSize, settings.agentRadius);
+                const auto stride     = static_cast<std::uint32_t>(
+                    std::clamp(wanted / std::max(coarsest, 1e-4f), 1.0f, 64.0f));
+
+                std::vector<std::uint32_t> samples;
+                for(std::uint32_t i = 0; i + 1 < side; i += stride)
                 {
-                    for(std::uint32_t x = 0; x < side; ++x)
+                    samples.push_back(i);
+                }
+                samples.push_back(side - 1);
+
+                const auto base  = static_cast<std::uint32_t>(vertices.size());
+                const auto count = static_cast<std::uint32_t>(samples.size());
+                for(const auto z: samples)
+                {
+                    for(const auto x: samples)
                     {
                         const auto local = data.SamplePosition(x, z);
                         const fra::Vec4 p =
@@ -68,16 +86,29 @@ namespace FRIGGA_NAMESPACE
                         vertices.emplace_back(p.x, p.y, p.z);
                     }
                 }
-                for(std::uint32_t z = 0; z + 1 < side; ++z)
-                {
-                    for(std::uint32_t x = 0; x + 1 < side; ++x)
+                const auto holed = [&](std::uint32_t i, std::uint32_t j) {
+                    for(auto z = samples[j]; z < samples[j + 1]; ++z)
                     {
-                        if(data.CellHole(x, z))
+                        for(auto x = samples[i]; x < samples[i + 1]; ++x)
+                        {
+                            if(data.CellHole(x, z))
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                    return false;
+                };
+                for(std::uint32_t z = 0; z + 1 < count; ++z)
+                {
+                    for(std::uint32_t x = 0; x + 1 < count; ++x)
+                    {
+                        if(holed(x, z))
                         {
                             continue;
                         }
-                        const auto a = base + z * side + x;
-                        const auto b = a + side;
+                        const auto a = base + z * count + x;
+                        const auto b = a + count;
                         indices.insert(indices.end(), {a, b, b + 1, a, b + 1, a + 1});
                     }
                 }
@@ -130,30 +161,42 @@ namespace FRIGGA_NAMESPACE
 
         if(surfaceEntity == fr::NullEntity)
         {
-            if(mWorld->Mesh().IsBuilt() || mWorld->HasBakeFor(*mRegistry))
+            if(mWorld->Mesh().IsBuilt() || mWorld->Baking() || mWorld->HasBakeFor(*mRegistry))
             {
                 mWorld->Reset();
                 mRecords.clear();
             }
             return;
         }
-        if(!mWorld->RebuildRequested() && mWorld->HasBakeFor(*mRegistry))
+        // Requests made while baking are answered by the bake in progress.
+        const bool current = mWorld->HasBakeFor(*mRegistry);
+        if(!current || (!mWorld->Baking() && mWorld->RebuildRequested()))
+        {
+            if(mWorld->Baking() || !current)
+            {
+                // Another surface (scene switch): its mesh and bake are worthless.
+                mWorld->Reset();
+                mRecords.clear();
+            }
+            std::vector<fra::Vec3> vertices;
+            std::vector<std::uint32_t> indices;
+            mPhysicsWorld->CollectStaticGeometry(layers, vertices, indices);
+            AppendTerrain(*mRegistry, settings, vertices, indices);
+            mWorld->Bake(std::move(vertices), std::move(indices), settings);
+            // Recorded even if it fails, so a scene without walkable geometry is not re-baked
+            // every frame. NavigationController::RequestRebuild retries.
+            mWorld->SetBaked(mRegistry->HandleOf(surfaceEntity));
+        }
+
+        const auto taken = mWorld->TakeBake();
+        if(!taken)
         {
             return;
         }
-
-        std::vector<fra::Vec3> vertices;
-        std::vector<std::uint32_t> indices;
-        mPhysicsWorld->CollectStaticGeometry(layers, vertices, indices);
-        AppendTerrain(*mRegistry, vertices, indices);
-
-        mWorld->Reset();
         mRecords.clear();
-        const bool built = mWorld->Mesh().Build(vertices, indices, settings) &&
-                           mWorld->Crowd().Init(mWorld->Mesh(), NavigationWorld::kMaxAgents,
-                                                std::max(2.0f, settings.agentRadius * 2.0f));
-        // Recorded even on failure, so a scene without walkable geometry is not re-baked
-        // every frame. NavigationController::RequestRebuild retries.
+        const bool built =
+            *taken && mWorld->Crowd().Init(mWorld->Mesh(), NavigationWorld::kMaxAgents,
+                                           std::max(2.0f, settings.agentRadius * 2.0f));
         mWorld->SetBaked(mRegistry->HandleOf(surfaceEntity));
 
         mRegistry->TryGetComponents<NavMeshSurfaceComponent>(

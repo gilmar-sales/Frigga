@@ -1554,7 +1554,9 @@ namespace FRIGGA_NAMESPACE
             }
             const Body &body = lock.GetBody();
             if(!body.IsStatic() || body.IsSensor() ||
-               (layerMask & (1u << body.GetObjectLayer())) == 0)
+               (layerMask & (1u << body.GetObjectLayer())) == 0 ||
+               // Terrain colliders: navigation samples the terrain itself, much coarser.
+               body.GetShape()->GetSubType() == EShapeSubType::HeightField)
             {
                 continue;
             }
