@@ -48,6 +48,8 @@ class ProjectSettingsLayer: public fg::Layer
         std::optional<std::string> environmentMapPath;
         std::optional<std::string> shaderRoot;
         std::optional<bool>        reverseZ;
+        /// Set when a WindowOptions field read at pass build time changed.
+        bool rebuildRenderGraph = false;
     };
 
     void drawWindowTab();
@@ -61,6 +63,8 @@ class ProjectSettingsLayer: public fg::Layer
     void applyPendingGraphics();
     /// Pushes a newly opened project's live settings into the Editor renderer.
     void applyProjectGraphics();
+    /// Copies the build-time render options from preferences and queues a graph rebuild.
+    void applyBuildTimeOptions();
 
     skr::Arc<skr::ServiceProvider> mServices;
     skr::Arc<fra::Renderer>        mRenderer;

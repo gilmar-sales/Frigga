@@ -27,4 +27,9 @@ namespace editor
     GraphicsReloadResult ApplyReverseZ(const skr::Arc<fra::Renderer> &renderer,
                                        const skr::Arc<fra::WindowOptions> &options, bool reverseZ);
 
+    /// Rebuilds the swapchain and scene resources. Call after changing a WindowOptions field
+    /// that the passes read only when they are built (SSAO/bloom resolution, depth precision,
+    /// motion blur enabled).
+    GraphicsReloadResult RebuildRenderGraph(const skr::Arc<fra::Renderer> &renderer);
+
 } // namespace editor

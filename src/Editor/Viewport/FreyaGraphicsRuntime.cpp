@@ -61,4 +61,13 @@ namespace editor
         return FinishReload(renderer);
     }
 
+    GraphicsReloadResult RebuildRenderGraph(const skr::Arc<fra::Renderer> &renderer)
+    {
+        if(!renderer)
+        {
+            return {};
+        }
+        return FinishReload(renderer);
+    }
+
 } // namespace editor

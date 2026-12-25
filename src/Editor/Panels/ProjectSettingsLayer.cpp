@@ -39,6 +39,12 @@ void ProjectSettingsLayer::applyPendingGraphics()
         (void)editor::ApplyReverseZ(mRenderer, mFreyaOptions, *mPendingGraphics.reverseZ);
         mPendingGraphics.reverseZ.reset();
     }
+
+    if(mPendingGraphics.rebuildRenderGraph)
+    {
+        (void)editor::RebuildRenderGraph(mRenderer);
+        mPendingGraphics.rebuildRenderGraph = false;
+    }
 }
 
 void ProjectSettingsLayer::applyProjectGraphics()
@@ -81,6 +87,47 @@ void ProjectSettingsLayer::applyProjectGraphics()
     {
         mPendingGraphics.reverseZ = prefs.reverseZ;
     }
+
+    // Live render options: the renderer reads these fields every frame.
+    mFreyaOptions->clearColor = fra::Vec4 {
+        static_cast<float>(prefs.clearColorR), static_cast<float>(prefs.clearColorG),
+        static_cast<float>(prefs.clearColorB), static_cast<float>(prefs.clearColorA)};
+    mFreyaOptions->shadowMinVisibility = static_cast<float>(prefs.shadowMinVisibility);
+    mFreyaOptions->bloomThreshold      = static_cast<float>(prefs.bloomThreshold);
+    mFreyaOptions->bloomStrength       = static_cast<float>(prefs.bloomStrength);
+    mFreyaOptions->bloomExtractScale   = static_cast<float>(prefs.bloomExtractScale);
+    mFreyaOptions->motionBlurShutter   = static_cast<float>(prefs.motionBlurShutter);
+    mFreyaOptions->motionBlurMaxPixels = static_cast<float>(prefs.motionBlurMaxPixels);
+    mFreyaOptions->meshLodPixelRef     = static_cast<float>(prefs.meshLodPixelRef);
+    mFreyaOptions->meshLodStep         = static_cast<float>(prefs.meshLodStep);
+
+    // Read when the passes are built: rebuild only when the project differs from what is loaded.
+    const auto depthPrecision =
+        static_cast<fra::DepthPrecision>(std::clamp(prefs.depthPrecision, 0, 2));
+    const bool buildTimeChanged =
+        static_cast<std::uint32_t>(prefs.ssaoResolutionDivisor) !=
+            mFreyaOptions->ssaoResolutionDivisor ||
+        static_cast<std::uint32_t>(prefs.bloomResolutionDivisor) !=
+            mFreyaOptions->bloomResolutionDivisor ||
+        depthPrecision != mFreyaOptions->depthPrecision ||
+        prefs.motionBlur != fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::MotionBlur);
+    if(buildTimeChanged)
+    {
+        applyBuildTimeOptions();
+    }
+}
+
+void ProjectSettingsLayer::applyBuildTimeOptions()
+{
+    const auto &prefs = mPreferences->graphics;
+
+    mFreyaOptions->ssaoResolutionDivisor = static_cast<std::uint32_t>(prefs.ssaoResolutionDivisor);
+    mFreyaOptions->bloomResolutionDivisor =
+        static_cast<std::uint32_t>(prefs.bloomResolutionDivisor);
+    mFreyaOptions->depthPrecision =
+        static_cast<fra::DepthPrecision>(std::clamp(prefs.depthPrecision, 0, 2));
+    fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::MotionBlur, prefs.motionBlur);
+    mPendingGraphics.rebuildRenderGraph = true;
 }
 
 void ProjectSettingsLayer::onUpdate()
@@ -158,7 +205,7 @@ void ProjectSettingsLayer::drawWindowTab()
         persist();
     }
 
-    Row("Clear Color", Apply::Restart, "Background colour drawn behind the scene.");
+    Row("Clear Color", Apply::Live, "Background colour drawn behind the scene.");
     float clearColor[4] = {
         static_cast<float>(prefs.clearColorR),
         static_cast<float>(prefs.clearColorG),
@@ -171,6 +218,8 @@ void ProjectSettingsLayer::drawWindowTab()
         prefs.clearColorG = clearColor[1];
         prefs.clearColorB = clearColor[2];
         prefs.clearColorA = clearColor[3];
+        mFreyaOptions->clearColor =
+            fra::Vec4 {clearColor[0], clearColor[1], clearColor[2], clearColor[3]};
         persist();
     }
     ImGui::EndTable();
@@ -202,12 +251,13 @@ void ProjectSettingsLayer::drawLightingTab()
             persist();
         }
 
-        Row("Shadow Floor", Apply::Restart,
+        Row("Shadow Floor", Apply::Live,
             "Lowest shadow visibility allowed. 0 lets shadowed areas go fully dark.");
         float shadowFloor = static_cast<float>(prefs.shadowMinVisibility);
         if(ImGui::SliderFloat("##ShadowFloor", &shadowFloor, 0.0f, 1.0f, "%.2f"))
         {
-            prefs.shadowMinVisibility = shadowFloor;
+            prefs.shadowMinVisibility          = shadowFloor;
+            mFreyaOptions->shadowMinVisibility = shadowFloor;
             persist();
         }
         ImGui::EndTable();
@@ -371,12 +421,13 @@ void ProjectSettingsLayer::drawEffectsTab()
     ImGui::SeparatorText("Ambient occlusion (SSAO)");
     if(BeginSettings("##EffectsSsao"))
     {
-        Row("Resolution", Apply::Restart,
+        Row("Resolution", Apply::Live,
             "Resolution of the occlusion pass. Lower is faster; the quality preset is in Quality.");
         int ssaoDivisor = DivisorToIndex(prefs.ssaoResolutionDivisor);
         if(ImGui::Combo("##SsaoResolution", &ssaoDivisor, kDivisorLabels))
         {
             prefs.ssaoResolutionDivisor = IndexToDivisor(ssaoDivisor);
+            applyBuildTimeOptions();
             persist();
         }
 
@@ -421,35 +472,39 @@ void ProjectSettingsLayer::drawEffectsTab()
     ImGui::SeparatorText("Bloom");
     if(BeginSettings("##EffectsBloom"))
     {
-        Row("Resolution", Apply::Restart, "Resolution of the bloom passes. Lower is faster.");
+        Row("Resolution", Apply::Live, "Resolution of the bloom passes. Lower is faster.");
         int bloomDivisor = DivisorToIndex(prefs.bloomResolutionDivisor);
         if(ImGui::Combo("##BloomResolution", &bloomDivisor, kDivisorLabels))
         {
             prefs.bloomResolutionDivisor = IndexToDivisor(bloomDivisor);
+            applyBuildTimeOptions();
             persist();
         }
 
-        Row("Threshold", Apply::Restart, "Brightness above which pixels start to bloom.");
+        Row("Threshold", Apply::Live, "Brightness above which pixels start to bloom.");
         float threshold = static_cast<float>(prefs.bloomThreshold);
         if(ImGui::SliderFloat("##BloomThreshold", &threshold, 0.0f, 4.0f, "%.2f"))
         {
-            prefs.bloomThreshold = threshold;
+            prefs.bloomThreshold          = threshold;
+            mFreyaOptions->bloomThreshold = threshold;
             persist();
         }
 
-        Row("Strength", Apply::Restart, "How much bloom is added back into the image.");
+        Row("Strength", Apply::Live, "How much bloom is added back into the image.");
         float strength = static_cast<float>(prefs.bloomStrength);
         if(ImGui::SliderFloat("##BloomStrength", &strength, 0.0f, 2.0f, "%.2f"))
         {
-            prefs.bloomStrength = strength;
+            prefs.bloomStrength          = strength;
+            mFreyaOptions->bloomStrength = strength;
             persist();
         }
 
-        Row("Extract Scale", Apply::Restart, "Gain applied while extracting bright pixels.");
+        Row("Extract Scale", Apply::Live, "Gain applied while extracting bright pixels.");
         float extract = static_cast<float>(prefs.bloomExtractScale);
         if(ImGui::SliderFloat("##BloomExtract", &extract, 0.0f, 4.0f, "%.2f"))
         {
-            prefs.bloomExtractScale = extract;
+            prefs.bloomExtractScale          = extract;
+            mFreyaOptions->bloomExtractScale = extract;
             persist();
         }
         ImGui::EndTable();
@@ -458,26 +513,29 @@ void ProjectSettingsLayer::drawEffectsTab()
     ImGui::SeparatorText("Motion blur");
     if(BeginSettings("##EffectsMotionBlur"))
     {
-        Row("Enabled", Apply::Restart, "Blurs moving pixels using the velocity buffer.");
+        Row("Enabled", Apply::Live, "Blurs moving pixels using the velocity buffer.");
         if(Carbon::Checkbox("##MotionBlur", &prefs.motionBlur))
         {
+            applyBuildTimeOptions();
             persist();
         }
 
         ImGui::BeginDisabled(!prefs.motionBlur);
-        Row("Shutter", Apply::Restart, "Fraction of the frame interval that is blurred.");
+        Row("Shutter", Apply::Live, "Fraction of the frame interval that is blurred.");
         float shutter = static_cast<float>(prefs.motionBlurShutter);
         if(ImGui::SliderFloat("##MotionShutter", &shutter, 0.0f, 1.0f, "%.2f"))
         {
-            prefs.motionBlurShutter = shutter;
+            prefs.motionBlurShutter          = shutter;
+            mFreyaOptions->motionBlurShutter = shutter;
             persist();
         }
 
-        Row("Max Length", Apply::Restart, "Clamp on the blur length, in pixels.");
+        Row("Max Length", Apply::Live, "Clamp on the blur length, in pixels.");
         float maxPixels = static_cast<float>(prefs.motionBlurMaxPixels);
         if(ImGui::SliderFloat("##MotionMaxPixels", &maxPixels, 1.0f, 128.0f, "%.0f px"))
         {
-            prefs.motionBlurMaxPixels = maxPixels;
+            prefs.motionBlurMaxPixels          = maxPixels;
+            mFreyaOptions->motionBlurMaxPixels = maxPixels;
             persist();
         }
         ImGui::EndDisabled();
@@ -504,12 +562,13 @@ void ProjectSettingsLayer::drawAdvancedTab()
             persist();
         }
 
-        Row("Precision", Apply::Restart,
+        Row("Precision", Apply::Live,
             "Depth buffer format. High uses more memory and bandwidth.");
         int depth = std::clamp(prefs.depthPrecision, 0, 2);
         if(ImGui::Combo("##DepthPrecision", &depth, kDepthLabels))
         {
             prefs.depthPrecision = depth;
+            applyBuildTimeOptions();
             persist();
         }
         ImGui::EndTable();
@@ -518,21 +577,23 @@ void ProjectSettingsLayer::drawAdvancedTab()
     ImGui::SeparatorText("Level of detail");
     if(BeginSettings("##AdvancedLod"))
     {
-        Row("Mesh LOD Distance", Apply::Restart,
+        Row("Mesh LOD Distance", Apply::Live,
             "Screen size, in pixels, at which full-detail meshes are kept. Lower switches sooner.");
         float lodRef = static_cast<float>(prefs.meshLodPixelRef);
         if(ImGui::SliderFloat("##MeshLodRef", &lodRef, 16.0f, 1024.0f, "%.0f px"))
         {
-            prefs.meshLodPixelRef = lodRef;
+            prefs.meshLodPixelRef          = lodRef;
+            mFreyaOptions->meshLodPixelRef = lodRef;
             persist();
         }
 
-        Row("Mesh LOD Step", Apply::Restart,
+        Row("Mesh LOD Step", Apply::Live,
             "Size reduction per LOD level. Must be greater than 1.");
         float lodStep = static_cast<float>(prefs.meshLodStep);
         if(ImGui::SliderFloat("##MeshLodStep", &lodStep, 1.05f, 4.0f, "%.2f"))
         {
-            prefs.meshLodStep = lodStep;
+            prefs.meshLodStep          = lodStep;
+            mFreyaOptions->meshLodStep = lodStep;
             persist();
         }
         ImGui::EndTable();
