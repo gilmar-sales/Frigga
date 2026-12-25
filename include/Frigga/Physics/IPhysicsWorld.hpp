@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Frigga/Export.hpp>
+#include <span>
 
 #include "Frigga/Physics/PhysicsBodyHandle.hpp"
 #include "Frigga/Physics/PhysicsJointHandle.hpp"
@@ -29,6 +30,11 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] virtual float GetInterpolationAlpha() const = 0;
 
         virtual PhysicsBodyHandle CreateBody(const PhysicsBodyDesc &desc) = 0;
+        /// Static, row-major square grid. The descriptor scale sets the sample spacing;
+        /// FLT_MAX samples have no collision.
+        virtual PhysicsBodyHandle CreateHeightField(const PhysicsBodyDesc &desc,
+                                                    std::span<const float> heights,
+                                                    std::uint32_t samplesPerSide) = 0;
         virtual void DestroyBody(PhysicsBodyHandle handle) = 0;
 
         virtual void SetTransform(PhysicsBodyHandle handle, const fra::Vec3 &position,

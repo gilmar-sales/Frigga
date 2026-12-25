@@ -50,25 +50,35 @@ namespace FRIGGA_NAMESPACE
         {
             registry.CreateMutation()->Each([&](fr::Entity entity, const TransformComponent &,
                                                 const TerrainComponent &terrain) {
-                const auto &settings  = terrain.data.Settings();
-                const auto chunks     = (settings.resolution - 1) / settings.chunkSize;
-                const fra::Mat4 world = TransformUtil::GetWorldMatrix(registry, entity);
-                for(std::uint32_t z = 0; z < chunks; ++z)
+                if(!terrain.collision)
                 {
-                    for(std::uint32_t x = 0; x < chunks; ++x)
+                    return;
+                }
+                const auto &data      = terrain.data;
+                const auto side       = data.Desc().resolution;
+                const fra::Mat4 world = TransformUtil::GetWorldMatrix(registry, entity);
+                const auto base       = static_cast<std::uint32_t>(vertices.size());
+                for(std::uint32_t z = 0; z < side; ++z)
+                {
+                    for(std::uint32_t x = 0; x < side; ++x)
                     {
-                        const TerrainChunk chunk = terrain.data.BuildChunk(x, z);
-                        const auto base          = static_cast<std::uint32_t>(vertices.size());
-                        for(const auto &vertex: chunk.vertices)
+                        const auto local = data.SamplePosition(x, z);
+                        const fra::Vec4 p =
+                            world * fra::Vec4(local.x, data.Height(x, z), local.y, 1.0f);
+                        vertices.emplace_back(p.x, p.y, p.z);
+                    }
+                }
+                for(std::uint32_t z = 0; z + 1 < side; ++z)
+                {
+                    for(std::uint32_t x = 0; x + 1 < side; ++x)
+                    {
+                        if(data.CellHole(x, z))
                         {
-                            const fra::Vec4 p =
-                                world * fra::Vec4(chunk.origin + vertex.position, 1.0f);
-                            vertices.emplace_back(p.x, p.y, p.z);
+                            continue;
                         }
-                        for(const auto index: chunk.indices)
-                        {
-                            indices.push_back(base + index);
-                        }
+                        const auto a = base + z * side + x;
+                        const auto b = a + side;
+                        indices.insert(indices.end(), {a, b, b + 1, a, b + 1, a + 1});
                     }
                 }
             });

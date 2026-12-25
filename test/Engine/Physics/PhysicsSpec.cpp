@@ -28,6 +28,11 @@ namespace
     class FakePhysicsWorld final: public fg::IPhysicsWorld
     {
       public:
+        fg::PhysicsBodyHandle CreateHeightField(const fg::PhysicsBodyDesc &, std::span<const float>,
+                                                std::uint32_t) override
+        {
+            return {};
+        }
         void Clear() override
         {
             bodies.clear();

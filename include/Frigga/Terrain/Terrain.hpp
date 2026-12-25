@@ -1,0 +1,42 @@
+#pragma once
+
+#include <Frigga/ECS/Components/TerrainComponent.hpp>
+#include <Frigga/Export.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace FRIGGA_NAMESPACE
+{
+    /// Scatters instances of `type` under a circular brush in terrain local XZ, keeping the
+    /// type's spacing, slope range and avoiding holes. `density` 0..1 limits the attempts of one
+    /// call. Returns the number added.
+    FRI_API std::size_t ScatterTerrainFoliage(TerrainComponent &terrain, std::uint32_t type,
+                                              fra::Vec2 center, float radius, float density,
+                                              std::uint32_t seed);
+
+    /// Removes instances under the circle, of one type or of all. Returns the number removed.
+    FRI_API std::size_t EraseTerrainFoliage(TerrainComponent &terrain, fra::Vec2 center,
+                                            float radius,
+                                            std::optional<std::uint32_t> type = std::nullopt);
+
+    /// Removes a foliage type and its instances.
+    FRI_API void RemoveTerrainFoliageType(TerrainComponent &terrain, std::uint32_t type);
+
+    /// Instance transform in terrain local space.
+    [[nodiscard]] FRI_API fra::Mat4 TerrainFoliageMatrix(const TerrainComponent &terrain,
+                                                         const TerrainFoliageInstance &instance);
+
+    /// Height samples for a static heightfield collider, row major from the (-width/2,
+    /// -depth/2) corner. Samples surrounded by holes get FLT_MAX, which removes collision.
+    [[nodiscard]] FRI_API std::vector<float> TerrainCollisionHeights(const fra::TerrainData &data);
+
+    [[nodiscard]] FRI_API std::string EncodeBase64(std::span<const std::byte> bytes);
+    [[nodiscard]] FRI_API std::optional<std::vector<std::byte>> DecodeBase64(std::string_view text);
+
+} // namespace FRIGGA_NAMESPACE

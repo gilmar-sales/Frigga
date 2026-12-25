@@ -1,11 +1,12 @@
-#include <Frigga/Scene/SceneSerializer.hpp>
-#include <Frigga/ECS/Components/LayerComponent.hpp>
-#include <Frigga/ECS/Components/TerrainComponent.hpp>
-#include <cmath>
-#include <format>
 #include "SceneBlueprint.hpp"
 #include "SceneSerializerIncludes.hpp"
 #include "SceneSerializerInternal.hpp"
+#include "SceneSerializerTerrain.hpp"
+#include <Frigga/ECS/Components/LayerComponent.hpp>
+#include <Frigga/ECS/Components/TerrainComponent.hpp>
+#include <Frigga/Scene/SceneSerializer.hpp>
+#include <cmath>
+#include <format>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -22,18 +23,12 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
 
-        // Through v10 the optional terrain field is absent.
         for(const auto &entity : document.entities)
         {
-            if(!entity.terrainHeights) continue;
-            const auto &samples = *entity.terrainHeights;
-            constexpr auto side = TerrainComponent::Side;
-            if(samples.size() != side * side ||
-               !std::all_of(samples.begin(), samples.end(), [](float h) {
-                   return std::isfinite(h) && h >= -16 && h <= 16;
-               }))
+            std::optional<TerrainComponent> terrain;
+            if(!TerrainFromDto(entity, terrain))
             {
-                error = std::format("Invalid terrain heights on '{}'", entity.name);
+                error = std::format("Invalid terrain on '{}'", entity.name);
                 return false;
             }
         }
@@ -691,7 +686,14 @@ namespace FRIGGA_NAMESPACE
                 }
             }
 
-            blueprint.entities.push_back(EntityBlueprint {
+            std::optional<TerrainComponent> terrain;
+            if(!TerrainFromDto(entityDto, terrain))
+            {
+                error = std::format("Invalid terrain on '{}'", entityDto.name);
+                return false;
+            }
+
+            blueprint.entities.push_back(EntityBlueprint{
                 .name           = std::move(name),
                 .transform      = transform,
                 .mesh           = mesh,
@@ -703,22 +705,22 @@ namespace FRIGGA_NAMESPACE
                 .audioSource    = std::move(audioSource),
                 .audioListener  = audioListener,
                 .navMeshSurface = std::move(navMeshSurface),
-                .navAgent = std::move(navAgent),
-                .navFollow = std::move(navFollow),
-                .navPatrol = std::move(navPatrol),
-                .physicsJoint = std::move(physicsJoint),
-                .terrainHeights = entityDto.terrainHeights,
+                .navAgent       = std::move(navAgent),
+                .navFollow      = std::move(navFollow),
+                .navPatrol      = std::move(navPatrol),
+                .physicsJoint   = std::move(physicsJoint),
+                .terrain        = std::move(terrain),
                 .billboard      = billboard,
                 .particles      = particles,
                 .healthBar      = healthBar,
                 .billboardText  = std::move(billboardText),
                 .postProcess    = std::move(postProcess),
                 .userComponents = std::move(userComponents),
-                .prefabSource   = entityDto.prefabSource.value_or(std::string {}),
-                .editorLayer    = entityDto.editorLayer.value_or(std::string {}),
-                .parent         = entityDto.childOf ? std::optional(static_cast<std::size_t>(
-                                                          *entityDto.childOf))
-                                                    : std::nullopt,
+                .prefabSource   = entityDto.prefabSource.value_or(std::string{}),
+                .editorLayer    = entityDto.editorLayer.value_or(std::string{}),
+                .parent         = entityDto.childOf
+                                      ? std::optional(static_cast<std::size_t>(*entityDto.childOf))
+                                      : std::nullopt,
             });
         }
         return true;
@@ -756,9 +758,9 @@ namespace FRIGGA_NAMESPACE
         createdEntities.reserve(blueprint.entities.size());
 
         for(auto &[name, transform, mesh, material, camera, light, rigidBody, animator, audioSource,
-                   audioListener, navMeshSurface, navAgent, navFollow, navPatrol, physicsJoint, terrainHeights, billboard, particles, healthBar, billboardText,
-                   postProcess, userComponents, prefabSource, editorLayer, parent] :
-            blueprint.entities)
+                   audioListener, navMeshSurface, navAgent, navFollow, navPatrol, physicsJoint,
+                   terrain, billboard, particles, healthBar, billboardText, postProcess,
+                   userComponents, prefabSource, editorLayer, parent]: blueprint.entities)
         {
             // Prefer a single CreateEntity(Name, ...) so Freyr writes one archetype row.
             // Piecewise AddComponents without per-step flush corrupt deferred migrations.
@@ -770,9 +772,9 @@ namespace FRIGGA_NAMESPACE
             const bool hasL  = light.has_value();
             const bool hasR  = rigidBody.has_value();
             const bool hasA  = animator.has_value();
-            const bool hasFx = billboard.has_value() || particles.has_value() ||
-                               healthBar.has_value() || billboardText.has_value() ||
-                               postProcess.has_value() || terrainHeights.has_value();
+            const bool hasFx  = billboard.has_value() || particles.has_value() ||
+                                healthBar.has_value() || billboardText.has_value() ||
+                                postProcess.has_value() || terrain.has_value();
 
             if(hasT && hasM && hasMat && !hasC && !hasL && hasR && hasA && !hasFx)
             {
@@ -851,13 +853,9 @@ namespace FRIGGA_NAMESPACE
                 {
                     attach(*animator);
                 }
-                if(terrainHeights)
+                if(terrain)
                 {
-                    TerrainComponent terrain;
-                    constexpr auto side = TerrainComponent::Side;
-                    for(unsigned i = 0; i < side * side; ++i)
-                        terrain.data.SetHeight(i % side, i / side, (*terrainHeights)[i]);
-                    attach(terrain);
+                    attach(*terrain);
                 }
                 if(billboard)
                 {

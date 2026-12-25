@@ -10,7 +10,6 @@
 #include "Editor/Viewport/ComponentGizmos.hpp"
 #include "Editor/Viewport/FocusBounds.hpp"
 #include "Editor/Viewport/GroupTransform.hpp"
-#include "Editor/Viewport/TerrainHit.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
 #include "Frigga/ECS/Components/MeshComponent.hpp"
@@ -192,7 +191,8 @@ void EditorLayer::onGuiEnd()
             const bool visible = !mScene->IsUsingPreviewCamera() && mLayoutAvail.y >= 2 * inset &&
                                  mLayoutAvail.x >= 2 * inset + size + margin;
             mTerrain->Select(mSelection->Get());
-            const bool sculpt = mSelection->HasSelection() && mTerrain->Sculpting() &&
+            const bool sculpt = !mSimulation->IsPlaying() && mSelection->HasSelection() &&
+                                mTerrain->Sculpting() &&
                                 mRegistry->HasComponent<fg::TerrainComponent>(mSelection->Get());
             const bool showTools =
                 !sculpt && size >= EditorUiScale::S(22) && mLayoutAvail.x >= size + 2 * margin;
@@ -225,7 +225,8 @@ void EditorLayer::onGuiEnd()
             const bool toolClick = overTools && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             std::optional<fr::Entity> markerHit;
             bool terrainHit = false;
-            // Back to front: grid, terrain, colliders, component icons, then the transform gizmo.
+            // Back to front: grid, terrain brush, colliders, component icons, then the transform
+            // gizmo.
             if(hasCamera)
             {
                 const fr::Entity selected = mSelection->HasSelection() ? mSelection->Get()
@@ -236,17 +237,16 @@ void EditorLayer::onGuiEnd()
                     fg::InfiniteGridDraw::Draw(ImGui::GetWindowDrawList(), view, projection,
                                                mLayoutImageMin, mLayoutAvail);
                 }
-                mRegistry->CreateMutation()->Each(
-                    [&](fr::Entity entity, fg::TransformComponent &, fg::TerrainComponent &terrain) {
-                        if(fg::SceneLayers::IsHidden(*mRegistry, entity))
-                        {
-                            return;
-                        }
-                        const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
-                        terrainHit |= mTerrain->Viewport(
-                            terrain.data, projection * view * world, mLayoutImageMin, mLayoutAvail,
-                            selected == entity, mViewportHovered && !navigating && !hovered);
-                    });
+                if(sculpt && !fg::SceneLayers::IsHidden(*mRegistry, selected))
+                {
+                    const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, selected);
+                    mRegistry->TryGetComponents<fg::TerrainComponent>(
+                        selected, [&](fg::TerrainComponent &terrain) {
+                            terrainHit = mTerrain->Viewport(
+                                terrain, world, projection * view, mLayoutImageMin, mLayoutAvail,
+                                mViewportHovered && !navigating && !hovered && !toolClick);
+                        });
+                }
                 if(mSimulation->GetShowColliders())
                 {
                     fg::ColliderDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, mPrimitives,
@@ -523,17 +523,8 @@ void EditorLayer::consumePickResult()
         return;
     }
 
-    const auto fallback = std::exchange(mTerrainPick, SelectionContext::Invalid);
-    if(id == SelectionContext::Invalid && fallback != SelectionContext::Invalid &&
-       mRegistry->IsAlive(fallback) && mRegistry->HasComponent<fg::TerrainComponent>(fallback))
-    {
-        applyPick(fallback);
-    }
-    else
-    {
-        applyPick(id == SelectionContext::Invalid ? SelectionContext::Invalid
-                                                  : static_cast<fr::Entity>(id));
-    }
+    applyPick(id == SelectionContext::Invalid ? SelectionContext::Invalid
+                                              : static_cast<fr::Entity>(id));
 }
 
 bool EditorLayer::isPickLocked(fr::Entity entity) const
@@ -625,25 +616,6 @@ void EditorLayer::handlePicking(const ImVec2 &imageMin, const ImVec2 &imageSize,
             return;
         }
     }
-
-    // A regular GPU pick takes precedence over the editor-only terrain grid.
-    mTerrainPick = SelectionContext::Invalid;
-    float depth = std::numeric_limits<float>::max();
-    mRegistry->CreateMutation()->Each(
-        [&](fr::Entity entity, fg::TransformComponent &, fg::TerrainComponent &terrain) {
-            if(fg::SceneLayers::IsHidden(*mRegistry, entity) || isPickLocked(entity))
-            {
-                return;
-            }
-            const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
-            const auto hit = EditorViewport::PickTerrain(terrain.data, projection * view * world,
-                                                          {2 * u - 1, 2 * v - 1});
-            if(hit && hit->depth < depth)
-            {
-                depth = hit->depth;
-                mTerrainPick = entity;
-            }
-        });
 
     const auto x = static_cast<std::uint32_t>(u * static_cast<float>(mWidth));
     const auto y = static_cast<std::uint32_t>(v * static_cast<float>(mHeight));
@@ -809,9 +781,11 @@ EditorViewport::FocusBounds EditorLayer::geometryBounds(fr::Entity root) const
         });
         mRegistry->TryGetComponents<fg::TerrainComponent>(
             entity, [&](fg::TerrainComponent &terrain) {
-                const auto &settings = terrain.data.Settings();
-                const fra::Vec3 half {settings.width * 0.5f, 0.0f, settings.depth * 0.5f};
-                bounds.Add(world, -half, half);
+                const auto &desc       = terrain.data.Desc();
+                const auto heights     = terrain.data.Heights();
+                const auto [low, high] = std::ranges::minmax(heights);
+                bounds.Add(world, {-desc.width * 0.5f, low, -desc.depth * 0.5f},
+                           {desc.width * 0.5f, high, desc.depth * 0.5f});
             });
     }
     return bounds;

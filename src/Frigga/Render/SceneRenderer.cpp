@@ -1,6 +1,7 @@
 #include <Frigga/Render/SceneRenderer.hpp>
 
 #include "PostProcessSlots.hpp"
+#include "TerrainDrawCache.hpp"
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
@@ -83,18 +84,22 @@ namespace FRIGGA_NAMESPACE
     } // namespace
 
     SceneRenderer::SceneRenderer(const skr::Arc<fr::Registry> &registry,
-                               const skr::Arc<fra::Renderer> &renderer,
-                               const skr::Arc<fra::Window> &window,
-                               const skr::Arc<fra::LightService> &lightService,
-                               const skr::Arc<Scene> &scene, const skr::Arc<AssetRegistry> &assets,
-                               const skr::Arc<fra::WindowOptions> &freyaOptions,
-                               const skr::Arc<fra::TexturePool> &textures,
-                               const skr::Arc<fra::PostProcessBuilder> &effectBuilder,
-                               const skr::Arc<IPhysicsWorld> &physicsWorld,
-                               const skr::Arc<SceneSimulationState> &simulation)
+                                 const skr::Arc<fra::Renderer> &renderer,
+                                 const skr::Arc<fra::Window> &window,
+                                 const skr::Arc<fra::LightService> &lightService,
+                                 const skr::Arc<Scene> &scene,
+                                 const skr::Arc<AssetRegistry> &assets,
+                                 const skr::Arc<fra::WindowOptions> &freyaOptions,
+                                 const skr::Arc<fra::TexturePool> &textures,
+                                 const skr::Arc<fra::PostProcessBuilder> &effectBuilder,
+                                 const skr::Arc<IPhysicsWorld> &physicsWorld,
+                                 const skr::Arc<SceneSimulationState> &simulation,
+                                 const skr::Arc<fra::TerrainPool> &terrainPool,
+                                 const skr::Arc<PrimitiveMeshFactory> &primitives)
         : mRegistry(registry), mRenderer(renderer), mWindow(window), mLightService(lightService),
           mScene(scene), mAssets(assets), mFreyaOptions(freyaOptions), mTextures(textures),
-          mEffectBuilder(effectBuilder), mPhysicsWorld(physicsWorld), mSimulation(simulation)
+          mEffectBuilder(effectBuilder), mPhysicsWorld(physicsWorld), mSimulation(simulation),
+          mTerrains(std::make_unique<TerrainDrawCache>(terrainPool, assets, primitives))
     {
     }
 
@@ -122,6 +127,7 @@ namespace FRIGGA_NAMESPACE
         syncLights();
         updateCamera();
         drawMeshes();
+        drawTerrains();
         drawBillboards(deltaTime);
         syncPostProcessComponents();
     }
@@ -514,6 +520,26 @@ namespace FRIGGA_NAMESPACE
                         mRenderer->UploadSceneInstances(batch);
                     }
                 });
+    }
+
+    void SceneRenderer::drawTerrains()
+    {
+        const bool isolate = mScene->IsUsingPreviewCamera() && mScene->HasRenderIsolation();
+        const fr::Entity isolatedEntity = isolate ? mScene->GetRenderIsolation() : fr::NullEntity;
+        const bool layers = mScene->IsUsingEditorCamera() && SceneLayers::AnyHidden(*mRegistry);
+
+        mTerrainUploads.clear();
+        mTerrains->Collect(
+            *mRegistry,
+            [&](fr::Entity entity) {
+                return (isolate && !IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity)) ||
+                       (layers && SceneLayers::IsHidden(*mRegistry, entity));
+            },
+            mTerrainUploads);
+        if(!mTerrainUploads.empty())
+        {
+            mRenderer->UploadSceneInstances(mTerrainUploads);
+        }
     }
 
     std::uint32_t SceneRenderer::textureHeapIndex(std::optional<std::uint32_t> textureId) const

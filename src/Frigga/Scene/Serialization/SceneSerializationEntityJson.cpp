@@ -13,6 +13,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             }
             if(key == "transform")      return ReadValue(member, out.transform);
             if(key == "terrainHeights") return ReadValue(member, out.terrainHeights);
+            if(key == "terrain") return ReadValue(member, out.terrain);
             if(key == "mesh")           return ReadValue(member, out.mesh);
             if(key == "material")       return ReadValue(member, out.material);
             if(key == "camera")         return ReadValue(member, out.camera);
@@ -46,7 +47,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         ObjectWriter writer(json);
         SIMDJSON_TRY(writer.Member("name", dto.name));
         SIMDJSON_TRY(writer.Member("transform", dto.transform));
-        if(dto.terrainHeights) SIMDJSON_TRY(writer.Member("terrainHeights", dto.terrainHeights));
+        if(dto.terrain) SIMDJSON_TRY(writer.Member("terrain", dto.terrain));
         SIMDJSON_TRY(writer.Member("mesh", dto.mesh));
         SIMDJSON_TRY(writer.Member("material", dto.material));
         SIMDJSON_TRY(writer.Member("camera", dto.camera));

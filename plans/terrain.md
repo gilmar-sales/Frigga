@@ -1,15 +1,8 @@
 # Sistema de terrenos e edição de mapas do Frigga
 
-**Estado** — Protótipo de escultura integrado à seleção de entidades no editor. A cena e os prefabs v11 guardam o campo opcional `terrainHeights` com 65 × 65 amostras. Documentos anteriores continuam válidos sem esse campo. O asset separado para mapas grandes faz parte da evolução planejada.
-
-### Como experimentar o protótipo
-
-1. Use **Entity → Create Terrain** ou selecione uma entidade existente e use **Component → Add Component → Terrain**.
-2. Selecione a entidade na hierarquia ou clique em sua grade no viewport. Arraste para elevar o relevo e use Shift ao arrastar para rebaixar. Ctrl + clique permite selecionar outro objeto.
-3. No Inspector, ajuste raio e intensidade. Desative **Sculpt in viewport** para transformar a entidade. Undo e Redo mantêm até 64 estados durante a seleção. Salve a cena normalmente.
-4. Para transferir alturas, use **Import RAW16** ou **Export RAW16**. O arquivo sem cabeçalho tem 65 × 65 amostras em ordem de linhas Z, X variando mais rápido, com inteiros sem sinal de 16 bits little-endian. A altura em metros é `(valor - 32768) / 2048`. O máximo de 16 m é arredondado para 15,9995 m na exportação.
-
-O painel desenha a prévia com ImGui. A integração de meshes editáveis ao viewport ainda depende de um caminho de atualização no Freya. Na versão local, `MeshPool::Destroy` recicla o registro e retém a geometria nos buffers. Evitar criar uma nova mesh a cada movimento do pincel. A colisão ainda precisa ser ligada ao ciclo de vida das entidades da cena.
+**Estado** — O sistema de terreno editável está implementado; uso, API e limites em
+[`docs/terrain.md`](../docs/terrain.md). O restante deste plano registra o desenho original e
+o que ainda falta (asset separado para mapas grandes, streaming).
 
 O objetivo é criar e editar mapas 3D no editor ImGui, salvar o resultado como parte do projeto e usar o mesmo terreno no modo Play e no jogo publicado. A primeira versão usa um mapa de alturas (heightmap), com uma altura Y por posição XZ. Cavernas e superfícies sobrepostas exigirão meshes complementares e, futuramente, máscaras de abertura.
 

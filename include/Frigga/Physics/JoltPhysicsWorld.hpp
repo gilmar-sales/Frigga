@@ -30,10 +30,9 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] float GetInterpolationAlpha() const override;
 
         PhysicsBodyHandle CreateBody(const PhysicsBodyDesc &desc) override;
-        /// Static, row-major square grid. The descriptor scale sets the sample spacing.
         PhysicsBodyHandle CreateHeightField(const PhysicsBodyDesc &desc,
                                             std::span<const float> heights,
-                                            std::uint32_t samplesPerSide);
+                                            std::uint32_t samplesPerSide) override;
         void DestroyBody(PhysicsBodyHandle handle) override;
 
         void SetTransform(PhysicsBodyHandle handle, const fra::Vec3 &position,

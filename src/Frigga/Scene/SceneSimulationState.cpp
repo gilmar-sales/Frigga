@@ -1,5 +1,7 @@
-#include <Frigga/Scene/SceneSimulationState.hpp>
+#include <Frigga/ECS/Components/TerrainComponent.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
+#include <Frigga/Scene/SceneSimulationState.hpp>
+#include <Frigga/Terrain/Terrain.hpp>
 
 #include "Frigga/Audio/AudioController.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
@@ -371,6 +373,33 @@ namespace FRIGGA_NAMESPACE
                 }
             });
 
+        mRegistry->CreateMutation()->Each([&](fr::Entity entity, TransformComponent &,
+                                              TerrainComponent &terrain) {
+            terrain.body.Reset();
+            if(!terrain.collision)
+            {
+                return;
+            }
+            const auto world   = TransformUtil::GetWorldPose(*mRegistry, entity);
+            const auto spacing = terrain.data.Spacing();
+            const auto &desc   = terrain.data.Desc();
+            const fra::Vec3 corner(-0.5f * desc.width * world.scale.x, 0.0f,
+                                   -0.5f * desc.depth * world.scale.z);
+            terrain.body = mPhysicsWorld->CreateHeightField(
+                {
+                    .motion   = BodyMotionType::Static,
+                    .position = world.position + world.rotation * corner,
+                    .rotation = world.rotation,
+                    .scale = {spacing.x * world.scale.x, world.scale.y, spacing.y * world.scale.z},
+                    .entityId = static_cast<std::uint64_t>(entity)
+            },
+                TerrainCollisionHeights(terrain.data), desc.resolution);
+            if(!terrain.body.IsValid())
+            {
+                mLogger->LogWarning("Failed to create the terrain collider");
+            }
+        });
+
         mPhysicsWorld->OptimizeBroadPhase();
         mRegistry->ExecuteTasks();
     }
@@ -391,6 +420,7 @@ namespace FRIGGA_NAMESPACE
                     rigidBody.body.Reset();
                 }
             });
+        mRegistry->CreateMutation()->Each([](TerrainComponent &terrain) { terrain.body.Reset(); });
         mPhysicsWorld->Clear();
         mRegistry->ExecuteTasks();
     }

@@ -8,9 +8,11 @@
 #include "Frigga/Physics/PhysicsFwd.hpp"
 
 #include <Freya/Advanced.hpp>
-#include <Freyr/Freyr.hpp>
 #include <Freya/Math/Math.hpp>
+#include <Freya/Terrain/Terrain.hpp>
+#include <Freyr/Freyr.hpp>
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -21,6 +23,8 @@ namespace FRIGGA_NAMESPACE
     class Scene;
     class AssetRegistry;
     class SceneSimulationState;
+    class PrimitiveMeshFactory;
+    class TerrainDrawCache;
 
     /// Builds the frame's draw submissions from the ECS world. Not an ECS system: the application
     /// calls Draw once per frame after the pipelines (Simulation, Main, HierarchyPropagation,
@@ -37,7 +41,9 @@ namespace FRIGGA_NAMESPACE
                       const skr::Arc<fra::TexturePool> &textures,
                       const skr::Arc<fra::PostProcessBuilder> &effectBuilder,
                       const skr::Arc<IPhysicsWorld> &physicsWorld,
-                      const skr::Arc<SceneSimulationState> &simulation);
+                      const skr::Arc<SceneSimulationState> &simulation,
+                      const skr::Arc<fra::TerrainPool> &terrainPool,
+                      const skr::Arc<PrimitiveMeshFactory> &primitives);
 
         ~SceneRenderer();
 
@@ -54,6 +60,7 @@ namespace FRIGGA_NAMESPACE
         void syncLights();
         void drawMeshes();
         void drawBillboards(float deltaTime);
+        void drawTerrains();
         void syncPostProcessComponents();
 
         /// Shows dynamic bodies between their last two fixed ticks while the simulation runs.
@@ -74,6 +81,8 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<fra::PostProcessBuilder> mEffectBuilder;
         skr::Arc<IPhysicsWorld> mPhysicsWorld;
         skr::Arc<SceneSimulationState> mSimulation;
+        std::unique_ptr<TerrainDrawCache> mTerrains;
+        std::vector<fra::SceneInstanceUpload> mTerrainUploads;
 
         /// Original world matrices overwritten by the current presentation, in write order.
         std::vector<std::pair<fr::Entity, fra::Mat4>> mPresentedWorlds;

@@ -5,6 +5,7 @@
 // instantiating creates the entities and cannot fail.
 
 #include "SceneSerializationData.hpp"
+#include <Frigga/ECS/Components/TerrainComponent.hpp>
 
 #include <Frigga/Scene/SceneSerializer.hpp>
 
@@ -51,7 +52,7 @@ namespace FRIGGA_NAMESPACE
         std::optional<NavFollowComponent> navFollow;
         std::optional<NavPatrolComponent> navPatrol;
         std::optional<PhysicsJointComponent> physicsJoint;
-        std::optional<std::vector<float>>       terrainHeights;
+        std::optional<TerrainComponent> terrain;
         std::optional<BillboardComponent>       billboard;
         std::optional<ParticleEmitterComponent> particles;
         std::optional<HealthBarComponent>       healthBar;

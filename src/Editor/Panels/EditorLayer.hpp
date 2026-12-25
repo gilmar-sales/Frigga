@@ -102,7 +102,6 @@ class EditorLayer: public fg::Layer
     ImVec2 mLayoutImageMin {};
     bool mViewportHovered        = false;
     bool mViewportFocused        = false;
-    fr::Entity mTerrainPick = SelectionContext::Invalid;
     /// Ctrl or Shift was held on the last viewport click.
     bool mPickAdditive = false;
 

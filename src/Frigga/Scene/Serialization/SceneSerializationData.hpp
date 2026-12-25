@@ -324,6 +324,49 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::vector<ScenePropertyDto> properties;
     };
 
+    struct SceneTerrainLayerDto
+    {
+        std::string name;
+        std::string albedo;
+        std::string normal;
+        std::string orm;
+        std::vector<float> tint;
+        float tileSize       = 4.0f;
+        float roughness      = 0.9f;
+        float metalness      = 0.0f;
+        float normalStrength = 1.0f;
+        float heightBlend    = 0.5f;
+        bool triplanar       = false;
+    };
+
+    struct SceneTerrainFoliageDto
+    {
+        std::string name;
+        std::string mesh;
+        float minScale     = 0.8f;
+        float maxScale     = 1.2f;
+        float spacing      = 3.0f;
+        float sink         = 0.0f;
+        float minSlope     = 0.0f;
+        float maxSlope     = 35.0f;
+        bool alignToNormal = false;
+        bool castShadows   = true;
+    };
+
+    struct SceneTerrainDto
+    {
+        /// Base64 of fra::TerrainData::Serialize.
+        std::string data;
+        std::vector<SceneTerrainLayerDto> layers;
+        std::vector<SceneTerrainFoliageDto> foliageTypes;
+        /// [type, x, z, yaw, scale] per instance.
+        std::vector<float> foliage;
+        float antiTiling     = 0.5f;
+        float macroVariation = 0.15f;
+        bool castShadows     = true;
+        bool collision       = true;
+    };
+
     struct SceneEntityDto
     {
         std::string                        name;
@@ -341,7 +384,9 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<SceneNavFollowDto> navFollow;
         std::optional<SceneNavPatrolDto> navPatrol;
         std::optional<ScenePhysicsJointDto> physicsJoint;
+        /// Read only: the 65 x 65 prototype of v11 to v13.
         std::optional<std::vector<float>> terrainHeights;
+        std::optional<SceneTerrainDto> terrain;
         std::optional<SceneBillboardDto>   billboard;
         std::optional<SceneParticleEmitterDto> particles;
         std::optional<SceneHealthBarDto>   healthBar;

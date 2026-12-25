@@ -3167,8 +3167,7 @@ void HierarchyLayer::drawComponents()
             {
                 ImGui::PushID("terrain");
                 mTerrain->Select(selection);
-                mTerrain->Draw(terrain.data, mWindow.get(),
-                               mAssets->CatalogGeneration());
+                mTerrain->Draw(terrain, mWindow.get(), mAssets->CatalogGeneration(), *mAssets);
                 ImGui::PopID();
             }
             if(!open && !mSimulation->IsPlaying())

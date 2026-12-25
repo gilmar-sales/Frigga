@@ -391,27 +391,37 @@ TEST_F(SceneSerializerSpec, PhysicsPublishesParentAndChildPosesFromTheSameStep)
     EXPECT_EQ(fg::TransformUtil::GetWorldPose(*mRegistry, parent).position, parentPosition);
 }
 
-TEST_F(SceneSerializerSpec, TerrainRoundTripAndInvalidGrid)
+TEST_F(SceneSerializerSpec, TerrainRoundTripAndInvalidData)
 {
     fg::TerrainComponent terrain;
     terrain.data.SetHeight(7, 15, -3.5f);
-    const auto id = mRegistry->CreateEntity(fg::NameComponent{.name = "Hill"},
-                                            fg::TransformComponent{}, terrain);
+    terrain.data.SetCellHole(3, 4, true);
+    terrain.layers[1].name = "Mud";
+    terrain.foliageTypes.push_back({.name = "Rock", .mesh = "Sphere", .spacing = 1.5f});
+    terrain.foliage.push_back({.type = 0, .x = 2.0f, .z = -3.0f, .yaw = 1.0f, .scale = 1.25f});
+    terrain.collision = false;
+    const auto id     = mRegistry->CreateEntity(fg::NameComponent{.name = "Hill"},
+                                                fg::TransformComponent{}, terrain);
     mRegistry->ExecuteTasks();
     std::string json;
     ASSERT_TRUE(fg::SceneSerializer::Serialize(*mScene, json));
-    const auto field = json.find("\"terrainHeights\"");
+    const auto field = json.find("\"data\"", json.find("\"terrain\""));
     ASSERT_NE(field, std::string::npos);
-    auto broken = json;
-    const auto begin = broken.find('[', field);
-    broken.erase(begin + 1, broken.find(']', begin) - begin - 1);
+    auto broken      = json;
+    const auto begin = broken.find('"', broken.find(':', field)) + 1;
+    broken.replace(begin, 4, "!!!!");
     EXPECT_FALSE(fg::SceneSerializer::Deserialize(*mScene, broken));
     mRegistry->DestroyEntity(id);
     mRegistry->ExecuteTasks();
     ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
     int count = 0;
     mRegistry->CreateMutation()->Each([&](fr::Entity, fg::TerrainComponent &restored) {
-        EXPECT_FLOAT_EQ(restored.data.Height(7, 15), -3.5f);
+        EXPECT_NEAR(restored.data.Height(7, 15), -3.5f, 0.01f);
+        EXPECT_TRUE(restored.data.CellHole(3, 4));
+        EXPECT_EQ(restored.layers, terrain.layers);
+        EXPECT_EQ(restored.foliageTypes, terrain.foliageTypes);
+        EXPECT_EQ(restored.foliage, terrain.foliage);
+        EXPECT_FALSE(restored.collision);
         ++count;
     });
     EXPECT_EQ(count, 1);
