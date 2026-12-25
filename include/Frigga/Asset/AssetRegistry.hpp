@@ -6,6 +6,7 @@
 #include "Frigga/Animation/ClipEventSidecar.hpp"
 #include "Frigga/Asset/AssetImport.hpp"
 #include "Frigga/Asset/AssetManifest.hpp"
+#include "Frigga/Asset/AssetStore.hpp"
 #include "Frigga/Asset/MaterialCreateInfo.hpp"
 #include "Frigga/Asset/RegistryHandle.hpp"
 #include "Frigga/Audio/AudioBankDefinition.hpp"
@@ -188,7 +189,7 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] const std::vector<FontAsset> &GetFonts() const
         {
-            return mFonts;
+            return mFonts.Items();
         }
 
         /// Heap-stable until ClearCatalog. Null if not warmed.
@@ -220,12 +221,12 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] const std::vector<BankAsset> &GetBanks() const
         {
-            return mBanks;
+            return mBanks.Items();
         }
 
         [[nodiscard]] const std::vector<AudioClipAsset> &GetAudioClips() const
         {
-            return mAudioClips;
+            return mAudioClips.Items();
         }
 
         [[nodiscard]] const BankAsset *FindBank(std::string_view relativePath) const;
@@ -264,7 +265,7 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] const std::vector<ModelAsset> &GetModels() const
         {
-            return mModels;
+            return mModels.Items();
         }
 
         /// Borrowed until catalog mutation, or nullptr if not loaded.
@@ -296,7 +297,7 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] const std::vector<TextureAsset> &GetTextures() const
         {
-            return mTextures;
+            return mTextures.Items();
         }
 
         [[nodiscard]] const std::vector<MaterialAsset> &GetMaterials() const
@@ -392,8 +393,7 @@ namespace FRIGGA_NAMESPACE
 
       private:
         template<typename T, typename Load>
-        RegistryHandle<T> acquire(const std::filesystem::path &path,
-                                  const std::unordered_map<std::string, std::size_t> &indices,
+        RegistryHandle<T> acquire(const std::filesystem::path &path, const AssetStore<T> &store,
                                   Load load);
 
         [[nodiscard]] std::filesystem::path copyIntoResources(
@@ -441,20 +441,16 @@ namespace FRIGGA_NAMESPACE
         std::mutex mPrefabLogMutex;
         std::unordered_set<std::string> mPrefabLogSeen;
 
-        std::vector<ModelAsset> mModels;
-        std::vector<TextureAsset> mTextures;
+        AssetStore<ModelAsset> mModels;
+        AssetStore<TextureAsset> mTextures;
         std::vector<MaterialAsset> mMaterials;
-        std::vector<FontAsset> mFonts;
-        std::vector<BankAsset> mBanks;
-        std::vector<AudioClipAsset> mAudioClips;
+        AssetStore<FontAsset> mFonts;
+        AssetStore<BankAsset> mBanks;
+        AssetStore<AudioClipAsset> mAudioClips;
 
-        std::unordered_map<std::string, std::size_t> mModelIndexByPath;
         std::unordered_set<std::uint32_t> mRigidMeshIds;
-        std::unordered_map<std::string, std::size_t> mTextureIndexByPath;
-        std::unordered_map<std::string, std::size_t> mFontIndexByPath;
+        // Secondary keys: font by asset id, texture by texture id.
         std::unordered_map<std::string, std::size_t> mFontIndexById;
-        std::unordered_map<std::string, std::size_t> mBankIndexByPath;
-        std::unordered_map<std::string, std::size_t> mAudioClipIndexByPath;
         std::unordered_map<std::uint32_t, std::string> mTexturePathById;
 
         mutable std::mutex mMaterialCacheMutex;

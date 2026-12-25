@@ -382,7 +382,7 @@ namespace FRIGGA_NAMESPACE
         }
         if(root != mResourcesRoot)
         {
-            const bool hadFonts = !mFonts.empty();
+            const bool hadFonts = !mFonts.Empty();
             ClearCatalog();
             mResourcesRoot  = std::move(root);
             mManifestLoaded = false;
@@ -415,24 +415,19 @@ namespace FRIGGA_NAMESPACE
         FlushManifest();
         if(mAudioEngine)
         {
-            for(const auto &bank : mBanks)
+            for(const auto &bank : mBanks.Items())
             {
                 (void)mAudioEngine->UnloadBank(ToAbsoluteResourcePath(bank.relativePath));
             }
         }
-        mModels.clear();
-        mTextures.clear();
+        mModels.Clear();
+        mTextures.Clear();
         mMaterials.clear();
-        mFonts.clear();
-        mBanks.clear();
-        mAudioClips.clear();
-        mModelIndexByPath.clear();
+        mFonts.Clear();
+        mBanks.Clear();
+        mAudioClips.Clear();
         mRigidMeshIds.clear();
-        mTextureIndexByPath.clear();
-        mFontIndexByPath.clear();
         mFontIndexById.clear();
-        mBankIndexByPath.clear();
-        mAudioClipIndexByPath.clear();
         mTexturePathById.clear();
         mMaterialIds.clear();
         mMaterialIdByGuid.clear();
@@ -604,8 +599,9 @@ namespace FRIGGA_NAMESPACE
         }
         mAudioEngine->SetClipRoot(mResourcesRoot);
 
-        for(auto &bank: mBanks)
+        for(std::size_t i = 0; i < mBanks.Size(); ++i)
         {
+            auto &bank = mBanks.Mutable(i);
             std::vector<std::string> events;
             const auto absolute = ToAbsoluteResourcePath(bank.relativePath);
             if(mAudioEngine->LoadBank(absolute, events))
@@ -810,7 +806,7 @@ namespace FRIGGA_NAMESPACE
         auto key        = normalizeRelativeKey(relativePath);
         const auto file = ToAbsoluteResourcePath(key);
         std::error_code ec;
-        if(mModelIndexByPath.contains(key) || !std::filesystem::is_regular_file(file, ec))
+        if(mModels.Contains(key) || !std::filesystem::is_regular_file(file, ec))
         {
             return {};
         }
@@ -822,7 +818,7 @@ namespace FRIGGA_NAMESPACE
         auto key        = normalizeRelativeKey(relativePath);
         const auto file = ToAbsoluteResourcePath(key);
         std::error_code ec;
-        if(mTextureIndexByPath.contains(key) || !std::filesystem::is_regular_file(file, ec))
+        if(mTextures.Contains(key) || !std::filesystem::is_regular_file(file, ec))
         {
             return {};
         }
@@ -843,7 +839,7 @@ namespace FRIGGA_NAMESPACE
     bool AssetRegistry::commitModel(AssetImport::Impl &import)
     {
         const auto &key = import.key;
-        if(mModelIndexByPath.contains(key))
+        if(mModels.Contains(key))
         {
             return true; // Loaded by someone else meanwhile.
         }
@@ -929,13 +925,12 @@ namespace FRIGGA_NAMESPACE
                 });
         }
 
-        mModelIndexByPath.emplace(key, mModels.size());
-        mModels.push_back(std::move(asset));
-        mSkinnedDirty = true;
+        const auto index = mModels.Insert(key, std::move(asset));
+        mSkinnedDirty    = true;
 
         if(mLogger)
         {
-            const auto &stored = mModels.back();
+            const auto &stored = mModels.At(index);
             if(stored.skinned)
             {
                 mLogger->LogInformation(
@@ -955,7 +950,7 @@ namespace FRIGGA_NAMESPACE
         const std::filesystem::path &absolutePath, const std::filesystem::path &relativePath)
     {
         const auto key = normalizeRelativeKey(relativePath);
-        if(!mModelIndexByPath.contains(key))
+        if(!mModels.Contains(key))
         {
             auto import = makeImport(absolutePath, key, true, false);
             import.Run();
@@ -964,13 +959,13 @@ namespace FRIGGA_NAMESPACE
                 return std::nullopt;
             }
         }
-        return mModels[mModelIndexByPath.at(key)];
+        return mModels.At(mModels.IndexOf(key).value());
     }
 
     bool AssetRegistry::commitTexture(AssetImport::Impl &import)
     {
         const auto &key = import.key;
-        if(mTextureIndexByPath.contains(key))
+        if(mTextures.Contains(key))
         {
             return true; // Loaded by someone else meanwhile.
         }
@@ -1002,9 +997,8 @@ namespace FRIGGA_NAMESPACE
             mLogger->LogInformation("Imported texture '{}' (id {})", key, asset.textureId);
         }
 
-        mTextureIndexByPath.emplace(key, mTextures.size());
         mTexturePathById[asset.textureId] = key;
-        mTextures.push_back(std::move(asset));
+        mTextures.Insert(key, std::move(asset));
         return true;
     }
 
@@ -1012,7 +1006,7 @@ namespace FRIGGA_NAMESPACE
         const std::filesystem::path &absolutePath, const std::filesystem::path &relativePath)
     {
         const auto key = normalizeRelativeKey(relativePath);
-        if(!mTextureIndexByPath.contains(key))
+        if(!mTextures.Contains(key))
         {
             auto import = makeImport(absolutePath, key, false, false);
             import.Run();
@@ -1021,7 +1015,7 @@ namespace FRIGGA_NAMESPACE
                 return std::nullopt;
             }
         }
-        return mTextures[mTextureIndexByPath.at(key)];
+        return mTextures.At(mTextures.IndexOf(key).value());
     }
 
     std::optional<ModelAsset> AssetRegistry::ImportModel(const std::filesystem::path &sourcePath)
@@ -1084,39 +1078,35 @@ namespace FRIGGA_NAMESPACE
     }
 
     template<typename T, typename Load>
-    RegistryHandle<T> AssetRegistry::acquire(
-        const std::filesystem::path &path,
-        const std::unordered_map<std::string, std::size_t> &indices, Load load)
+    RegistryHandle<T> AssetRegistry::acquire(const std::filesystem::path &path,
+                                             const AssetStore<T> &store, Load load)
     {
         const auto key = normalizeRelativeKey(path);
-        auto it        = indices.find(key);
-        if(it == indices.end())
+        auto index     = store.IndexOf(key);
+        if(!index)
         {
             if(!load(key))
             {
                 return {};
             }
-            it = indices.find(key);
+            index = store.IndexOf(key);
         }
-        if(it == indices.end() || it->second > std::numeric_limits<std::uint32_t>::max())
+        if(!index || *index > std::numeric_limits<std::uint32_t>::max())
         {
             return {};
         }
-        return {static_cast<std::uint32_t>(it->second),
-                static_cast<std::uint32_t>(mCatalogGeneration)};
+        return {static_cast<std::uint32_t>(*index), static_cast<std::uint32_t>(mCatalogGeneration)};
     }
 
     const ModelAsset *AssetRegistry::Resolve(RegistryHandle<ModelAsset> handle) const
     {
-        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mModels.size()
-                   ? &mModels[handle.mIndex]
-                   : nullptr;
+        return handle.mGeneration == mCatalogGeneration ? mModels.TryAt(handle.mIndex) : nullptr;
     }
 
     RegistryHandle<ModelAsset> AssetRegistry::AcquireModel(
         const std::filesystem::path &relativePath)
     {
-        return acquire<ModelAsset>(relativePath, mModelIndexByPath, [this](const auto &key) {
+        return acquire<ModelAsset>(relativePath, mModels, [this](const auto &key) {
             auto import = BeginModelImport(key);
             if(!import.IsValid())
             {
@@ -1140,15 +1130,13 @@ namespace FRIGGA_NAMESPACE
 
     const TextureAsset *AssetRegistry::Resolve(RegistryHandle<TextureAsset> handle) const
     {
-        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mTextures.size()
-                   ? &mTextures[handle.mIndex]
-                   : nullptr;
+        return handle.mGeneration == mCatalogGeneration ? mTextures.TryAt(handle.mIndex) : nullptr;
     }
 
     RegistryHandle<TextureAsset> AssetRegistry::AcquireTexture(
         const std::filesystem::path &relativePath)
     {
-        return acquire<TextureAsset>(relativePath, mTextureIndexByPath, [this](const auto &key) {
+        return acquire<TextureAsset>(relativePath, mTextures, [this](const auto &key) {
             auto import = BeginTextureImport(key);
             if(!import.IsValid())
             {
@@ -1173,41 +1161,36 @@ namespace FRIGGA_NAMESPACE
 
     const BankAsset *AssetRegistry::Resolve(RegistryHandle<BankAsset> handle) const
     {
-        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mBanks.size()
-                   ? &mBanks[handle.mIndex]
-                   : nullptr;
+        return handle.mGeneration == mCatalogGeneration ? mBanks.TryAt(handle.mIndex) : nullptr;
     }
 
     RegistryHandle<BankAsset> AssetRegistry::AcquireBank(const std::filesystem::path &relativePath)
     {
-        return acquire<BankAsset>(relativePath, mBankIndexByPath,
+        return acquire<BankAsset>(relativePath, mBanks,
                                   [this](const auto &key) { return LoadBank(key); });
     }
 
     const AudioClipAsset *AssetRegistry::Resolve(RegistryHandle<AudioClipAsset> handle) const
     {
-        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mAudioClips.size()
-                   ? &mAudioClips[handle.mIndex]
-                   : nullptr;
+        return handle.mGeneration == mCatalogGeneration ? mAudioClips.TryAt(handle.mIndex)
+                                                        : nullptr;
     }
 
     RegistryHandle<AudioClipAsset> AssetRegistry::AcquireAudioClip(
         const std::filesystem::path &relativePath)
     {
-        return acquire<AudioClipAsset>(relativePath, mAudioClipIndexByPath,
+        return acquire<AudioClipAsset>(relativePath, mAudioClips,
                                        [this](const auto &key) { return LoadAudioClip(key); });
     }
 
     const FontAsset *AssetRegistry::Resolve(RegistryHandle<FontAsset> handle) const
     {
-        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mFonts.size()
-                   ? &mFonts[handle.mIndex]
-                   : nullptr;
+        return handle.mGeneration == mCatalogGeneration ? mFonts.TryAt(handle.mIndex) : nullptr;
     }
 
     RegistryHandle<FontAsset> AssetRegistry::AcquireFont(const std::filesystem::path &relativePath)
     {
-        return acquire<FontAsset>(relativePath, mFontIndexByPath,
+        return acquire<FontAsset>(relativePath, mFonts,
                                   [this](const auto &key) { return LoadFont(key); });
     }
 
@@ -1215,7 +1198,7 @@ namespace FRIGGA_NAMESPACE
                                          const std::filesystem::path &relativePath)
     {
         const auto key = normalizeRelativeKey(relativePath);
-        if(mFontIndexByPath.contains(key))
+        if(mFonts.Contains(key))
         {
             return true;
         }
@@ -1240,10 +1223,8 @@ namespace FRIGGA_NAMESPACE
                         .label        = relativePath.filename().string(),
                         .atlas        = std::make_unique<fra::FontAtlas>(std::move(atlas))};
 
-        const auto index = mFonts.size();
-        mFontIndexByPath.emplace(key, index);
-        mFontIndexById.emplace(asset.assetId, index);
-        mFonts.push_back(std::move(asset));
+        mFontIndexById.emplace(asset.assetId, mFonts.Size());
+        mFonts.Insert(key, std::move(asset));
 
         if(mLogger)
         {
@@ -1256,7 +1237,7 @@ namespace FRIGGA_NAMESPACE
     bool AssetRegistry::LoadFont(const std::filesystem::path &relativePath)
     {
         const auto key = normalizeRelativeKey(relativePath);
-        if(mFontIndexByPath.contains(key))
+        if(mFonts.Contains(key))
         {
             return true;
         }
@@ -1316,18 +1297,12 @@ namespace FRIGGA_NAMESPACE
 
     const fra::FontAtlas *AssetRegistry::FindFont(std::string_view relativePath) const
     {
-        const auto key = normalizeRelativeKey(relativePath);
-        const auto it  = mFontIndexByPath.find(key);
-        if(it == mFontIndexByPath.end())
+        const auto *asset = mFonts.Find(normalizeRelativeKey(relativePath));
+        if(!asset || !asset->atlas || !asset->atlas->Valid())
         {
             return nullptr;
         }
-        const auto &asset = mFonts[it->second];
-        if(!asset.atlas || !asset.atlas->Valid())
-        {
-            return nullptr;
-        }
-        return asset.atlas.get();
+        return asset->atlas.get();
     }
 
     const FontAsset *AssetRegistry::FindFontAsset(std::string_view fontId) const
@@ -1341,7 +1316,7 @@ namespace FRIGGA_NAMESPACE
         {
             return nullptr;
         }
-        return &mFonts[it->second];
+        return &mFonts.At(it->second);
     }
 
     const fra::FontAtlas *AssetRegistry::FindFontById(std::string_view fontId) const
@@ -1356,13 +1331,12 @@ namespace FRIGGA_NAMESPACE
 
     bool AssetRegistry::TryGetFontId(std::string_view relativePath, std::string &outId) const
     {
-        const auto key = normalizeRelativeKey(relativePath);
-        const auto it  = mFontIndexByPath.find(key);
-        if(it == mFontIndexByPath.end())
+        const auto *asset = mFonts.Find(normalizeRelativeKey(relativePath));
+        if(!asset)
         {
             return false;
         }
-        outId = mFonts[it->second].assetId;
+        outId = asset->assetId;
         return !outId.empty();
     }
 
@@ -1373,7 +1347,7 @@ namespace FRIGGA_NAMESPACE
         {
             return id;
         }
-        for(const auto &font: mFonts)
+        for(const auto &font: mFonts.Items())
         {
             if(font.atlas && font.atlas->Valid() && !font.assetId.empty())
             {
@@ -1387,9 +1361,9 @@ namespace FRIGGA_NAMESPACE
         const std::filesystem::path &absolutePath, const std::filesystem::path &relativePath)
     {
         const auto key = normalizeRelativeKey(relativePath);
-        if(const auto it = mBankIndexByPath.find(key); it != mBankIndexByPath.end())
+        if(const auto *existing = mBanks.Find(key))
         {
-            return mBanks[it->second];
+            return *existing;
         }
 
         BankAsset asset{.assetId      = assetIdFor(key, "audio-bank"),
@@ -1419,26 +1393,25 @@ namespace FRIGGA_NAMESPACE
             asset.eventPaths = std::move(events);
         }
 
-        mBankIndexByPath.emplace(key, mBanks.size());
-        mBanks.push_back(std::move(asset));
+        const auto index = mBanks.Insert(key, std::move(asset));
         mEventPathsDirty = true;
 
         if(mLogger)
         {
-            const auto &stored = mBanks.back();
+            const auto &stored = mBanks.At(index);
             mLogger->LogInformation("Loaded bank '{}' ({} events)", key, stored.eventPaths.size());
         }
 
-        return mBanks.back();
+        return mBanks.At(index);
     }
 
     std::optional<AudioClipAsset> AssetRegistry::loadAudioClipAbsolute(
         const std::filesystem::path &absolutePath, const std::filesystem::path &relativePath)
     {
         const auto key = normalizeRelativeKey(relativePath);
-        if(const auto it = mAudioClipIndexByPath.find(key); it != mAudioClipIndexByPath.end())
+        if(const auto *existing = mAudioClips.Find(key))
         {
-            return mAudioClips[it->second];
+            return *existing;
         }
 
         AudioClipAsset asset{.assetId      = assetIdFor(key, "audio-clip"),
@@ -1453,15 +1426,14 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
-        mAudioClipIndexByPath.emplace(key, mAudioClips.size());
-        mAudioClips.push_back(std::move(asset));
+        const auto index = mAudioClips.Insert(key, std::move(asset));
 
         if(mLogger)
         {
             mLogger->LogInformation("Loaded audio clip '{}'", key);
         }
 
-        return mAudioClips.back();
+        return mAudioClips.At(index);
     }
 
     std::optional<BankAsset> AssetRegistry::ImportBank(const std::filesystem::path &sourcePath)
@@ -1487,9 +1459,9 @@ namespace FRIGGA_NAMESPACE
     std::optional<BankAsset> AssetRegistry::LoadBank(const std::filesystem::path &relativePath)
     {
         const auto key = normalizeRelativeKey(relativePath);
-        if(const auto it = mBankIndexByPath.find(key); it != mBankIndexByPath.end())
+        if(const auto *existing = mBanks.Find(key))
         {
-            return mBanks[it->second];
+            return *existing;
         }
 
         const auto absolute = ToAbsoluteResourcePath(key);
@@ -1549,24 +1521,25 @@ namespace FRIGGA_NAMESPACE
             asset.eventPaths = std::move(events);
         }
 
-        if(const auto it = mBankIndexByPath.find(key); it != mBankIndexByPath.end())
+        std::size_t index = 0;
+        if(const auto existing = mBanks.IndexOf(key))
         {
-            mBanks[it->second] = std::move(asset);
+            index = *existing;
+            mBanks.Replace(index, std::move(asset));
         }
         else
         {
-            mBankIndexByPath.emplace(key, mBanks.size());
-            mBanks.push_back(std::move(asset));
+            index = mBanks.Insert(key, std::move(asset));
         }
         mEventPathsDirty = true;
 
         if(mLogger)
         {
-            const auto &stored = mBanks[mBankIndexByPath.at(key)];
+            const auto &stored = mBanks.At(index);
             mLogger->LogInformation("Reloaded bank '{}' ({} events)", key,
                                     stored.eventPaths.size());
         }
-        return mBanks[mBankIndexByPath.at(key)];
+        return mBanks.At(index);
     }
 
     bool AssetRegistry::SaveBank(std::string_view relativePath,
@@ -1655,9 +1628,9 @@ namespace FRIGGA_NAMESPACE
         const std::filesystem::path &relativePath)
     {
         const auto key = normalizeRelativeKey(relativePath);
-        if(const auto it = mAudioClipIndexByPath.find(key); it != mAudioClipIndexByPath.end())
+        if(const auto *existing = mAudioClips.Find(key))
         {
-            return mAudioClips[it->second];
+            return *existing;
         }
 
         const auto absolute = ToAbsoluteResourcePath(key);
@@ -1675,24 +1648,12 @@ namespace FRIGGA_NAMESPACE
 
     const BankAsset *AssetRegistry::FindBank(std::string_view relativePath) const
     {
-        const auto key = normalizeRelativeKey(relativePath);
-        const auto it  = mBankIndexByPath.find(key);
-        if(it == mBankIndexByPath.end())
-        {
-            return nullptr;
-        }
-        return &mBanks[it->second];
+        return mBanks.Find(normalizeRelativeKey(relativePath));
     }
 
     const AudioClipAsset *AssetRegistry::FindAudioClip(std::string_view relativePath) const
     {
-        const auto key = normalizeRelativeKey(relativePath);
-        const auto it  = mAudioClipIndexByPath.find(key);
-        if(it == mAudioClipIndexByPath.end())
-        {
-            return nullptr;
-        }
-        return &mAudioClips[it->second];
+        return mAudioClips.Find(normalizeRelativeKey(relativePath));
     }
 
     std::vector<std::string> AssetRegistry::GetAllEventPaths() const
@@ -1700,7 +1661,7 @@ namespace FRIGGA_NAMESPACE
         if(mEventPathsDirty)
         {
             mEventPathsCache.clear();
-            for(const auto &bank: mBanks)
+            for(const auto &bank: mBanks.Items())
             {
                 mEventPathsCache.insert(mEventPathsCache.end(), bank.eventPaths.begin(),
                                         bank.eventPaths.end());
@@ -1860,7 +1821,7 @@ namespace FRIGGA_NAMESPACE
     bool AssetRegistry::TryFindModelByMeshId(std::uint32_t meshId, const ModelAsset *&outModel,
                                              std::uint32_t &outSubmeshIndex) const
     {
-        for(const auto &model: mModels)
+        for(const auto &model: mModels.Items())
         {
             for(std::size_t i = 0; i < model.submeshes.size(); ++i)
             {
@@ -1913,13 +1874,7 @@ namespace FRIGGA_NAMESPACE
 
     const ModelAsset *AssetRegistry::FindModel(std::string_view relativePath) const
     {
-        const auto key = normalizeRelativeKey(relativePath);
-        const auto it  = mModelIndexByPath.find(key);
-        if(it == mModelIndexByPath.end())
-        {
-            return nullptr;
-        }
-        return &mModels[it->second];
+        return mModels.Find(normalizeRelativeKey(relativePath));
     }
 
     std::filesystem::path AssetRegistry::ClipEventSidecarPath(std::string_view modelRelativePath)
@@ -1931,9 +1886,9 @@ namespace FRIGGA_NAMESPACE
     bool AssetRegistry::SetClipEvents(std::string_view modelRelativePath, std::string_view clipName,
                                       std::vector<fra::AnimationEvent> events, std::string *error)
     {
-        const auto key = normalizeRelativeKey(modelRelativePath);
-        const auto it  = mModelIndexByPath.find(key);
-        if(it == mModelIndexByPath.end())
+        const auto key   = normalizeRelativeKey(modelRelativePath);
+        const auto index = mModels.IndexOf(key);
+        if(!index)
         {
             if(error)
             {
@@ -1942,7 +1897,7 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
 
-        ModelAsset &model = mModels[it->second];
+        ModelAsset &model = mModels.Mutable(*index);
         auto clipIt       = std::ranges::find_if(
             model.clips, [&](const fra::AnimationClip &clip) { return clip.name == clipName; });
         if(clipIt == model.clips.end())
@@ -1986,20 +1941,20 @@ namespace FRIGGA_NAMESPACE
     bool AssetRegistry::SetAnimationMasks(std::string_view modelRelativePath,
                                           AnimationMaskMap masks)
     {
-        const auto it = mModelIndexByPath.find(normalizeRelativeKey(modelRelativePath));
-        if(it == mModelIndexByPath.end())
+        const auto index = mModels.IndexOf(normalizeRelativeKey(modelRelativePath));
+        if(!index)
         {
             return false;
         }
-        ApplyAnimationMasks(mModels[it->second], std::move(masks));
+        ApplyAnimationMasks(mModels.Mutable(*index), std::move(masks));
         return true;
     }
 
     bool AssetRegistry::SaveAnimationMasks(std::string_view modelRelativePath, std::string *error)
     {
-        const auto key = normalizeRelativeKey(modelRelativePath);
-        const auto it  = mModelIndexByPath.find(key);
-        if(it == mModelIndexByPath.end())
+        const auto key   = normalizeRelativeKey(modelRelativePath);
+        const auto index = mModels.IndexOf(key);
+        if(!index)
         {
             if(error)
             {
@@ -2019,7 +1974,7 @@ namespace FRIGGA_NAMESPACE
                 return false;
             }
         }
-        return SaveAnimationMaskSidecar(absolute, mModels[it->second].masks, error);
+        return SaveAnimationMaskSidecar(absolute, mModels.At(*index).masks, error);
     }
 
     std::vector<const ModelAsset *> AssetRegistry::GetSkinnedModelsWithClips() const
@@ -2027,7 +1982,7 @@ namespace FRIGGA_NAMESPACE
         if(mSkinnedDirty)
         {
             mSkinnedCache.clear();
-            for(const auto &model: mModels)
+            for(const auto &model: mModels.Items())
             {
                 if(model.skinned && !model.clips.empty())
                 {
