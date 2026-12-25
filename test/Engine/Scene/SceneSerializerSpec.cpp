@@ -1675,3 +1675,30 @@ TEST_F(SceneSerializerSpec, NavigationPlaysOnStaticFloorAndResetsOnStop)
     simulation->Stop();
     EXPECT_FALSE(controller.IsReady());
 }
+
+TEST_F(SceneSerializerSpec, NavMeshSurfaceWithoutTileSizeStillLoads)
+{
+    // Scenes written before tiles have no tileSize key; they must keep loading.
+    const auto source = mRegistry->CreateEntity(fg::NameComponent{.name = "Surface"},
+                                                fg::NavMeshSurfaceComponent{.includeLayers = 5});
+    mRegistry->ExecuteTasks();
+    std::string json;
+    ASSERT_TRUE(fg::SceneSerializer::Serialize(*mScene, json));
+    mRegistry->DestroyEntity(source);
+    mRegistry->ExecuteTasks();
+    const auto key = json.find("\"tileSize\"");
+    ASSERT_NE(key, std::string::npos);
+    const auto end = json.find_first_of(",}", key);
+    ASSERT_NE(end, std::string::npos);
+    json.erase(key, end - key + (json[end] == ',' ? 1 : 0));
+    ASSERT_EQ(json.find("tileSize"), std::string::npos);
+
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+    int count = 0;
+    mRegistry->CreateMutation()->Each([&](fr::Entity, const fg::NavMeshSurfaceComponent &s) {
+        ++count;
+        EXPECT_EQ(s.settings.tileSize, 64);
+        EXPECT_EQ(s.includeLayers, 5);
+    });
+    EXPECT_EQ(count, 1);
+}

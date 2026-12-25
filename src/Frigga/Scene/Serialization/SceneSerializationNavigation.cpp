@@ -63,6 +63,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             .agentMaxSlopeDegrees   = s.agentMaxSlopeDegrees,
             .cellSize               = s.cellSize,
             .cellHeight             = s.cellHeight,
+            .tileSize               = static_cast<int64_t>(s.tileSize),
             .maxEdgeLength          = s.maxEdgeLength,
             .maxSimplificationError = s.maxSimplificationError,
             .minRegionArea          = s.minRegionArea,
@@ -83,7 +84,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
            dto.agentMaxClimb < 0 || dto.agentMaxSlopeDegrees < 0 ||
            dto.agentMaxSlopeDegrees >= 90 || dto.minRegionArea < 0 || dto.minRegionArea > 46340 ||
            dto.mergeRegionArea < 0 || dto.mergeRegionArea > 46340 || dto.includeLayers < 0 ||
-           dto.includeLayers > 65535)
+           dto.includeLayers > 65535 || dto.tileSize.value_or(64) < 4 ||
+           dto.tileSize.value_or(64) > 1024)
         {
             return false;
         }
@@ -94,6 +96,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             .agentMaxSlopeDegrees   = dto.agentMaxSlopeDegrees,
             .cellSize               = dto.cellSize,
             .cellHeight             = dto.cellHeight,
+            .tileSize               = static_cast<int>(dto.tileSize.value_or(64)),
             .maxEdgeLength          = dto.maxEdgeLength,
             .maxSimplificationError = dto.maxSimplificationError,
             .minRegionArea          = static_cast<int>(dto.minRegionArea),

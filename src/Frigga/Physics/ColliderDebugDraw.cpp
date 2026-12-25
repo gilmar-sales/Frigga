@@ -241,12 +241,75 @@ namespace FRIGGA_NAMESPACE
                                         const fra::Mat4 &view, const fra::Mat4 &projection,
                                         const ImVec2 &imageMin, const ImVec2 &imageSize)
     {
-        std::vector<std::pair<fra::Vec3, fra::Vec3>> edges;
-        mesh.CollectPolygonEdges(edges);
+        std::vector<fra::Vec3> vertices;
+        std::vector<int> counts;
+        std::vector<std::uint8_t> boundary;
+        mesh.CollectPolygons(vertices, counts, boundary);
         const auto vp = FlipYProjection(projection) * view;
-        for(const auto &[a, b] : edges)
+
+        // Translucent faces show where the agent can stand. Outlines are drawn only on the
+        // border of the mesh, so seams between walkable polygons stay out of the picture.
+        constexpr ImU32 kFill    = IM_COL32(40, 224, 184, 70);
+        constexpr ImU32 kOutline = IM_COL32(40, 224, 184, 150);
+        constexpr float kNearW   = 1e-4f;
+
+        std::vector<fra::Vec4> clip;
+        std::vector<fra::Vec4> clipped;
+        std::vector<ImVec2> points;
+        std::size_t first = 0;
+        for(const int count: counts)
         {
-            DrawSegment(drawList, vp, imageMin, imageSize, a, b, IM_COL32(40, 224, 184, 220), 1.5f);
+            // Clip the polygon against the near plane (Sutherland-Hodgman on w), so faces that
+            // straddle the camera are kept instead of vanishing.
+            clip.clear();
+            for(int k = 0; k < count; ++k)
+            {
+                clip.push_back(vp * fra::Vec4(vertices[first + static_cast<std::size_t>(k)], 1.0f));
+            }
+
+            clipped.clear();
+            for(std::size_t k = 0; k < clip.size(); ++k)
+            {
+                const fra::Vec4 &a = clip[k];
+                const fra::Vec4 &b = clip[(k + 1) % clip.size()];
+                const float da     = a.w - kNearW;
+                const float db     = b.w - kNearW;
+                if(da >= 0.0f)
+                {
+                    clipped.push_back(a);
+                }
+                if((da >= 0.0f) != (db >= 0.0f))
+                {
+                    const float t = da / (da - db);
+                    clipped.push_back(a + t * (b - a));
+                }
+            }
+            if(clipped.size() >= 3)
+            {
+                points.clear();
+                for(const auto &c: clipped)
+                {
+                    const float invW = 1.0f / c.w;
+                    points.push_back(
+                        {imageMin.x + (c.x * invW * 0.5f + 0.5f) * imageSize.x,
+                         imageMin.y + (1.0f - (c.y * invW * 0.5f + 0.5f)) * imageSize.y});
+                }
+                drawList->AddConvexPolyFilled(points.data(), static_cast<int>(points.size()),
+                                              kFill);
+            }
+
+            for(int k = 0; k < count; ++k)
+            {
+                if(boundary[first + static_cast<std::size_t>(k)] == 0)
+                {
+                    continue;
+                }
+                DrawSegment(drawList, vp, imageMin, imageSize,
+                            vertices[first + static_cast<std::size_t>(k)],
+                            vertices[first + static_cast<std::size_t>((k + 1) % count)],
+                            kOutline, 1.0f);
+            }
+            first += static_cast<std::size_t>(count);
         }
     }
 

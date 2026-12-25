@@ -4,6 +4,7 @@
 
 #include <Freya/Math/Math.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -139,4 +140,147 @@ TEST(NavMeshSpec, RejectsInvalidVoxelSettingsAndExcessiveGrid)
     EXPECT_FALSE(mesh.Build(verts, indices, {.maxVerticesPerPoly = 7}));
     AddFloorQuad(verts, indices, -50000, 50000, -50000, 50000);
     EXPECT_FALSE(mesh.Build(verts, indices));
+}
+
+TEST(NavMeshSpec, LargeFloorIsBakedAsSeveralTiles)
+{
+    Vertices verts;
+    Indices indices;
+    AddFloorQuad(verts, indices, 0.0f, 60.0f, 0.0f, 60.0f);
+
+    // 16 cells of 0.3 = 4.8 world units per tile: a 60 unit floor spans 13x13 tiles.
+    fg::NavMeshSettings settings;
+    settings.tileSize = 16;
+
+    fg::NavMesh navMesh;
+    ASSERT_TRUE(navMesh.Build(verts, indices, settings));
+    EXPECT_GT(navMesh.TileCount(), 1);
+    EXPECT_EQ(navMesh.Settings(), settings);
+
+    // A path crossing tile borders must still be found.
+    std::vector<fra::Vec3> path;
+    ASSERT_TRUE(navMesh.FindPath({2.0f, 0.0f, 2.0f}, {58.0f, 0.0f, 58.0f}, path));
+    EXPECT_GE(path.size(), 2u);
+}
+
+TEST(NavMeshSpec, RebuildAreaKeepsTheMeshWalkable)
+{
+    Vertices verts;
+    Indices indices;
+    AddFloorQuad(verts, indices, 0.0f, 60.0f, 0.0f, 60.0f);
+
+    fg::NavMeshSettings settings;
+    settings.tileSize = 16;
+
+    fg::NavMesh navMesh;
+    ASSERT_TRUE(navMesh.Build(verts, indices, settings));
+    const int tilesBefore = navMesh.TileCount();
+
+    // Rebuilding a box in the middle replaces its tiles without changing the grid.
+    ASSERT_TRUE(navMesh.RebuildArea(verts, indices, settings, {20.0f, -1.0f, 20.0f},
+                                    {30.0f, 1.0f, 30.0f}));
+    EXPECT_EQ(navMesh.TileCount(), tilesBefore);
+
+    std::vector<fra::Vec3> path;
+    EXPECT_TRUE(navMesh.FindPath({2.0f, 0.0f, 2.0f}, {58.0f, 0.0f, 58.0f}, path));
+}
+
+TEST(NavMeshSpec, RebuildAreaWithOtherSettingsIsAFullBake)
+{
+    Vertices verts;
+    Indices indices;
+    AddFloorQuad(verts, indices, 0.0f, 20.0f, 0.0f, 20.0f);
+
+    fg::NavMeshSettings settings;
+    settings.tileSize = 16;
+    fg::NavMeshSettings other = settings;
+    other.tileSize            = 32;
+
+    fg::NavMesh navMesh;
+    ASSERT_TRUE(navMesh.Build(verts, indices, settings));
+    ASSERT_TRUE(navMesh.RebuildArea(verts, indices, other, {0.0f, -1.0f, 0.0f},
+                                    {1.0f, 1.0f, 1.0f}));
+    EXPECT_EQ(navMesh.Settings(), other);
+}
+
+TEST(NavMeshSpec, SerializedBakeRoundTripsWithoutRebaking)
+{
+    Vertices verts;
+    Indices indices;
+    AddFloorQuad(verts, indices, 0.0f, 40.0f, 0.0f, 40.0f);
+
+    fg::NavMeshSettings settings;
+    settings.tileSize = 16;
+
+    fg::NavMesh baked;
+    ASSERT_TRUE(baked.Build(verts, indices, settings));
+    const auto blob = baked.Serialize();
+    ASSERT_FALSE(blob.empty());
+
+    fg::NavMesh loaded;
+    ASSERT_TRUE(loaded.Deserialize(blob));
+    EXPECT_TRUE(loaded.IsBuilt());
+    EXPECT_EQ(loaded.Settings(), settings);
+    EXPECT_EQ(loaded.TileCount(), baked.TileCount());
+    EXPECT_EQ(loaded.PolygonCount(), baked.PolygonCount());
+
+    std::vector<fra::Vec3> fromBake;
+    std::vector<fra::Vec3> fromBlob;
+    ASSERT_TRUE(baked.FindPath({1.0f, 0.0f, 1.0f}, {39.0f, 0.0f, 39.0f}, fromBake));
+    ASSERT_TRUE(loaded.FindPath({1.0f, 0.0f, 1.0f}, {39.0f, 0.0f, 39.0f}, fromBlob));
+    EXPECT_EQ(fromBake.size(), fromBlob.size());
+}
+
+TEST(NavMeshSpec, MalformedBakeIsRejectedAndClearsTheMesh)
+{
+    Vertices verts;
+    Indices indices;
+    AddFloorQuad(verts, indices, 0.0f, 20.0f, 0.0f, 20.0f);
+
+    fg::NavMesh navMesh;
+    ASSERT_TRUE(navMesh.Build(verts, indices));
+
+    const std::vector<std::uint8_t> garbage(64, 0xAB);
+    EXPECT_FALSE(navMesh.Deserialize(garbage));
+    EXPECT_FALSE(navMesh.IsBuilt());
+
+    // A truncated blob must fail too, not read past its end.
+    fg::NavMesh source;
+    ASSERT_TRUE(source.Build(verts, indices));
+    auto blob = source.Serialize();
+    blob.resize(blob.size() / 2);
+    EXPECT_FALSE(navMesh.Deserialize(blob));
+    EXPECT_FALSE(navMesh.IsBuilt());
+}
+
+TEST(NavMeshSpec, CollectPolygonsEmitsEveryWalkablePolygon)
+{
+    Vertices verts;
+    Indices indices;
+    AddFloorQuad(verts, indices, 0.0f, 40.0f, 0.0f, 40.0f);
+
+    fg::NavMeshSettings settings;
+    settings.tileSize = 16;
+    fg::NavMesh navMesh;
+    ASSERT_TRUE(navMesh.Build(verts, indices, settings));
+
+    std::vector<fra::Vec3> corners;
+    std::vector<int> counts;
+    std::vector<std::uint8_t> boundary;
+    navMesh.CollectPolygons(corners, counts, boundary);
+    EXPECT_EQ(static_cast<int>(counts.size()), navMesh.PolygonCount());
+    EXPECT_EQ(boundary.size(), corners.size());
+
+    // A flat floor: only the outer rim is border, so some edges are shared and some are not.
+    const auto borders = std::count(boundary.begin(), boundary.end(), std::uint8_t{1});
+    EXPECT_GT(borders, 0);
+    EXPECT_LT(borders, static_cast<long>(boundary.size()));
+
+    std::size_t total = 0;
+    for(const int count: counts)
+    {
+        EXPECT_GE(count, 3);
+        total += static_cast<std::size_t>(count);
+    }
+    EXPECT_EQ(total, corners.size());
 }

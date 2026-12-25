@@ -7,6 +7,8 @@
 #include <DetourNavMesh.h>
 #include <DetourNavMeshQuery.h>
 
+#include <memory>
+
 namespace FRIGGA_NAMESPACE
 {
 
@@ -30,11 +32,18 @@ namespace FRIGGA_NAMESPACE
     {
         std::unique_ptr<dtNavMesh, DtNavMeshDeleter> mesh;
         std::unique_ptr<dtNavMeshQuery, DtQueryDeleter> query;
+        /// Settings the tiles were baked with; a RebuildArea with other settings is a full bake.
+        NavMeshSettings settings{};
+        /// Tile grid extent, in tiles, starting at the navmesh origin.
+        int gridW = 0;
+        int gridH = 0;
 
         void Reset()
         {
             query.reset();
             mesh.reset();
+            gridW = 0;
+            gridH = 0;
         }
     };
 

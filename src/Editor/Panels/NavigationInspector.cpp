@@ -85,6 +85,7 @@ void HierarchyLayer::drawNavigationInspector(fr::Entity entity)
             Positive("Max slope (degrees)", s.agentMaxSlopeDegrees, 0, 89);
             Positive("Cell size", s.cellSize, 0.01f);
             Positive("Cell height", s.cellHeight, 0.01f);
+            ImGui::DragInt("Tile size (cells)", &s.tileSize, 1.0f, 4, 1024);
             ImGui::InputScalar("Layer mask", ImGuiDataType_U16, &surface.includeLayers, nullptr,
                                nullptr, "%04X", ImGuiInputTextFlags_CharsHexadecimal);
             ImGui::EndDisabled();

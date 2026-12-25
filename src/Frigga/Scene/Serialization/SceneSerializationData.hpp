@@ -251,6 +251,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         float agentMaxSlopeDegrees = 45.0f;
         float cellSize = 0.3f;
         float cellHeight = 0.2f;
+        // Absent in scenes written before tiles; missing keys fail the reflected read otherwise.
+        std::optional<int64_t> tileSize;
         float maxEdgeLength = 12.0f;
         float maxSimplificationError = 1.3f;
         int64_t minRegionArea = 8;
