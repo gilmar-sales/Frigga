@@ -116,6 +116,27 @@ namespace FRIGGA_NAMESPACE
         }
     } // namespace
 
+    NavBakeSurface FindNavMeshSurface(fr::Registry &registry)
+    {
+        NavBakeSurface found;
+        registry.CreateMutation()->Each(
+            [&](fr::Entity entity, const NavMeshSurfaceComponent &surface) {
+                if(found.entity == fr::NullEntity)
+                {
+                    found = {entity, surface.settings, surface.includeLayers};
+                }
+            });
+        return found;
+    }
+
+    void CollectNavigationGeometry(fr::Registry &registry, const IPhysicsWorld &physics,
+                                   const NavBakeSurface &surface, std::vector<fra::Vec3> &vertices,
+                                   std::vector<std::uint32_t> &indices)
+    {
+        physics.CollectStaticGeometry(surface.layers, vertices, indices);
+        AppendTerrain(registry, surface.settings, vertices, indices);
+    }
+
     NavigationSystem::NavigationSystem(const skr::Arc<fr::Registry> &registry,
                                        const skr::Arc<NavigationWorld> &world,
                                        const skr::Arc<IPhysicsWorld> &physicsWorld,
@@ -146,18 +167,9 @@ namespace FRIGGA_NAMESPACE
 
     void NavigationSystem::bakeIfNeeded()
     {
-        fr::Entity surfaceEntity = fr::NullEntity;
-        NavMeshSettings settings{};
-        std::uint16_t layers = 0xffff;
-        mRegistry->CreateMutation()->Each(
-            [&](fr::Entity entity, const NavMeshSurfaceComponent &surface) {
-                if(surfaceEntity == fr::NullEntity)
-                {
-                    surfaceEntity = entity;
-                    settings      = surface.settings;
-                    layers        = surface.includeLayers;
-                }
-            });
+        const NavBakeSurface found     = FindNavMeshSurface(*mRegistry);
+        const fr::Entity surfaceEntity = found.entity;
+        const NavMeshSettings settings = found.settings;
 
         if(surfaceEntity == fr::NullEntity)
         {
@@ -180,8 +192,8 @@ namespace FRIGGA_NAMESPACE
             }
             std::vector<fra::Vec3> vertices;
             std::vector<std::uint32_t> indices;
-            mPhysicsWorld->CollectStaticGeometry(layers, vertices, indices);
-            AppendTerrain(*mRegistry, settings, vertices, indices);
+            CollectNavigationGeometry(*mRegistry, *mPhysicsWorld, found, vertices, indices);
+            mSimulation->UseSceneNavigationCache();
             mWorld->Bake(std::move(vertices), std::move(indices), settings);
             // Recorded even if it fails, so a scene without walkable geometry is not re-baked
             // every frame. NavigationController::RequestRebuild retries.

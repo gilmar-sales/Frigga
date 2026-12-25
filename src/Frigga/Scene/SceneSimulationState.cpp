@@ -1,4 +1,5 @@
 #include <Frigga/ECS/Components/TerrainComponent.hpp>
+#include <Frigga/ECS/Systems/NavigationSystem.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
 #include <Frigga/Terrain/Terrain.hpp>
@@ -113,15 +114,6 @@ namespace FRIGGA_NAMESPACE
         mRegistry->ExecuteTasks();
         snapshotScene();
         buildPhysicsWorld();
-        if(mNavigation)
-        {
-            auto cache = std::filesystem::path(mScene->GetPath());
-            if(!cache.empty())
-            {
-                cache.replace_extension(".navmesh");
-            }
-            mNavigation->SetCacheFile(std::move(cache));
-        }
         mMode                   = SimulationMode::Play;
         ++mPlaySession;
         mPaused                 = false;
@@ -135,6 +127,52 @@ namespace FRIGGA_NAMESPACE
         mFocusGameplayRequested = true;
         mScene->PreferGameplayCamera();
         mLogger->LogInformation("Entered Play mode");
+    }
+
+    void SceneSimulationState::UseSceneNavigationCache()
+    {
+        if(!mNavigation)
+        {
+            return;
+        }
+        auto cache = std::filesystem::path(mScene->GetPath());
+        if(!cache.empty())
+        {
+            cache.replace_extension(".navmesh");
+        }
+        mNavigation->SetCacheFile(std::move(cache));
+    }
+
+    SceneSimulationState::NavigationBake SceneSimulationState::BakeNavigation()
+    {
+        mRegistry->ExecuteTasks();
+        const NavBakeSurface surface = FindNavMeshSurface(*mRegistry);
+        if(!mNavigation || IsPlaying() || surface.entity == fr::NullEntity)
+        {
+            return NavigationBake::NoSurface;
+        }
+
+        auto file = std::filesystem::path(mScene->GetPath()).replace_extension(".navmesh");
+        std::error_code error;
+        const auto before = std::filesystem::last_write_time(file, error);
+        const bool had    = !error;
+
+        buildPhysicsWorld();
+        UseSceneNavigationCache();
+        std::vector<fra::Vec3> vertices;
+        std::vector<std::uint32_t> indices;
+        CollectNavigationGeometry(*mRegistry, *mPhysicsWorld, surface, vertices, indices);
+        const bool built = mNavigation->BuildOrLoad(vertices, indices, surface.settings);
+        teardownPhysicsWorld();
+
+        if(!built || !std::filesystem::exists(file, error))
+        {
+            return NavigationBake::Failed;
+        }
+        // BuildOrLoad only writes when it had to build.
+        return had && std::filesystem::last_write_time(file, error) == before
+                   ? NavigationBake::UpToDate
+                   : NavigationBake::Baked;
     }
 
     void SceneSimulationState::Pause()

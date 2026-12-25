@@ -132,6 +132,20 @@ namespace FRIGGA_NAMESPACE
         }
 
         void Play();
+
+        enum class NavigationBake : std::uint8_t
+        {
+            NoSurface,
+            UpToDate, ///< The saved bake matches the scene
+            Baked,
+            Failed,
+        };
+        /// Outside Play: makes the saved bake of the loaded scene match it, building the
+        /// colliders as Play does but running no gameplay. Used when publishing.
+        NavigationBake BakeNavigation();
+        /// Points the saved bake at the loaded scene. Called before each bake, because a
+        /// SceneLoader switches scenes during Play.
+        void UseSceneNavigationCache();
         void Pause();
         void Resume();
         void Stop();

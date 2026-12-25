@@ -1712,3 +1712,42 @@ TEST_F(SceneSerializerSpec, NavMeshSurfaceWithoutTileSizeStillLoads)
     });
     EXPECT_EQ(count, 1);
 }
+
+TEST_F(SceneSerializerSpec, NavigationBakeFollowsTheSceneAndIsOnlyRedoneWhenStale)
+{
+    using Bake = fg::SceneSimulationState::NavigationBake;
+    auto physics = skr::MakeArc<fg::JoltPhysicsWorld>();
+    auto world   = skr::MakeArc<fg::NavigationWorld>();
+    auto logger =
+        skr::MakeArc<skr::Logger<fg::SceneSimulationState>>(skr::MakeArc<skr::LoggerOptions>());
+    auto simulation = skr::MakeArc<fg::SceneSimulationState>(
+        mRegistry, physics, mScene, mPrimitives, mUserComponents, logger,
+        skr::Arc<fg::AudioController> {}, world);
+    fg::NavigationSystem system(mRegistry, world, physics, simulation);
+    const auto floor = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Floor"},
+        fg::TransformComponent {.position = {0, -0.5f, 0}},
+        fg::RigidBodyComponent {.motion = fg::BodyMotionType::Static, .halfExtents = {12, 0.5f, 12}},
+        fg::NavMeshSurfaceComponent {});
+    mRegistry->ExecuteTasks();
+    const auto folder = std::filesystem::temp_directory_path() / "frigga-bake-spec";
+    std::filesystem::create_directories(folder);
+    std::filesystem::remove(folder / "menu.navmesh");
+    std::filesystem::remove(folder / "map.navmesh");
+
+    // The scene changes between Play and the bake, as with a SceneLoader.
+    ASSERT_TRUE(mScene->SaveScene(folder / "menu.json"));
+    simulation->Play();
+    ASSERT_TRUE(mScene->SaveScene(folder / "map.json"));
+    system.Update(1.0f / 60);
+    EXPECT_TRUE(std::filesystem::exists(folder / "map.navmesh"));
+    EXPECT_FALSE(std::filesystem::exists(folder / "menu.navmesh"));
+    simulation->Stop();
+    mRegistry->ExecuteTasks();
+    mRegistry->Update(1.0f / 60);
+
+    ASSERT_TRUE(mScene->SaveScene(folder / "menu.json"));
+    EXPECT_EQ(simulation->BakeNavigation(), Bake::Baked);
+    EXPECT_EQ(simulation->BakeNavigation(), Bake::UpToDate);
+    std::filesystem::remove_all(folder);
+}

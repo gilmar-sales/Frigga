@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-/// Staged game publication: Validate → Configure → Build → Install → Cook → Stage → Finalize.
+/// Staged game publication: Validate → Configure → Build → Install → Cook → Stage → Bake → Finalize.
 /// Composed through Skirnir DI (see PipelineFactory): process execution,
 /// asset cooking/validation and logging are all injected, so the pipeline
 /// runs identically in the Editor, headless CLI and unit tests.
@@ -34,6 +34,7 @@ namespace publish
         Install,
         Cook,
         Stage,
+        Bake,
         Finalize,
     };
 
@@ -111,6 +112,9 @@ namespace publish
         [[nodiscard]] bool install();
         [[nodiscard]] bool cook();
         [[nodiscard]] bool stageProject();
+        /// Runs the staged game to bring the saved navmeshes up to date. Never fails the
+        /// publication: a game without a bake builds it on load.
+        [[nodiscard]] bool bakeNavigation();
         [[nodiscard]] bool finalize();
 
         void progress(Stage stage, float fraction, bool determinate = true);

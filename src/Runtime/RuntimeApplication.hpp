@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include "RuntimeProject.hpp"
 
 #include <Frigga/Core/AbstractApplication.hpp>
@@ -18,6 +19,11 @@ class RuntimeApplication final: public fg::AbstractApplication
   public:
     RuntimeApplication(const skr::Arc<skr::ServiceProvider> &serviceProvider);
 
+    [[nodiscard]] int ExitCode() const
+    {
+        return mExitCode;
+    }
+
   protected:
     void RenderScene() override;
     [[nodiscard]] bool ShouldBootstrapViewportFallback() const override
@@ -28,6 +34,10 @@ class RuntimeApplication final: public fg::AbstractApplication
     }
 
   private:
+    /// Updates the bake of every scene under `root`/Scenes. False if one failed.
+    [[nodiscard]] bool bakeNavigation(const std::filesystem::path &root);
+
+    int mExitCode = 0;
     skr::Arc<fr::Registry> mRegistry;
     skr::Arc<fr::SystemManager> mSystemManager;
     skr::Arc<fg::Scene> mScene;

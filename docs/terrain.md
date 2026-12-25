@@ -63,6 +63,12 @@ apagado. O terreno entra no bake com amostragem compatível com o tamanho das c�
 
 Na janela separada de Play e no jogo publicado o bake é síncrono.
 
+A publicação tem um passo **bake**: o jogo empacotado roda com `--bake-navmesh`, que monta a
+física de cada cena com `NavMeshSurface`, sem rodar o gameplay. Um `.navmesh` ainda válido é
+mantido; só é refeito quando falta ou não corresponde mais à cena. O passo precisa de janela
+e GPU. Se falhar (por exemplo, em CI sem GPU), a publicação continua e o jogo assa ao
+carregar. Corpos estáticos criados pelos módulos em runtime não entram nesse bake.
+
 ## Formato
 
 Cenas e prefabs usam a versão 14, com o campo `terrain`. O antigo `terrainHeights` (65 × 65)

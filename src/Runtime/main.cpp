@@ -19,7 +19,7 @@ namespace
     }
 
     bool ParseArguments(int argc, char **argv, std::filesystem::path &projectFile,
-                        std::optional<std::filesystem::path> &scene)
+                        std::optional<std::filesystem::path> &scene, bool &bakeNavigation)
     {
         for(int i = 1; i < argc; ++i)
         {
@@ -28,6 +28,11 @@ namespace
             {
                 PrintUsage(argv[0]);
                 return false;
+            }
+            if(argument == "--bake-navmesh")
+            {
+                bakeNavigation = true;
+                continue;
             }
             if(argument == "--project" || argument == "--scene")
             {
@@ -59,7 +64,8 @@ int main(int argc, char **argv)
 {
     std::filesystem::path projectFile;
     std::optional<std::filesystem::path> sceneOverride;
-    if(!ParseArguments(argc, argv, projectFile, sceneOverride))
+    bool bakeNavigation = false;
+    if(!ParseArguments(argc, argv, projectFile, sceneOverride, bakeNavigation))
     {
         return 0;
     }
@@ -97,6 +103,7 @@ int main(int argc, char **argv)
     {
         project.scene = *sceneOverride;
     }
+    project.bakeNavigation = bakeNavigation;
     fg::CrashReporter::SetContext("project_root", project.root.string());
     fg::CrashReporter::SetContext("startup_scene", project.ScenePath().string());
     fg::CrashReporter::AddBreadcrumb("Runtime project loaded");
@@ -175,5 +182,5 @@ int main(int argc, char **argv)
 
     auto app = appBuilder.Build<RuntimeApplication>();
     app->Run();
-    return EXIT_SUCCESS;
+    return app->ExitCode();
 }

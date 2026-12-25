@@ -28,6 +28,9 @@ namespace
     {
       public:
         int buildExit = 0;
+        int bakeExit  = 0;
+        /// Scene JSON installed with the game; empty installs none.
+        std::string scene;
         std::vector<std::string> commands;
 
         int Run(const std::string &command,
@@ -47,6 +50,18 @@ namespace
                 const fs::path prefix = command.substr(begin, end - begin);
                 WriteFile(prefix / "Game.exe", "binary");
                 WriteFile(prefix / "Resources/Shaders/engine.spv", "spv");
+                if(!scene.empty())
+                {
+                    WriteFile(prefix / "Scenes/main.json", scene);
+                }
+            }
+            if(command.find("--bake-navmesh") != std::string::npos)
+            {
+                const auto end    = command.find('"', 1);
+                const auto folder = fs::path(command.substr(1, end - 1)).parent_path();
+                WriteFile(folder / "Scenes/main.navmesh", "bake");
+                WriteFile(folder / "frigga-runtime.log", "log");
+                return bakeExit;
             }
             return 0;
         }
@@ -289,7 +304,7 @@ TEST_F(PublishPipelineTest, PublishesCompletePackageAndManifest)
     const std::vector<publish::Stage> expected = {
         publish::Stage::Validate, publish::Stage::Configure, publish::Stage::Build,
         publish::Stage::Install,  publish::Stage::Cook,      publish::Stage::Stage,
-        publish::Stage::Finalize,
+        publish::Stage::Bake,     publish::Stage::Finalize,
     };
     EXPECT_EQ(stages, expected);
     EXPECT_EQ(report.timings.size(), expected.size());
@@ -419,4 +434,33 @@ TEST(PublishHelpers, DiscoversCompilerFromLaterCacheWhenFirstLacksKey)
     EXPECT_EQ(publish::DiscoverCxxCompiler(engine, {}), "/usr/bin/c++");
 
     fs::remove_all(tmp, ec);
+}
+
+TEST_F(PublishPipelineTest, BakesNavigationAndKeepsOnlyTheBake)
+{
+    descriptor.branding.executableName = "Game";
+    ASSERT_TRUE(ProjectFile::Save(project / ProjectFile::FileName, descriptor));
+    // A failed bake must not fail the publication.
+    for(const int exit: {0, 1})
+    {
+        runner->commands.clear();
+        runner->bakeExit = exit;
+        runner->scene    = R"({"entities":[{"navMeshSurface": {"cellSize":0.3}}]})";
+        auto options             = Options();
+        options.cleanDestination = true;
+        const auto report        = MakePipeline(std::move(options)).Run();
+        ASSERT_TRUE(report.ok) << report.error;
+        ASSERT_EQ(runner->commands.size(), 4u);
+        EXPECT_NE(runner->commands[3].find("--bake-navmesh"), std::string::npos);
+        EXPECT_TRUE(fs::exists(out / "Scenes/main.navmesh"));
+        EXPECT_FALSE(fs::exists(out / "frigga-runtime.log"));
+    }
+}
+
+TEST_F(PublishPipelineTest, SkipsTheBakeWithoutASurface)
+{
+    runner->scene = R"({"entities":[{"navMeshSurface": null}]})";
+    const auto report = MakePipeline(Options()).Run();
+    ASSERT_TRUE(report.ok) << report.error;
+    EXPECT_EQ(runner->commands.size(), 3u);
 }

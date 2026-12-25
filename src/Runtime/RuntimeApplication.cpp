@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <format>
+#include <iostream>
 
 RuntimeApplication::RuntimeApplication(const skr::Arc<skr::ServiceProvider> &serviceProvider)
     : fg::AbstractApplication(serviceProvider),
@@ -98,6 +99,13 @@ RuntimeApplication::RuntimeApplication(const skr::Arc<skr::ServiceProvider> &ser
         }
     }
 
+    if(project->bakeNavigation)
+    {
+        mExitCode = bakeNavigation(project->root) ? 0 : 1;
+        mWindow->Close();
+        return;
+    }
+
     if(!mScene->LoadScene(project->ScenePath()))
     {
         logger->LogError("Unable to load startup scene: {}", project->ScenePath().string());
@@ -120,6 +128,39 @@ RuntimeApplication::RuntimeApplication(const skr::Arc<skr::ServiceProvider> &ser
     {
         mInput->SetCursorLocked(true);
     }
+}
+
+bool RuntimeApplication::bakeNavigation(const std::filesystem::path &root)
+{
+    using Bake = fg::SceneSimulationState::NavigationBake;
+    std::error_code error;
+    bool ok = true;
+    for(const auto &entry: std::filesystem::recursive_directory_iterator(root / "Scenes", error))
+    {
+        if(entry.path().extension() != ".json")
+        {
+            continue;
+        }
+        const auto name = entry.path().filename().string();
+        if(!mScene->LoadScene(entry.path()))
+        {
+            std::cout << "NavMesh " << name << ": unable to load the scene\n";
+            ok = false;
+            continue;
+        }
+        switch(mSimulation->BakeNavigation())
+        {
+        case Bake::NoSurface: break;
+        case Bake::UpToDate: std::cout << "NavMesh " << name << ": up to date\n"; break;
+        case Bake::Baked: std::cout << "NavMesh " << name << ": baked\n"; break;
+        case Bake::Failed:
+            std::cout << "NavMesh " << name << ": bake failed\n";
+            ok = false;
+            break;
+        }
+    }
+    std::cout.flush();
+    return ok && !error;
 }
 
 void RuntimeApplication::RenderScene()

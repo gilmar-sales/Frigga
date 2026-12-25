@@ -2,6 +2,7 @@
 
 #include "../Project/ProjectFile.hpp"
 
+#include <set>
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -101,6 +102,23 @@ namespace publish
             float end;
         };
 
+        /// True when the scene has an entity with a NavMeshSurface (absent ones are null).
+        bool HasNavMeshSurface(const fs::path &scene)
+        {
+            std::ifstream input(scene, std::ios::binary);
+            const std::string text(std::istreambuf_iterator<char>(input), {});
+            constexpr std::string_view key = "\"navMeshSurface\"";
+            for(auto at = text.find(key); at != std::string::npos; at = text.find(key, at + 1))
+            {
+                const auto value = text.find_first_not_of(" \t\r\n:", at + key.size());
+                if(value != std::string::npos && text[value] == '{')
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // Overall progress budget per stage; Build dominates.
         constexpr Range StageRange(Stage stage)
         {
@@ -117,7 +135,9 @@ namespace publish
             case Stage::Cook:
                 return {0.88f, 0.94f};
             case Stage::Stage:
-                return {0.94f, 0.96f};
+                return {0.94f, 0.95f};
+            case Stage::Bake:
+                return {0.95f, 0.96f};
             case Stage::Finalize:
                 return {0.96f, 1.00f};
             }
@@ -160,6 +180,8 @@ namespace publish
             return "cook";
         case Stage::Stage:
             return "stage";
+        case Stage::Bake:
+            return "bake";
         case Stage::Finalize:
             return "finalize";
         }
@@ -182,6 +204,8 @@ namespace publish
             return "Cooking assets…";
         case Stage::Stage:
             return "Staging project files…";
+        case Stage::Bake:
+            return "Checking navigation meshes…";
         case Stage::Finalize:
             return "Finalizing package…";
         }
@@ -560,6 +584,7 @@ namespace publish
             {Stage::Validate, &Pipeline::validate}, {Stage::Configure, &Pipeline::configure},
             {Stage::Build, &Pipeline::build},       {Stage::Install, &Pipeline::install},
             {Stage::Cook, &Pipeline::cook},         {Stage::Stage, &Pipeline::stageProject},
+            {Stage::Bake, &Pipeline::bakeNavigation},
             {Stage::Finalize, &Pipeline::finalize},
         };
 
@@ -854,6 +879,85 @@ namespace publish
         if(!ProjectFile::Save(mStaging / ProjectFile::FileName, published))
         {
             return fail("Unable to write sanitized published project manifest");
+        }
+        return true;
+    }
+
+    bool Pipeline::bakeNavigation()
+    {
+        std::error_code ec;
+        bool wanted = false;
+        for(const auto &entry: fs::recursive_directory_iterator(mStaging / "Scenes", ec))
+        {
+            if(entry.path().extension() == ".json" && HasNavMeshSurface(entry.path()))
+            {
+                wanted = true;
+                break;
+            }
+        }
+        if(!wanted)
+        {
+            return true;
+        }
+
+        const auto &name = mOptions.descriptor.branding.executableName;
+        fs::path game;
+        for(const auto &candidate:
+            {mStaging / name, mStaging / (name + ".exe"),
+             mStaging / (name + ".app") / "Contents" / "MacOS" / name})
+        {
+            if(fs::is_regular_file(candidate, ec))
+            {
+                game = candidate;
+                break;
+            }
+        }
+        if(game.empty())
+        {
+            log("Navigation bake skipped: the game executable was not found\n");
+            return true;
+        }
+
+        // Running the game may leave logs or default configs behind; only bakes may stay.
+        std::set<fs::path> staged;
+        for(const auto &entry: fs::recursive_directory_iterator(mStaging, ec))
+        {
+            staged.insert(entry.path());
+        }
+        const int code =
+            mRunner
+                ->Run(ProcessOptions {.command = QuotePath(game) + " --bake-navmesh --project " +
+                                                 QuotePath(mStaging),
+                                      .workDir = mStaging,
+                                      .stop    = mOptions.stop},
+                      [this](std::string_view line) { log(line); })
+                .exitCode;
+        std::vector<fs::path> added;
+        for(const auto &entry: fs::recursive_directory_iterator(mStaging, ec))
+        {
+            if(!staged.contains(entry.path()) && entry.path().extension() != ".navmesh")
+            {
+                added.push_back(entry.path());
+            }
+        }
+        for(const auto &path: added)
+        {
+            fs::remove_all(path, ec);
+        }
+
+        if(mOptions.stop.stop_requested())
+        {
+            return fail("Publication cancelled");
+        }
+        if(code != 0)
+        {
+            const auto warning = "Navigation bake failed (exit " + std::to_string(code) +
+                                 "); the game will bake when it loads";
+            if(mLogger)
+            {
+                mLogger->LogWarning("{}", warning);
+            }
+            log(warning + "\n");
         }
         return true;
     }

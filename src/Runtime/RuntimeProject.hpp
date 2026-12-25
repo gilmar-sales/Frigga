@@ -28,6 +28,8 @@ struct RuntimeProject
     std::filesystem::path root;
     std::filesystem::path scene = "Scenes/main.json";
     std::vector<RuntimeModule> modules;
+    /// `--bake-navmesh`: update the saved bakes of every scene and exit (publishing).
+    bool bakeNavigation = false;
 
     [[nodiscard]] std::filesystem::path ScenePath() const
     {
