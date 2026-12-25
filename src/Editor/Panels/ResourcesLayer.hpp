@@ -5,12 +5,16 @@
 
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Editor/Ui/AssetLibrary.hpp"
+#include "Editor/Viewport/Placement.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
 #include "Frigga/Scene/Scene.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
 
 #include <Frigga/Core/Layer.hpp>
+
+#include <Freya/Config.hpp>
+#include <Freya/Asset/MeshPool.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -38,7 +42,8 @@ class ResourcesLayer: public fg::Layer
                    skr::Arc<fg::AssetRegistry> assets, skr::Arc<fr::Registry> registry,
                    skr::Arc<fg::Scene> scene, skr::Arc<SelectionContext> selection,
                    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window,
-                   skr::Arc<AssetLibrary> library, skr::Arc<ProjectSession> session);
+                   skr::Arc<AssetLibrary> library, skr::Arc<ProjectSession> session,
+                   skr::Arc<fra::MeshPool> meshPool);
     ~ResourcesLayer() override = default;
 
     void onUpdate() override;
@@ -48,6 +53,10 @@ class ResourcesLayer: public fg::Layer
     [[nodiscard]] bool InstantiatePrefab(const std::filesystem::path &relativePath,
                                          fr::Entity parent = static_cast<fr::Entity>(-1));
     bool HandleDrop(const ResourceDragPayload &payload, fr::Entity parent);
+    [[nodiscard]] static bool IsSpawnable(EntryKind kind);
+    /// Adds a spawnable asset to the scene on the next update, resting on @p surface, or in
+    /// front of the editor camera without one.
+    void QueueSpawn(AssetHandle handle, std::optional<EditorViewport::SurfacePoint> surface = {});
     bool CreatePrefabFromEntity(fr::Entity entity, std::filesystem::path destRelative = {});
 
     using AssetEntry = AssetItem;
@@ -107,10 +116,11 @@ class ResourcesLayer: public fg::Layer
     void requestImportAudio();
     void processPendingImports();
     void spawnSelected();
-    void spawnPrimitive(fg::PrimitiveType type);
-    void spawnModel(const AssetEntry &entry);
-    void spawnMesh(std::uint32_t meshId, const std::string &name);
-    void spawnPrefab(const std::filesystem::path &relativePath);
+    void processPendingSpawn();
+    /// Each returns the new root, or NullEntity when nothing was created.
+    fr::Entity spawnPrimitive(fg::PrimitiveType type);
+    fr::Entity spawnModel(const AssetEntry &entry);
+    fr::Entity spawnMesh(std::uint32_t meshId, const std::string &name);
     void createMaterialAsset();
     void assignMaterialToSelection(std::uint32_t materialId);
     void assignAudioClipToSelection(const AssetEntry &entry);
@@ -127,6 +137,14 @@ class ResourcesLayer: public fg::Layer
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fra::Window> mWindow;
     skr::Arc<AssetLibrary> mLibrary;
+    skr::Arc<fra::MeshPool> mMeshPool;
+
+    struct PendingSpawn
+    {
+        AssetHandle handle;
+        std::optional<EditorViewport::SurfacePoint> surface;
+    };
+    std::optional<PendingSpawn> mPendingSpawn;
 
     AssetFolder mRoot{};
     std::uint64_t mDatabaseRevision  = 0;

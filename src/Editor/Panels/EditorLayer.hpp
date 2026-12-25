@@ -4,6 +4,7 @@
 #include "Editor/App/ProjectSession.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
 #include "TerrainPanel.hpp"
+#include "ResourcesLayer.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
 #include "Editor/Viewport/FocusBounds.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
@@ -31,7 +32,8 @@ class EditorLayer: public fg::Layer
                 skr::Arc<fg::UserComponentRegistry> userComponents,
                 skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain,
                 skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool,
-                skr::Arc<fg::NavigationWorld> navigation);
+                skr::Arc<fg::NavigationWorld> navigation, skr::Arc<ResourcesLayer> resources,
+                skr::Arc<AssetLibrary> library);
     ~EditorLayer() override = default;
 
     void onAttach() override;
@@ -57,13 +59,13 @@ class EditorLayer: public fg::Layer
     void drawTransformTools(ImVec2 origin, float size);
     void drawOverlaySettings();
     void drawViewGizmo(ImVec2 center, bool hovered);
+    /// Drop target of the viewport image for spawnable assets; call right after presenting it.
+    void acceptAssetDrop();
     void drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bool allowManipulate);
     void handleNavigation();
     /// Moves the editor camera, keeping its direction, so the selection and its children fill
     /// the view.
     void focusSelection();
-    /// World box of the meshes and terrains of @p entity and its children; invalid without any.
-    [[nodiscard]] EditorViewport::FocusBounds geometryBounds(fr::Entity entity) const;
     /// Outlines each entity of a group; a single selection already has the gizmo.
     void drawGroupOutlines(const fra::Mat4 &viewProjection) const;
     /// The entity is in a locked layer: clicks in the viewport ignore it.
@@ -94,6 +96,8 @@ class EditorLayer: public fg::Layer
     skr::Arc<ProjectSession> mSession;
     skr::Arc<fg::NavigationWorld> mNavigation;
     skr::Arc<fra::MeshPool> mMeshPool;
+    skr::Arc<ResourcesLayer> mResources;
+    skr::Arc<AssetLibrary> mLibrary;
     fg::ViewportTarget mViewport;
     EditorViewport::AppliedQualityCache mQualityCache {};
     std::uint32_t mWidth         = 0;

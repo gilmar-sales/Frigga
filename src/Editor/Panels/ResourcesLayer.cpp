@@ -1,4 +1,5 @@
 #include "ResourcesLayer.hpp"
+#include "Editor/Viewport/SceneGeometry.hpp"
 #include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
@@ -128,11 +129,13 @@ ResourcesLayer::ResourcesLayer(skr::Arc<fg::PrimitiveMeshFactory> primitives,
                                skr::Arc<fg::Scene> scene, skr::Arc<SelectionContext> selection,
                                skr::Arc<fg::SceneSimulationState> simulation,
                                skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library,
-                               skr::Arc<ProjectSession> session)
+                               skr::Arc<ProjectSession> session,
+                               skr::Arc<fra::MeshPool> meshPool)
     : fg::Layer("Resources"), mPrimitives(std::move(primitives)), mAssets(std::move(assets)),
       mRegistry(std::move(registry)), mScene(std::move(scene)), mSelection(std::move(selection)),
       mSimulation(std::move(simulation)), mWindow(std::move(window)), mLibrary(std::move(library)),
-      mSession(std::move(session))
+      mSession(std::move(session)),
+      mMeshPool(std::move(meshPool))
 {
 }
 
@@ -389,8 +392,7 @@ void ResourcesLayer::beginDrag(const AssetEntry &entry) const
 void ResourcesLayer::handleEntryActivation(const AssetEntry &entry)
 {
     selectEntry(entry);
-    if(entry.type == EntryKind::Primitive || entry.type == EntryKind::Model ||
-       entry.type == EntryKind::Prefab)
+    if(IsSpawnable(entry.type))
     {
         spawnSelected();
     }
@@ -446,8 +448,7 @@ void ResourcesLayer::handleEntryInteraction(const AssetEntry &entry)
     if(ImGui::BeginPopupContextItem())
     {
         selectEntry(entry);
-        const bool canSpawn = entry.type == EntryKind::Primitive ||
-                              entry.type == EntryKind::Model || entry.type == EntryKind::Prefab;
+        const bool canSpawn = IsSpawnable(entry.type);
         if(ImGui::MenuItem("Add to Scene", nullptr, false, canSpawn && !mSimulation->IsPlaying()))
         {
             spawnSelected();
@@ -899,22 +900,22 @@ void ResourcesLayer::processPendingImports()
     }
 }
 
-void ResourcesLayer::spawnPrimitive(fg::PrimitiveType type)
+fr::Entity ResourcesLayer::spawnPrimitive(fg::PrimitiveType type)
 {
     if(mSimulation->IsPlaying())
     {
-        return;
+        return fr::NullEntity;
     }
 
     const auto *displayName = fg::PrimitiveMeshFactory::GetDisplayName(type);
-    spawnMesh(mPrimitives->GetMesh(type), displayName);
+    return spawnMesh(mPrimitives->GetMesh(type), displayName);
 }
 
-void ResourcesLayer::spawnMesh(std::uint32_t meshId, const std::string &name)
+fr::Entity ResourcesLayer::spawnMesh(std::uint32_t meshId, const std::string &name)
 {
     if(mSimulation->IsPlaying() || meshId == 0)
     {
-        return;
+        return fr::NullEntity;
     }
 
     const auto entity = mRegistry->CreateEntity(
@@ -923,13 +924,14 @@ void ResourcesLayer::spawnMesh(std::uint32_t meshId, const std::string &name)
         fg::MaterialComponent{.materialId = mPrimitives->GetDefaultMaterial()});
     mSelection->Select(entity);
     mStatus = std::format("Spawned '{}'", name);
+    return entity;
 }
 
-void ResourcesLayer::spawnModel(const AssetEntry &entry)
+fr::Entity ResourcesLayer::spawnModel(const AssetEntry &entry)
 {
     if(mSimulation->IsPlaying())
     {
-        return;
+        return fr::NullEntity;
     }
 
     const auto handle = mLibrary->Database().AcquireModel(entry.handle, *mAssets);
@@ -937,7 +939,7 @@ void ResourcesLayer::spawnModel(const AssetEntry &entry)
     if(!model || model->submeshes.empty())
     {
         mStatus = std::format("Failed to load model '{}'", entry.path);
-        return;
+        return fr::NullEntity;
     }
 
     const bool skinned =
@@ -1010,14 +1012,7 @@ void ResourcesLayer::spawnModel(const AssetEntry &entry)
     }
     mSelection->Select(root);
     mStatus = std::format("Spawned model '{}' ({} nodes)", model->label, entities.size());
-}
-
-void ResourcesLayer::spawnPrefab(const std::filesystem::path &relativePath)
-{
-    if(!InstantiatePrefab(relativePath))
-    {
-        return;
-    }
+    return root;
 }
 
 bool ResourcesLayer::InstantiatePrefab(const std::filesystem::path &relativePath, fr::Entity parent)
@@ -1083,28 +1078,88 @@ bool ResourcesLayer::HandleDrop(const ResourceDragPayload &payload, fr::Entity p
     }
 }
 
+bool ResourcesLayer::IsSpawnable(EntryKind kind)
+{
+    return kind == EntryKind::Primitive || kind == EntryKind::Model || kind == EntryKind::Prefab;
+}
+
+void ResourcesLayer::QueueSpawn(AssetHandle handle,
+                                std::optional<EditorViewport::SurfacePoint> surface)
+{
+    mPendingSpawn = PendingSpawn{handle, surface};
+}
+
 void ResourcesLayer::spawnSelected()
 {
-    const auto *selected = mLibrary->Database().Resolve(mSelected);
-    if(!selected)
+    QueueSpawn(mSelected);
+}
+
+void ResourcesLayer::processPendingSpawn()
+{
+    const auto pending = std::exchange(mPendingSpawn, std::nullopt);
+    if(!pending || mSimulation->IsPlaying())
+    {
+        return;
+    }
+    const auto *asset = mLibrary->Database().Resolve(pending->handle);
+    if(!asset)
     {
         return;
     }
 
-    switch(selected->type)
+    fr::Entity root = fr::NullEntity;
+    switch(asset->type)
     {
     case EntryKind::Primitive:
-        spawnPrimitive(selected->primitive);
+        root = spawnPrimitive(asset->primitive);
         break;
     case EntryKind::Model:
-        spawnModel(*selected);
+        root = spawnModel(*asset);
         break;
     case EntryKind::Prefab:
-        spawnPrefab(selected->path);
+        if(InstantiatePrefab(asset->path))
+        {
+            root = mSelection->Get();
+        }
         break;
     default:
         break;
     }
+    if(root == fr::NullEntity)
+    {
+        return;
+    }
+
+    // The components are queued until a flush, and the bounds need them.
+    fg::TransformUtil::Flush(*mRegistry);
+    if(!mRegistry->HasComponent<fg::TransformComponent>(root))
+    {
+        return;
+    }
+    const auto position = fg::TransformUtil::GetWorldPose(*mRegistry, root).position;
+    auto bounds         = EditorViewport::GeometryBounds(*mRegistry, *mMeshPool, root);
+    if(!bounds.valid)
+    {
+        bounds.Add(position);
+    }
+
+    fra::Vec3 offset;
+    if(pending->surface)
+    {
+        offset = EditorViewport::RestOffset(bounds, *pending->surface);
+    }
+    else
+    {
+        const auto &camera = mScene->GetEditorCamera();
+        // Far enough to see all of it with some room around, without reaching the far plane.
+        const float distance = std::clamp(
+            1.5f * EditorViewport::FocusDistance(bounds.Radius(), camera.fovDegrees, 16.0f / 9.0f),
+            camera.nearPlane + 3.0f, camera.farPlane * 0.25f);
+        const auto forward =
+            fra::Normalize(camera.transform.rotation * fra::Vec3(0.0f, 0.0f, -1.0f));
+        offset = camera.transform.position + forward * distance - bounds.Center();
+    }
+    fg::TransformUtil::SetWorldPosition(*mRegistry, root, position + offset);
 }
 
 void ResourcesLayer::createMaterialAsset()
@@ -1433,7 +1488,7 @@ void ResourcesLayer::drawInspector()
         ImGui::BeginDisabled(mSimulation->IsPlaying());
         if(ImGui::Button("Add to Scene"))
         {
-            spawnPrimitive(selected->primitive);
+            spawnSelected();
         }
         ImGui::EndDisabled();
         break;
@@ -1452,7 +1507,7 @@ void ResourcesLayer::drawInspector()
         ImGui::BeginDisabled(mSimulation->IsPlaying());
         if(ImGui::Button("Add to Scene"))
         {
-            spawnModel(*selected);
+            spawnSelected();
         }
         ImGui::EndDisabled();
         break;
@@ -1476,7 +1531,7 @@ void ResourcesLayer::drawInspector()
         ImGui::BeginDisabled(mSimulation->IsPlaying());
         if(ImGui::Button("Add to Scene"))
         {
-            spawnPrefab(selected->path);
+            spawnSelected();
         }
         ImGui::EndDisabled();
         break;
@@ -1569,6 +1624,7 @@ void ResourcesLayer::revealRequested()
 
 void ResourcesLayer::onUpdate()
 {
+    processPendingSpawn();
     mFileDialog.Poll(mAssets->CatalogGeneration());
     processPendingImports();
     processPendingMove();

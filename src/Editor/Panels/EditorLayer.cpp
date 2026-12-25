@@ -9,6 +9,7 @@
 #include "Editor/Viewport/ViewAxes.hpp"
 #include "Editor/Viewport/ComponentGizmos.hpp"
 #include "Editor/Viewport/FocusBounds.hpp"
+#include "Editor/Viewport/SceneGeometry.hpp"
 #include "Editor/Viewport/GroupTransform.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
@@ -53,13 +54,15 @@ EditorLayer::EditorLayer(skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Registry
                          skr::Arc<fg::UserComponentRegistry> userComponents,
                          skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain,
                          skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool,
-                         skr::Arc<fg::NavigationWorld> navigation)
+                         skr::Arc<fg::NavigationWorld> navigation,
+                         skr::Arc<ResourcesLayer> resources, skr::Arc<AssetLibrary> library)
     : fg::Layer("Editor"), mRenderer(std::move(renderer)), mRegistry(std::move(registry)),
       mPrimitives(std::move(primitives)), mSelection(std::move(selection)),
       mScene(std::move(scene)), mSimulation(std::move(simulation)),
       mUserComponents(std::move(userComponents)),
       mPreferences(std::move(preferences)), mTerrain(std::move(terrain)),
-      mSession(std::move(session)), mMeshPool(std::move(meshPool)), mViewport(mRenderer), mNavigation(std::move(navigation))
+      mSession(std::move(session)), mMeshPool(std::move(meshPool)), mViewport(mRenderer), mNavigation(std::move(navigation)),
+      mResources(std::move(resources)), mLibrary(std::move(library))
 {
     // The toolbar shows the progress, so the bake must not block the frame.
     mNavigation->SetAsyncBake(true);
@@ -183,6 +186,7 @@ void EditorLayer::onGuiEnd()
         {
             mViewport.present(mLayoutAvail);
             mViewportHovered = ImGui::IsItemHovered();
+            acceptAssetDrop();
             const float radius = EditorUiScale::S(54);
             const float inset  = radius + EditorUiScale::S(8);
             const ImVec2 center{mLayoutImageMin.x + mLayoutAvail.x - inset,
@@ -774,40 +778,42 @@ void EditorLayer::handleNavigation()
     }
 }
 
-EditorViewport::FocusBounds EditorLayer::geometryBounds(fr::Entity root) const
+void EditorLayer::acceptAssetDrop()
 {
-    EditorViewport::FocusBounds bounds;
-    std::vector<fr::Entity> pending {root};
-    while(!pending.empty())
+    if(!ImGui::BeginDragDropTarget())
     {
-        const fr::Entity entity = pending.back();
-        pending.pop_back();
-        const auto children = mRegistry->Children(entity);
-        pending.insert(pending.end(), children.begin(), children.end());
-        if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
-        {
-            continue;
-        }
-
-        const fra::Mat4 world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
-        mRegistry->TryGetComponents<fg::MeshComponent>(entity, [&](fg::MeshComponent &component) {
-            const auto handle = fg::AsMeshHandle(component.meshId);
-            if(mMeshPool->Contains(handle))
-            {
-                const auto &mesh = mMeshPool->GetMesh(handle);
-                bounds.Add(world, mesh.aabbMin, mesh.aabbMax);
-            }
-        });
-        mRegistry->TryGetComponents<fg::TerrainComponent>(
-            entity, [&](fg::TerrainComponent &terrain) {
-                const auto &desc       = terrain.data.Desc();
-                const auto heights     = terrain.data.Heights();
-                const auto [low, high] = std::ranges::minmax(heights);
-                bounds.Add(world, {-desc.width * 0.5f, low, -desc.depth * 0.5f},
-                           {desc.width * 0.5f, high, desc.depth * 0.5f});
-            });
+        return;
     }
-    return bounds;
+
+    const ImGuiPayload *peek = ImGui::GetDragDropPayload();
+    if(peek != nullptr && peek->IsDataType(kAssetDragPayloadId))
+    {
+        const auto handle = *static_cast<const AssetDragPayload *>(peek->Data);
+        const auto *asset = mLibrary->Database().Resolve(handle);
+        fra::Mat4 view;
+        fra::Mat4 projection;
+        if(asset && ResourcesLayer::IsSpawnable(asset->type) &&
+           ImGui::AcceptDragDropPayload(kAssetDragPayloadId) &&
+           computeActiveCamera(view, projection))
+        {
+            const ImVec2 mouse = ImGui::GetMousePos();
+            const fra::Vec2 ndc{(mouse.x - mLayoutImageMin.x) / mLayoutAvail.x * 2.0f - 1.0f,
+                                (mouse.y - mLayoutImageMin.y) / mLayoutAvail.y * 2.0f - 1.0f};
+            if(const auto ray = EditorViewport::ViewportRay(projection * view, ndc))
+            {
+                constexpr float kReach = 200.0f;
+                auto surface =
+                    EditorViewport::RaycastScene(*mRegistry, *mMeshPool, *ray, kReach);
+                if(!surface)
+                {
+                    // Dropped on the sky: in the air, under the cursor.
+                    surface = EditorViewport::SurfacePoint{ray->At(8.0f)};
+                }
+                mResources->QueueSpawn(handle, surface);
+            }
+        }
+    }
+    ImGui::EndDragDropTarget();
 }
 
 void EditorLayer::drawGroupOutlines(const fra::Mat4 &viewProjection) const
@@ -840,7 +846,7 @@ void EditorLayer::drawGroupOutlines(const fra::Mat4 &viewProjection) const
         const bool active = entity == mSelection->Get();
         const ImU32 color = active ? IM_COL32(255, 255, 255, 230) : IM_COL32(190, 149, 255, 200);
         const float width = EditorUiScale::S(active ? 2.0f : 1.5f);
-        const auto bounds = geometryBounds(entity);
+        const auto bounds = EditorViewport::GeometryBounds(*mRegistry, *mMeshPool, entity);
         if(!bounds.valid)
         {
             const auto world = fg::TransformUtil::GetWorldMatrix(*mRegistry, entity);
@@ -884,7 +890,8 @@ void EditorLayer::focusSelection()
         {
             continue;
         }
-        if(const auto bounds = geometryBounds(selected); bounds.valid)
+        if(const auto bounds = EditorViewport::GeometryBounds(*mRegistry, *mMeshPool, selected);
+           bounds.valid)
         {
             geometry.Add(bounds.min);
             geometry.Add(bounds.max);
