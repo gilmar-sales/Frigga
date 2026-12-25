@@ -55,10 +55,9 @@ namespace EditorAudioUi
                          current, picked) &&
            !editingLocked)
         {
-            source.eventPath = picked.path;
-            if(!picked.Empty())
+            if(picked.Empty() || library.Database().AcquireAudioClip(picked.handle, *assets))
             {
-                (void)assets->LoadAudioClip(picked.path);
+                source.eventPath = picked.path;
             }
         }
 
@@ -70,7 +69,7 @@ namespace EditorAudioUi
             {
                 if(!assets->FindBank(bank.generic_string()))
                 {
-                    (void)assets->LoadBank(bank);
+                    (void)assets->AcquireBank(bank);
                 }
             }
             const auto events = assets->GetAllEventPaths();

@@ -113,9 +113,20 @@ uploads to the GPU, which needs Freya's thread-safe `MeshPool`. Mesh collider hu
 ahead by the loader (`src/Frigga/Physics/ColliderCooking.hpp`). `AbstractApplication::Update` drives both the loader and
 `FrameDispatcher` before each frame. See `docs/scene-loading.md`.
 
+**Registry handles.** `AssetRegistry::Acquire*` loads once and returns an eight-byte
+`RegistryHandle<T>`; `Resolve` borrows the entry without copying it (the `Load*` calls still
+return copies). Handles expire on `ClearCatalog` and `SetResourcesRoot`, and a root change drops
+the loaded assets. Don't keep resolved pointers across catalog mutations or serialize handles.
+The Editor goes from `AssetHandle` to these through `AssetDatabase::Acquire*`.
+
 **Editor assets.** `src/Editor/Assets` belongs to the headless editor services.
 `AssetDatabase` indexes project files independently of the runtime catalog. `Ui/AssetLibrary`
-shares thumbnails, picker state and selection across panels. Resources → Rename / Move (F2)
+shares thumbnails, picker state and selection across panels. The database owns the records
+for files, materials and primitives. Keep an eight-byte, editor-local `AssetHandle` in folders,
+search results and drag payloads. Resolve it before use and discard borrowed references before
+the next catalog change. A removed slot changes generation. An editor move calls `NotifyMove`
+before rescanning to keep the same handle. Never serialize handles.
+Resources → Rename / Move (F2)
 goes through `ProjectSession` to save and reload the open scene. `AssetMove` keeps backups
 in `.frigga-move` until the file, animation sidecars, manifest and saved references have
 all moved. `AssetReferences` supplies the same path matching for Find References and moves.

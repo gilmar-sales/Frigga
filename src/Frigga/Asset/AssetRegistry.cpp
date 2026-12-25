@@ -9,12 +9,14 @@
 #include "Frigga/Audio/IAudioEngine.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstring>
 #include <format>
-#include <random>
+#include <limits>
 #include <map>
 #include <mutex>
+#include <random>
 #include <system_error>
 #include <utility>
 
@@ -24,6 +26,19 @@ namespace FRIGGA_NAMESPACE
 
     namespace
     {
+        // Shared by all registries in this engine instance. Reusing a generation after
+        // overflow would let an old handle resolve into a different project.
+        std::uint32_t NextCatalogGeneration()
+        {
+            static std::atomic<std::uint32_t> next{1};
+            const auto value = next.fetch_add(1, std::memory_order_relaxed);
+            if(value == 0)
+            {
+                std::terminate();
+            }
+            return value;
+        }
+
         /// Random 128-bit identity as 32 hex digits. Generated once per listed material and
         /// persisted from then on.
         std::string NewMaterialGuid()
@@ -151,6 +166,7 @@ namespace FRIGGA_NAMESPACE
 
     struct AssetImport::Impl
     {
+        std::uint64_t generation = 0;
         std::string key;
         std::filesystem::path file;
         bool model    = false;
@@ -336,12 +352,12 @@ namespace FRIGGA_NAMESPACE
                                  const skr::Arc<fra::MaterialPool> &materialPool,
                                  const skr::Arc<skr::Logger<AssetRegistry>> &logger)
         : mMeshPool(meshPool), mTexturePool(texturePool), mMaterialPool(materialPool),
-          mLogger(logger)
+          mLogger(logger), mCatalogGeneration(NextCatalogGeneration())
     {
         WarmFonts();
     }
 
-    AssetRegistry::AssetRegistry(CatalogTag) {}
+    AssetRegistry::AssetRegistry(CatalogTag): mCatalogGeneration(NextCatalogGeneration()) {}
 
     AssetRegistry::~AssetRegistry()
     {
@@ -360,13 +376,27 @@ namespace FRIGGA_NAMESPACE
 
     void AssetRegistry::SetResourcesRoot(std::filesystem::path root)
     {
-        ++mCatalogGeneration;
-        // Persist pending manifest imports against the previous root before
-        // retargeting lookups.
-        FlushManifest();
-        // The file may have changed on disk (project reload, asset rename): read it again.
-        mManifestLoaded = false;
-        mResourcesRoot = root.empty() ? EngineResourcesRoot() : std::move(root);
+        if(root.empty())
+        {
+            root = EngineResourcesRoot();
+        }
+        if(root != mResourcesRoot)
+        {
+            const bool hadFonts = !mFonts.empty();
+            ClearCatalog();
+            mResourcesRoot  = std::move(root);
+            mManifestLoaded = false;
+            if(hadFonts)
+            {
+                WarmFonts();
+            }
+        }
+        else
+        {
+            FlushManifest();
+            mCatalogGeneration = NextCatalogGeneration();
+            mManifestLoaded    = false;
+        }
         if(mAudioEngine)
         {
             mAudioEngine->SetClipRoot(mResourcesRoot);
@@ -381,7 +411,7 @@ namespace FRIGGA_NAMESPACE
 
     void AssetRegistry::ClearCatalog()
     {
-        ++mCatalogGeneration;
+        mCatalogGeneration = NextCatalogGeneration();
         FlushManifest();
         if(mAudioEngine)
         {
@@ -761,6 +791,7 @@ namespace FRIGGA_NAMESPACE
         AssetImport import;
         import.mImpl       = std::make_unique<AssetImport::Impl>();
         auto &impl         = *import.mImpl;
+        impl.generation    = mCatalogGeneration;
         impl.file          = absolutePath;
         impl.model         = model;
         impl.collider      = collider;
@@ -802,7 +833,7 @@ namespace FRIGGA_NAMESPACE
     {
         // Taken over, so it is released here whatever happens.
         const auto impl = std::move(import.mImpl);
-        if(!impl || !impl->ran)
+        if(!impl || !impl->ran || impl->generation != mCatalogGeneration)
         {
             return false;
         }
@@ -1052,47 +1083,132 @@ namespace FRIGGA_NAMESPACE
         return loadTextureAbsolute(ToAbsoluteResourcePath(relative), relative);
     }
 
+    template<typename T, typename Load>
+    RegistryHandle<T> AssetRegistry::acquire(
+        const std::filesystem::path &path,
+        const std::unordered_map<std::string, std::size_t> &indices, Load load)
+    {
+        const auto key = normalizeRelativeKey(path);
+        auto it        = indices.find(key);
+        if(it == indices.end())
+        {
+            if(!load(key))
+            {
+                return {};
+            }
+            it = indices.find(key);
+        }
+        if(it == indices.end() || it->second > std::numeric_limits<std::uint32_t>::max())
+        {
+            return {};
+        }
+        return {static_cast<std::uint32_t>(it->second),
+                static_cast<std::uint32_t>(mCatalogGeneration)};
+    }
+
+    const ModelAsset *AssetRegistry::Resolve(RegistryHandle<ModelAsset> handle) const
+    {
+        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mModels.size()
+                   ? &mModels[handle.mIndex]
+                   : nullptr;
+    }
+
+    RegistryHandle<ModelAsset> AssetRegistry::AcquireModel(
+        const std::filesystem::path &relativePath)
+    {
+        return acquire<ModelAsset>(relativePath, mModelIndexByPath, [this](const auto &key) {
+            auto import = BeginModelImport(key);
+            if(!import.IsValid())
+            {
+                if(mLogger)
+                {
+                    mLogger->LogError("Model resource not found: {}",
+                                      ToAbsoluteResourcePath(key).string());
+                }
+                return false;
+            }
+            import.Run();
+            return CommitImport(std::move(import));
+        });
+    }
+
     std::optional<ModelAsset> AssetRegistry::LoadModel(const std::filesystem::path &relativePath)
     {
-        const auto key = normalizeRelativeKey(relativePath);
-        if(const auto it = mModelIndexByPath.find(key); it != mModelIndexByPath.end())
-        {
-            return mModels[it->second];
-        }
+        const auto *asset = Resolve(AcquireModel(relativePath));
+        return asset ? std::optional(*asset) : std::nullopt;
+    }
 
-        const auto absolute = ToAbsoluteResourcePath(key);
-        if(!std::filesystem::is_regular_file(absolute))
-        {
-            if(mLogger)
+    const TextureAsset *AssetRegistry::Resolve(RegistryHandle<TextureAsset> handle) const
+    {
+        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mTextures.size()
+                   ? &mTextures[handle.mIndex]
+                   : nullptr;
+    }
+
+    RegistryHandle<TextureAsset> AssetRegistry::AcquireTexture(
+        const std::filesystem::path &relativePath)
+    {
+        return acquire<TextureAsset>(relativePath, mTextureIndexByPath, [this](const auto &key) {
+            auto import = BeginTextureImport(key);
+            if(!import.IsValid())
             {
-                mLogger->LogError("Model resource not found: {}", absolute.string());
+                if(mLogger)
+                {
+                    mLogger->LogError("Texture resource not found: {}",
+                                      ToAbsoluteResourcePath(key).string());
+                }
+                return false;
             }
-            return std::nullopt;
-        }
-
-        return loadModelAbsolute(absolute, key);
+            import.Run();
+            return CommitImport(std::move(import));
+        });
     }
 
     std::optional<TextureAsset> AssetRegistry::LoadTexture(
         const std::filesystem::path &relativePath)
     {
-        const auto key = normalizeRelativeKey(relativePath);
-        if(const auto it = mTextureIndexByPath.find(key); it != mTextureIndexByPath.end())
-        {
-            return mTextures[it->second];
-        }
+        const auto *asset = Resolve(AcquireTexture(relativePath));
+        return asset ? std::optional(*asset) : std::nullopt;
+    }
 
-        const auto absolute = ToAbsoluteResourcePath(key);
-        if(!std::filesystem::is_regular_file(absolute))
-        {
-            if(mLogger)
-            {
-                mLogger->LogError("Texture resource not found: {}", absolute.string());
-            }
-            return std::nullopt;
-        }
+    const BankAsset *AssetRegistry::Resolve(RegistryHandle<BankAsset> handle) const
+    {
+        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mBanks.size()
+                   ? &mBanks[handle.mIndex]
+                   : nullptr;
+    }
 
-        return loadTextureAbsolute(absolute, key);
+    RegistryHandle<BankAsset> AssetRegistry::AcquireBank(const std::filesystem::path &relativePath)
+    {
+        return acquire<BankAsset>(relativePath, mBankIndexByPath,
+                                  [this](const auto &key) { return LoadBank(key); });
+    }
+
+    const AudioClipAsset *AssetRegistry::Resolve(RegistryHandle<AudioClipAsset> handle) const
+    {
+        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mAudioClips.size()
+                   ? &mAudioClips[handle.mIndex]
+                   : nullptr;
+    }
+
+    RegistryHandle<AudioClipAsset> AssetRegistry::AcquireAudioClip(
+        const std::filesystem::path &relativePath)
+    {
+        return acquire<AudioClipAsset>(relativePath, mAudioClipIndexByPath,
+                                       [this](const auto &key) { return LoadAudioClip(key); });
+    }
+
+    const FontAsset *AssetRegistry::Resolve(RegistryHandle<FontAsset> handle) const
+    {
+        return handle.mGeneration == mCatalogGeneration && handle.mIndex < mFonts.size()
+                   ? &mFonts[handle.mIndex]
+                   : nullptr;
+    }
+
+    RegistryHandle<FontAsset> AssetRegistry::AcquireFont(const std::filesystem::path &relativePath)
+    {
+        return acquire<FontAsset>(relativePath, mFontIndexByPath,
+                                  [this](const auto &key) { return LoadFont(key); });
     }
 
     bool AssetRegistry::loadFontAbsolute(const std::filesystem::path &absolutePath,
@@ -1763,7 +1879,7 @@ namespace FRIGGA_NAMESPACE
     bool AssetRegistry::TryGetMeshId(std::string_view relativePath, std::uint32_t submeshIndex,
                                      std::uint32_t &outMeshId)
     {
-        const auto model = LoadModel(relativePath);
+        const auto *model = Resolve(AcquireModel(relativePath));
         if(!model || submeshIndex >= model->submeshes.size())
         {
             return false;
@@ -1786,7 +1902,7 @@ namespace FRIGGA_NAMESPACE
 
     bool AssetRegistry::TryGetTextureId(std::string_view relativePath, std::uint32_t &outTextureId)
     {
-        const auto texture = LoadTexture(relativePath);
+        const auto *texture = Resolve(AcquireTexture(relativePath));
         if(!texture)
         {
             return false;

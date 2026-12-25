@@ -2,9 +2,9 @@
 #include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/HierarchyLayer.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/Components/AudioSourceComponent.hpp"
@@ -15,7 +15,6 @@
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
 #include "Frigga/Scene/Prefab.hpp"
-
 
 #include <algorithm>
 #include <cstdio>
@@ -32,19 +31,19 @@ namespace
 
     const fra::FileDialogFilter kModelFilters[] = {
         {"3D Models", "gltf;glb;fbx;obj;dae;3ds"},
-        {"All files", "*"},
+        {"All files", "*"                       },
     };
 
     const fra::FileDialogFilter kTextureFilters[] = {
-        {"Images", "png;jpg;jpeg;tga;bmp;hdr;webp"},
-        {"All files", "*"},
+        {"Images",    "png;jpg;jpeg;tga;bmp;hdr;webp"},
+        {"All files", "*"                            },
     };
 
     const fra::FileDialogFilter kAudioFilters[] = {
-        {"Audio", "audiobank.json;json;wav;ogg;mp3;flac"},
-        {"Audio Banks", "audiobank.json;json"},
-        {"Audio Clips", "wav;ogg;mp3;flac"},
-        {"All files", "*"},
+        {"Audio",       "audiobank.json;json;wav;ogg;mp3;flac"},
+        {"Audio Banks", "audiobank.json;json"                 },
+        {"Audio Clips", "wav;ogg;mp3;flac"                    },
+        {"All files",   "*"                                   },
     };
 
     int FolderSortPriority(std::string_view name)
@@ -88,10 +87,11 @@ namespace
         return 50;
     }
 
-    void SortFolder(ResourcesLayer::AssetFolder &folder)
+    void SortFolder(ResourcesLayer::AssetFolder &folder,
+                    const editorassets::AssetDatabase &database)
     {
-        std::ranges::sort(folder.entries, [](const auto &a, const auto &b) {
-            return a.label < b.label;
+        std::ranges::sort(folder.entries, [&](auto a, auto b) {
+            return database.Resolve(a)->name < database.Resolve(b)->name;
         });
         std::ranges::sort(folder.children, [](const auto &a, const auto &b) {
             const int pa = FolderSortPriority(a.name);
@@ -142,19 +142,6 @@ void ResourcesLayer::MarkDirty()
     mNeedsRefresh = true;
 }
 
-AssetItem ResourcesLayer::toItem(const AssetEntry &entry)
-{
-    switch(entry.kind)
-    {
-    case EntryKind::Primitive:
-        return AssetItem::Primitive(entry.primitive);
-    case EntryKind::Material:
-        return AssetItem::Material(entry.materialId, entry.label);
-    default:
-        return AssetItem::File(entry.kind, entry.relativePath.generic_string());
-    }
-}
-
 ResourcesLayer::AssetFolder &ResourcesLayer::folderFor(std::string_view relativePath)
 {
     AssetFolder *folder = &mRoot;
@@ -164,7 +151,7 @@ ResourcesLayer::AssetFolder &ResourcesLayer::folderFor(std::string_view relative
         auto it         = std::ranges::find(folder->children, name, &AssetFolder::name);
         if(it == folder->children.end())
         {
-            folder->children.push_back(AssetFolder {.name = name});
+            folder->children.push_back(AssetFolder{.name = name});
             it = std::prev(folder->children.end());
         }
         folder = &*it;
@@ -175,11 +162,12 @@ ResourcesLayer::AssetFolder &ResourcesLayer::folderFor(std::string_view relative
 void ResourcesLayer::refresh()
 {
     auto &database = mLibrary->Database();
-    database.Refresh(mAssets->ResourcesRoot());
+    mLibrary->SyncCatalog();
+    mSearchDirty      = true;
     mDatabaseRevision = database.Revision();
     mMaterialCount    = mAssets->GetMaterials().size();
     mNeedsRefresh     = false;
-    mRoot             = AssetFolder {.name = kResourcesRoot};
+    mRoot             = AssetFolder{.name = kResourcesRoot};
 
     for(const auto &path: database.Folders())
     {
@@ -188,59 +176,37 @@ void ResourcesLayer::refresh()
     for(const auto &record: database.Records())
     {
         const auto parent = std::filesystem::path(record.path).parent_path().generic_string();
-        folderFor(parent).entries.push_back(
-            AssetEntry {.kind = record.type, .label = record.name, .relativePath = record.path});
+        folderFor(parent).entries.push_back(record.handle);
     }
-
-    // Built from the registry. A directory of the same name would duplicate ImGui ids.
     std::erase_if(mRoot.children,
                   [](const AssetFolder &folder) { return folder.name == "Primitives"; });
-    AssetFolder primitivesFolder {.name = "Primitives"};
-    for(std::uint8_t i = 0; i < static_cast<std::uint8_t>(fg::PrimitiveType::Count); ++i)
+    for(auto type: {EntryKind::Primitive, EntryKind::Material})
     {
-        const auto type = static_cast<fg::PrimitiveType>(i);
-        primitivesFolder.entries.push_back(AssetEntry {
-            .kind      = EntryKind::Primitive,
-            .label     = fg::PrimitiveMeshFactory::GetDisplayName(type),
-            .primitive = type,
-            .meshId    = mPrimitives->GetMesh(type),
-        });
+        auto &folder       = folderFor(type == EntryKind::Primitive ? "Primitives" : "Materials");
+        const auto handles = database.ByType(type);
+        folder.entries.assign(handles.begin(), handles.end());
     }
-    mRoot.children.push_back(std::move(primitivesFolder));
 
-    AssetFolder materialsFolder {.name = "Materials"};
-    materialsFolder.entries.push_back(AssetEntry {
-        .kind       = EntryKind::Material,
-        .label      = "Default",
-        .materialId = mPrimitives->GetDefaultMaterial(),
-    });
-    for(const auto &material: mAssets->GetMaterials())
+    // GetMesh lazily uploads the built-ins. Keep the original browser warm-up so the
+    // first preview never has to initialize geometry while recording a frame.
+    for(auto handle: database.ByType(EntryKind::Primitive))
     {
-        materialsFolder.entries.push_back(AssetEntry {
-            .kind       = EntryKind::Material,
-            .label      = material.name,
-            .materialId = material.materialId,
-        });
+        (void)mPrimitives->GetMesh(database.Resolve(handle)->primitive);
     }
-    mRoot.children.push_back(std::move(materialsFolder));
-
     ensureStandardFolders();
 
-    const auto sortAll = [](auto &self, AssetFolder &folder) -> void {
+    const auto sortAll = [&database](auto &self, AssetFolder &folder) -> void {
         for(auto &child: folder.children)
         {
             self(self, child);
         }
-        SortFolder(folder);
+        SortFolder(folder, database);
     };
     sortAll(sortAll, mRoot);
 
-    // The selected file may have been removed outside the editor.
-    if(mSelected && mSelected->kind != EntryKind::Primitive &&
-       mSelected->kind != EntryKind::Material &&
-       !database.Find(mSelected->relativePath.generic_string()))
+    if(!database.Resolve(mSelected))
     {
-        mSelected.reset();
+        mSelected = {};
     }
 }
 
@@ -255,11 +221,10 @@ void ResourcesLayer::ensureStandardFolders()
 const ResourcesLayer::AssetFolder *ResourcesLayer::currentFolder() const
 {
     const AssetFolder *folder = &mRoot;
-    for(const auto &name : mFolderPath)
+    for(const auto &name: mFolderPath)
     {
-        const auto it = std::ranges::find_if(folder->children, [&](const AssetFolder &child) {
-            return child.name == name;
-        });
+        const auto it = std::ranges::find_if(
+            folder->children, [&](const AssetFolder &child) { return child.name == name; });
         if(it == folder->children.end())
         {
             return nullptr;
@@ -287,7 +252,7 @@ void ResourcesLayer::goUp()
 std::filesystem::path ResourcesLayer::currentRelativePath() const
 {
     std::filesystem::path path;
-    for(const auto &name : mFolderPath)
+    for(const auto &name: mFolderPath)
     {
         path /= name;
     }
@@ -371,19 +336,15 @@ bool ResourcesLayer::CreatePrefabFromEntity(fr::Entity entity, std::filesystem::
     }
     else
     {
-        mRegistry->AddComponents(entity, fg::PrefabComponent {.source = relativeStr});
+        mRegistry->AddComponents(entity, fg::PrefabComponent{.source = relativeStr});
     }
 
     mFolderPath.clear();
-    for(const auto &part : destRelative)
+    for(const auto &part: destRelative)
     {
         mFolderPath.push_back(part.string());
     }
-    mSelected = AssetEntry {
-        .kind         = EntryKind::Prefab,
-        .label        = path.stem().string(),
-        .relativePath = relative,
-    };
+    mPendingReveal = AssetItem::File(EntryKind::Prefab, relativeStr);
     mSelectedFolder.reset();
     MarkDirty();
     mStatus = std::format("Created prefab '{}'", relativeStr);
@@ -392,39 +353,35 @@ bool ResourcesLayer::CreatePrefabFromEntity(fr::Entity entity, std::filesystem::
 
 bool ResourcesLayer::isSelected(const AssetEntry &entry) const
 {
-    return mSelected && toItem(*mSelected).SameAs(toItem(entry));
+    return mSelected == entry.handle;
 }
 
 void ResourcesLayer::selectEntry(const AssetEntry &entry)
 {
-    mSelected = entry;
+    mSelected = entry.handle;
     mSelectedFolder.reset();
-    mLibrary->SetBrowserSelection(toItem(entry));
+    mLibrary->SetBrowserSelection(entry.handle);
 }
 
 void ResourcesLayer::selectFolder(const AssetFolder &folder)
 {
     mSelectedFolder = folder.name;
-    mSelected.reset();
+    mLibrary->SetBrowserSelection({});
+    mSelected = {};
 }
 
 void ResourcesLayer::beginDrag(const AssetEntry &entry) const
 {
-    if(entry.kind == EntryKind::File || entry.kind == EntryKind::Font)
+    if(entry.type == EntryKind::File || entry.type == EntryKind::Font)
     {
         return;
     }
 
     if(ImGui::BeginDragDropSource())
     {
-        ResourceDragPayload payload {.kind       = entry.kind,
-                                     .primitive  = entry.primitive,
-                                     .materialId = entry.materialId,
-                                     .meshId     = entry.meshId};
-        const auto path = entry.relativePath.generic_string();
-        std::snprintf(payload.relativePath, sizeof(payload.relativePath), "%s", path.c_str());
+        const ResourceDragPayload payload = entry.handle;
         ImGui::SetDragDropPayload(kDragPayloadId, &payload, sizeof(payload));
-        ImGui::Text("%s %s", AssetIcon(entry.kind), entry.label.c_str());
+        ImGui::Text("%s %s", AssetIcon(entry.type), entry.name.c_str());
         ImGui::EndDragDropSource();
     }
 }
@@ -432,12 +389,12 @@ void ResourcesLayer::beginDrag(const AssetEntry &entry) const
 void ResourcesLayer::handleEntryActivation(const AssetEntry &entry)
 {
     selectEntry(entry);
-    if(entry.kind == EntryKind::Primitive || entry.kind == EntryKind::Model ||
-       entry.kind == EntryKind::Prefab)
+    if(entry.type == EntryKind::Primitive || entry.type == EntryKind::Model ||
+       entry.type == EntryKind::Prefab)
     {
         spawnSelected();
     }
-    else if(entry.kind == EntryKind::Material)
+    else if(entry.type == EntryKind::Material)
     {
         assignMaterialToSelection(entry.materialId);
     }
@@ -447,8 +404,8 @@ bool ResourcesLayer::drawFolderRow(const AssetFolder &folder, ViewMode mode)
 {
     const bool selected = mSelectedFolder && *mSelectedFolder == folder.name;
     const auto flags    = ImGuiSelectableFlags_AllowDoubleClick |
-                       (mode == ViewMode::Details ? ImGuiSelectableFlags_SpanAllColumns
-                                                  : ImGuiSelectableFlags_None);
+                          (mode == ViewMode::Details ? ImGuiSelectableFlags_SpanAllColumns
+                                                     : ImGuiSelectableFlags_None);
     ImGui::PushStyleColor(ImGuiCol_Text, Carbon::Color().supportWarning);
     const std::string label = std::format("{}  {}", ICON_FG_FOLDER, folder.name);
     const bool clicked      = ImGui::Selectable(label.c_str(), selected, flags);
@@ -479,9 +436,9 @@ void ResourcesLayer::handleEntryInteraction(const AssetEntry &entry)
         {
             handleEntryActivation(entry);
         }
-        else if(!entry.relativePath.empty())
+        else if(!entry.path.empty())
         {
-            ImGui::SetItemTooltip("%s", entry.relativePath.generic_string().c_str());
+            ImGui::SetItemTooltip("%s", entry.path.c_str());
         }
     }
     beginDrag(entry);
@@ -489,22 +446,22 @@ void ResourcesLayer::handleEntryInteraction(const AssetEntry &entry)
     if(ImGui::BeginPopupContextItem())
     {
         selectEntry(entry);
-        const bool canSpawn = entry.kind == EntryKind::Primitive || entry.kind == EntryKind::Model ||
-                              entry.kind == EntryKind::Prefab;
+        const bool canSpawn = entry.type == EntryKind::Primitive ||
+                              entry.type == EntryKind::Model || entry.type == EntryKind::Prefab;
         if(ImGui::MenuItem("Add to Scene", nullptr, false, canSpawn && !mSimulation->IsPlaying()))
         {
             spawnSelected();
         }
-        if(entry.kind == EntryKind::Material &&
+        if(entry.type == EntryKind::Material &&
            ImGui::MenuItem("Assign to Selection", nullptr, false,
                            mSelection->Get() != SelectionContext::Invalid &&
                                !mSimulation->IsPlaying()))
         {
             assignMaterialToSelection(entry.materialId);
         }
-        if(!entry.relativePath.empty())
+        if(!entry.path.empty())
         {
-            const auto path = entry.relativePath.generic_string();
+            const auto &path = entry.path;
             if(ImGui::MenuItem("Rename / Move...", "F2", false, !mSimulation->IsPlaying()))
             {
                 requestMove(path);
@@ -525,25 +482,26 @@ void ResourcesLayer::handleEntryInteraction(const AssetEntry &entry)
 
 void ResourcesLayer::drawEntryRow(const AssetEntry &entry, ViewMode mode)
 {
-    const auto item = toItem(entry);
-    ImGui::PushID(item.Key().c_str());
+    ImGui::PushID(static_cast<int>(entry.handle.generation));
+    ImGui::PushID(static_cast<int>(entry.handle.index));
     const float size    = ImGui::GetFrameHeight();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(size, size));
     if(ImGui::IsItemVisible())
     {
-        mLibrary->DrawThumbnail(ImGui::GetWindowDrawList(), origin, size, item);
+        mLibrary->DrawThumbnail(ImGui::GetWindowDrawList(), origin, size, entry);
     }
     ImGui::SameLine();
-    const auto flags = mode == ViewMode::Details ? ImGuiSelectableFlags_SpanAllColumns
-                                                 : ImGuiSelectableFlags_None;
-    ImGui::Selectable(entry.label.c_str(), isSelected(entry), flags, ImVec2(0.0f, size));
+    const auto flags =
+        mode == ViewMode::Details ? ImGuiSelectableFlags_SpanAllColumns : ImGuiSelectableFlags_None;
+    ImGui::Selectable(entry.name.c_str(), isSelected(entry), flags, ImVec2(0.0f, size));
     if(mScrollToSelected && isSelected(entry))
     {
         ImGui::SetScrollHereY();
         mScrollToSelected = false;
     }
     handleEntryInteraction(entry);
+    ImGui::PopID();
     ImGui::PopID();
 }
 
@@ -556,8 +514,9 @@ void ResourcesLayer::drawListView(const AssetFolder &folder)
             return;
         }
     }
-    for(const auto &entry: folder.entries)
+    for(auto handle: folder.entries)
     {
+        const auto &entry = *mLibrary->Database().Resolve(handle);
         drawEntryRow(entry, ViewMode::List);
     }
 }
@@ -567,13 +526,13 @@ void ResourcesLayer::drawGridView(const AssetFolder &folder)
     const float cell   = EditorUiScale::S(mThumbnailSize);
     const float pad    = EditorUiScale::S(8.0f);
     const float height = cell + ImGui::GetTextLineHeight() * 2.0f + pad;
-    const int columns  = std::max(
-        1, static_cast<int>((ImGui::GetContentRegionAvail().x + pad) / (cell + pad)));
+    const int columns =
+        std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + pad) / (cell + pad)));
     int column = 0;
 
     // One cell: the item (for input) plus its picture and two lines of name.
-    const auto drawCell = [&](const char *id, const std::string &label, bool selected,
-                              auto drawPicture, auto interact) {
+    const auto drawCell = [&](auto id, const std::string &label, bool selected, auto drawPicture,
+                              auto interact) {
         if(column > 0)
         {
             ImGui::SameLine(0.0f, pad);
@@ -622,9 +581,10 @@ void ResourcesLayer::drawGridView(const AssetFolder &folder)
                 const float fontSize = cell * 0.5f;
                 const ImVec2 size    = ImGui::GetFont()->CalcTextSizeA(
                     fontSize, std::numeric_limits<float>::max(), 0.0f, ICON_FG_FOLDER);
-                draw->AddText(ImGui::GetFont(), fontSize,
-                              ImVec2(min.x + (cell - size.x) * 0.5f, min.y + (cell - size.y) * 0.5f),
-                              Carbon::U32(Carbon::Color().supportWarning), ICON_FG_FOLDER);
+                draw->AddText(
+                    ImGui::GetFont(), fontSize,
+                    ImVec2(min.x + (cell - size.x) * 0.5f, min.y + (cell - size.y) * 0.5f),
+                    Carbon::U32(Carbon::Color().supportWarning), ICON_FG_FOLDER);
             },
             [&] {
                 if(ImGui::IsItemClicked(ImGuiMouseButton_Left))
@@ -639,21 +599,22 @@ void ResourcesLayer::drawGridView(const AssetFolder &folder)
             });
     }
 
-    for(const auto &entry: folder.entries)
+    for(auto handle: folder.entries)
     {
-        const auto item = toItem(entry);
+        const auto &entry = *mLibrary->Database().Resolve(handle);
+        ImGui::PushID(static_cast<int>(handle.generation));
         drawCell(
-            item.Key().c_str(), entry.label, isSelected(entry),
-            [&](ImDrawList *draw, ImVec2 min) { mLibrary->DrawThumbnail(draw, min, cell, item); },
+            static_cast<int>(handle.index), entry.name, isSelected(entry),
+            [&](ImDrawList *draw, ImVec2 min) { mLibrary->DrawThumbnail(draw, min, cell, entry); },
             [&] { handleEntryInteraction(entry); });
+        ImGui::PopID();
     }
 }
 
 void ResourcesLayer::drawDetailsView(const AssetFolder &folder)
 {
-    constexpr ImGuiTableFlags flags =
-        ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
-        ImGuiTableFlags_SizingStretchProp;
+    constexpr ImGuiTableFlags flags = ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg |
+                                      ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
     if(!ImGui::BeginTable("##resource_details", 4, flags))
     {
         return;
@@ -679,18 +640,19 @@ void ResourcesLayer::drawDetailsView(const AssetFolder &folder)
         ImGui::TextUnformatted("Folder");
     }
 
-    for(const auto &entry: folder.entries)
+    for(auto handle: folder.entries)
     {
+        const auto &entry = *mLibrary->Database().Resolve(handle);
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
         drawEntryRow(entry, ViewMode::Details);
         ImGui::TableSetColumnIndex(1);
-        ImGui::TextUnformatted(editorassets::TypeName(entry.kind));
-        const auto path = entry.relativePath.generic_string();
+        ImGui::TextUnformatted(editorassets::TypeName(entry.type));
+        const auto &path = entry.path;
         ImGui::TableSetColumnIndex(2);
-        if(const auto *record = mLibrary->Database().Find(path))
+        if(!path.empty())
         {
-            ImGui::Text("%.1f KB", static_cast<double>(record->size) / 1024.0);
+            ImGui::Text("%.1f KB", static_cast<double>(entry.size) / 1024.0);
         }
         ImGui::TableSetColumnIndex(3);
         ImGui::TextUnformatted(path.c_str());
@@ -702,11 +664,12 @@ void ResourcesLayer::drawDetailsView(const AssetFolder &folder)
 void ResourcesLayer::collectMatches(const AssetFolder &folder,
                                     const editorassets::SearchQuery &query, AssetFolder &out) const
 {
-    for(const auto &entry: folder.entries)
+    for(auto handle: folder.entries)
     {
-        if(query.Matches(entry.kind, entry.label, entry.relativePath.generic_string()))
+        const auto &entry = *mLibrary->Database().Resolve(handle);
+        if(query.Matches(entry.type, entry.name, entry.path))
         {
-            out.entries.push_back(entry);
+            out.entries.push_back(handle);
         }
     }
     for(const auto &child: folder.children)
@@ -752,7 +715,7 @@ void ResourcesLayer::drawBreadcrumbs()
     }
 
     std::vector<std::string> path;
-    for(const auto &name : mFolderPath)
+    for(const auto &name: mFolderPath)
     {
         path.push_back(name);
         ImGui::SameLine();
@@ -761,7 +724,7 @@ void ResourcesLayer::drawBreadcrumbs()
         const auto snapshot = path;
         if(ImGui::SmallButton(name.c_str()))
         {
-            mFolderPath        = snapshot;
+            mFolderPath = snapshot;
             mSelectedFolder.reset();
         }
     }
@@ -776,28 +739,28 @@ void ResourcesLayer::drawBrowser()
         folder = &mRoot;
     }
 
-    auto query = editorassets::SearchQuery::Parse(mFilter);
-    if(mTypeFilter != 0)
-    {
-        query.types &= mTypeFilter;
-    }
-    if(query.Empty())
+    if(mFilter.empty() && mTypeFilter == 0)
     {
         drawContents(*folder);
     }
     else
     {
-        // A search or a type filter looks through the current folder and everything below.
-        AssetFolder matches {.name = "Search"};
-        collectMatches(*folder, query, matches);
-        if(matches.entries.empty())
+        if(mSearchDirty || mLastFolder != mFolderPath || mLastFilter != mFilter ||
+           mLastType != mTypeFilter)
         {
+            mLastFolder  = mFolderPath;
+            mLastFilter  = mFilter;
+            mLastType    = mTypeFilter;
+            mSearchDirty = false;
+            auto query   = editorassets::SearchQuery::Parse(mFilter);
+            if(mTypeFilter) query.types &= mTypeFilter;
+            mMatches.entries.clear();
+            collectMatches(*folder, query, mMatches);
+        }
+        if(mMatches.entries.empty())
             ImGui::TextDisabled("No assets match.");
-        }
         else
-        {
-            drawContents(matches);
-        }
+            drawContents(mMatches);
     }
 
     // Entered after drawing: the folder being iterated must not change under the views.
@@ -846,21 +809,20 @@ void ResourcesLayer::onImportAudioDialog(void *userdata, const std::filesystem::
 
 void ResourcesLayer::requestImportModel()
 {
-    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
-                     kModelFilters, {}, mAssets->CatalogGeneration(), onImportModelDialog, this);
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(), kModelFilters, {},
+                     mAssets->CatalogGeneration(), onImportModelDialog, this);
 }
 
 void ResourcesLayer::requestImportTexture()
 {
-    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
-                     kTextureFilters, {}, mAssets->CatalogGeneration(), onImportTextureDialog,
-                     this);
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(), kTextureFilters, {},
+                     mAssets->CatalogGeneration(), onImportTextureDialog, this);
 }
 
 void ResourcesLayer::requestImportAudio()
 {
-    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
-                     kAudioFilters, {}, mAssets->CatalogGeneration(), onImportAudioDialog, this);
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(), kAudioFilters, {},
+                     mAssets->CatalogGeneration(), onImportAudioDialog, this);
 }
 
 void ResourcesLayer::processPendingImports()
@@ -877,13 +839,8 @@ void ResourcesLayer::processPendingImports()
     {
         if(const auto model = mAssets->ImportModel(path))
         {
-            mStatus   = std::format("Imported model '{}'", model->relativePath);
-            mSelected = AssetEntry {
-                .kind         = EntryKind::Model,
-                .label        = model->label,
-                .relativePath = model->relativePath,
-                .meshId       = model->submeshes.empty() ? 0u : model->submeshes.front().meshId,
-            };
+            mStatus        = std::format("Imported model '{}'", model->relativePath);
+            mPendingReveal = AssetItem::File(EntryKind::Model, model->relativePath);
             MarkDirty();
         }
         else
@@ -895,13 +852,8 @@ void ResourcesLayer::processPendingImports()
     {
         if(const auto texture = mAssets->ImportTexture(path))
         {
-            mStatus   = std::format("Imported texture '{}'", texture->relativePath);
-            mSelected = AssetEntry {
-                .kind         = EntryKind::Texture,
-                .label        = texture->label,
-                .relativePath = texture->relativePath,
-                .textureId    = texture->textureId,
-            };
+            mStatus        = std::format("Imported texture '{}'", texture->relativePath);
+            mPendingReveal = AssetItem::File(EntryKind::Texture, texture->relativePath);
             MarkDirty();
         }
         else
@@ -917,13 +869,9 @@ void ResourcesLayer::processPendingImports()
         {
             if(const auto bank = mAssets->ImportBank(path))
             {
-                mStatus   = std::format("Imported bank '{}' ({} events)", bank->relativePath,
-                                        bank->eventPaths.size());
-                mSelected = AssetEntry {
-                    .kind         = EntryKind::Bank,
-                    .label        = bank->label,
-                    .relativePath = bank->relativePath,
-                };
+                mStatus        = std::format("Imported bank '{}' ({} events)", bank->relativePath,
+                                             bank->eventPaths.size());
+                mPendingReveal = AssetItem::File(EntryKind::Bank, bank->relativePath);
                 MarkDirty();
             }
             else
@@ -935,12 +883,8 @@ void ResourcesLayer::processPendingImports()
         {
             if(const auto clip = mAssets->ImportAudioClip(path))
             {
-                mStatus   = std::format("Imported audio clip '{}'", clip->relativePath);
-                mSelected = AssetEntry {
-                    .kind         = EntryKind::AudioClip,
-                    .label        = clip->label,
-                    .relativePath = clip->relativePath,
-                };
+                mStatus        = std::format("Imported audio clip '{}'", clip->relativePath);
+                mPendingReveal = AssetItem::File(EntryKind::AudioClip, clip->relativePath);
                 MarkDirty();
             }
             else
@@ -974,32 +918,32 @@ void ResourcesLayer::spawnMesh(std::uint32_t meshId, const std::string &name)
     }
 
     const auto entity = mRegistry->CreateEntity(
-        fg::NameComponent {.name = name}, fg::TransformComponent {},
-        fg::MeshComponent {.meshId = meshId},
-        fg::MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
+        fg::NameComponent{.name = name}, fg::TransformComponent{},
+        fg::MeshComponent{.meshId = meshId},
+        fg::MaterialComponent{.materialId = mPrimitives->GetDefaultMaterial()});
     mSelection->Select(entity);
     mStatus = std::format("Spawned '{}'", name);
 }
 
-void ResourcesLayer::spawnModel(const std::filesystem::path &relativePath)
+void ResourcesLayer::spawnModel(const AssetEntry &entry)
 {
     if(mSimulation->IsPlaying())
     {
         return;
     }
 
-    const auto model = mAssets->LoadModel(relativePath);
+    const auto handle = mLibrary->Database().AcquireModel(entry.handle, *mAssets);
+    const auto *model = mAssets->Resolve(handle);
     if(!model || model->submeshes.empty())
     {
-        mStatus = std::format("Failed to load model '{}'", relativePath.string());
+        mStatus = std::format("Failed to load model '{}'", entry.path);
         return;
     }
 
     const bool skinned =
         model->skinned && !model->clips.empty() && model->skeleton.JointCount() > 0;
-    const fra::Vec3 rootScale = model->label.find("Fox") != std::string::npos
-                                    ? fra::Vec3(0.02f)
-                                    : fra::Vec3(1.0f);
+    const fra::Vec3 rootScale =
+        model->label.find("Fox") != std::string::npos ? fra::Vec3(0.02f) : fra::Vec3(1.0f);
 
     const auto root = mRegistry->CreateEntity(fg::NameComponent{.name = model->label},
                                               fg::TransformComponent{.scale = rootScale});
@@ -1103,19 +1047,21 @@ bool ResourcesLayer::HandleDrop(const ResourceDragPayload &payload, fr::Entity p
         return false;
     }
 
-    switch(payload.kind)
+    const auto *asset = mLibrary->Database().Resolve(payload);
+    if(!asset) return false;
+    switch(asset->type)
     {
     case EntryKind::Prefab:
-        return InstantiatePrefab(payload.relativePath, parent);
+        return InstantiatePrefab(asset->path, parent);
     case EntryKind::Primitive:
-        spawnPrimitive(payload.primitive);
+        spawnPrimitive(asset->primitive);
         if(parent != fr::NullEntity && mSelection->Get() != SelectionContext::Invalid)
         {
             fg::TransformUtil::Reparent(*mRegistry, mSelection->Get(), parent, true);
         }
         return true;
     case EntryKind::Model:
-        spawnModel(payload.relativePath);
+        spawnModel(*asset);
         if(parent != fr::NullEntity && mSelection->Get() != SelectionContext::Invalid)
         {
             fg::TransformUtil::Reparent(*mRegistry, mSelection->Get(), parent, true);
@@ -1126,11 +1072,11 @@ bool ResourcesLayer::HandleDrop(const ResourceDragPayload &payload, fr::Entity p
         {
             const auto previous = *mSelection;
             mSelection->Select(parent);
-            assignMaterialToSelection(payload.materialId);
+            assignMaterialToSelection(asset->materialId);
             *mSelection = previous;
             return true;
         }
-        assignMaterialToSelection(payload.materialId);
+        assignMaterialToSelection(asset->materialId);
         return true;
     default:
         return false;
@@ -1139,21 +1085,22 @@ bool ResourcesLayer::HandleDrop(const ResourceDragPayload &payload, fr::Entity p
 
 void ResourcesLayer::spawnSelected()
 {
-    if(!mSelected)
+    const auto *selected = mLibrary->Database().Resolve(mSelected);
+    if(!selected)
     {
         return;
     }
 
-    switch(mSelected->kind)
+    switch(selected->type)
     {
     case EntryKind::Primitive:
-        spawnPrimitive(mSelected->primitive);
+        spawnPrimitive(selected->primitive);
         break;
     case EntryKind::Model:
-        spawnModel(mSelected->relativePath);
+        spawnModel(*selected);
         break;
     case EntryKind::Prefab:
-        spawnPrefab(mSelected->relativePath);
+        spawnPrefab(selected->path);
         break;
     default:
         break;
@@ -1170,13 +1117,9 @@ void ResourcesLayer::createMaterialAsset()
     const auto source = mPrimitives->GetMaterialCreateInfo(mPrimitives->GetDefaultMaterial());
     const auto name   = std::format("Material {}", mAssets->GetMaterials().size() + 1);
     const auto id     = mAssets->CreateMaterial(source, name);
-    mSelected         = AssetEntry {
-                .kind       = EntryKind::Material,
-                .label      = name,
-                .materialId = id,
-    };
-    mNeedsRefresh = true;
-    mStatus       = std::format("Created material '{}'", name);
+    mPendingReveal    = AssetItem::Material(id, name);
+    mNeedsRefresh     = true;
+    mStatus           = std::format("Created material '{}'", name);
 }
 
 void ResourcesLayer::assignMaterialToSelection(std::uint32_t materialId)
@@ -1200,12 +1143,12 @@ void ResourcesLayer::assignMaterialToSelection(std::uint32_t materialId)
     }
     else
     {
-        mRegistry->AddComponents(entity, fg::MaterialComponent {.materialId = materialId});
+        mRegistry->AddComponents(entity, fg::MaterialComponent{.materialId = materialId});
     }
     mStatus = "Assigned material to selection";
 }
 
-void ResourcesLayer::assignAudioClipToSelection(const std::filesystem::path &relativePath)
+void ResourcesLayer::assignAudioClipToSelection(const AssetEntry &entry)
 {
     const auto entity = mSelection->Get();
     if(entity == SelectionContext::Invalid)
@@ -1214,18 +1157,21 @@ void ResourcesLayer::assignAudioClipToSelection(const std::filesystem::path &rel
         return;
     }
 
-    std::string path = relativePath.generic_string();
-    std::ranges::replace(path, '\\', '/');
-    (void)mAssets->LoadAudioClip(path);
+    if(!mLibrary->Database().AcquireAudioClip(entry.handle, *mAssets))
+    {
+        mStatus = std::format("Failed to load clip '{}'", entry.path);
+        return;
+    }
+    const auto &path = entry.path;
 
     if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
     {
-        mRegistry->AddComponents(entity, fg::TransformComponent {});
+        mRegistry->AddComponents(entity, fg::TransformComponent{});
     }
 
     if(!mRegistry->HasComponent<fg::AudioSourceComponent>(entity))
     {
-        mRegistry->AddComponents(entity, fg::AudioSourceComponent {.eventPath = path});
+        mRegistry->AddComponents(entity, fg::AudioSourceComponent{.eventPath = path});
     }
     else
     {
@@ -1266,11 +1212,9 @@ void ResourcesLayer::drawToolbar()
     }
 
     ImGui::SameLine();
-    const float buttonsWidth = ImGui::CalcTextSize(ICON_FG_LIST ICON_FG_GRID
-                                                   ICON_FG_SETTINGS_ADJUST)
-                                   .x +
-                               ImGui::GetStyle().ItemSpacing.x * 6.0f +
-                               ImGui::GetStyle().FramePadding.x * 6.0f;
+    const float buttonsWidth =
+        ImGui::CalcTextSize(ICON_FG_LIST ICON_FG_GRID ICON_FG_SETTINGS_ADJUST).x +
+        ImGui::GetStyle().ItemSpacing.x * 6.0f + ImGui::GetStyle().FramePadding.x * 6.0f;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
                          std::max(0.0f, ImGui::GetContentRegionAvail().x - buttonsWidth));
     if(ViewModeButton("list", ICON_FG_LIST, "List", mViewMode == ViewMode::List))
@@ -1283,7 +1227,8 @@ void ResourcesLayer::drawToolbar()
         mViewMode = ViewMode::Grid;
     }
     ImGui::SameLine();
-    if(ViewModeButton("details", ICON_FG_SETTINGS_ADJUST, "Details", mViewMode == ViewMode::Details))
+    if(ViewModeButton("details", ICON_FG_SETTINGS_ADJUST, "Details",
+                      mViewMode == ViewMode::Details))
     {
         mViewMode = ViewMode::Details;
     }
@@ -1318,7 +1263,7 @@ void ResourcesLayer::requestMove(const std::string &path)
 {
     const std::filesystem::path file(path);
     const auto name = file.filename().string();
-    mMoveFrom = path;
+    mMoveFrom       = path;
     mMoveGeneration = mSession->ProjectGeneration();
     mStatus.clear();
     std::snprintf(mMoveFolder, sizeof(mMoveFolder), "%s",
@@ -1353,7 +1298,8 @@ void ResourcesLayer::drawMovePopup()
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
     ImGui::TextWrapped("New path: %s", to.c_str());
     ImGui::TextWrapped("The open scene is saved, references in scenes, prefabs and materials are "
-                       "updated and the scene is loaded again. Save pending audio bank and animation edits first. This cannot be undone.");
+                       "updated and the scene is loaded again. Save pending audio bank and "
+                       "animation edits first. This cannot be undone.");
     if(!mStatus.empty())
     {
         Carbon::ErrorNotification(mStatus.c_str());
@@ -1391,7 +1337,7 @@ void ResourcesLayer::processPendingMove()
     }
     if(mLibrary->HasUnsavedBank())
     {
-        mStatus = "Save the edited audio bank before moving assets.";
+        mStatus        = "Save the edited audio bank before moving assets.";
         mOpenMovePopup = true;
         return;
     }
@@ -1404,9 +1350,9 @@ void ResourcesLayer::processPendingMove()
     mReferencesOf.clear();
     if(!moved)
     {
-        mStatus = error;
+        mStatus         = error;
         mMoveGeneration = mSession->ProjectGeneration();
-        mOpenMovePopup = true;
+        mOpenMovePopup  = true;
         return;
     }
 
@@ -1419,7 +1365,8 @@ void ResourcesLayer::processPendingMove()
             mStatus += "\n" + source;
         }
     }
-    mMovedItem = AssetItem::File(editorassets::ClassifyFile(std::filesystem::path(to)), to);
+    mLibrary->Database().NotifyMove(mMoveFrom, to);
+    mPendingReveal = AssetItem::File(editorassets::ClassifyFile(std::filesystem::path(to)), to);
 }
 
 void ResourcesLayer::drawInspector()
@@ -1435,23 +1382,24 @@ void ResourcesLayer::drawInspector()
         return;
     }
 
-    if(!mSelected)
+    const auto *selected = mLibrary->Database().Resolve(mSelected);
+    if(!selected)
     {
         ImGui::TextDisabled("Select an asset to inspect.");
         return;
     }
 
-    const auto item     = toItem(*mSelected);
+    const auto &item    = *selected;
     const float preview = std::min(ImGui::GetContentRegionAvail().x, EditorUiScale::S(192.0f));
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(preview, preview));
     mLibrary->DrawThumbnail(ImGui::GetWindowDrawList(), origin, preview, item);
 
-    ImGui::Text("%s %s", AssetIcon(mSelected->kind), editorassets::TypeName(mSelected->kind));
-    ImGui::TextWrapped("Name: %s", mSelected->label.c_str());
-    if(const auto *record = mLibrary->Database().Find(item.path))
+    ImGui::Text("%s %s", AssetIcon(selected->type), editorassets::TypeName(selected->type));
+    ImGui::TextWrapped("Name: %s", selected->name.c_str());
+    if(!item.path.empty())
     {
-        ImGui::Text("Size: %.1f KB", static_cast<double>(record->size) / 1024.0);
+        ImGui::Text("Size: %.1f KB", static_cast<double>(item.size) / 1024.0);
     }
     if(const auto *info = mLibrary->Info(item))
     {
@@ -1478,22 +1426,21 @@ void ResourcesLayer::drawInspector()
         }
     }
 
-    switch(mSelected->kind)
+    switch(selected->type)
     {
     case EntryKind::Primitive:
-        ImGui::Text("Mesh ID: %u", mPrimitives->GetMesh(mSelected->primitive));
+        ImGui::Text("Mesh ID: %u", mPrimitives->GetMesh(selected->primitive));
         ImGui::BeginDisabled(mSimulation->IsPlaying());
         if(ImGui::Button("Add to Scene"))
         {
-            spawnPrimitive(mSelected->primitive);
+            spawnPrimitive(selected->primitive);
         }
         ImGui::EndDisabled();
         break;
-    case EntryKind::Model:
-    {
-        ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
+    case EntryKind::Model: {
+        ImGui::TextWrapped("Path: Resources/%s", selected->path.c_str());
         // Listing never loads; loading here would defeat the catalog.
-        if(const auto *model = mAssets->FindModel(mSelected->relativePath.generic_string()))
+        if(const auto *model = mAssets->FindModel(selected->path))
         {
             ImGui::Text("Submeshes: %zu", model->submeshes.size());
             for(std::size_t i = 0; i < model->submeshes.size(); ++i)
@@ -1505,54 +1452,53 @@ void ResourcesLayer::drawInspector()
         ImGui::BeginDisabled(mSimulation->IsPlaying());
         if(ImGui::Button("Add to Scene"))
         {
-            spawnModel(mSelected->relativePath);
+            spawnModel(*selected);
         }
         ImGui::EndDisabled();
         break;
     }
     case EntryKind::Texture:
     case EntryKind::Font:
-        ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
+        ImGui::TextWrapped("Path: Resources/%s", selected->path.c_str());
         break;
     case EntryKind::Material:
-        ImGui::Text("Material ID: %u", mSelected->materialId);
+        ImGui::Text("Material ID: %u", selected->materialId);
         ImGui::BeginDisabled(mSimulation->IsPlaying() ||
                              mSelection->Get() == SelectionContext::Invalid);
         if(ImGui::Button("Assign to Selection"))
         {
-            assignMaterialToSelection(mSelected->materialId);
+            assignMaterialToSelection(selected->materialId);
         }
         ImGui::EndDisabled();
         break;
     case EntryKind::Prefab:
-        ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
+        ImGui::TextWrapped("Path: Resources/%s", selected->path.c_str());
         ImGui::BeginDisabled(mSimulation->IsPlaying());
         if(ImGui::Button("Add to Scene"))
         {
-            spawnPrefab(mSelected->relativePath);
+            spawnPrefab(selected->path);
         }
         ImGui::EndDisabled();
         break;
-    case EntryKind::Bank:
-    {
-        ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
-        if(const auto *bank = mAssets->FindBank(mSelected->relativePath.generic_string()))
+    case EntryKind::Bank: {
+        ImGui::TextWrapped("Path: Resources/%s", selected->path.c_str());
+        if(const auto *bank = mAssets->FindBank(selected->path))
         {
             ImGui::Text("Events: %zu", bank->eventPaths.size());
         }
         break;
     }
-    case EntryKind::AudioClip:
-    {
-        ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
+    case EntryKind::AudioClip: {
+        ImGui::TextWrapped("Path: Resources/%s", selected->path.c_str());
         ImGui::BeginDisabled(mSimulation->IsPlaying() ||
                              mSelection->Get() == SelectionContext::Invalid);
         if(ImGui::Button("Assign to Selection"))
         {
-            assignAudioClipToSelection(mSelected->relativePath);
+            assignAudioClipToSelection(*selected);
         }
         ImGui::EndDisabled();
-        if(mSelection->Get() == SelectionContext::Invalid && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        if(mSelection->Get() == SelectionContext::Invalid &&
+           ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
             ImGui::SetTooltip("Select an entity first");
         }
@@ -1560,7 +1506,7 @@ void ResourcesLayer::drawInspector()
     }
     case EntryKind::File:
     case EntryKind::None:
-        ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
+        ImGui::TextWrapped("Path: Resources/%s", selected->path.c_str());
         break;
     }
 
@@ -1574,9 +1520,9 @@ void ResourcesLayer::drawInspector()
 void ResourcesLayer::revealRequested()
 {
     auto item = mLibrary->TakeRevealRequest();
-    if(mMovedItem)
+    if(mPendingReveal)
     {
-        item = std::exchange(mMovedItem, std::nullopt);
+        item = std::exchange(mPendingReveal, std::nullopt);
     }
     if(!item)
     {
@@ -1609,9 +1555,10 @@ void ResourcesLayer::revealRequested()
     {
         return;
     }
-    for(const auto &entry: contents->entries)
+    for(auto handle: contents->entries)
     {
-        if(toItem(entry).SameAs(*item))
+        const auto &entry = *mLibrary->Database().Resolve(handle);
+        if(entry.SameAs(*item))
         {
             selectEntry(entry);
             mScrollToSelected = true;
@@ -1632,7 +1579,7 @@ void ResourcesLayer::onGui()
     if(mCatalogGeneration != mAssets->CatalogGeneration())
     {
         mCatalogGeneration = mAssets->CatalogGeneration();
-        mSelected.reset();
+        mSelected          = {};
         mReferencesOf.clear();
         mNeedsRefresh = true;
     }
@@ -1654,10 +1601,9 @@ void ResourcesLayer::onGui()
 
     ImGui::SetNextItemWidth(-1.0f);
     ImGui::SetNextItemWidth(EditorUiScale::S(140.0f));
-    constexpr EntryKind kFilterable[] = {EntryKind::Model,  EntryKind::Texture,
-                                         EntryKind::Material, EntryKind::Prefab,
-                                         EntryKind::AudioClip, EntryKind::Bank,
-                                         EntryKind::Font};
+    constexpr EntryKind kFilterable[] = {
+        EntryKind::Model,     EntryKind::Texture, EntryKind::Material, EntryKind::Prefab,
+        EntryKind::AudioClip, EntryKind::Bank,    EntryKind::Font};
     const char *filterName = "All types";
     for(const auto kind: kFilterable)
     {
@@ -1690,10 +1636,10 @@ void ResourcesLayer::onGui()
     ImGui::SetItemTooltip("Thumbnail size");
     ImGui::SameLine();
 
-    char filterBuf[128] {};
+    char filterBuf[128]{};
     std::snprintf(filterBuf, sizeof(filterBuf), "%s", mFilter.c_str());
-    if(ImGui::InputTextWithHint("##resource_filter", ICON_FG_SEARCH " Search (t:texture rock)", filterBuf,
-                                sizeof(filterBuf)))
+    if(ImGui::InputTextWithHint("##resource_filter", ICON_FG_SEARCH " Search (t:texture rock)",
+                                filterBuf, sizeof(filterBuf)))
     {
         mFilter = filterBuf;
     }
@@ -1728,11 +1674,12 @@ void ResourcesLayer::onGui()
         ImGui::EndTable();
     }
 
+    const auto *selected = mLibrary->Database().Resolve(mSelected);
     if(ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) &&
-       ImGui::IsKeyPressed(ImGuiKey_F2, false) && !mSimulation->IsPlaying() && mSelected &&
-       !mSelected->relativePath.empty())
+       ImGui::IsKeyPressed(ImGuiKey_F2, false) && !mSimulation->IsPlaying() && selected &&
+       !selected->path.empty())
     {
-        requestMove(mSelected->relativePath.generic_string());
+        requestMove(selected->path);
     }
     drawMovePopup();
 

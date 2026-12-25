@@ -180,12 +180,7 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
 
-        const auto *model = mAssets->FindModel(modelSource);
-        if(model == nullptr)
-        {
-            (void)mAssets->LoadModel(modelSource);
-            model = mAssets->FindModel(modelSource);
-        }
+        const auto *model = mAssets->Resolve(mAssets->AcquireModel(modelSource));
         if(model == nullptr || model->clips.empty())
         {
             return false;

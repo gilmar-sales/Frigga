@@ -104,7 +104,7 @@ void AnimatorPanelLayer::onGui()
                 const auto *model = mAssets->FindModel(animator.modelSource);
                 if(model == nullptr && !animator.modelSource.empty())
                 {
-                    (void)mAssets->LoadModel(animator.modelSource);
+                    (void)mAssets->AcquireModel(animator.modelSource);
                     model = mAssets->FindModel(animator.modelSource);
                 }
 

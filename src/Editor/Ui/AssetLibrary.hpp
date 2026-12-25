@@ -31,25 +31,8 @@ namespace fg
     class IAudioEngine;
 } // namespace fg
 
-/// One thing a component can point to. Files are addressed by path, materials by their runtime
-/// id and primitives by their type.
-struct AssetItem
-{
-    editorassets::AssetType type = editorassets::AssetType::None;
-    std::string path; ///< Relative to Resources/.
-    std::string name;
-    std::uint32_t materialId    = 0;
-    fg::PrimitiveType primitive = fg::PrimitiveType::Cube;
-
-    [[nodiscard]] bool Empty() const { return type == editorassets::AssetType::None; }
-    [[nodiscard]] bool SameAs(const AssetItem &other) const;
-    /// Stable identity, for ImGui ids and caches.
-    [[nodiscard]] std::string Key() const;
-
-    [[nodiscard]] static AssetItem File(editorassets::AssetType type, std::string path);
-    [[nodiscard]] static AssetItem Material(std::uint32_t materialId, std::string name);
-    [[nodiscard]] static AssetItem Primitive(fg::PrimitiveType type);
-};
+using AssetItem = editorassets::AssetRecord;
+using editorassets::AssetHandle;
 
 [[nodiscard]] const char *AssetIcon(editorassets::AssetType type);
 [[nodiscard]] ImVec4 AssetColor(editorassets::AssetType type);
@@ -57,14 +40,7 @@ struct AssetItem
 inline constexpr const char *kAssetDragPayloadId = "FRIGGA_RESOURCE";
 
 /// Drag and drop payload of an asset, produced by the Resources browser.
-struct AssetDragPayload
-{
-    editorassets::AssetType kind = editorassets::AssetType::File;
-    fg::PrimitiveType primitive  = fg::PrimitiveType::Cube;
-    char relativePath[256]       = {};
-    std::uint32_t materialId     = 0;
-    std::uint32_t meshId         = 0;
-};
+using AssetDragPayload = AssetHandle;
 
 struct AssetFieldOptions
 {
@@ -80,11 +56,9 @@ struct AssetFieldOptions
 class AssetLibrary: public fg::Layer
 {
   public:
-    AssetLibrary(skr::Arc<fg::AssetRegistry> assets,
-                 skr::Arc<fg::PrimitiveMeshFactory> primitives,
+    AssetLibrary(skr::Arc<fg::AssetRegistry> assets, skr::Arc<fg::PrimitiveMeshFactory> primitives,
                  skr::Arc<fg::IAudioEngine> audio, skr::Arc<fra::Renderer> renderer,
-                 skr::Arc<fra::TexturePool> texturePool,
-                 skr::Arc<skr::ServiceProvider> services);
+                 skr::Arc<fra::TexturePool> texturePool, skr::Arc<skr::ServiceProvider> services);
     ~AssetLibrary() override;
 
     AssetLibrary(const AssetLibrary &)            = delete;
@@ -94,21 +68,28 @@ class AssetLibrary: public fg::Layer
     void onDettach() override;
     void onGuiEnd() override;
 
-    [[nodiscard]] editorassets::AssetDatabase &Database() { return mDatabase; }
+    [[nodiscard]] editorassets::AssetDatabase &Database()
+    {
+        return mDatabase;
+    }
     // A catalog reload discards the audio workflow's in-memory bank definition.
-    void SetBankDirty(bool dirty) { mBankDirty = dirty; }
-    [[nodiscard]] bool HasUnsavedBank() const { return mBankDirty; }
+    void SetBankDirty(bool dirty)
+    {
+        mBankDirty = dirty;
+    }
+    [[nodiscard]] bool HasUnsavedBank() const
+    {
+        return mBankDirty;
+    }
 
     /// Project folder that owns the current Resources/, or empty when no project is open.
     [[nodiscard]] std::filesystem::path ProjectRoot() const;
 
-    /// Every asset of the given types, including primitives and materials.
-    [[nodiscard]] std::vector<AssetItem> Items(editorassets::TypeMask types) const;
+    void SyncCatalog();
     /// The item that owns a runtime id, for showing what a component points to.
     [[nodiscard]] AssetItem MaterialItem(std::uint32_t materialId) const;
     [[nodiscard]] AssetItem MeshItem(std::uint32_t meshId) const;
     [[nodiscard]] AssetItem TextureItem(std::uint32_t textureId) const;
-    [[nodiscard]] AssetItem FromPayload(const AssetDragPayload &payload) const;
 
     /// Draws the item's thumbnail, or its type icon while there is none. Generation is queued
     /// on first use, so only draw what is visible.
@@ -123,7 +104,10 @@ class AssetLibrary: public fg::Layer
                AssetItem &picked, const AssetFieldOptions &options = {});
 
     /// The item selected in the Resources browser, used by "use selected".
-    void SetBrowserSelection(const AssetItem &item) { mBrowserSelection = item; }
+    void SetBrowserSelection(AssetHandle handle)
+    {
+        mBrowserSelection = handle;
+    }
     /// Set when a field asks the browser to show an item.
     [[nodiscard]] std::optional<AssetItem> TakeRevealRequest();
 
@@ -132,10 +116,9 @@ class AssetLibrary: public fg::Layer
     {
         std::uint64_t version = 0; ///< Of the source the picture was made from.
         std::uint64_t wanted  = 0;
-        bool queued           = false;
         fra::TextureHandle texture;
         void *descriptorSet = nullptr;
-        ImVec2 extent {1.0f, 1.0f}; ///< Fraction of the square the picture covers.
+        ImVec2 extent{1.0f, 1.0f}; ///< Fraction of the square the picture covers.
         editorassets::AssetInfo info;
         bool hasInfo  = false;
         int lastDrawn = 0;
@@ -143,45 +126,53 @@ class AssetLibrary: public fg::Layer
 
     struct Job
     {
-        std::string key;
+        AssetHandle key;
         std::uint64_t version = 0;
-        editorassets::AssetType type {};
+        editorassets::AssetType type{};
         std::filesystem::path file;
         std::filesystem::path cacheFile; ///< Empty disables the disk cache.
     };
 
     struct Result
     {
-        std::string key;
+        AssetHandle key;
         std::uint64_t version = 0;
+        std::filesystem::path file;
         editorassets::Thumbnail thumbnail;
     };
 
     /// A material or primitive waiting to be rendered by the preview.
     struct RenderJob
     {
-        std::string key;
-        std::uint64_t version = 0;
-        std::uint32_t meshId  = 0;
+        AssetHandle key;
+        std::uint64_t version    = 0;
+        std::uint32_t meshId     = 0;
         std::uint32_t materialId = 0;
     };
 
     struct PickerState
     {
-        bool open          = false;
-        bool appearing     = false;
-        ImGuiID field      = 0;
+        bool open                    = false;
+        bool appearing               = false;
+        ImGuiID field                = 0;
         editorassets::TypeMask types = 0;
         AssetFieldOptions options;
-        AssetItem current;
+        AssetHandle current;
+        std::vector<AssetHandle> filtered;
+        std::vector<AssetHandle> unloaded;
+        std::string appliedFilter;
+        std::uint64_t revision     = 0;
+        std::uint64_t infoRevision = 0;
+        std::size_t loadedModels   = 0;
+        bool showNone              = false;
         std::string title;
-        char filter[128] {};
+        char filter[128]{};
     };
 
     struct PendingPick
     {
         ImGuiID field = 0;
-        AssetItem item;
+        AssetHandle item;
         int frame = 0;
     };
 
@@ -208,8 +199,11 @@ class AssetLibrary: public fg::Layer
     skr::Arc<skr::ServiceProvider> mServices;
 
     editorassets::AssetDatabase mDatabase;
-    std::unordered_map<std::string, Entry> mEntries;
-    bool mBankDirty = false;
+    std::unordered_map<AssetHandle, Entry, editorassets::AssetHandleHash> mEntries;
+    std::uint64_t mInfoRevision = 0;
+    std::uint64_t mSeenRevision = 0;
+    Entry mMissing;
+    bool mBankDirty                  = false;
     std::uint64_t mCatalogGeneration = 0;
 
     std::unique_ptr<fra::UiModelPreview> mPreview;
@@ -225,7 +219,7 @@ class AssetLibrary: public fg::Layer
 
     PickerState mPicker;
     std::optional<PendingPick> mPicked;
-    std::optional<AssetItem> mBrowserSelection;
+    AssetHandle mBrowserSelection;
     std::optional<AssetItem> mReveal;
 
     /// Last: joined before anything it uses is destroyed.

@@ -2,13 +2,14 @@
 
 #include <Frigga/Export.hpp>
 
-#include "Frigga/Audio/AudioBankDefinition.hpp"
-#include "Frigga/Audio/AudioTypes.hpp"
 #include "Frigga/Animation/AnimationMask.hpp"
 #include "Frigga/Animation/ClipEventSidecar.hpp"
 #include "Frigga/Asset/AssetImport.hpp"
 #include "Frigga/Asset/AssetManifest.hpp"
 #include "Frigga/Asset/MaterialCreateInfo.hpp"
+#include "Frigga/Asset/RegistryHandle.hpp"
+#include "Frigga/Audio/AudioBankDefinition.hpp"
+#include "Frigga/Audio/AudioTypes.hpp"
 #include "Frigga/Scene/PrefabCache.hpp"
 
 #include <Freya/Freya.hpp>
@@ -139,6 +140,27 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] std::optional<TextureAsset> ImportTexture(
             const std::filesystem::path &sourcePath);
 
+        /// Main thread. Load once and return a typed handle without copying the catalog entry.
+        /// Handles survive vector growth, but expire on ClearCatalog or SetResourcesRoot.
+        [[nodiscard]] RegistryHandle<ModelAsset> AcquireModel(
+            const std::filesystem::path &relativePath);
+        [[nodiscard]] RegistryHandle<TextureAsset> AcquireTexture(
+            const std::filesystem::path &relativePath);
+        [[nodiscard]] RegistryHandle<BankAsset> AcquireBank(
+            const std::filesystem::path &relativePath);
+        [[nodiscard]] RegistryHandle<AudioClipAsset> AcquireAudioClip(
+            const std::filesystem::path &relativePath);
+        [[nodiscard]] RegistryHandle<FontAsset> AcquireFont(
+            const std::filesystem::path &relativePath);
+
+        /// O(1), no loading. A borrowed pointer is valid only until the next catalog mutation.
+        /// Keep the handle across mutations and resolve again before use.
+        [[nodiscard]] const ModelAsset *Resolve(RegistryHandle<ModelAsset> handle) const;
+        [[nodiscard]] const TextureAsset *Resolve(RegistryHandle<TextureAsset> handle) const;
+        [[nodiscard]] const BankAsset *Resolve(RegistryHandle<BankAsset> handle) const;
+        [[nodiscard]] const AudioClipAsset *Resolve(RegistryHandle<AudioClipAsset> handle) const;
+        [[nodiscard]] const FontAsset *Resolve(RegistryHandle<FontAsset> handle) const;
+
         /// Load a model already stored under Resources/ (`relativePath` e.g. Models/car.glb).
         [[nodiscard]] std::optional<ModelAsset> LoadModel(
             const std::filesystem::path &relativePath);
@@ -245,7 +267,7 @@ namespace FRIGGA_NAMESPACE
             return mModels;
         }
 
-        /// Returns a stable pointer into the registry, or nullptr if not loaded.
+        /// Borrowed until catalog mutation, or nullptr if not loaded.
         [[nodiscard]] const ModelAsset *FindModel(std::string_view relativePath) const;
 
         /// Loaded skinned models that expose at least one animation clip.
@@ -320,8 +342,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         /// Point this registry's asset lookup at @p root (typically `{project}/Resources`).
-        /// Empty @p root restores `EngineResourcesRoot()`. Flushes the manifest and drops
-        /// cached prefabs, which were keyed against the previous root.
+        /// Empty @p root restores EngineResourcesRoot(). Changing roots clears loaded assets.
         void SetResourcesRoot(std::filesystem::path root);
         void ResetResourcesRoot();
 
@@ -370,6 +391,11 @@ namespace FRIGGA_NAMESPACE
         void ClearCatalog();
 
       private:
+        template<typename T, typename Load>
+        RegistryHandle<T> acquire(const std::filesystem::path &path,
+                                  const std::unordered_map<std::string, std::size_t> &indices,
+                                  Load load);
+
         [[nodiscard]] std::filesystem::path copyIntoResources(
             const std::filesystem::path &sourcePath, std::string_view subdir) const;
 

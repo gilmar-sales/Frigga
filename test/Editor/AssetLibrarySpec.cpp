@@ -4,6 +4,7 @@
 #include "Editor/Assets/ThumbnailImage.hpp"
 
 #include <Frigga/Asset/AssetManifest.hpp>
+#include <Frigga/Asset/AssetRegistry.hpp>
 
 #include <gtest/gtest.h>
 
@@ -315,4 +316,125 @@ TEST_F(AssetLibrarySpec, UpdatesDependenciesWithoutAnImportRecordForTheMovedAsse
     ASSERT_NE(manifest.Find("car.glb", "model"), nullptr);
     EXPECT_EQ(manifest.Find("car.glb", "model")->dependencies,
               std::vector<std::string>{"Textures/b.png"});
+}
+
+TEST_F(AssetLibrarySpec, TypeIndexAndPathShareRecordsAcrossSortedInsertions)
+{
+    const auto root = mRoot / "Resources";
+    write("Resources/Textures/z.png");
+    editorassets::AssetDatabase database;
+    ASSERT_TRUE(database.Refresh(root));
+    ASSERT_EQ(database.ByType(AssetType::Texture).size(), 1u);
+    const auto handle = database.ByType(AssetType::Texture).front();
+    EXPECT_EQ(database.Resolve(handle), database.Find("Textures/z.png"));
+
+    write("Resources/Textures/a.png");
+    write("Resources/Models/model.glb");
+    write("Resources/Textures/z.png", "new data");
+    database.Invalidate();
+    ASSERT_TRUE(database.Refresh(root));
+    const auto textures = database.ByType(AssetType::Texture);
+    ASSERT_EQ(textures.size(), 2u);
+    EXPECT_EQ(textures.back(), handle);
+    EXPECT_EQ(database.Resolve(handle)->size, 8u);
+    EXPECT_EQ(database.Resolve(textures.front())->path, "Textures/a.png");
+    EXPECT_EQ(database.ByType(AssetType::Model).size(), 1u);
+}
+
+TEST_F(AssetLibrarySpec, StaleHandlesRejectReusedSlotsAndProjectSwitches)
+{
+    const auto root = mRoot / "Resources";
+    const auto old  = write("Resources/a.png");
+    editorassets::AssetDatabase database;
+    database.Refresh(root);
+    const auto original = *database.Find("a.png");
+    std::filesystem::remove(old);
+    write("Resources/b.png");
+    database.Invalidate();
+    database.Refresh(root);
+    const auto replacement = database.Find("b.png")->handle;
+    EXPECT_EQ(original.handle.index, replacement.index);
+    EXPECT_NE(original.handle.generation, replacement.generation);
+    EXPECT_EQ(database.Resolve(original.handle), nullptr);
+    EXPECT_FALSE(database.HandleOf(original));
+    EXPECT_EQ(database.Resolve({}), nullptr);
+
+    write("Other/Resources/b.png");
+    database.Refresh(mRoot / "Other/Resources");
+    EXPECT_EQ(database.Resolve(replacement), nullptr);
+    ASSERT_EQ(database.ByType(AssetType::Texture).size(), 1u);
+    EXPECT_NE(database.ByType(AssetType::Texture).front(), replacement);
+}
+
+TEST_F(AssetLibrarySpec, EditorMovePreservesHandleAndUpdatesDisplayName)
+{
+    const auto root = mRoot / "Resources";
+    write("Resources/z.prefab");
+    write("Resources/m.prefab");
+    editorassets::AssetDatabase database;
+    database.Refresh(root);
+    const auto handle = database.Find("z.prefab")->handle;
+    editorassets::MoveReport report;
+    std::string error;
+    ASSERT_TRUE(editorassets::MoveAsset(mRoot, "z.prefab", "a.prefab", report, error)) << error;
+    database.NotifyMove("z.prefab", "a.prefab");
+    ASSERT_TRUE(database.Refresh(root));
+    EXPECT_EQ(database.Find("z.prefab"), nullptr);
+    ASSERT_NE(database.Resolve(handle), nullptr);
+    EXPECT_EQ(database.Resolve(handle), database.Find("a.prefab"));
+    EXPECT_EQ(database.Resolve(handle)->name, "a");
+    EXPECT_EQ(database.ByType(AssetType::Prefab).front(), handle);
+}
+
+TEST_F(AssetLibrarySpec, RuntimeIdentitiesSurviveRenamesButExpireOnCatalogReset)
+{
+    using editorassets::AssetRecord;
+    editorassets::AssetDatabase database;
+    const auto root = mRoot / "Resources";
+    database.Refresh(root);
+    const AssetRecord cube{.type = AssetType::Primitive, .name = "Cube"};
+    const auto material = AssetRecord::Material(0, "Default");
+    database.SetVirtual({cube, material, AssetRecord::Material(7, "Metal"), material}, true);
+    const auto primitive = database.HandleOf(cube);
+    const auto first     = database.HandleOf(material);
+    const auto removed   = database.HandleOf(AssetRecord::Material(7, ""));
+    EXPECT_NE(primitive, first);
+    database.Invalidate();
+    database.Refresh(root);
+    ASSERT_EQ(database.ByType(AssetType::Material).size(), 2u);
+    database.SetVirtual({cube, AssetRecord::Material(0, "Stone")}, false);
+    EXPECT_EQ(database.Resolve(removed), nullptr);
+    ASSERT_NE(database.Resolve(first), nullptr);
+    EXPECT_EQ(database.Resolve(first)->name, "Stone");
+    EXPECT_EQ(database.HandleOf(cube), primitive);
+    database.SetVirtual({cube, material}, true);
+    EXPECT_EQ(database.Resolve(first), nullptr);
+    EXPECT_EQ(database.Resolve(primitive), nullptr);
+    EXPECT_NE(database.HandleOf(material), first);
+}
+
+TEST_F(AssetLibrarySpec, DatabaseHandleAcquiresLoadedAsset)
+{
+    write("Resources/sfx.audiobank.json", R"({"events":[]})");
+    editorassets::AssetDatabase database;
+    database.Refresh(mRoot / "Resources");
+    const auto *record = database.Find("sfx.audiobank.json");
+    ASSERT_NE(record, nullptr);
+    const auto handle = record->handle;
+
+    auto registry =
+        skr::MakeArc<FRIGGA_NAMESPACE::AssetRegistry>(FRIGGA_NAMESPACE::AssetRegistry::Catalog);
+    registry->SetResourcesRoot(mRoot / "elsewhere");
+    EXPECT_FALSE(database.AcquireBank(handle, *registry)); // another project
+    registry->SetResourcesRoot(mRoot / "Resources");
+    EXPECT_FALSE(database.AcquireModel(handle, *registry)); // wrong type
+
+    const auto loaded = database.AcquireBank(handle, *registry);
+    ASSERT_TRUE(loaded);
+    EXPECT_EQ(database.AcquireBank(handle, *registry), loaded);
+
+    registry->ClearCatalog();
+    const auto reloaded = database.AcquireBank(handle, *registry);
+    EXPECT_NE(reloaded, loaded);
+    EXPECT_NE(registry->Resolve(reloaded), nullptr);
 }

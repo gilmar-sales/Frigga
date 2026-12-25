@@ -70,7 +70,7 @@ void AudioAssetsLayer::onGui()
     {
         if(!mAssets->FindBank(path.generic_string()))
         {
-            (void)mAssets->LoadBank(path);
+            (void)mAssets->AcquireBank(path);
         }
     }
     for(const auto &bank : mAssets->GetBanks())

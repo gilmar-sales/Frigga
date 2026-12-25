@@ -1203,7 +1203,7 @@ void ProjectSession::bindProjectResources(const std::filesystem::path &projectRo
         mAssets->WarmFonts();
         for(const auto &bankPath: mAssets->DiscoverBankFiles())
         {
-            (void)mAssets->LoadBank(bankPath);
+            (void)mAssets->AcquireBank(bankPath);
         }
     }
     if(mScene)

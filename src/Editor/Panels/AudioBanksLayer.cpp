@@ -37,14 +37,14 @@ namespace
         }
         if(ImGui::BeginPopup("##clip_pick"))
         {
-            const auto clips =
-                library.Items(editorassets::MaskOf(editorassets::AssetType::AudioClip));
+            const auto clips = library.Database().ByType(editorassets::AssetType::AudioClip);
             if(clips.empty())
             {
                 ImGui::TextDisabled("No clips in Resources.");
             }
-            for(const auto &candidate : clips)
+            for(auto handle: clips)
             {
+                const auto &candidate = *library.Database().Resolve(handle);
                 const bool selected = candidate.path == clip;
                 if(ImGui::Selectable(candidate.path.c_str(), selected))
                 {
@@ -157,7 +157,7 @@ void AudioBanksLayer::refreshBankList()
 
 void AudioBanksLayer::selectBank(const std::filesystem::path &relativePath)
 {
-    if(const auto bank = mAssets->LoadBank(relativePath))
+    if(const auto *bank = mAssets->Resolve(mAssets->AcquireBank(relativePath)))
     {
         mSelectedBank = bank->relativePath;
         mDefinition   = bank->definition;
@@ -218,7 +218,7 @@ void AudioBanksLayer::drawToolbar(bool playing)
             mDirty  = false;
             mStatus = "Saved " + mSelectedBank;
             // Reload the definition so any engine-side filtering is reflected.
-            if(const auto bank = mAssets->LoadBank(mSelectedBank))
+            if(const auto *bank = mAssets->Resolve(mAssets->AcquireBank(mSelectedBank)))
             {
                 mDefinition = bank->definition;
             }

@@ -1502,7 +1502,8 @@ void HierarchyLayer::drawTextureSlot(const char *label, PendingTextureSlot slot,
             textureId.reset();
             changed = true;
         }
-        else if(const auto texture = mAssets->LoadTexture(picked.path))
+        else if(const auto *texture =
+                    mAssets->Resolve(mLibrary->Database().AcquireTexture(picked.handle, *mAssets)))
         {
             textureId = texture->textureId;
             changed   = true;
@@ -3559,7 +3560,8 @@ void HierarchyLayer::drawComponents()
                 {
                     mesh.meshId = mPrimitives->GetMesh(picked.primitive);
                 }
-                else if(const auto model = mAssets->LoadModel(picked.path);
+                else if(const auto *model = mAssets->Resolve(
+                            mLibrary->Database().AcquireModel(picked.handle, *mAssets));
                         model && !model->submeshes.empty())
                 {
                     mesh.meshId = model->submeshes.front().meshId;
@@ -3833,13 +3835,12 @@ void HierarchyLayer::drawComponents()
                                    picked, {.onlyAnimated = true}) &&
                    !mSimulation->IsPlaying())
                 {
-                    if(!picked.Empty())
+                    if(picked.Empty() || mLibrary->Database().AcquireModel(picked.handle, *mAssets))
                     {
-                        (void)mAssets->LoadModel(picked.path);
+                        animator.modelSource = picked.path;
+                        animator.clipName.clear();
+                        animator.timeSec = 0.0f;
                     }
-                    animator.modelSource = picked.path;
-                    animator.clipName.clear();
-                    animator.timeSec = 0.0f;
                 }
                 ImGui::PopID();
 
@@ -3856,7 +3857,7 @@ void HierarchyLayer::drawComponents()
                     if(!mAssets->FindModel(animator.modelSource) &&
                        mLibrary->Database().Find(animator.modelSource))
                     {
-                        (void)mAssets->LoadModel(animator.modelSource);
+                        (void)mAssets->AcquireModel(animator.modelSource);
                     }
                     if(const auto *model = mAssets->FindModel(animator.modelSource);
                        model != nullptr)

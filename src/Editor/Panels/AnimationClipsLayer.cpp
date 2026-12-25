@@ -31,7 +31,7 @@ void AnimationClipsLayer::onGui()
                        {.allowNone = false, .onlyAnimated = true}) &&
        !picked.Empty())
     {
-        (void)mAssets->LoadModel(picked.path);
+        (void)mLibrary->Database().AcquireModel(picked.handle, *mAssets);
     }
     ImGui::Separator();
 

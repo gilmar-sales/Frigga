@@ -35,7 +35,8 @@ namespace EditorMaterialUi
                 textureSlot.reset();
                 changed = true;
             }
-            else if(const auto texture = ctx.assets->LoadTexture(picked.path))
+            else if(const auto *texture = ctx.assets->Resolve(
+                        ctx.library->Database().AcquireTexture(picked.handle, *ctx.assets)))
             {
                 textureSlot = fg::AsTextureHandle(texture->textureId);
                 changed     = true;

@@ -43,17 +43,12 @@ namespace FRIGGA_NAMESPACE
         {
             return std::nullopt;
         }
-        std::uint32_t id = 0;
-        if(!mAssets->TryGetTextureId(path, id))
+        const auto *texture = mAssets->Resolve(mAssets->AcquireTexture(path));
+        if(!texture)
         {
-            const auto loaded = mAssets->LoadTexture(path);
-            if(!loaded)
-            {
-                return std::nullopt;
-            }
-            id = loaded->textureId;
+            return std::nullopt;
         }
-        const auto handle = AsTextureHandle(id);
+        const auto handle = AsTextureHandle(texture->textureId);
         return handle.IsValid() ? std::optional(handle) : std::nullopt;
     }
 
@@ -78,15 +73,7 @@ namespace FRIGGA_NAMESPACE
         {
             return {};
         }
-        const ModelAsset *model = mAssets->FindModel(mesh);
-        if(!model)
-        {
-            if(!mAssets->LoadModel(mesh))
-            {
-                return {};
-            }
-            model = mAssets->FindModel(mesh);
-        }
+        const auto *model = mAssets->Resolve(mAssets->AcquireModel(mesh));
         if(!model || model->skinned)
         {
             return {};

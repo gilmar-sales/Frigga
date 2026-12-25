@@ -50,22 +50,12 @@ class ResourcesLayer: public fg::Layer
     bool HandleDrop(const ResourceDragPayload &payload, fr::Entity parent);
     bool CreatePrefabFromEntity(fr::Entity entity, std::filesystem::path destRelative = {});
 
-    struct AssetEntry
-    {
-        EntryKind kind = EntryKind::File;
-        std::string label;
-        std::filesystem::path relativePath;
-        fg::PrimitiveType primitive = fg::PrimitiveType::Cube;
-        std::uint32_t materialId    = 0;
-        std::uint32_t meshId        = 0;
-        std::uint32_t textureId     = 0;
-        std::uint32_t submeshIndex  = 0;
-    };
+    using AssetEntry = AssetItem;
 
     struct AssetFolder
     {
         std::string name;
-        std::vector<AssetEntry> entries;
+        std::vector<AssetHandle> entries;
         std::vector<AssetFolder> children;
     };
 
@@ -100,7 +90,6 @@ class ResourcesLayer: public fg::Layer
     void requestMove(const std::string &path);
     void drawMovePopup();
     void processPendingMove();
-    [[nodiscard]] static AssetItem toItem(const AssetEntry &entry);
     void handleEntryActivation(const AssetEntry &entry);
     [[nodiscard]] bool isSelected(const AssetEntry &entry) const;
     void selectEntry(const AssetEntry &entry);
@@ -119,12 +108,12 @@ class ResourcesLayer: public fg::Layer
     void processPendingImports();
     void spawnSelected();
     void spawnPrimitive(fg::PrimitiveType type);
-    void spawnModel(const std::filesystem::path &relativePath);
+    void spawnModel(const AssetEntry &entry);
     void spawnMesh(std::uint32_t meshId, const std::string &name);
     void spawnPrefab(const std::filesystem::path &relativePath);
     void createMaterialAsset();
     void assignMaterialToSelection(std::uint32_t materialId);
-    void assignAudioClipToSelection(const std::filesystem::path &relativePath);
+    void assignAudioClipToSelection(const AssetEntry &entry);
 
     static void onImportModelDialog(void *userdata, const std::filesystem::path &path);
     static void onImportTextureDialog(void *userdata, const std::filesystem::path &path);
@@ -139,7 +128,7 @@ class ResourcesLayer: public fg::Layer
     skr::Arc<fra::Window> mWindow;
     skr::Arc<AssetLibrary> mLibrary;
 
-    AssetFolder mRoot {};
+    AssetFolder mRoot{};
     std::uint64_t mDatabaseRevision  = 0;
     std::uint64_t mCatalogGeneration = 0;
     std::size_t mMaterialCount       = 0;
@@ -152,7 +141,12 @@ class ResourcesLayer: public fg::Layer
     std::string mReferencesOf;
     std::vector<std::string> mReferences;
     std::string mFilter;
-    std::optional<AssetEntry> mSelected;
+    AssetHandle mSelected;
+    AssetFolder mMatches;
+    std::string mLastFilter;
+    editorassets::TypeMask mLastType = 0;
+    std::vector<std::string> mLastFolder;
+    bool mSearchDirty = true;
     std::optional<std::string> mSelectedFolder;
     std::optional<std::string> mPendingFolder;
     std::vector<std::string> mFolderPath;
@@ -163,12 +157,12 @@ class ResourcesLayer: public fg::Layer
 
     /// The rename dialog: the asset, the folder and the name without its fixed suffix.
     std::string mMoveFrom;
-    char mMoveFolder[256] {};
-    char mMoveName[128] {};
+    char mMoveFolder[256]{};
+    char mMoveName[128]{};
     bool mOpenMovePopup = false;
     /// Confirmed destination, applied outside the frame so no thumbnail is drawn mid reload.
     std::optional<std::string> mPendingMove;
-    std::optional<AssetItem> mMovedItem;
+    std::optional<AssetItem> mPendingReveal;
     std::uint64_t mMoveGeneration = 0;
 
     EditorFileDialog mFileDialog;

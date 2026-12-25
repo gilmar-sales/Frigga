@@ -166,7 +166,7 @@ void AnimGraphEditorLayer::onGui()
                 model = mAssets->FindModel(animator.modelSource);
                 if(model == nullptr)
                 {
-                    (void)mAssets->LoadModel(animator.modelSource);
+                    (void)mAssets->AcquireModel(animator.modelSource);
                     model = mAssets->FindModel(animator.modelSource);
                 }
             }

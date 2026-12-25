@@ -21,11 +21,11 @@ using editorassets::MaskOf;
 
 namespace
 {
-    constexpr float kCellSize               = 96.0f;
-    constexpr float kFieldThumbnail         = 48.0f;
-    constexpr int kUploadsPerFrame          = 4;
-    constexpr std::size_t kMaxThumbnails    = 600;
-    constexpr std::size_t kKeptThumbnails   = 400;
+    constexpr float kCellSize             = 96.0f;
+    constexpr float kFieldThumbnail       = 48.0f;
+    constexpr int kUploadsPerFrame        = 4;
+    constexpr std::size_t kMaxThumbnails  = 600;
+    constexpr std::size_t kKeptThumbnails = 400;
     /// GUI frames between setting up the preview and capturing it: the preview records in the
     /// frame stage before ScreenUi, so the capture waits for a recorded frame.
     constexpr int kCaptureDelayFrames = 2;
@@ -88,48 +88,6 @@ namespace
         return text;
     }
 } // namespace
-
-bool AssetItem::SameAs(const AssetItem &other) const
-{
-    if(type != other.type)
-    {
-        return false;
-    }
-    switch(type)
-    {
-    case AssetType::Material:
-        return materialId == other.materialId;
-    case AssetType::Primitive:
-        return primitive == other.primitive;
-    default:
-        return path == other.path;
-    }
-}
-
-std::string AssetItem::Key() const
-{
-    switch(type)
-    {
-    case AssetType::Material:
-        return std::format("m:{}", materialId);
-    case AssetType::Primitive:
-        return std::format("p:{}", static_cast<int>(primitive));
-    default:
-        return "f:" + path;
-    }
-}
-
-AssetItem AssetItem::File(AssetType type, std::string path)
-{
-    const std::filesystem::path file(path);
-    auto name = type == AssetType::Prefab ? file.stem().string() : file.filename().string();
-    return {.type = type, .path = std::move(path), .name = std::move(name)};
-}
-
-AssetItem AssetItem::Material(std::uint32_t materialId, std::string name)
-{
-    return {.type = AssetType::Material, .name = std::move(name), .materialId = materialId};
-}
 
 AssetItem AssetItem::Primitive(fg::PrimitiveType type)
 {
@@ -273,8 +231,8 @@ void AssetLibrary::workerLoop(const std::stop_token &stop)
         }
 
         std::lock_guard lock(mMutex);
-        mResults.push_back({std::move(job.key), job.version,
-                            thumbnail ? std::move(*thumbnail) : editorassets::Thumbnail {}});
+        mResults.push_back({job.key, job.version, std::move(job.file),
+                            thumbnail ? std::move(*thumbnail) : editorassets::Thumbnail{}});
     }
 }
 
@@ -291,56 +249,87 @@ std::filesystem::path AssetLibrary::ProjectRoot() const
 
 void AssetLibrary::onUpdate()
 {
-    const auto root = mAssets->ResourcesRoot();
+    SyncCatalog();
+}
+
+void AssetLibrary::SyncCatalog()
+{
+    const auto root  = mAssets->ResourcesRoot();
     const bool moved = root != mDatabase.Root();
+    const bool reset = moved || mCatalogGeneration != mAssets->CatalogGeneration();
     mDatabase.Refresh(root);
-    // Runtime ids (materials) are only meaningful within one catalog.
-    if(moved || mCatalogGeneration != mAssets->CatalogGeneration())
+    if(reset)
     {
         mCatalogGeneration = mAssets->CatalogGeneration();
-        releaseAll();
+        if(moved)
+        {
+            releaseAll();
+        }
+        mRenderJobs.clear();
+        mRendering.reset();
         mPicker.open = false;
         mPicked.reset();
-        mBrowserSelection.reset();
+        mBrowserSelection = {};
         mReveal.reset();
         mBankDirty = false;
     }
-}
 
-std::vector<AssetItem> AssetLibrary::Items(editorassets::TypeMask types) const
-{
-    std::vector<AssetItem> items;
-    if(types & MaskOf(AssetType::Primitive))
+    const auto &materials = mAssets->GetMaterials();
+    const auto defaultId  = mPrimitives->GetDefaultMaterial();
+    const auto existing   = mDatabase.ByType(AssetType::Material);
+    bool changed =
+        reset || existing.empty() || mDatabase.Resolve(existing.front())->materialId != defaultId;
+    std::size_t count = 1;
+    for(const auto &material: materials)
     {
+        if(material.materialId == defaultId) continue;
+        if(!changed)
+        {
+            const auto *old =
+                count < existing.size() ? mDatabase.Resolve(existing[count]) : nullptr;
+            changed = !old || old->materialId != material.materialId || old->name != material.name;
+        }
+        ++count;
+    }
+    if(changed || count != existing.size())
+    {
+        std::vector<AssetItem> records;
         for(int i = 0; i < static_cast<int>(fg::PrimitiveType::Count); ++i)
         {
-            items.push_back(AssetItem::Primitive(static_cast<fg::PrimitiveType>(i)));
+            records.push_back(AssetItem::Primitive(static_cast<fg::PrimitiveType>(i)));
         }
-    }
-    if(types & MaskOf(AssetType::Material))
-    {
-        const auto defaultMaterial = mPrimitives->GetDefaultMaterial();
-        items.push_back(AssetItem::Material(defaultMaterial, "Default Material"));
-        for(const auto &material: mAssets->GetMaterials())
+        records.push_back(AssetItem::Material(defaultId, "Default Material"));
+        for(const auto &material: materials)
         {
-            if(material.materialId != defaultMaterial)
+            if(material.materialId != defaultId)
+                records.push_back(AssetItem::Material(material.materialId, material.name));
+        }
+        mDatabase.SetVirtual(std::move(records), reset);
+    }
+    if(mSeenRevision != mDatabase.Revision())
+    {
+        mSeenRevision = mDatabase.Revision();
+        for(auto it = mEntries.begin(); it != mEntries.end();)
+        {
+            if(!mDatabase.Resolve(it->first))
             {
-                items.push_back(AssetItem::Material(material.materialId, material.name));
+                release(it->second);
+                it = mEntries.erase(it);
             }
+            else
+                ++it;
         }
     }
-    for(const auto &record: mDatabase.Records())
-    {
-        if(types & MaskOf(record.type))
-        {
-            items.push_back({.type = record.type, .path = record.path, .name = record.name});
-        }
-    }
-    return items;
 }
 
 AssetItem AssetLibrary::MaterialItem(std::uint32_t materialId) const
 {
+    const auto handle = mDatabase.HandleOf(AssetItem::Material(materialId, {}));
+    if(const auto *record = mDatabase.Resolve(handle))
+    {
+        return *record;
+    }
+    // A material may have been created since the last catalog sync.
     if(materialId == mPrimitives->GetDefaultMaterial())
     {
         return AssetItem::Material(materialId, "Default Material");
@@ -393,46 +382,42 @@ std::uint64_t AssetLibrary::versionOf(const AssetItem &item) const
         return HashMaterial(mAssets->GetMaterialCreateInfo(item.materialId)) | 1u;
     }
     std::uint64_t seed = 1;
-    if(const auto *record = mDatabase.Find(item.path))
-    {
-        HashCombine(seed, record->size);
-        HashCombine(seed, static_cast<std::uint64_t>(record->modified));
-    }
+    HashCombine(seed, item.size);
+    HashCombine(seed, static_cast<std::uint64_t>(item.modified));
     return seed | 1u;
 }
 
 AssetLibrary::Entry &AssetLibrary::request(const AssetItem &item)
 {
-    const auto key     = item.Key();
-    const auto version = versionOf(item);
+    const auto key     = mDatabase.HandleOf(item);
+    const auto *record = mDatabase.Resolve(key);
+    if(!record) return mMissing;
+    const auto version = versionOf(*record);
     Entry &entry       = mEntries[key];
     entry.lastDrawn    = ImGui::GetFrameCount();
     if(entry.wanted == version)
     {
         return entry;
     }
-    entry.wanted = version;
+    entry.wanted  = version;
+    entry.hasInfo = false;
 
-    if(item.type == AssetType::Material || item.type == AssetType::Primitive)
+    if(record->type == AssetType::Material || record->type == AssetType::Primitive)
     {
-        RenderJob job {.key = key, .version = version};
-        const bool primitive = item.type == AssetType::Primitive;
-        job.meshId = mPrimitives->GetMesh(primitive ? item.primitive : fg::PrimitiveType::Sphere);
-        job.materialId = primitive ? mPrimitives->GetDefaultMaterial() : item.materialId;
+        RenderJob job{.key = key, .version = version};
+        const bool primitive = record->type == AssetType::Primitive;
+        job.meshId =
+            mPrimitives->GetMesh(primitive ? record->primitive : fg::PrimitiveType::Sphere);
+        job.materialId = primitive ? mPrimitives->GetDefaultMaterial() : record->materialId;
         std::erase_if(mRenderJobs, [&](const RenderJob &other) { return other.key == key; });
         mRenderJobs.push_back(std::move(job));
     }
-    else if(HasWorkerThumbnail(item.type))
+    else if(HasWorkerThumbnail(record->type))
     {
-        const auto *record = mDatabase.Find(item.path);
-        if(record == nullptr)
-        {
-            return entry;
-        }
-        Job job {.key     = key,
-                 .version = version,
-                 .type    = item.type,
-                 .file    = mDatabase.Root() / item.path};
+        Job job{.key     = key,
+                .version = version,
+                .type    = record->type,
+                .file    = mDatabase.Root() / record->path};
         if(const auto project = ProjectRoot(); !project.empty())
         {
             job.cacheFile =
@@ -493,9 +478,9 @@ void AssetLibrary::store(Entry &entry, fra::TextureHandle texture, ImVec2 extent
     if(const auto view = mTexturePool->GetView(texture);
        view && view->imageView != nullptr && view->sampler != nullptr)
     {
-        entry.descriptorSet = ImGui_ImplVulkan_AddTexture(
-            static_cast<VkSampler>(view->sampler), static_cast<VkImageView>(view->imageView),
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        entry.descriptorSet = ImGui_ImplVulkan_AddTexture(static_cast<VkSampler>(view->sampler),
+                                                          static_cast<VkImageView>(view->imageView),
+                                                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
 }
 
@@ -519,10 +504,23 @@ void AssetLibrary::uploadResults()
         {
             continue;
         }
+        const auto *record = mDatabase.Resolve(result.key);
+        // An editor move retains the handle. A worker may still have opened the old path.
+        if(!record || mDatabase.Root() / record->path != result.file ||
+           versionOf(*record) != result.version)
+        {
+            it->second.wanted = 0;
+            ++mInfoRevision;
+            continue;
+        }
         Entry &entry  = it->second;
         entry.version = result.version;
         entry.info    = std::move(result.thumbnail.info);
         entry.hasInfo = true;
+        if(record->type == AssetType::Model)
+        {
+            ++mInfoRevision;
+        }
 
         const auto &picture = result.thumbnail;
         if(picture.rgba.empty())
@@ -546,11 +544,11 @@ void AssetLibrary::ensurePreview()
     }
     mPreview = std::make_unique<fra::UiModelPreview>(
         mServices, *mTexturePool,
-        fra::UVec2 {editorassets::kThumbnailSize, editorassets::kThumbnailSize});
+        fra::UVec2{editorassets::kThumbnailSize, editorassets::kThumbnailSize});
     mRenderer->AddModelPreview(mPreview.get());
 
     // One instance, given each thumbnail's mesh and material in turn.
-    fra::Scene::Instance instance {};
+    fra::Scene::Instance instance{};
     instance.mesh     = fg::AsMeshHandle(mPrimitives->GetMesh(fg::PrimitiveType::Sphere));
     instance.material = fg::AsMaterialHandle(mPrimitives->GetDefaultMaterial());
     mPreviewInstance  = mPreview->PreviewScene().Add(instance);
@@ -585,11 +583,11 @@ void AssetLibrary::pumpRenderJobs()
         if(it != mEntries.end() && it->second.wanted == job->version)
         {
             it->second.version = job->version;
-            store(it->second,
-                  mPreview->CaptureSnapshot(
-                      *mTexturePool,
-                      fra::UVec2 {editorassets::kThumbnailSize, editorassets::kThumbnailSize}),
-                  ImVec2(1.0f, 1.0f));
+            store(
+                it->second,
+                mPreview->CaptureSnapshot(*mTexturePool, fra::UVec2{editorassets::kThumbnailSize,
+                                                                    editorassets::kThumbnailSize}),
+                ImVec2(1.0f, 1.0f));
         }
     }
 
@@ -604,8 +602,8 @@ void AssetLibrary::pumpRenderJobs()
     ensurePreview();
     mRendering = std::move(mRenderJobs.front());
     mRenderJobs.pop_front();
-    mRenderAge     = 0;
-    auto *instance = mPreview->PreviewScene().Get(mPreviewInstance);
+    mRenderAge         = 0;
+    auto *instance     = mPreview->PreviewScene().Get(mPreviewInstance);
     instance->mesh     = fg::AsMeshHandle(mRendering->meshId);
     instance->material = fg::AsMaterialHandle(mRendering->materialId);
     mPreview->SetActive(true);
@@ -643,24 +641,25 @@ void AssetLibrary::DrawThumbnail(ImDrawList *drawList, ImVec2 min, float size,
     {
         const ImVec2 half(size * entry->extent.x * 0.5f, size * entry->extent.y * 0.5f);
         const ImVec2 center(min.x + size * 0.5f, min.y + size * 0.5f);
-        drawList->AddImage(static_cast<ImTextureID>(
-                               reinterpret_cast<std::uintptr_t>(entry->descriptorSet)),
-                           ImVec2(center.x - half.x, center.y - half.y),
-                           ImVec2(center.x + half.x, center.y + half.y));
+        drawList->AddImage(
+            static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(entry->descriptorSet)),
+            ImVec2(center.x - half.x, center.y - half.y),
+            ImVec2(center.x + half.x, center.y + half.y));
         return;
     }
 
-    const char *icon       = AssetIcon(item.type);
-    const float fontSize   = std::max(ImGui::GetFontSize(), size * 0.4f);
-    const ImVec2 iconSize  = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, icon);
-    drawList->AddText(ImGui::GetFont(), fontSize,
-                      ImVec2(min.x + (size - iconSize.x) * 0.5f, min.y + (size - iconSize.y) * 0.5f),
-                      ImGui::GetColorU32(AssetColor(item.type)), icon);
+    const char *icon      = AssetIcon(item.type);
+    const float fontSize  = std::max(ImGui::GetFontSize(), size * 0.4f);
+    const ImVec2 iconSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, icon);
+    drawList->AddText(
+        ImGui::GetFont(), fontSize,
+        ImVec2(min.x + (size - iconSize.x) * 0.5f, min.y + (size - iconSize.y) * 0.5f),
+        ImGui::GetColorU32(AssetColor(item.type)), icon);
 }
 
 const editorassets::AssetInfo *AssetLibrary::Info(const AssetItem &item)
 {
-    const auto it = mEntries.find(item.Key());
+    const auto it = mEntries.find(mDatabase.HandleOf(item));
     return it != mEntries.end() && it->second.hasInfo ? &it->second.info : nullptr;
 }
 
@@ -687,8 +686,16 @@ bool AssetLibrary::Field(const char *label, editorassets::TypeMask types, const 
     const ImGuiID id = ImGui::GetID("##field");
     if(mPicked && mPicked->field == id)
     {
-        picked  = std::move(mPicked->item);
-        changed = true;
+        if(const auto *record = mDatabase.Resolve(mPicked->item))
+        {
+            picked  = *record;
+            changed = true;
+        }
+        else if(!mPicked->item)
+        {
+            picked  = {};
+            changed = true;
+        }
         mPicked.reset();
     }
 
@@ -698,7 +705,8 @@ bool AssetLibrary::Field(const char *label, editorassets::TypeMask types, const 
         mPicker.field     = id;
         mPicker.types     = types;
         mPicker.options   = options;
-        mPicker.current   = current;
+        mPicker.current   = mDatabase.HandleOf(current);
+        mPicker.revision  = 0;
         mPicker.title     = label;
         mPicker.filter[0] = '\0';
     };
@@ -730,10 +738,11 @@ bool AssetLibrary::Field(const char *label, editorassets::TypeMask types, const 
         openPicker();
     }
 
-    ImGui::BeginDisabled(!mBrowserSelection || !accepts(*mBrowserSelection));
+    const auto *selected = mDatabase.Resolve(mBrowserSelection);
+    ImGui::BeginDisabled(!selected || !accepts(*selected));
     if(ImGui::SmallButton(ICON_FG_ARROW_LEFT "##use"))
     {
-        picked  = *mBrowserSelection;
+        picked  = *selected;
         changed = true;
     }
     ImGui::EndDisabled();
@@ -762,13 +771,14 @@ bool AssetLibrary::Field(const char *label, editorassets::TypeMask types, const 
     if(!locked && ImGui::BeginDragDropTarget())
     {
         const ImGuiPayload *peek = ImGui::GetDragDropPayload();
-        if(peek != nullptr && peek->IsDataType(kAssetDragPayloadId))
+        if(peek != nullptr && peek->IsDataType(kAssetDragPayloadId) &&
+           peek->DataSize == sizeof(AssetDragPayload))
         {
-            const auto &drag  = *static_cast<const AssetDragPayload *>(peek->Data);
-            const auto dropped = FromPayload(drag);
-            if(accepts(dropped) && ImGui::AcceptDragDropPayload(kAssetDragPayloadId))
+            const auto &drag    = *static_cast<const AssetDragPayload *>(peek->Data);
+            const auto *dropped = mDatabase.Resolve(drag);
+            if(dropped && accepts(*dropped) && ImGui::AcceptDragDropPayload(kAssetDragPayloadId))
             {
-                picked  = dropped;
+                picked  = *dropped;
                 changed = true;
             }
         }
@@ -779,19 +789,6 @@ bool AssetLibrary::Field(const char *label, editorassets::TypeMask types, const 
     return changed;
 }
 
-AssetItem AssetLibrary::FromPayload(const AssetDragPayload &payload) const
-{
-    switch(payload.kind)
-    {
-    case AssetType::Primitive:
-        return AssetItem::Primitive(payload.primitive);
-    case AssetType::Material:
-        return MaterialItem(payload.materialId);
-    default:
-        return AssetItem::File(payload.kind, payload.relativePath);
-    }
-}
-
 std::optional<AssetItem> AssetLibrary::TakeRevealRequest()
 {
     return std::exchange(mReveal, std::nullopt);
@@ -799,8 +796,8 @@ std::optional<AssetItem> AssetLibrary::TakeRevealRequest()
 
 void AssetLibrary::choose(const AssetItem &item)
 {
-    mPicked      = PendingPick {.field = mPicker.field, .item = item,
-                                .frame = ImGui::GetFrameCount()};
+    mPicked = PendingPick{
+        .field = mPicker.field, .item = mDatabase.HandleOf(item), .frame = ImGui::GetFrameCount()};
     mPicker.open = false;
 }
 
@@ -830,33 +827,49 @@ void AssetLibrary::drawPicker()
             "##filter", ICON_FG_SEARCH " Search (t:type filters)", mPicker.filter,
             sizeof(mPicker.filter), ImGuiInputTextFlags_EnterReturnsTrue);
 
-        const auto query = editorassets::SearchQuery::Parse(mPicker.filter);
-        auto items       = Items(mPicker.types);
-        std::erase_if(items, [&](const AssetItem &item) {
-            return !query.Matches(item.type, item.name, item.path) ||
-                   !passesOptions(item, mPicker.options);
-        });
-        if(enter && !items.empty())
+        auto &items          = mPicker.filtered;
+        auto &unloaded       = mPicker.unloaded;
+        const bool checkInfo = mPicker.options.onlyStatic || mPicker.options.onlyAnimated;
+        if(mPicker.revision != mDatabase.Revision() || mPicker.appliedFilter != mPicker.filter ||
+           (checkInfo && mPicker.infoRevision != mInfoRevision) ||
+           mPicker.loadedModels != mAssets->GetModels().size())
         {
-            choose(items.front());
-        }
-        if(mPicker.options.allowNone && query.Empty())
-        {
-            items.insert(items.begin(), AssetItem {.name = "None"});
-        }
-
-        // Models that have not been loaded have no materials in the registry yet.
-        std::vector<std::string> unloaded;
-        if(mPicker.types & MaskOf(AssetType::Material))
-        {
-            for(const auto &record: mDatabase.Records())
+            mPicker.revision      = mDatabase.Revision();
+            mPicker.infoRevision  = mInfoRevision;
+            mPicker.loadedModels  = mAssets->GetModels().size();
+            mPicker.appliedFilter = mPicker.filter;
+            const auto query      = editorassets::SearchQuery::Parse(mPicker.filter);
+            items.clear();
+            unloaded.clear();
+            mPicker.showNone = mPicker.options.allowNone && query.Empty();
+            if(mPicker.showNone) items.push_back({});
+            for(auto type: {AssetType::Primitive, AssetType::Material, AssetType::Model,
+                            AssetType::Texture, AssetType::Prefab, AssetType::Bank,
+                            AssetType::AudioClip, AssetType::File, AssetType::Font})
             {
-                if(record.type == AssetType::Model && mAssets->FindModel(record.path) == nullptr)
+                if(!(mPicker.types & MaskOf(type))) continue;
+                for(auto h: mDatabase.ByType(type))
                 {
-                    unloaded.push_back(record.path);
+                    const auto &item = *mDatabase.Resolve(h);
+                    if(query.Matches(type, item.name, item.path) &&
+                       passesOptions(item, mPicker.options))
+                        items.push_back(h);
+                }
+            }
+            if(mPicker.types & MaskOf(AssetType::Material))
+            {
+                for(auto h: mDatabase.ByType(AssetType::Model))
+                {
+                    if(!mAssets->FindModel(mDatabase.Resolve(h)->path)) unloaded.push_back(h);
                 }
             }
         }
+        const std::size_t first = mPicker.showNone ? 1 : 0;
+        if(enter && items.size() > first)
+        {
+            choose(*mDatabase.Resolve(items[first]));
+        }
+        static const AssetItem none{.name = "None"};
 
         const float footer = unloaded.empty() ? 0.0f : ImGui::GetFrameHeightWithSpacing();
         if(ImGui::BeginChild("##grid", ImVec2(0.0f, -footer)))
@@ -881,12 +894,14 @@ void AssetLibrary::drawPicker()
                         {
                             break;
                         }
-                        const auto &item = items[index];
+                        const auto handle = items[index];
+                        const auto &item  = handle ? *mDatabase.Resolve(handle) : none;
                         if(column > 0)
                         {
                             ImGui::SameLine(0.0f, pad);
                         }
-                        ImGui::PushID(item.Key().c_str());
+                        ImGui::PushID(static_cast<int>(handle.generation));
+                        ImGui::PushID(handle ? static_cast<int>(handle.index) : -1);
                         const ImVec2 min = ImGui::GetCursorScreenPos();
                         const ImVec2 max(min.x + cell, min.y + height);
                         const bool clicked = ImGui::InvisibleButton("##cell", ImVec2(cell, height));
@@ -896,15 +911,14 @@ void AssetLibrary::drawPicker()
                         drawList->AddText(ImVec2(min.x, min.y + cell + pad * 0.5f),
                                           ImGui::GetColorU32(ImGuiCol_Text), item.name.c_str());
                         drawList->PopClipRect();
-                        if(!item.Empty() && item.SameAs(mPicker.current))
+                        if(!item.Empty() && handle == mPicker.current)
                         {
                             drawList->AddRect(min, max, Carbon::U32(Carbon::Color().interactive),
                                               0.0f, 0, 2.0f);
                         }
                         if(ImGui::IsItemHovered())
                         {
-                            drawList->AddRect(min, max,
-                                              Carbon::U32(Carbon::Color().borderStrong));
+                            drawList->AddRect(min, max, Carbon::U32(Carbon::Color().borderStrong));
                             if(!item.Empty())
                             {
                                 ImGui::SetTooltip("%s", Describe(item, Info(item)).c_str());
@@ -914,6 +928,7 @@ void AssetLibrary::drawPicker()
                         {
                             choose(item);
                         }
+                        ImGui::PopID();
                         ImGui::PopID();
                     }
                 }
@@ -927,9 +942,9 @@ void AssetLibrary::drawPicker()
                 std::format("Load materials of {} unloaded model(s)", unloaded.size());
             if(ImGui::Button(text.c_str()))
             {
-                for(const auto &path: unloaded)
+                for(auto h: unloaded)
                 {
-                    (void)mAssets->LoadModel(path);
+                    (void)mDatabase.AcquireModel(h, *mAssets);
                 }
             }
         }
