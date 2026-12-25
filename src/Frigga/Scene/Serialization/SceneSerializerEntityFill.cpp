@@ -1,5 +1,6 @@
 #include "SceneSerializerInternal.hpp"
 #include "SceneSerializerIncludes.hpp"
+#include "ComponentCodec.hpp"
 
 #include "SceneSerializerTerrain.hpp"
 #include <Frigga/ECS/Components/LayerComponent.hpp>
@@ -190,19 +191,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                 };
             });
 
-        registry.TryGetComponents<HealthBarComponent>(entity, [&](HealthBarComponent &bar) {
-            dto.healthBar = SceneHealthBarDto {
-                .fill        = bar.fill,
-                .width       = bar.width,
-                .height      = bar.height,
-                .offset      = {bar.offset.x, bar.offset.y, bar.offset.z},
-                .background  = {bar.background.x, bar.background.y, bar.background.z,
-                                bar.background.w},
-                .foreground  = {bar.foreground.x, bar.foreground.y, bar.foreground.z,
-                                bar.foreground.w},
-                .align       = BillboardAlignToString(bar.align),
-            };
-        });
+        EncodeComponentInto<HealthBarComponent>(registry, entity, dto.healthBar);
 
         registry.TryGetComponents<BillboardTextComponent>(
             entity, [&](BillboardTextComponent &label) {

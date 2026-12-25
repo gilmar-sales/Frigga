@@ -1,6 +1,7 @@
 #include "SceneBlueprint.hpp"
 #include "SceneSerializerIncludes.hpp"
 #include "SceneSerializerInternal.hpp"
+#include "ComponentCodec.hpp"
 #include "SceneSerializerTerrain.hpp"
 #include <Frigga/ECS/Components/LayerComponent.hpp>
 #include <Frigga/ECS/Components/TerrainComponent.hpp>
@@ -572,29 +573,12 @@ namespace FRIGGA_NAMESPACE
             std::optional<HealthBarComponent> healthBar;
             if(entityDto.healthBar)
             {
-                const auto &barDto = *entityDto.healthBar;
                 HealthBarComponent bar {};
-                bar.fill   = barDto.fill;
-                bar.width  = barDto.width;
-                bar.height = barDto.height;
-                if(!barDto.offset.empty() && !ReadVec3(barDto.offset, bar.offset))
+                if(const auto field = ComponentCodec<HealthBarComponent>::Decode(
+                       *entityDto.healthBar, bar);
+                   !field.empty())
                 {
-                    error = std::format("Invalid healthBar.offset on '{}'", entityDto.name);
-                    return false;
-                }
-                if(!barDto.background.empty() && !ReadVec4(barDto.background, bar.background))
-                {
-                    error = std::format("Invalid healthBar.background on '{}'", entityDto.name);
-                    return false;
-                }
-                if(!barDto.foreground.empty() && !ReadVec4(barDto.foreground, bar.foreground))
-                {
-                    error = std::format("Invalid healthBar.foreground on '{}'", entityDto.name);
-                    return false;
-                }
-                if(!barDto.align.empty() && !TryParseBillboardAlign(barDto.align, bar.align))
-                {
-                    error = std::format("Invalid healthBar.align on '{}'", entityDto.name);
+                    error = std::format("Invalid healthBar.{} on '{}'", field, entityDto.name);
                     return false;
                 }
                 healthBar = bar;

@@ -216,6 +216,40 @@ namespace
             }
         }
     }
+
+    void ExpectVec4Near(const fra::Vec4 &actual, const fra::Vec4 &expected)
+    {
+        EXPECT_NEAR(actual.x, expected.x, kEpsilon);
+        EXPECT_NEAR(actual.y, expected.y, kEpsilon);
+        EXPECT_NEAR(actual.z, expected.z, kEpsilon);
+        EXPECT_NEAR(actual.w, expected.w, kEpsilon);
+    }
+
+    void ExpectHealthBarEqual(const fg::HealthBarComponent &actual,
+                              const fg::HealthBarComponent &expected)
+    {
+        EXPECT_NEAR(actual.fill, expected.fill, kEpsilon);
+        EXPECT_NEAR(actual.width, expected.width, kEpsilon);
+        EXPECT_NEAR(actual.height, expected.height, kEpsilon);
+        ExpectVec3Near(actual.offset, expected.offset);
+        ExpectVec4Near(actual.background, expected.background);
+        ExpectVec4Near(actual.foreground, expected.foreground);
+        EXPECT_EQ(actual.align, expected.align);
+    }
+
+    // Every field differs from its default so a dropped or reset field fails the test.
+    [[nodiscard]] fg::HealthBarComponent MakeNonDefaultHealthBar()
+    {
+        fg::HealthBarComponent bar {};
+        bar.fill       = 0.4f;
+        bar.width      = 1.6f;
+        bar.height     = 0.2f;
+        bar.offset     = {0.5f, 2.0f, -0.75f};
+        bar.background = {0.1f, 0.2f, 0.3f, 0.4f};
+        bar.foreground = {0.9f, 0.6f, 0.2f, 0.5f};
+        bar.align      = fra::BillboardAlign::Screen;
+        return bar;
+    }
 } // namespace
 
 struct SpecHealth
@@ -512,6 +546,50 @@ TEST_F(SceneSerializerSpec, ComponentClipboardRoundTrip)
     ASSERT_TRUE(mRegistry->TryGetComponents<fg::CameraComponent>(
         target, [](const fg::CameraComponent &camera) { EXPECT_FLOAT_EQ(camera.fovDegrees, 73.0f); }));
     EXPECT_FALSE(fg::SceneSerializer::PasteComponent(*mScene, target, "{"));
+}
+
+TEST_F(SceneSerializerSpec, HealthBar_SaveLoadPreservesEveryField)
+{
+    const auto bar = MakeNonDefaultHealthBar();
+    mRegistry->CreateEntity(fg::NameComponent {.name = "Health"}, bar);
+    mRegistry->ExecuteTasks();
+
+    const auto path =
+        std::filesystem::temp_directory_path() / "frigga_scene_serializer_healthbar.json";
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+
+    ASSERT_TRUE(mScene->SaveScene(path));
+    mScene->NewScene();
+    ASSERT_TRUE(mScene->LoadScene(path));
+
+    int found = 0;
+    mRegistry->CreateMutation()->Each([&](fg::NameComponent &name, fg::HealthBarComponent &loaded) {
+        if(name.name != "Health")
+        {
+            return;
+        }
+        ++found;
+        ExpectHealthBarEqual(loaded, bar);
+    });
+    EXPECT_EQ(found, 1);
+
+    std::filesystem::remove(path, ec);
+}
+
+TEST_F(SceneSerializerSpec, HealthBar_CopyPasteCopiesEveryField)
+{
+    const auto bar    = MakeNonDefaultHealthBar();
+    const auto source = mRegistry->CreateEntity(fg::NameComponent {.name = "Source"}, bar);
+    const auto target = mRegistry->CreateEntity(fg::NameComponent {.name = "Target"},
+                                                fg::HealthBarComponent {});
+    mRegistry->ExecuteTasks();
+
+    std::string json;
+    ASSERT_TRUE(fg::SceneSerializer::CopyComponent(*mScene, source, "healthBar", json));
+    ASSERT_TRUE(fg::SceneSerializer::PasteComponent(*mScene, target, json));
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::HealthBarComponent>(
+        target, [&](const fg::HealthBarComponent &pasted) { ExpectHealthBarEqual(pasted, bar); }));
 }
 
 TEST_F(SceneSerializerSpec, RoundTrip_DefaultScenePreservesEntities)

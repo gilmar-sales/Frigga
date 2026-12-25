@@ -1,6 +1,7 @@
 #include <Frigga/Scene/SceneSerializer.hpp>
 #include "SceneSerializerIncludes.hpp"
 #include "SceneSerializerInternal.hpp"
+#include "ComponentCodec.hpp"
 
 namespace FRIGGA_NAMESPACE
 {
@@ -483,26 +484,10 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
-        if(document.kind == "healthBar" && document.healthBar)
+        if(document.kind == ComponentCodec<HealthBarComponent>::kKey && document.healthBar)
         {
-            const auto &barDto = *document.healthBar;
             HealthBarComponent bar {};
-            bar.fill   = barDto.fill;
-            bar.width  = barDto.width;
-            bar.height = barDto.height;
-            if(!barDto.offset.empty() && !ReadVec3(barDto.offset, bar.offset))
-            {
-                return false;
-            }
-            if(!barDto.background.empty() && !ReadVec4(barDto.background, bar.background))
-            {
-                return false;
-            }
-            if(!barDto.foreground.empty() && !ReadVec4(barDto.foreground, bar.foreground))
-            {
-                return false;
-            }
-            if(!barDto.align.empty() && !TryParseBillboardAlign(barDto.align, bar.align))
+            if(!ComponentCodec<HealthBarComponent>::Decode(*document.healthBar, bar).empty())
             {
                 return false;
             }
