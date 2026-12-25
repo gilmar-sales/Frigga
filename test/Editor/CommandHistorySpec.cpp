@@ -1,0 +1,894 @@
+#include "EmptyApp.hpp"
+
+#include <Editor/History/CommandHistory.hpp>
+#include <Editor/History/DeleteEntitiesCommand.hpp>
+
+#include <Frigga/Asset/AssetRegistry.hpp>
+#include <Frigga/Asset/PrimitiveMeshFactory.hpp>
+#include <Frigga/ECS/Components/AnimatorComponent.hpp>
+#include <Frigga/ECS/Components/BillboardComponent.hpp>
+#include <Frigga/ECS/Components/BillboardTextComponent.hpp>
+#include <Frigga/ECS/Components/CameraComponent.hpp>
+#include <Frigga/ECS/Components/HealthBarComponent.hpp>
+#include <Frigga/ECS/Components/ParticleEmitterComponent.hpp>
+#include <Frigga/ECS/Components/PhysicsJointComponent.hpp>
+#include <Frigga/ECS/Components/PostProcessComponent.hpp>
+#include <Frigga/ECS/Components/TerrainComponent.hpp>
+#include <Frigga/ECS/Components/WorldTransformComponent.hpp>
+#include <Frigga/ECS/Components/NavigationComponents.hpp>
+#include <Frigga/ECS/Components/EntityRef.hpp>
+#include <Frigga/ECS/Components/AudioSourceComponent.hpp>
+#include <Frigga/ECS/Components/LightComponent.hpp>
+#include <Frigga/ECS/Components/LayerComponent.hpp>
+#include <Frigga/ECS/Components/MaterialComponent.hpp>
+#include <Frigga/ECS/Components/MeshComponent.hpp>
+#include <Frigga/ECS/Components/NameComponent.hpp>
+#include <Frigga/ECS/Components/PrefabComponent.hpp>
+#include <Frigga/ECS/Components/RigidBodyComponent.hpp>
+#include <Frigga/ECS/Components/TransformComponent.hpp>
+#include <Frigga/ECS/TransformPolicy.hpp>
+#include <Frigga/ECS/TransformUtil.hpp>
+#include <Frigga/ECS/UserComponentReflection.hpp>
+#include <Frigga/ECS/UserComponentRegistry.hpp>
+#include <Frigga/Scene/Scene.hpp>
+#include <Frigga/Scene/SceneLayers.hpp>
+#include <Frigga/Scene/SceneSerializer.hpp>
+#include <Freya/Terrain/TerrainData.hpp>
+
+#include <Freya/Core/Renderer.hpp>
+#include <Freyr/Freyr.hpp>
+#include <gtest/gtest.h>
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Types are in an anonymous namespace: SceneSerializerSpec.cpp has its own, different types.
+namespace
+{
+    struct HistHealth
+    {
+        float current = 100.0f;
+        float max     = 100.0f;
+    };
+
+    struct HistOrbit
+    {
+        fg::EntityRef target {};
+        float         distance = 6.0f;
+    };
+
+    /// Counts undo/redo calls; `ok` decides what they return.
+    struct FakeCommand final: ICommand
+    {
+        int *undos = nullptr;
+        int *redos = nullptr;
+        bool ok    = true;
+
+        bool Undo() override
+        {
+            ++*undos;
+            return ok;
+        }
+
+        bool Redo() override
+        {
+            ++*redos;
+            return ok;
+        }
+    };
+} // namespace
+
+class CommandHistorySpec: public ::testing::Test
+{
+  protected:
+    void SetUp() override
+    {
+        mApp = skr::ApplicationBuilder()
+                   .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension &freyr) {
+                       // The same components as FriggaExtension (src/Frigga/Frigga.cpp).
+                       freyr.WithComponent<fg::NameComponent>()
+                           .WithComponent<fg::MeshComponent>()
+                           .WithComponent<fg::MaterialComponent>()
+                           .WithComponent<fg::CameraComponent>()
+                           .WithComponent<fg::LightComponent>()
+                           .WithComponent<fg::RigidBodyComponent>()
+                           .WithComponent<fg::BillboardComponent>()
+                           .WithComponent<fg::TerrainComponent>()
+                           .WithComponent<fg::BillboardTextComponent>()
+                           .WithComponent<fg::HealthBarComponent>()
+                           .WithComponent<fg::ParticleEmitterComponent>()
+                           .WithComponent<fg::PostProcessComponent>()
+                           .WithComponent<fg::AnimatorComponent>()
+                           .WithComponent<fg::AudioSourceComponent>()
+                           .WithComponent<fg::AudioListenerComponent>()
+                           .WithComponent<fg::PrefabComponent>()
+                           .WithComponent<fg::LayerComponent>()
+                           .WithComponent<fg::PhysicsJointComponent>()
+                           .WithComponent<fg::NavMeshSurfaceComponent>()
+                           .WithComponent<fg::NavAgentComponent>()
+                           .WithComponent<fg::NavFollowComponent>()
+                           .WithComponent<fg::NavPatrolComponent>()
+                           .WithHierarchyPropagation<fg::TransformPolicy>();
+                   })
+                   .Build<EmptyApp>();
+
+        mRegistry   = mApp->GetRootServiceProvider()->GetService<fr::Registry>();
+        mLogger     = skr::MakeArc<skr::Logger<fg::Scene>>(skr::MakeArc<skr::LoggerOptions>());
+        mDeleteLogger = skr::MakeArc<skr::Logger<DeleteEntitiesCommand>>(
+            skr::MakeArc<skr::LoggerOptions>());
+        mPrimitives = skr::MakeArc<fg::PrimitiveMeshFactory>(fg::PrimitiveMeshFactory::Catalog);
+        mAssets     = skr::MakeArc<fg::AssetRegistry>(fg::AssetRegistry::Catalog);
+        mUserComponents = skr::MakeArc<fg::UserComponentRegistry>();
+        mScene = skr::MakeArc<fg::Scene>(skr::Arc<fra::Renderer> {}, skr::Arc<fra::Window> {},
+                                         mLogger, mRegistry, mPrimitives, mAssets, mUserComponents);
+        mHistory = skr::MakeArc<CommandHistory>();
+    }
+
+    void TearDown() override
+    {
+        if(mUserComponents && mRegistry)
+        {
+            mUserComponents->DetachAll(*mRegistry);
+        }
+        mHistory.reset();
+        mScene.reset();
+        mUserComponents.reset();
+        mAssets.reset();
+        mPrimitives.reset();
+        mDeleteLogger.reset();
+        mLogger.reset();
+        mRegistry.reset();
+        mApp.reset();
+    }
+
+    /// A named cube under @p parent (local transform kept).
+    fr::Entity Spawn(std::string name, fr::Entity parent = fr::NullEntity,
+                     fg::TransformComponent transform = {})
+    {
+        const auto entity = mRegistry->CreateEntity(
+            fg::NameComponent {.name = std::move(name)}, transform,
+            fg::MeshComponent {.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Cube)},
+            fg::MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
+        mRegistry->ExecuteTasks();
+        if(parent != fr::NullEntity)
+        {
+            EXPECT_TRUE(fg::TransformUtil::Reparent(*mRegistry, entity, parent, false));
+            fg::TransformUtil::Flush(*mRegistry);
+        }
+        return entity;
+    }
+
+    std::vector<fr::Entity> Named(std::string_view name)
+    {
+        std::vector<fr::Entity> found;
+        mRegistry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &component) {
+            if(component.name == name)
+            {
+                found.push_back(entity);
+            }
+        });
+        return found;
+    }
+
+    /// The single live entity named @p name, or NullEntity.
+    fr::Entity One(std::string_view name)
+    {
+        const auto found = Named(name);
+        EXPECT_EQ(found.size(), 1u) << "expected exactly one '" << name << "'";
+        return found.empty() ? fr::NullEntity : found.front();
+    }
+
+    std::vector<std::string> ChildNames(fr::Entity parent)
+    {
+        std::vector<std::string> names;
+        for(const auto child: mRegistry->Children(parent))
+        {
+            mRegistry->TryGetComponents<fg::NameComponent>(
+                child, [&](fg::NameComponent &name) { names.push_back(name.name); });
+        }
+        return names;
+    }
+
+    /// Deletes one entity through the real command path and pushes it, as the hierarchy does.
+    void DeleteAndPush(fr::Entity entity)
+    {
+        const std::vector<fr::EntityHandle> handles {mRegistry->HandleOf(entity)};
+        auto command = DeleteEntitiesCommand::Execute(mScene, mRegistry, mDeleteLogger,
+                                                      mHistory->Remap(), handles);
+        ASSERT_NE(command.get(), nullptr);
+        mHistory->Push(std::move(command));
+    }
+
+    skr::Arc<EmptyApp> mApp;
+    skr::Arc<fr::Registry> mRegistry;
+    skr::Arc<skr::Logger<fg::Scene>> mLogger;
+    skr::Arc<skr::Logger<DeleteEntitiesCommand>> mDeleteLogger;
+    skr::Arc<fg::PrimitiveMeshFactory> mPrimitives;
+    skr::Arc<fg::AssetRegistry> mAssets;
+    skr::Arc<fg::UserComponentRegistry> mUserComponents;
+    skr::Arc<fg::Scene> mScene;
+    skr::Arc<CommandHistory> mHistory;
+
+    /// Scene's constructor makes a primary default camera: clear the flags for the camera tests.
+    void ClearCameraFlags()
+    {
+        mRegistry->CreateMutation()->Each([](fr::Entity, fg::CameraComponent &camera) {
+            camera.primary = false;
+            camera.locked  = false;
+        });
+    }
+
+    /// Deletes and undoes an entity carrying @p components, then checks every component is back
+    /// and the serialized prefab is identical.
+    template <typename... Components>
+    void ExpectSurvivesUndo(Components... components)
+    {
+        const auto probe = mRegistry->CreateEntity(
+            fg::NameComponent {.name = "Probe"},
+            fg::TransformComponent {.position = {1.0f, 2.0f, 3.0f}}, components...);
+        mRegistry->ExecuteTasks();
+        std::string before;
+        ASSERT_TRUE(fg::SceneSerializer::SerializePrefab(*mScene, probe, before));
+
+        DeleteAndPush(probe);
+        ASSERT_TRUE(mHistory->Undo());
+
+        const auto restored = One("Probe");
+        ASSERT_NE(restored, fr::NullEntity);
+        EXPECT_TRUE((mRegistry->HasComponent<Components>(restored) && ...));
+        std::string after;
+        ASSERT_TRUE(fg::SceneSerializer::SerializePrefab(*mScene, restored, after));
+        EXPECT_EQ(after, before);
+    }
+};
+
+// --- Requirements -------------------------------------------------------------------------------
+
+TEST_F(CommandHistorySpec, Undo_RestoresNameComponentsUserComponentsAndParent_RedoDeletesAgain)
+{
+    fg::FriRegisterUserComponent<HistHealth>(*mRegistry, *mUserComponents, "HistHealth");
+    const auto pivot = Spawn("Pivot");
+    const auto crate = Spawn("Crate", pivot, fg::TransformComponent {.position = {3.0f, 0, 0}});
+    mRegistry->AddComponents(crate, fg::RigidBodyComponent {}, HistHealth {.current = 42.5f});
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(crate);
+    ASSERT_TRUE(Named("Crate").empty());
+    ASSERT_TRUE(mHistory->CanUndo());
+
+    ASSERT_TRUE(mHistory->Undo());
+    const auto restored = One("Crate");
+    ASSERT_NE(restored, fr::NullEntity);
+    EXPECT_EQ(mRegistry->GetParent(restored), One("Pivot"));
+    mRegistry->TryGetComponents<fg::TransformComponent>(restored, [](fg::TransformComponent &t) {
+        EXPECT_NEAR(t.position.x, 3.0f, 1e-4f);
+    });
+    EXPECT_TRUE(mRegistry->HasComponent<fg::MeshComponent>(restored));
+    EXPECT_TRUE(mRegistry->HasComponent<fg::MaterialComponent>(restored));
+    EXPECT_TRUE(mRegistry->HasComponent<fg::RigidBodyComponent>(restored));
+    float health = 0.0f;
+    mRegistry->TryGetComponents<HistHealth>(
+        restored, [&](HistHealth &component) { health = component.current; });
+    EXPECT_NEAR(health, 42.5f, 1e-4f);
+
+    ASSERT_TRUE(mHistory->Redo());
+    EXPECT_TRUE(Named("Crate").empty());
+    EXPECT_TRUE(mHistory->CanUndo());
+    EXPECT_FALSE(mHistory->CanRedo());
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_EQ(Named("Crate").size(), 1u);
+}
+
+TEST_F(CommandHistorySpec, Undo_RestoresChildrenWithTheirLocalTransforms)
+{
+    const auto enemy = Spawn("Enemy", fr::NullEntity, fg::TransformComponent {.position = {10, 0, 0}});
+    Spawn("Gun", enemy, fg::TransformComponent {.position = {1, 2, 3}});
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(enemy);
+    ASSERT_TRUE(mHistory->Undo());
+
+    const auto restored = One("Enemy");
+    ASSERT_EQ(ChildNames(restored), std::vector<std::string> {"Gun"});
+    const auto gun = One("Gun");
+    mRegistry->TryGetComponents<fg::TransformComponent>(gun, [](fg::TransformComponent &t) {
+        EXPECT_NEAR(t.position.x, 1.0f, 1e-4f);
+        EXPECT_NEAR(t.position.y, 2.0f, 1e-4f);
+        EXPECT_NEAR(t.position.z, 3.0f, 1e-4f);
+    });
+}
+
+TEST_F(CommandHistorySpec, Undo_RestoresEditorLayerAndPrefabLinksOnRootAndDescendants)
+{
+    fg::SceneLayer layer;
+    layer.name = "Props";
+    mScene->GetLayers().push_back(layer);
+
+    const auto crate = Spawn("Crate");
+    const auto bolt  = Spawn("Bolt", crate);
+    mRegistry->AddComponents(crate, fg::LayerComponent {.layer = "Props"},
+                             fg::PrefabComponent {.source = "Prefabs/Crate.prefab"});
+    mRegistry->AddComponents(bolt, fg::PrefabComponent {.source = "Prefabs/Bolt.prefab"});
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(crate);
+    ASSERT_TRUE(mHistory->Undo());
+
+    const auto restored = One("Crate");
+    std::string layerName;
+    mRegistry->TryGetComponents<fg::LayerComponent>(
+        restored, [&](fg::LayerComponent &component) { layerName = component.layer; });
+    EXPECT_EQ(layerName, "Props");
+
+    std::string rootSource;
+    mRegistry->TryGetComponents<fg::PrefabComponent>(
+        restored, [&](fg::PrefabComponent &component) { rootSource = component.source; });
+    EXPECT_EQ(rootSource, "Prefabs/Crate.prefab");
+
+    std::string boltSource;
+    mRegistry->TryGetComponents<fg::PrefabComponent>(
+        One("Bolt"), [&](fg::PrefabComponent &component) { boltSource = component.source; });
+    EXPECT_EQ(boltSource, "Prefabs/Bolt.prefab");
+}
+
+TEST_F(CommandHistorySpec, Undo_LeavesOtherEntitiesAlone)
+{
+    const auto crate = Spawn("Crate");
+    const auto other = Spawn("Other");
+    mRegistry->AddComponents(crate, fg::PrefabComponent {.source = "Prefabs/Crate.prefab"});
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(crate);
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_EQ(Named("Other").size(), 1u);
+    EXPECT_TRUE(mRegistry->IsAlive(other));
+    EXPECT_EQ(Named("Crate").size(), 1u);
+}
+
+TEST_F(CommandHistorySpec, ChildThenParent_UndoUndo_RestoresChildUnderReCreatedParent)
+{
+    const auto enemy = Spawn("Enemy");
+    const auto gun   = Spawn("Gun", enemy);
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(gun);   // cmd 1: child
+    DeleteAndPush(enemy); // cmd 2: parent (no longer holds the gun)
+    ASSERT_TRUE(Named("Enemy").empty());
+
+    ASSERT_TRUE(mHistory->Undo()); // parent comes back, without the gun
+    EXPECT_EQ(Named("Enemy").size(), 1u);
+    EXPECT_TRUE(ChildNames(One("Enemy")).empty());
+
+    // The child's captured parent is the old Enemy handle; the remap resolves it to the new one.
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_EQ(mRegistry->GetParent(One("Gun")), One("Enemy"));
+    EXPECT_EQ(ChildNames(One("Enemy")), std::vector<std::string> {"Gun"});
+
+    // Redo both, then undo both again through the same chain.
+    ASSERT_TRUE(mHistory->Redo());
+    ASSERT_TRUE(mHistory->Redo());
+    EXPECT_TRUE(Named("Gun").empty());
+    EXPECT_TRUE(Named("Enemy").empty());
+
+    ASSERT_TRUE(mHistory->Undo());
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_EQ(mRegistry->GetParent(One("Gun")), One("Enemy"));
+}
+
+TEST_F(CommandHistorySpec, Delete_WithAnUncapturableRoot_DeletesEverythingButPushesNothing)
+{
+    const auto named     = Spawn("Named");
+    const auto unnamed   = mRegistry->CreateEntity(fg::TransformComponent {});
+    mRegistry->ExecuteTasks();
+
+    const std::vector<fr::EntityHandle> handles {mRegistry->HandleOf(named),
+                                                 mRegistry->HandleOf(unnamed)};
+    auto command = DeleteEntitiesCommand::Execute(mScene, mRegistry, mDeleteLogger,
+                                                  mHistory->Remap(), handles);
+    EXPECT_EQ(command.get(), nullptr);
+    EXPECT_TRUE(Named("Named").empty());
+    EXPECT_FALSE(mRegistry->IsAlive(unnamed));
+    EXPECT_FALSE(mHistory->CanUndo());
+}
+
+TEST_F(CommandHistorySpec, Delete_OfOnlyDeadHandles_PushesNothing)
+{
+    const auto crate = Spawn("Crate");
+    const std::vector<fr::EntityHandle> handles {mRegistry->HandleOf(crate)};
+    DeleteAndPush(crate);
+    ASSERT_TRUE(mHistory->CanUndo());
+    mHistory->Clear();
+
+    // The handle is already dead: nothing to capture, so nothing to undo.
+    auto gone = DeleteEntitiesCommand::Execute(mScene, mRegistry, mDeleteLogger,
+                                               mHistory->Remap(), handles);
+    EXPECT_EQ(gone.get(), nullptr);
+    EXPECT_FALSE(mHistory->CanUndo());
+}
+
+// --- History mechanics --------------------------------------------------------------------------
+
+TEST_F(CommandHistorySpec, Push_ClearsRedo)
+{
+    int undos = 0;
+    int redos = 0;
+    auto a = std::make_unique<FakeCommand>();
+    a->undos = &undos;
+    a->redos = &redos;
+    mHistory->Push(std::move(a));
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_TRUE(mHistory->CanRedo());
+
+    auto b = std::make_unique<FakeCommand>();
+    b->undos = &undos;
+    b->redos = &redos;
+    mHistory->Push(std::move(b));
+    EXPECT_FALSE(mHistory->CanRedo());
+    EXPECT_FALSE(mHistory->Redo());
+    EXPECT_EQ(redos, 0);
+}
+
+TEST_F(CommandHistorySpec, Capacity_KeepsTheNewest64)
+{
+    int undos = 0;
+    int redos = 0;
+    for(int i = 0; i < 70; ++i)
+    {
+        auto command = std::make_unique<FakeCommand>();
+        command->undos = &undos;
+        command->redos = &redos;
+        mHistory->Push(std::move(command));
+    }
+    int undone = 0;
+    while(mHistory->Undo())
+    {
+        ++undone;
+    }
+    EXPECT_EQ(undone, 64);
+    EXPECT_EQ(CommandHistory::kCapacity, 64u);
+}
+
+TEST_F(CommandHistorySpec, FailedUndo_DropsTheWholeHistory)
+{
+    int undos = 0;
+    int redos = 0;
+    auto good = std::make_unique<FakeCommand>();
+    good->undos = &undos;
+    good->redos = &redos;
+    mHistory->Push(std::move(good));
+    auto bad = std::make_unique<FakeCommand>();
+    bad->undos = &undos;
+    bad->redos = &redos;
+    bad->ok    = false;
+    mHistory->Push(std::move(bad));
+
+    EXPECT_FALSE(mHistory->Undo());
+    EXPECT_FALSE(mHistory->CanUndo());
+    EXPECT_FALSE(mHistory->CanRedo());
+    EXPECT_EQ(undos, 1);
+}
+
+TEST_F(CommandHistorySpec, Clear_DropsBothStacksAndTheRemap)
+{
+    const auto crate    = Spawn("Crate");
+    const auto oldHandle = mRegistry->HandleOf(crate);
+    DeleteAndPush(crate);
+    ASSERT_TRUE(mHistory->Undo());
+    // Undo has recorded oldHandle -> the restored entity.
+    ASSERT_TRUE(mHistory->Remap()->Resolve(*mRegistry, oldHandle).has_value());
+
+    mHistory->Clear();
+    EXPECT_FALSE(mHistory->CanUndo());
+    EXPECT_FALSE(mHistory->CanRedo());
+    EXPECT_FALSE(mHistory->Remap()->Resolve(*mRegistry, oldHandle).has_value());
+}
+
+TEST_F(CommandHistorySpec, EntityRemap_FollowsChainsToTheLiveEntity)
+{
+    const auto a = Spawn("A");
+    const auto b = Spawn("B");
+    EntityRemap remap;
+    remap.Record(mRegistry->HandleOf(a), mRegistry->HandleOf(b));
+    EXPECT_EQ(remap.Resolve(*mRegistry, mRegistry->HandleOf(a)), b);
+    EXPECT_EQ(remap.Resolve(*mRegistry, mRegistry->HandleOf(b)), b);
+}
+
+// --- Not preserved by undo (these document the current losses) ----------------------------------
+
+TEST_F(CommandHistorySpec, NotPreserved_EntityIdsChange)
+{
+    const auto crate = Spawn("Crate");
+    const auto oldHandle = mRegistry->HandleOf(crate);
+    DeleteAndPush(crate);
+    ASSERT_TRUE(mHistory->Undo());
+
+    const auto restored = One("Crate");
+    EXPECT_NE(mRegistry->HandleOf(restored), oldHandle);
+    EXPECT_FALSE(mRegistry->IsAlive(oldHandle));
+}
+
+TEST_F(CommandHistorySpec, NotPreserved_SiblingOrder)
+{
+    const auto parent = Spawn("Parent");
+    Spawn("A", parent);
+    Spawn("B", parent);
+    Spawn("C", parent);
+    mRegistry->ExecuteTasks();
+    ASSERT_EQ(ChildNames(parent), (std::vector<std::string> {"A", "B", "C"}));
+
+    DeleteAndPush(One("A"));
+    ASSERT_TRUE(mHistory->Undo());
+    // Restored children are appended, so A moves from first to last.
+    EXPECT_EQ(ChildNames(One("Parent")), (std::vector<std::string> {"B", "C", "A"}));
+}
+
+TEST_F(CommandHistorySpec, NotPreserved_ExternalReferenceFromDeletedEntityBecomesNull)
+{
+    fg::FriRegisterUserComponent<HistOrbit>(*mRegistry, *mUserComponents, "HistOrbit");
+    const auto survivor = Spawn("Survivor");
+    const auto crate    = Spawn("Crate");
+    mRegistry->AddComponents(crate, HistOrbit {.target = {survivor}});
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(crate);
+    ASSERT_TRUE(mHistory->Undo());
+
+    fr::Entity target = 0;
+    mRegistry->TryGetComponents<HistOrbit>(
+        One("Crate"), [&](HistOrbit &orbit) { target = orbit.target.id; });
+    EXPECT_EQ(target, fr::NullEntity);
+}
+
+TEST_F(CommandHistorySpec, NotPreserved_SurvivorReferenceToDeletedEntityDangles)
+{
+    fg::FriRegisterUserComponent<HistOrbit>(*mRegistry, *mUserComponents, "HistOrbit");
+    const auto crate    = Spawn("Crate");
+    const auto survivor = Spawn("Survivor");
+    mRegistry->AddComponents(survivor, HistOrbit {.target = {crate}});
+    mRegistry->ExecuteTasks();
+    const auto oldHandle = mRegistry->HandleOf(crate);
+
+    DeleteAndPush(crate);
+    ASSERT_TRUE(mHistory->Undo());
+
+    // The survivor is not relinked: it still holds the dead id, and the restored crate is new.
+    fr::Entity target = 0;
+    mRegistry->TryGetComponents<HistOrbit>(
+        One("Survivor"), [&](HistOrbit &orbit) { target = orbit.target.id; });
+    EXPECT_EQ(target, oldHandle.entity);
+    EXPECT_NE(mRegistry->HandleOf(One("Crate")), oldHandle);
+    EXPECT_FALSE(mRegistry->IsAlive(oldHandle));
+}
+
+TEST_F(CommandHistorySpec, NotPreserved_InternalReferenceInsideSubtreeIsKept)
+{
+    // Not a loss: references between entities of the same subtree are remapped.
+    fg::FriRegisterUserComponent<HistOrbit>(*mRegistry, *mUserComponents, "HistOrbit");
+    const auto root = Spawn("Root");
+    const auto leaf = Spawn("Leaf", root);
+    const auto orbiter = Spawn("Orbiter", root);
+    mRegistry->AddComponents(orbiter, HistOrbit {.target = {leaf}});
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(root);
+    ASSERT_TRUE(mHistory->Undo());
+
+    const auto restoredLeaf = One("Leaf");
+    fr::Entity target = 0;
+    mRegistry->TryGetComponents<HistOrbit>(
+        One("Orbiter"), [&](HistOrbit &orbit) { target = orbit.target.id; });
+    EXPECT_EQ(target, restoredLeaf);
+}
+
+TEST_F(CommandHistorySpec, NotPreserved_SharedCustomMaterialIdentity)
+{
+    // An unnamed material created at runtime, shared by a survivor and the deleted entity.
+    const auto custom = mPrimitives->CreateMaterial();
+    const auto survivor = Spawn("Survivor");
+    const auto crate    = Spawn("Crate");
+    mRegistry->ExecuteTasks();
+    mRegistry->TryGetComponents<fg::MaterialComponent>(
+        survivor, [&](fg::MaterialComponent &m) { m.materialId = custom; });
+    mRegistry->TryGetComponents<fg::MaterialComponent>(
+        crate, [&](fg::MaterialComponent &m) { m.materialId = custom; });
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(crate);
+    ASSERT_TRUE(mHistory->Undo());
+
+    std::uint32_t survivorMaterial = 0;
+    std::uint32_t restoredMaterial = 0;
+    mRegistry->TryGetComponents<fg::MaterialComponent>(
+        survivor, [&](fg::MaterialComponent &m) { survivorMaterial = m.materialId; });
+    mRegistry->TryGetComponents<fg::MaterialComponent>(
+        One("Crate"), [&](fg::MaterialComponent &m) { restoredMaterial = m.materialId; });
+    EXPECT_EQ(survivorMaterial, custom);
+    // Not preserved: the restored entity gets its own material with the same values.
+    EXPECT_NE(restoredMaterial, custom);
+}
+
+// --- Cameras: primary and locked come back unless another camera holds them ----------------------
+
+TEST_F(CommandHistorySpec, Camera_PrimaryAndLockedComeBackWhenNoOtherCameraHoldsThem)
+{
+    ClearCameraFlags();
+    const auto camera = Spawn("Cam");
+    mRegistry->AddComponents(camera, fg::CameraComponent {.primary = true, .locked = true});
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(camera);
+    ASSERT_TRUE(mHistory->Undo());
+
+    bool primary = false;
+    bool locked  = false;
+    mRegistry->TryGetComponents<fg::CameraComponent>(One("Cam"), [&](fg::CameraComponent &cam) {
+        primary = cam.primary;
+        locked  = cam.locked;
+    });
+    EXPECT_TRUE(primary);
+    EXPECT_TRUE(locked);
+}
+
+TEST_F(CommandHistorySpec, Camera_RestoredPrimaryYieldsToAnotherCameraThatBecamePrimary)
+{
+    ClearCameraFlags();
+    const auto first = Spawn("First");
+    mRegistry->AddComponents(first, fg::CameraComponent {.primary = true});
+    mRegistry->ExecuteTasks();
+    DeleteAndPush(first);
+
+    // Meanwhile another camera takes over as primary.
+    const auto second = Spawn("Second");
+    mRegistry->AddComponents(second, fg::CameraComponent {.primary = true});
+    mRegistry->ExecuteTasks();
+
+    ASSERT_TRUE(mHistory->Undo());
+    bool firstPrimary  = true;
+    bool secondPrimary = false;
+    mRegistry->TryGetComponents<fg::CameraComponent>(One("First"), [&](fg::CameraComponent &cam) {
+        firstPrimary = cam.primary;
+    });
+    mRegistry->TryGetComponents<fg::CameraComponent>(One("Second"), [&](fg::CameraComponent &cam) {
+        secondPrimary = cam.primary;
+    });
+    EXPECT_FALSE(firstPrimary);
+    EXPECT_TRUE(secondPrimary);
+}
+
+TEST_F(CommandHistorySpec, Camera_RestoredLockYieldsToAnotherLockedCamera)
+{
+    ClearCameraFlags();
+    const auto first = Spawn("First");
+    mRegistry->AddComponents(first, fg::CameraComponent {.locked = true});
+    mRegistry->ExecuteTasks();
+    DeleteAndPush(first);
+
+    const auto second = Spawn("Second");
+    mRegistry->AddComponents(second, fg::CameraComponent {.locked = true});
+    mRegistry->ExecuteTasks();
+
+    ASSERT_TRUE(mHistory->Undo());
+    bool firstLocked  = true;
+    bool secondLocked = false;
+    mRegistry->TryGetComponents<fg::CameraComponent>(One("First"), [&](fg::CameraComponent &cam) {
+        firstLocked = cam.locked;
+    });
+    mRegistry->TryGetComponents<fg::CameraComponent>(One("Second"), [&](fg::CameraComponent &cam) {
+        secondLocked = cam.locked;
+    });
+    EXPECT_FALSE(firstLocked);
+    EXPECT_TRUE(secondLocked);
+}
+
+// --- Terrain: exact in-memory state (the prefab JSON would quantise heights to 16 bits) -----------
+
+TEST_F(CommandHistorySpec, Terrain_HeightsWeightsHolesLayersAndFoliageComeBackExactly)
+{
+    // "Ground" is taken by the default scene.
+    const auto ground = Spawn("TerrainProbe");
+    mRegistry->AddComponents(ground, fg::TerrainComponent {});
+    mRegistry->ExecuteTasks();
+    fg::TerrainComponent before {};
+    mRegistry->TryGetComponents<fg::TerrainComponent>(ground, [&](fg::TerrainComponent &t) {
+        // Values the 16-bit prefab quantisation (step ~0.0039 m over 256 m) cannot represent.
+        t.data.SetHeight(3, 5, 0.123456789f);
+        t.data.SetHeight(10, 10, -37.3125f);
+        fra::TerrainWeights weights {};
+        weights[0] = 55;
+        weights[1] = 200;
+        t.data.SetWeights(3, 5, weights);
+        t.data.SetCellHole(7, 7, true);
+        t.layers[0].tileSize = 7.25f;
+        t.antiTiling         = 0.37f;
+        t.macroVariation     = 0.21f;
+        t.castShadows        = false;
+        t.collision          = false;
+        t.foliageTypes.push_back({.name = "Tree", .mesh = "Cone", .minScale = 0.31f});
+        t.foliage.push_back({.type = 0, .x = 12.345f, .z = 6.789f, .yaw = 0.1234567f,
+                             .scale = 1.0123f});
+        t.foliageRevision = 9;
+        before            = t;
+    });
+
+    DeleteAndPush(ground);
+    ASSERT_TRUE(mHistory->Undo());
+
+    fg::TerrainComponent after {};
+    mRegistry->TryGetComponents<fg::TerrainComponent>(One("TerrainProbe"),
+                                                      [&](fg::TerrainComponent &t) { after = t; });
+    ASSERT_EQ(after.data.Desc().resolution, before.data.Desc().resolution);
+    std::size_t mismatches = 0;
+    const auto side        = before.data.Desc().resolution;
+    for(std::uint32_t z = 0; z < side; ++z)
+    {
+        for(std::uint32_t x = 0; x < side; ++x)
+        {
+            mismatches += after.data.Height(x, z) != before.data.Height(x, z);
+        }
+    }
+    EXPECT_EQ(mismatches, 0u);
+    EXPECT_EQ(after.data.Height(3, 5), 0.123456789f);
+    EXPECT_EQ(after.data.Weights(3, 5), before.data.Weights(3, 5));
+    EXPECT_TRUE(after.data.CellHole(7, 7));
+    EXPECT_EQ(after.layers, before.layers);
+    EXPECT_EQ(after.foliageTypes, before.foliageTypes);
+    EXPECT_EQ(after.foliage, before.foliage);
+    EXPECT_EQ(after.foliageRevision, 9u);
+    EXPECT_EQ(after.antiTiling, 0.37f);
+    EXPECT_EQ(after.macroVariation, 0.21f);
+    EXPECT_FALSE(after.castShadows);
+    EXPECT_FALSE(after.collision);
+}
+
+// --- Every component registered by FriggaExtension ---------------------------------------------
+
+TEST_F(CommandHistorySpec, Survives_Transform) { ExpectSurvivesUndo(); }
+
+TEST_F(CommandHistorySpec, Survives_Mesh)
+{
+    // With a material: the loader gives a mesh without one the default material.
+    ExpectSurvivesUndo(fg::MeshComponent {
+                           .meshId      = mPrimitives->GetMesh(fg::PrimitiveType::Sphere),
+                           .castShadows = false},
+                       fg::MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
+}
+
+TEST_F(CommandHistorySpec, Survives_Material)
+{
+    ExpectSurvivesUndo(fg::MaterialComponent {.materialId = mPrimitives->GetDefaultMaterial()});
+}
+
+TEST_F(CommandHistorySpec, Survives_Camera)
+{
+    ExpectSurvivesUndo(fg::CameraComponent {.fovDegrees = 35.0f});
+}
+
+TEST_F(CommandHistorySpec, Survives_Light)
+{
+    ExpectSurvivesUndo(fg::LightComponent {.radius = 9.0f, .intensity = 12.0f});
+}
+
+TEST_F(CommandHistorySpec, Survives_RigidBody)
+{
+    ExpectSurvivesUndo(fg::RigidBodyComponent {.mass = 3.0f});
+}
+
+TEST_F(CommandHistorySpec, Survives_Billboard)
+{
+    ExpectSurvivesUndo(fg::BillboardComponent {.sdf = true, .clipMax = 0.5f});
+}
+
+TEST_F(CommandHistorySpec, Survives_BillboardText)
+{
+    ExpectSurvivesUndo(fg::BillboardTextComponent {.text = "Hi"});
+}
+
+TEST_F(CommandHistorySpec, Survives_HealthBar)
+{
+    ExpectSurvivesUndo(fg::HealthBarComponent {.fill = 0.4f});
+}
+
+TEST_F(CommandHistorySpec, Survives_ParticleEmitter)
+{
+    ExpectSurvivesUndo(fg::ParticleEmitterComponent {});
+}
+
+TEST_F(CommandHistorySpec, Survives_PostProcess)
+{
+    ExpectSurvivesUndo(fg::PostProcessComponent {.name = "Glow", .bands = 2.0f});
+}
+
+TEST_F(CommandHistorySpec, Survives_Animator)
+{
+    ExpectSurvivesUndo(fg::AnimatorComponent {.modelSource = "Models/Probe.glb",
+                                              .clipName    = "Walk",
+                                              .speed       = 2.0f});
+}
+
+TEST_F(CommandHistorySpec, Delete_AnimatorWithoutModel_IsDeletedButNotUndoable)
+{
+    // The loader rejects it, so undo could not bring it back. Delete still happens; nothing is
+    // pushed and the entity is not lost to a failed undo later.
+    const auto probe = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "NoModel"}, fg::TransformComponent {},
+        fg::AnimatorComponent {.clipName = "Walk"});
+    mRegistry->ExecuteTasks();
+    const std::vector<fr::EntityHandle> handles {mRegistry->HandleOf(probe)};
+    auto command = DeleteEntitiesCommand::Execute(mScene, mRegistry, mDeleteLogger,
+                                                  mHistory->Remap(), handles);
+    EXPECT_EQ(command.get(), nullptr);
+    EXPECT_TRUE(Named("NoModel").empty());
+    EXPECT_FALSE(mHistory->CanUndo());
+}
+
+TEST_F(CommandHistorySpec, Survives_AudioSource)
+{
+    ExpectSurvivesUndo(fg::AudioSourceComponent {.eventPath = "Audio/Step", .volume = 0.5f,
+                                                 .loop = true});
+}
+
+TEST_F(CommandHistorySpec, Survives_AudioListener)
+{
+    ExpectSurvivesUndo(fg::AudioListenerComponent {});
+}
+
+TEST_F(CommandHistorySpec, Survives_Prefab)
+{
+    ExpectSurvivesUndo(fg::PrefabComponent {.source = "Prefabs/Probe.prefab"});
+}
+
+TEST_F(CommandHistorySpec, Survives_Layer)
+{
+    fg::SceneLayer layer;
+    layer.name = "Props";
+    mScene->GetLayers().push_back(layer);
+    ExpectSurvivesUndo(fg::LayerComponent {.layer = "Props"});
+}
+
+TEST_F(CommandHistorySpec, Survives_PhysicsJoint)
+{
+    ExpectSurvivesUndo(fg::PhysicsJointComponent {});
+}
+
+TEST_F(CommandHistorySpec, Survives_NavMeshSurface)
+{
+    ExpectSurvivesUndo(fg::NavMeshSurfaceComponent {});
+}
+
+TEST_F(CommandHistorySpec, Survives_NavAgent)
+{
+    ExpectSurvivesUndo(fg::NavAgentComponent {});
+}
+
+TEST_F(CommandHistorySpec, Survives_NavFollow)
+{
+    ExpectSurvivesUndo(fg::NavFollowComponent {});
+}
+
+TEST_F(CommandHistorySpec, Survives_NavPatrol)
+{
+    ExpectSurvivesUndo(fg::NavPatrolComponent {});
+}
+
+TEST_F(CommandHistorySpec, Survives_Terrain)
+{
+    ExpectSurvivesUndo(fg::TerrainComponent {});
+}
+
+TEST_F(CommandHistorySpec, NotPreserved_SceneMainCameraPointerIsNotRepointed)
+{
+    // Scene::mMainCameraEntity has no public setter. Undo restores the camera's flags but the
+    // scene's pointer keeps its old value, so it does not name the restored camera.
+    ClearCameraFlags();
+    const auto camera = Spawn("Cam");
+    mRegistry->AddComponents(camera, fg::CameraComponent {.primary = true});
+    mRegistry->ExecuteTasks();
+
+    DeleteAndPush(camera);
+    ASSERT_TRUE(mHistory->Undo());
+
+    EXPECT_NE(mScene->GetMainCameraEntity(), One("Cam"));
+}

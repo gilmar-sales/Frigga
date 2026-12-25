@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Editor/App/EditorFileDialog.hpp"
+#include "Editor/History/CommandHistory.hpp"
+#include "Editor/History/DeleteEntitiesCommand.hpp"
 
 #include "Editor/Preferences/EditorPreferences.hpp"
 #include "Editor/Selection/HierarchyFilter.hpp"
@@ -23,6 +25,7 @@
 
 #include <Frigga/Frigga.hpp>
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -44,7 +47,8 @@ class HierarchyLayer: public fg::Layer
                    skr::Arc<ResourcesLayer> resources,
                    skr::Arc<fg::AudioController> audioController,
                    skr::Arc<AssetLibrary> library, skr::Arc<TerrainPanel> terrain,
-                   skr::Arc<EditorPreferences> preferences);
+                   skr::Arc<EditorPreferences> preferences,
+                   skr::Arc<skr::Logger<DeleteEntitiesCommand>> historyLogger);
     ~HierarchyLayer() override = default;
 
     void createEmptyEntity();
@@ -164,6 +168,9 @@ class HierarchyLayer: public fg::Layer
     void processPendingEntityParents();
     void processPendingDuplicate();
     void processPendingDelete();
+    /// Ctrl+Z / Ctrl+Y while the hierarchy has focus. Returns true when the key was consumed.
+    bool handleHistoryShortcut();
+    void processPendingHistory();
     void processPendingLayers();
     void drawDeleteDialog();
     /// Queues moving the entities (through their top-level ancestors) to a layer; "" is none.
@@ -267,6 +274,17 @@ class HierarchyLayer: public fg::Layer
     std::vector<PendingEntityParent> mPendingEntityParents;
     std::vector<fr::EntityHandle> mPendingDuplicate;
     std::vector<fr::EntityHandle> mPendingDelete;
+    enum class PendingHistoryStep : std::uint8_t
+    {
+        None,
+        Undo,
+        Redo,
+    };
+    /// Undo/redo touch the scene, so it runs in onUpdate, not while the tree is drawn.
+    PendingHistoryStep mPendingHistory = PendingHistoryStep::None;
+    /// Shared with the scene-unloading listener, which clears it on every scene replacement.
+    skr::Arc<CommandHistory> mHistory = skr::MakeArc<CommandHistory>();
+    skr::Arc<skr::Logger<DeleteEntitiesCommand>> mHistoryLogger;
     /// Waiting for the answer of the delete dialog.
     std::vector<fr::EntityHandle> mConfirmDelete;
     /// Part of the selection is locked and stays.

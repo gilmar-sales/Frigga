@@ -161,17 +161,22 @@ HierarchyLayer::HierarchyLayer(
     skr::Arc<fra::Window> window, skr::Arc<fg::UserComponentRegistry> userComponents,
     skr::Arc<ResourcesLayer> resources, skr::Arc<fg::AudioController> audioController,
     skr::Arc<AssetLibrary> library, skr::Arc<TerrainPanel> terrain,
-    skr::Arc<EditorPreferences> preferences)
+    skr::Arc<EditorPreferences> preferences,
+    skr::Arc<skr::Logger<DeleteEntitiesCommand>> historyLogger)
     : mRegistry(std::move(registry)), mScene(std::move(scene)), mPrimitives(std::move(primitives)),
       mAssets(std::move(assets)), mSelection(std::move(selection)),
       mSimulation(std::move(simulation)), mWindow(std::move(window)),
       mUserComponents(std::move(userComponents)), mResources(std::move(resources)),
       mAudioController(std::move(audioController)), mLibrary(std::move(library)),
       mTerrain(std::move(terrain)), mPreferences(std::move(preferences)),
-      nodeToRename(SelectionContext::Invalid)
+      mHistoryLogger(std::move(historyLogger)), nodeToRename(SelectionContext::Invalid)
 {
     mSceneUnloading = mRegistry->AddEventListener<fg::SceneUnloading>(
-        [selection = mSelection, simulation = mSimulation](const fg::SceneUnloading &) {
+        [selection = mSelection, simulation = mSimulation, history = mHistory](
+            const fg::SceneUnloading &) {
+            // Every scene replacement (open, new, load, Stop) recreates the entities, so the
+            // history's entities are gone and their ids may be reused.
+            history->Clear();
             // The game switched scenes: the selected ids will belong to other entities.
             if(simulation->IsPlaying())
             {
@@ -338,7 +343,16 @@ void HierarchyLayer::handleHierarchyInput()
 {
     const ImGuiIO &io = ImGui::GetIO();
     if(!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || io.WantTextInput ||
-       io.KeyShift || io.KeyAlt)
+       io.KeyAlt)
+    {
+        return;
+    }
+    // Before the Shift check: Ctrl+Shift+Z is redo.
+    if(io.KeyCtrl && handleHistoryShortcut())
+    {
+        return;
+    }
+    if(io.KeyShift)
     {
         return;
     }
@@ -410,7 +424,7 @@ void HierarchyLayer::deleteSelection()
         count += subtree.size();
         handles.push_back(mRegistry->HandleOf(root));
     }
-    // There is no undo: ask before removing more than the one entity in view.
+    // Ask before removing more than the one entity in view; Ctrl+Z restores it afterwards.
     (count > 1 ? mConfirmDelete : mPendingDelete) = std::move(handles);
 }
 
@@ -431,8 +445,54 @@ void HierarchyLayer::processPendingDelete()
         mSelection->Retain([&](fr::Entity entity) {
             return entity != handle.entity && !mRegistry->IsDescendantOf(entity, handle.entity);
         });
-        // DestroyEntity cascades to the whole subtree.
-        mRegistry->DestroyEntity(handle.entity);
+    }
+    // Captures every root, then destroys them all (cascading to the subtrees).
+    if(auto command = DeleteEntitiesCommand::Execute(mScene, mRegistry, mHistoryLogger,
+                                                     mHistory->Remap(), handles))
+    {
+        mHistory->Push(std::move(command));
+    }
+}
+
+bool HierarchyLayer::handleHistoryShortcut()
+{
+    const ImGuiIO &io  = ImGui::GetIO();
+    const bool     undo = !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false);
+    const bool     redo = (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false)) ||
+                      (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Y, false));
+    if(!undo && !redo)
+    {
+        return false;
+    }
+    // While the terrain brush sculpts, TerrainPanel::Viewport owns Ctrl+Z / Ctrl+Y.
+    if(mTerrain->Sculpting() || mSimulation->IsPlaying())
+    {
+        return true;
+    }
+    mPendingHistory = undo ? PendingHistoryStep::Undo : PendingHistoryStep::Redo;
+    return true;
+}
+
+void HierarchyLayer::processPendingHistory()
+{
+    const auto step = std::exchange(mPendingHistory, PendingHistoryStep::None);
+    if(step == PendingHistoryStep::None || mSimulation->IsPlaying())
+    {
+        return;
+    }
+    if(step == PendingHistoryStep::Undo ? !mHistory->CanUndo() : !mHistory->CanRedo())
+    {
+        return;
+    }
+    // Restored entities have new ids: a selection made before the step may point at nothing.
+    mSelection->Clear();
+    if(step == PendingHistoryStep::Undo)
+    {
+        mHistory->Undo();
+    }
+    else
+    {
+        mHistory->Redo();
     }
     fg::TransformUtil::Flush(*mRegistry);
 }
@@ -639,7 +699,7 @@ void HierarchyLayer::drawDeleteDialog()
     {
         ImGui::TextUnformatted("The main camera and other locked entities are kept.");
     }
-    ImGui::TextUnformatted("This cannot be undone.");
+    ImGui::TextUnformatted("Ctrl+Z restores it.");
     ImGui::Dummy({0.0f, Carbon::Px(8)});
     if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary) ||
        ImGui::IsKeyPressed(ImGuiKey_Escape, false))
@@ -978,6 +1038,7 @@ void HierarchyLayer::onUpdate()
     processPendingEntityParents();
     processPendingDuplicate();
     processPendingDelete();
+    processPendingHistory();
     processPendingLayers();
 }
 

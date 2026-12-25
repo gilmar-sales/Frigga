@@ -10,7 +10,7 @@
 
 # NOTE: globs use CONFIGURE_DEPENDS so `cmake --build` picks up new files
 # (Ninja re-globs automatically on the next build).
-set(_editor_service_dirs Project Publish Paths Preferences Diagnostics Assets)
+set(_editor_service_dirs Project Publish Paths Preferences Diagnostics Assets History)
 
 set(_editor_service_src)
 foreach (_dir IN LISTS _editor_service_dirs)
