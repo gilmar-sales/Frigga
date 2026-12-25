@@ -109,11 +109,8 @@ ProjectSession::ProjectSession(skr::Arc<fg::Scene> scene,
 
 ProjectSession::~ProjectSession()
 {
-    if(mBuildThread.joinable())
-    {
-        mBuildThread.request_stop();
-        mBuildThread.join();
-    }
+    // The worker reads this session (logger, runner, pipeline factory): join before anything else.
+    mBuildJob.Stop();
     unbindProjectResources();
     clearEditorSessionMarker();
 }
@@ -169,37 +166,15 @@ bool ProjectSession::canChangeProject()
 
 bool ProjectSession::startBuildJob(std::function<int(std::stop_token)> work)
 {
-    mBuildFinished.store(false, std::memory_order_relaxed);
-    try
+    std::string error;
+    if(mBuildJob.Start(std::move(work), &error))
     {
-        mBuildThread = std::jthread([this, work = std::move(work)](std::stop_token stop) {
-            try
-            {
-                mBuildExitCode = work(stop);
-            }
-            catch(const std::exception &error)
-            {
-                mBuildExitCode = 1;
-                appendBuildLog(error.what());
-            }
-            catch(...)
-            {
-                mBuildExitCode = 1;
-                appendBuildLog("Build job failed with an unknown exception\n");
-            }
-            mBuildFinished.store(true, std::memory_order_release);
-        });
         return true;
     }
-    catch(const std::system_error &error)
-    {
-        std::lock_guard lock(mMutex);
-        mLastError     = error.what();
-        mStatusMessage = mLastError;
-        mBuildPhase.store(ModuleBuildPhase::Failed, std::memory_order_release);
-        mLastOperationWasPublish = std::exchange(mPublishing, false);
-        return false;
-    }
+    std::lock_guard lock(mMutex);
+    mLastError     = error;
+    mStatusMessage = mLastError;
+    return false;
 }
 
 std::string ProjectSession::GetStatusMessage() const
@@ -216,14 +191,14 @@ std::string ProjectSession::GetLastError() const
 
 ModuleBuildPhase ProjectSession::GetBuildPhase() const
 {
-    return mBuildPhase.load(std::memory_order_acquire);
+    return mBuildJob.Phase();
 }
 
 float ProjectSession::GetBuildProgress() const
 {
-    if(mBuildProgressDeterminate.load(std::memory_order_acquire))
+    if(mBuildJob.ProgressDeterminate())
     {
-        return std::clamp(mBuildProgress.load(std::memory_order_acquire), 0.0f, 1.0f);
+        return std::clamp(mBuildJob.Progress(), 0.0f, 1.0f);
     }
 
     // Smooth indeterminate pulse for the UI while configure / unknown build runs.
@@ -237,7 +212,7 @@ float ProjectSession::GetBuildProgress() const
 
 bool ProjectSession::IsBuildProgressDeterminate() const
 {
-    return mBuildProgressDeterminate.load(std::memory_order_acquire);
+    return mBuildJob.ProgressDeterminate();
 }
 
 std::vector<EditorBackgroundTask> ProjectSession::GetBackgroundTasks() const
@@ -249,12 +224,12 @@ std::vector<EditorBackgroundTask> ProjectSession::GetBackgroundTasks() const
     }
 
     EditorBackgroundTask task;
-    const bool publishing        = mPublishing || mLastOperationWasPublish;
+    const bool publishing = mBuildJob.Kind() == BuildJobKind::Publish;
     const char *title     = publishing ? "Publish game" : "Build gameplay module";
     task.id               = publishing ? "game-publish" : "gameplay-module-build";
     const auto publishStageLabel = [this](const char *fallback) {
-        std::lock_guard lock(mMutex);
-        return mPublishStageLabel.empty() ? std::string(fallback) : mPublishStageLabel;
+        auto label = mBuildJob.PublishStage();
+        return label.empty() ? std::string(fallback) : label;
     };
 
     switch(phase)
@@ -297,9 +272,10 @@ std::vector<EditorBackgroundTask> ProjectSession::GetBackgroundTasks() const
         task.progress = 1.0f;
     }
     {
-        std::lock_guard lock(mMutex);
-        task.logTail      = mBuildLogTail;
-        task.logFirstLine = mBuildLogFirstLine;
+        // One snapshot, so the tail and its first line number always agree.
+        auto log          = mBuildJob.LogSnapshot();
+        task.logTail      = std::move(log.tail);
+        task.logFirstLine = log.firstLine;
     }
     return {std::move(task)};
 }
@@ -372,29 +348,29 @@ void ProjectSession::clearEditorSessionMarker()
 
 void ProjectSession::Poll()
 {
-    if(!mBuildFinished.exchange(false, std::memory_order_acq_rel))
+    // The worker publishes its exit code through the job's finished flag and stops touching
+    // the session before the result is applied here.
+    const auto exitCode = mBuildJob.TakeFinished();
+    if(!exitCode)
     {
         return;
     }
 
-    applyBuildResult();
-    mBuildThread.join();
+    applyBuildResult(*exitCode);
+    mBuildJob.Join();
 }
 
-void ProjectSession::applyBuildResult()
+void ProjectSession::applyBuildResult(int exitCode)
 {
-    // The worker publishes the exit code through mBuildFinished and stops
-    // touching the session before the UI applies the result.
-    const int exitCode       = mBuildExitCode;
-    const bool wasPublishing = std::exchange(mPublishing, false);
-    mLastOperationWasPublish = wasPublishing;
+    const bool wasPublishing = mBuildJob.Kind() == BuildJobKind::Publish;
     if(exitCode != 0)
     {
-        mBuildPhase.store(ModuleBuildPhase::Failed, std::memory_order_release);
+        mBuildJob.SetPhase(ModuleBuildPhase::Failed);
         std::lock_guard lock(mMutex);
-        if(wasPublishing && !mPublishError.empty())
+        const auto publishError = mBuildJob.PublishError();
+        if(wasPublishing && !publishError.empty())
         {
-            mLastError = "Game publication failed: " + mPublishError;
+            mLastError = "Game publication failed: " + publishError;
         }
         else
         {
@@ -409,29 +385,29 @@ void ProjectSession::applyBuildResult()
 
     if(!wasPublishing)
     {
-        mBuildPhase.store(ModuleBuildPhase::Reloading, std::memory_order_release);
-        mBuildProgress.store(0.95f, std::memory_order_release);
-        mBuildProgressDeterminate.store(true, std::memory_order_release);
+        mBuildJob.SetPhase(ModuleBuildPhase::Reloading);
+        mBuildJob.SetProgress(0.95f);
+        mBuildJob.SetProgressDeterminate(true);
 
         if(reloadModule())
         {
-            mBuildPhase.store(ModuleBuildPhase::Succeeded, std::memory_order_release);
-            mBuildProgress.store(1.0f, std::memory_order_release);
+            mBuildJob.SetPhase(ModuleBuildPhase::Succeeded);
+            mBuildJob.SetProgress(1.0f);
             if(mPendingStartupScene && !tryLoadPendingStartupScene())
             {
-                mBuildPhase.store(ModuleBuildPhase::Failed, std::memory_order_release);
+                mBuildJob.SetPhase(ModuleBuildPhase::Failed);
             }
             // ReloadModule already set mStatusMessage with the registered type list.
         }
         else
         {
-            mBuildPhase.store(ModuleBuildPhase::Failed, std::memory_order_release);
+            mBuildJob.SetPhase(ModuleBuildPhase::Failed);
         }
     }
     else
     {
-        mBuildPhase.store(ModuleBuildPhase::Succeeded, std::memory_order_release);
-        mBuildProgress.store(1.0f, std::memory_order_release);
+        mBuildJob.SetPhase(ModuleBuildPhase::Succeeded);
+        mBuildJob.SetProgress(1.0f);
         std::lock_guard lock(mMutex);
         mStatusMessage = "Game published to " + mPublishDestination.string();
     }
@@ -1474,14 +1450,14 @@ bool ProjectSession::BuildModule(std::string cmakeTarget)
     const auto root     = mProjectFile->parent_path();
     const auto buildDir = root / "build";
 
-    mLastOperationWasPublish = false;
-    mBuildPhase.store(ModuleBuildPhase::Configuring, std::memory_order_release);
-    mBuildProgress.store(0.05f, std::memory_order_release);
-    mBuildProgressDeterminate.store(false, std::memory_order_release);
+    mBuildJob.SetKind(BuildJobKind::ModuleBuild);
+    mBuildJob.SetPhase(ModuleBuildPhase::Configuring);
+    mBuildJob.SetProgress(0.05f);
+    mBuildJob.SetProgressDeterminate(false);
     {
         std::lock_guard lock(mMutex);
         mLastError.clear();
-        clearBuildLog();
+        mBuildJob.ClearLog();
         mStatusMessage =
             cmakeTarget.empty() ? "Building modules…" : "Building module " + cmakeTarget + "…";
     }
@@ -1529,17 +1505,17 @@ bool ProjectSession::PublishGame(const std::filesystem::path &destination, publi
     options.cxxCompiler      = DiscoverCxxCompiler(mDescriptor);
 
     mPublishDestination = destination;
-    mPublishing         = true;
-    mBuildPhase.store(ModuleBuildPhase::Configuring, std::memory_order_release);
-    mBuildProgress.store(0.0f, std::memory_order_release);
-    mBuildProgressDeterminate.store(false, std::memory_order_release);
+    mBuildJob.SetKind(BuildJobKind::Publish);
+    mBuildJob.SetPhase(ModuleBuildPhase::Configuring);
+    mBuildJob.SetProgress(0.0f);
+    mBuildJob.SetProgressDeterminate(false);
     {
         std::lock_guard lock(mMutex);
         mLastError.clear();
-        mPublishError.clear();
-        clearBuildLog();
-        mPublishStageLabel = std::string(publish::StageLabel(publish::Stage::Validate));
-        mStatusMessage     = "Publishing game…";
+        mBuildJob.ClearPublishError();
+        mBuildJob.ClearLog();
+        mBuildJob.SetPublishStage(std::string(publish::StageLabel(publish::Stage::Validate)));
+        mStatusMessage = "Publishing game…";
     }
 
     mLogger->LogInformation("Publishing {} ({}) to {}", options.projectRoot.string(),
@@ -1550,31 +1526,27 @@ bool ProjectSession::PublishGame(const std::filesystem::path &destination, publi
         mLastError     = "Publish pipeline factory not injected (Skirnir wiring missing)";
         mStatusMessage = mLastError;
         mLogger->LogError("{}", mLastError);
-        mBuildPhase.store(ModuleBuildPhase::Failed, std::memory_order_release);
-        mLastOperationWasPublish = std::exchange(mPublishing, false);
+        mBuildJob.SetPhase(ModuleBuildPhase::Failed);
         return false;
     }
     return startBuildJob([this, options = std::move(options)](std::stop_token stop) mutable {
         options.stop = stop;
         publish::Observer observer;
-        observer.onLog      = [this](std::string_view line) { appendBuildLog(line); };
+        observer.onLog      = [this](std::string_view line) { mBuildJob.AppendLog(line); };
         observer.onProgress = [this](publish::Stage stage, float progress, bool determinate) {
             const bool early = stage == publish::Stage::Validate ||
                                stage == publish::Stage::Configure;
-            mBuildPhase.store(early ? ModuleBuildPhase::Configuring : ModuleBuildPhase::Building,
-                              std::memory_order_release);
-            mBuildProgress.store(progress, std::memory_order_release);
-            mBuildProgressDeterminate.store(determinate, std::memory_order_release);
-            std::lock_guard lock(mMutex);
-            mPublishStageLabel = std::string(publish::StageLabel(stage));
+            mBuildJob.SetPhase(early ? ModuleBuildPhase::Configuring : ModuleBuildPhase::Building);
+            mBuildJob.SetProgress(progress);
+            mBuildJob.SetProgressDeterminate(determinate);
+            mBuildJob.SetPublishStage(std::string(publish::StageLabel(stage)));
         };
 
         publish::Pipeline pipeline = mPipelineFactory->Create(std::move(options), std::move(observer));
         const auto report          = pipeline.Run();
         if(!report.ok)
         {
-            std::lock_guard lock(mMutex);
-            mPublishError = report.error;
+            mBuildJob.SetPublishError(report.error);
             const std::string stage =
                 report.failedStage ? std::string(publish::ToString(*report.failedStage)) : "?";
             mLogger->LogError("Publish failed at stage {}: {}", stage, report.error);
@@ -1588,39 +1560,11 @@ bool ProjectSession::PublishGame(const std::filesystem::path &destination, publi
     });
 }
 
-void ProjectSession::appendBuildLog(std::string_view line)
-{
-    std::lock_guard lock(mMutex);
-    mBuildLogTail.append(line);
-    constexpr std::size_t kMaxTail = 4000;
-    if(mBuildLogTail.size() > kMaxTail)
-    {
-        // Drop whole lines when possible, so the remaining ones keep their text and number.
-        auto drop          = mBuildLogTail.size() - kMaxTail;
-        const auto newline = mBuildLogTail.find('\n', drop - 1);
-        if(newline != std::string::npos && newline + 1 < mBuildLogTail.size())
-        {
-            drop = newline + 1;
-        }
-        mBuildLogFirstLine += static_cast<std::uint64_t>(
-            std::count(mBuildLogTail.begin(),
-                       mBuildLogTail.begin() + static_cast<std::ptrdiff_t>(drop), '\n'));
-        mBuildLogTail.erase(0, drop);
-    }
-}
-
-void ProjectSession::clearBuildLog()
-{
-    mBuildLogFirstLine +=
-        static_cast<std::uint64_t>(std::ranges::count(mBuildLogTail, '\n')) + 1;
-    mBuildLogTail.clear();
-}
-
 int ProjectSession::runBuildJob(std::stop_token stop, const std::filesystem::path &root,
                                 const std::filesystem::path &buildDir,
                                 const std::string &cmakeTarget, const ProjectDescriptor &engine)
 {
-    const auto appendLog = [this](std::string_view line) { appendBuildLog(line); };
+    const auto appendLog = [this](std::string_view line) { mBuildJob.AppendLog(line); };
 
     if(!mProcessRunner)
     {
@@ -1658,9 +1602,9 @@ int ProjectSession::runBuildJob(std::stop_token stop, const std::filesystem::pat
         configureCmd += " -DCMAKE_CXX_COMPILER=\"" + cxxCompiler + "\"";
     }
 
-    mBuildPhase.store(ModuleBuildPhase::Configuring, std::memory_order_release);
-    mBuildProgressDeterminate.store(false, std::memory_order_release);
-    mBuildProgress.store(0.1f, std::memory_order_release);
+    mBuildJob.SetPhase(ModuleBuildPhase::Configuring);
+    mBuildJob.SetProgressDeterminate(false);
+    mBuildJob.SetProgress(0.1f);
 
     // Skip configure when the cache and SDK inputs are unchanged — the common
     // iterative case. The marker is rewritten after every successful configure.
@@ -1695,9 +1639,9 @@ int ProjectSession::runBuildJob(std::stop_token stop, const std::filesystem::pat
     {
         buildCmd += " --target \"" + cmakeTarget + "\"";
     }
-    mBuildPhase.store(ModuleBuildPhase::Building, std::memory_order_release);
-    mBuildProgress.store(0.15f, std::memory_order_release);
-    mBuildProgressDeterminate.store(false, std::memory_order_release);
+    mBuildJob.SetPhase(ModuleBuildPhase::Building);
+    mBuildJob.SetProgress(0.15f);
+    mBuildJob.SetProgressDeterminate(false);
 
     const int buildCode =
         runner
@@ -1708,16 +1652,16 @@ int ProjectSession::runBuildJob(std::stop_token stop, const std::filesystem::pat
                      if(publish::TryParseNinjaProgress(line, fraction))
                      {
                          // Map build stage into 0.15 .. 0.9
-                         mBuildProgress.store(0.15f + fraction * 0.75f, std::memory_order_release);
-                         mBuildProgressDeterminate.store(true, std::memory_order_release);
+                         mBuildJob.SetProgress(0.15f + fraction * 0.75f);
+                         mBuildJob.SetProgressDeterminate(true);
                      }
                  })
             .exitCode;
 
     if(buildCode == 0)
     {
-        mBuildProgress.store(0.92f, std::memory_order_release);
-        mBuildProgressDeterminate.store(true, std::memory_order_release);
+        mBuildJob.SetProgress(0.92f);
+        mBuildJob.SetProgressDeterminate(true);
     }
     return buildCode;
 }
@@ -1790,9 +1734,9 @@ void ProjectSession::DismissBuildUi()
     {
         return;
     }
-    mBuildPhase.store(ModuleBuildPhase::Idle, std::memory_order_release);
-    mBuildProgress.store(0.0f, std::memory_order_release);
-    mBuildProgressDeterminate.store(false, std::memory_order_release);
+    mBuildJob.SetPhase(ModuleBuildPhase::Idle);
+    mBuildJob.SetProgress(0.0f);
+    mBuildJob.SetProgressDeterminate(false);
 }
 
 bool ProjectSession::enterEditor(const std::filesystem::path &projectFile, ProjectDescriptor desc,

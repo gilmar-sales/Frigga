@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 
+#include "Editor/Project/BuildJob.hpp"
 #include "Editor/Project/ProjectDescriptor.hpp"
 #include "Editor/Project/ModuleCatalog.hpp"
 #include "../Preferences/EditorPreferences.hpp"
@@ -33,16 +34,6 @@ enum class EditorSessionMode : std::uint8_t
 {
     Home = 0,
     Editor,
-};
-
-enum class ModuleBuildPhase : std::uint8_t
-{
-    Idle = 0,
-    Configuring,
-    Building,
-    Reloading,
-    Succeeded,
-    Failed,
 };
 
 enum class EditorBackgroundTaskState : std::uint8_t
@@ -131,7 +122,7 @@ class ProjectSession
 
     [[nodiscard]] bool IsBuilding() const
     {
-        return mBuildThread.joinable();
+        return mBuildJob.IsRunning();
     }
     [[nodiscard]] ModuleBuildPhase GetBuildPhase() const;
     /// 0..1 when known from Ninja; otherwise an animated indeterminate value for UI.
@@ -299,11 +290,9 @@ class ProjectSession
                     const std::filesystem::path &buildDir, const std::string &cmakeTarget,
                     const ProjectDescriptor &engine);
     bool startBuildJob(std::function<int(std::stop_token)> work);
-    void applyBuildResult();
+    /// Applies a finished job's exit code (taken by Poll) to the phase and status.
+    void applyBuildResult(int exitCode);
     bool reloadModule();
-    void appendBuildLog(std::string_view line);
-    /// Requires mMutex.
-    void clearBuildLog();
     void writeEditorSessionMarker();
     void clearEditorSessionMarker();
     [[nodiscard]] std::filesystem::path moduleLibraryAbsolute() const;
@@ -342,21 +331,14 @@ class ProjectSession
     std::filesystem::path mLoadProjectFile;
     bool mLoadOpensCodeEditor = false;
 
+    /// Guards mStatusMessage and mLastError only. The job's state has its own mutex in BuildJob.
+    /// Lock order when both are held: mMutex first, then the job's mutex.
     mutable std::mutex mMutex;
     std::string mStatusMessage;
     std::string mLastError;
 
-    std::atomic<ModuleBuildPhase> mBuildPhase {ModuleBuildPhase::Idle};
-    std::atomic<float> mBuildProgress {0.0f};
-    std::atomic<bool> mBuildProgressDeterminate {false};
-    std::atomic<bool> mBuildFinished {false};
-    int mBuildExitCode            = 0; ///< Published by mBuildFinished.
-    bool mPublishing              = false;
-    bool mLastOperationWasPublish = false;
     std::filesystem::path mPublishDestination;
-    std::string mPublishStageLabel; ///< guarded by mMutex
-    std::string mPublishError;      ///< guarded by mMutex
-    std::string mBuildLogTail;           ///< guarded by mMutex
-    std::uint64_t mBuildLogFirstLine = 0; ///< guarded by mMutex
-    std::jthread mBuildThread;
+    // Declared last: the worker captures this session, so the job must be destroyed (joined)
+    // before any member above. ~ProjectSession stops it explicitly before anything else.
+    BuildJob mBuildJob;
 };
