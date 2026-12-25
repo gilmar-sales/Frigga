@@ -2,6 +2,8 @@
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/Theme/Carbon.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 
 #include <format>
 
@@ -18,9 +20,10 @@ namespace
 MaterialsLayer::MaterialsLayer(skr::Arc<fg::AssetRegistry> assets,
                                skr::Arc<fg::PrimitiveMeshFactory> primitives,
                                skr::Arc<MaterialSelectionContext> materialSelection,
-                               skr::Arc<fg::SceneSimulationState> simulation)
+                               skr::Arc<fg::SceneSimulationState> simulation,
+                               skr::Arc<AssetLibrary> library)
     : Layer("Materials"), mAssets(std::move(assets)), mPrimitives(std::move(primitives)),
-      mMaterialSelection(std::move(materialSelection)), mSimulation(std::move(simulation))
+      mMaterialSelection(std::move(materialSelection)), mSimulation(std::move(simulation)), mLibrary(std::move(library))
 {
 }
 
@@ -67,7 +70,16 @@ void MaterialsLayer::onGui()
         ImGui::PushID(static_cast<int>(materialId));
         const bool selected =
             mMaterialSelection->HasSelection() && mMaterialSelection->Get() == materialId;
-        if(ImGui::Selectable(label, selected))
+        const float size    = Carbon::Px(32.0f);
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(size, size));
+        if(ImGui::IsItemVisible())
+        {
+            mLibrary->DrawThumbnail(ImGui::GetWindowDrawList(), origin, size,
+                                    AssetItem::Material(materialId, label));
+        }
+        ImGui::SameLine();
+        if(ImGui::Selectable(label, selected, ImGuiSelectableFlags_None, ImVec2(0.0f, size)))
         {
             mMaterialSelection->Select(materialId);
         }

@@ -3,6 +3,7 @@
 #include "Editor/App/EditorFileDialog.hpp"
 
 #include "Editor/Selection/SelectionContext.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
 #include "Frigga/Scene/Scene.hpp"
@@ -10,7 +11,6 @@
 
 #include <Frigga/Core/Layer.hpp>
 
-#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -21,28 +21,10 @@
 class ResourcesLayer: public fg::Layer
 {
   public:
-    enum class EntryKind
-    {
-        Primitive,
-        Model,
-        Texture,
-        Material,
-        Prefab,
-        Bank,
-        AudioClip,
-        File,
-    };
+    using EntryKind           = editorassets::AssetType;
+    using ResourceDragPayload = AssetDragPayload;
 
-    struct ResourceDragPayload
-    {
-        EntryKind kind                    = EntryKind::File;
-        fg::PrimitiveType primitive       = fg::PrimitiveType::Cube;
-        char relativePath[256]            = {};
-        std::uint32_t materialId          = 0;
-        std::uint32_t meshId              = 0;
-    };
-
-    static constexpr const char *kDragPayloadId = "FRIGGA_RESOURCE";
+    static constexpr const char *kDragPayloadId = kAssetDragPayloadId;
 
     enum class ViewMode : std::uint8_t
     {
@@ -54,7 +36,8 @@ class ResourcesLayer: public fg::Layer
     ResourcesLayer(skr::Arc<fg::PrimitiveMeshFactory> primitives,
                    skr::Arc<fg::AssetRegistry> assets, skr::Arc<fr::Registry> registry,
                    skr::Arc<fg::Scene> scene, skr::Arc<SelectionContext> selection,
-                   skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window);
+                   skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window,
+                   skr::Arc<AssetLibrary> library);
     ~ResourcesLayer() override = default;
 
     void onUpdate() override;
@@ -95,8 +78,7 @@ class ResourcesLayer: public fg::Layer
     };
 
     void refresh();
-    void scanDirectory(const std::filesystem::path &absoluteDir,
-                       const std::filesystem::path &relativeDir, AssetFolder &folder);
+    [[nodiscard]] AssetFolder &folderFor(std::string_view relativePath);
     void ensureStandardFolders();
     [[nodiscard]] const AssetFolder *currentFolder() const;
     void enterFolder(std::string_view name);
@@ -104,20 +86,24 @@ class ResourcesLayer: public fg::Layer
     void drawToolbar();
     void drawBreadcrumbs();
     void drawBrowser();
+    void drawContents(const AssetFolder &folder);
     void drawListView(const AssetFolder &folder);
     void drawGridView(const AssetFolder &folder);
     void drawDetailsView(const AssetFolder &folder);
-    void drawSearchResults();
     bool drawFolderRow(const AssetFolder &folder, ViewMode mode);
-    bool drawEntryRow(const AssetEntry &entry, ViewMode mode);
+    void drawEntryRow(const AssetEntry &entry, ViewMode mode);
+    void handleEntryInteraction(const AssetEntry &entry);
     void drawInspector();
+    void drawReferences(const std::string &path);
+    void revealRequested();
+    [[nodiscard]] static AssetItem toItem(const AssetEntry &entry);
     void handleEntryActivation(const AssetEntry &entry);
     [[nodiscard]] bool isSelected(const AssetEntry &entry) const;
     void selectEntry(const AssetEntry &entry);
     void selectFolder(const AssetFolder &folder);
-    [[nodiscard]] bool passesFilter(std::string_view text) const;
     void beginDrag(const AssetEntry &entry) const;
-    void collectMatches(const AssetFolder &folder, std::vector<const AssetEntry *> &out) const;
+    void collectMatches(const AssetFolder &folder, const editorassets::SearchQuery &query,
+                        AssetFolder &out) const;
     [[nodiscard]] std::filesystem::path currentRelativePath() const;
     [[nodiscard]] static std::filesystem::path writablePrefabFolder(
         const std::filesystem::path &relative);
@@ -147,22 +133,26 @@ class ResourcesLayer: public fg::Layer
     skr::Arc<SelectionContext> mSelection;
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fra::Window> mWindow;
+    skr::Arc<AssetLibrary> mLibrary;
 
     AssetFolder mRoot {};
-    struct DirectoryStamp
-    {
-        std::filesystem::path path;
-        std::filesystem::file_time_type modified;
-    };
-    std::vector<DirectoryStamp> mDirectories;
-    std::chrono::steady_clock::time_point mNextDirectoryCheck {};
-    bool mNeedsRefresh = true;
-    std::filesystem::path mScannedRoot;
+    std::uint64_t mDatabaseRevision  = 0;
+    std::uint64_t mCatalogGeneration = 0;
+    std::size_t mMaterialCount       = 0;
+    bool mNeedsRefresh               = true;
+    /// 0 shows every type.
+    editorassets::TypeMask mTypeFilter = 0;
+    float mThumbnailSize               = 88.0f;
+    bool mScrollToSelected             = false;
+    /// Result of the last "Find References", for the asset in mReferencesOf.
+    std::string mReferencesOf;
+    std::vector<std::string> mReferences;
     std::string mFilter;
     std::optional<AssetEntry> mSelected;
     std::optional<std::string> mSelectedFolder;
+    std::optional<std::string> mPendingFolder;
     std::vector<std::string> mFolderPath;
-    ViewMode mViewMode = ViewMode::List;
+    ViewMode mViewMode = ViewMode::Grid;
     std::string mStatus;
 
     EditorFileDialog mFileDialog;

@@ -14,6 +14,8 @@
 #include <filesystem>
 #include <optional>
 
+class AssetLibrary;
+
 class MaterialPropertiesLayer: public fg::Layer
 {
   public:
@@ -21,7 +23,7 @@ class MaterialPropertiesLayer: public fg::Layer
                             skr::Arc<fg::PrimitiveMeshFactory> primitives,
                             skr::Arc<MaterialSelectionContext> materialSelection,
                             skr::Arc<fg::SceneSimulationState> simulation,
-                            skr::Arc<fra::Window> window);
+                            skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library);
     ~MaterialPropertiesLayer() override = default;
 
     void onUpdate() override;
@@ -37,6 +39,7 @@ class MaterialPropertiesLayer: public fg::Layer
     skr::Arc<MaterialSelectionContext> mMaterialSelection;
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fra::Window> mWindow;
+    skr::Arc<AssetLibrary> mLibrary;
 
     EditorFileDialog mFileDialog;
     EditorMaterialUi::TextureSlot mPendingTextureSlot = EditorMaterialUi::TextureSlot::Albedo;

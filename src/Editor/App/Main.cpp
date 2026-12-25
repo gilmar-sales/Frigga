@@ -28,7 +28,7 @@
 #include "ProjectSession.hpp"
 #include "PublishCli.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
-#include "Editor/Ui/MaterialPicker.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Workflows/AnimationWorkflow.hpp"
 #include "Workflows/AudioWorkflow.hpp"
 #include "Workflows/EcsWorkflow.hpp"
@@ -288,7 +288,7 @@ int main(int argc, char *argv[])
         .AddTransient<ArchetypesLayer>()
         .AddTransient<PipelinesLayer>()
         .AddScoped<HierarchyLayer>()
-        .AddScoped<MaterialPicker>()
+        .AddSingleton<AssetLibrary>()
         .AddTransient<PreferencesLayer>()
         .AddTransient<ProjectSettingsLayer>()
         .AddTransient<InputMapLayer>()

@@ -2,6 +2,7 @@
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Editor/Ui/MaterialInspector.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
 
@@ -17,10 +18,11 @@ namespace
 MaterialPropertiesLayer::MaterialPropertiesLayer(
     skr::Arc<fg::AssetRegistry> assets, skr::Arc<fg::PrimitiveMeshFactory> primitives,
     skr::Arc<MaterialSelectionContext> materialSelection,
-    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window)
+    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window,
+    skr::Arc<AssetLibrary> library)
     : Layer("Material Properties"), mAssets(std::move(assets)), mPrimitives(std::move(primitives)),
       mMaterialSelection(std::move(materialSelection)), mSimulation(std::move(simulation)),
-      mWindow(std::move(window))
+      mWindow(std::move(window)), mLibrary(std::move(library))
 {
 }
 
@@ -76,16 +78,20 @@ void MaterialPropertiesLayer::onGui()
     EditorMaterialUi::TextureSlotContext textureCtx {
         .assets         = mAssets,
         .editingLocked  = locked || isDefault,
+        .library        = mLibrary.get(),
         .requestImport  = [this](EditorMaterialUi::TextureSlot slot) {
             requestTextureImport(slot);
         },
     };
 
     ImGui::BeginDisabled(locked || isDefault);
+    // Scoped by material, so a pending texture pick cannot land on another one.
+    ImGui::PushID(static_cast<int>(materialId));
     if(EditorMaterialUi::DrawMaterialCreateInfo(info, locked || isDefault, textureCtx))
     {
         mAssets->UpdateMaterial(mMaterialSelection->Get(), info);
     }
+    ImGui::PopID();
     ImGui::EndDisabled();
 
     ImGui::End();

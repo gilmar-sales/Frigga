@@ -18,11 +18,11 @@
 
 
 #include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <format>
 #include <imgui.h>
+#include <limits>
 #include <system_error>
 #include <utility>
 
@@ -46,24 +46,6 @@ namespace
         {"Audio Clips", "wav;ogg;mp3;flac"},
         {"All files", "*"},
     };
-
-    bool ContainsIgnoreCase(std::string_view haystack, std::string_view needle)
-    {
-        if(needle.empty())
-        {
-            return true;
-        }
-
-        auto lower = [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); };
-        auto it    = std::ranges::search(haystack, needle, {}, lower, lower);
-        return !it.empty();
-    }
-
-    bool ShouldSkipFile(const std::filesystem::path &path)
-    {
-        const auto ext = path.extension().string();
-        return ext == ".spv" || ext == ".mtl";
-    }
 
     int FolderSortPriority(std::string_view name)
     {
@@ -106,88 +88,6 @@ namespace
         return 50;
     }
 
-    bool IsEngineOnlyFolder(std::string_view name)
-    {
-        return name == "Modules" || name == "Shaders" || name == "ProjectTemplate";
-    }
-
-    // Root folders built from the registry (not from disk). A same-named directory under
-    // Resources/ would otherwise add a second folder with the same name: duplicate ImGui IDs
-    // and only one of them reachable by name. Materials' library.json lives in that directory
-    // and is managed by the registry, so it is hidden along with it.
-    bool IsVirtualRootFolder(std::string_view name)
-    {
-        return name == "Primitives" || name == "Materials";
-    }
-
-    const char *KindLabel(ResourcesLayer::EntryKind kind)
-    {
-        switch(kind)
-        {
-        case ResourcesLayer::EntryKind::Primitive:
-            return "Primitive";
-        case ResourcesLayer::EntryKind::Model:
-            return "Model";
-        case ResourcesLayer::EntryKind::Texture:
-            return "Texture";
-        case ResourcesLayer::EntryKind::Material:
-            return "Material";
-        case ResourcesLayer::EntryKind::Prefab:
-            return "Prefab";
-        case ResourcesLayer::EntryKind::Bank:
-            return "Bank";
-        case ResourcesLayer::EntryKind::AudioClip:
-            return "Audio Clip";
-        case ResourcesLayer::EntryKind::File:
-            return "File";
-        }
-        return "File";
-    }
-
-    const char *KindIcon(ResourcesLayer::EntryKind kind)
-    {
-        switch(kind)
-        {
-        case ResourcesLayer::EntryKind::Primitive:
-            return ICON_FG_SHAPES;
-        case ResourcesLayer::EntryKind::Model:
-            return ICON_FG_CUBE;
-        case ResourcesLayer::EntryKind::Texture:
-            return ICON_FG_IMAGE;
-        case ResourcesLayer::EntryKind::Material:
-            return ICON_FG_LAYERS;
-        case ResourcesLayer::EntryKind::Prefab:
-            return ICON_FG_PREFAB;
-        case ResourcesLayer::EntryKind::Bank:
-            return ICON_FG_MUSIC;
-        case ResourcesLayer::EntryKind::AudioClip:
-            return ICON_FG_VOLUME_UP;
-        case ResourcesLayer::EntryKind::File:
-            return ICON_FG_DOCUMENT;
-        }
-        return ICON_FG_DOCUMENT;
-    }
-
-    ImVec4 KindColor(ResourcesLayer::EntryKind kind)
-    {
-        switch(kind)
-        {
-        case ResourcesLayer::EntryKind::Primitive:
-            return {0.55f, 0.78f, 1.00f, 1.0f};
-        case ResourcesLayer::EntryKind::Model:
-            return {0.45f, 0.85f, 0.75f, 1.0f};
-        case ResourcesLayer::EntryKind::Texture:
-            return {0.95f, 0.72f, 0.40f, 1.0f};
-        case ResourcesLayer::EntryKind::Material:
-            return {0.78f, 0.55f, 0.95f, 1.0f};
-        case ResourcesLayer::EntryKind::Prefab:
-            return {0.95f, 0.62f, 0.35f, 1.0f};
-        case ResourcesLayer::EntryKind::File:
-            return {0.75f, 0.75f, 0.78f, 1.0f};
-        }
-        return {0.80f, 0.80f, 0.80f, 1.0f};
-    }
-
     void SortFolder(ResourcesLayer::AssetFolder &folder)
     {
         std::ranges::sort(folder.entries, [](const auto &a, const auto &b) {
@@ -227,34 +127,76 @@ ResourcesLayer::ResourcesLayer(skr::Arc<fg::PrimitiveMeshFactory> primitives,
                                skr::Arc<fg::AssetRegistry> assets, skr::Arc<fr::Registry> registry,
                                skr::Arc<fg::Scene> scene, skr::Arc<SelectionContext> selection,
                                skr::Arc<fg::SceneSimulationState> simulation,
-                               skr::Arc<fra::Window> window)
+                               skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library)
     : fg::Layer("Resources"), mPrimitives(std::move(primitives)), mAssets(std::move(assets)),
       mRegistry(std::move(registry)), mScene(std::move(scene)), mSelection(std::move(selection)),
-      mSimulation(std::move(simulation)), mWindow(std::move(window))
+      mSimulation(std::move(simulation)), mWindow(std::move(window)), mLibrary(std::move(library))
 {
 }
 
 void ResourcesLayer::MarkDirty()
 {
+    mLibrary->Database().Invalidate();
     mNeedsRefresh = true;
 }
 
-bool ResourcesLayer::passesFilter(std::string_view text) const
+AssetItem ResourcesLayer::toItem(const AssetEntry &entry)
 {
-    return ContainsIgnoreCase(text, mFilter);
+    switch(entry.kind)
+    {
+    case EntryKind::Primitive:
+        return AssetItem::Primitive(entry.primitive);
+    case EntryKind::Material:
+        return AssetItem::Material(entry.materialId, entry.label);
+    default:
+        return AssetItem::File(entry.kind, entry.relativePath.generic_string());
+    }
+}
+
+ResourcesLayer::AssetFolder &ResourcesLayer::folderFor(std::string_view relativePath)
+{
+    AssetFolder *folder = &mRoot;
+    for(const auto &part: std::filesystem::path(relativePath))
+    {
+        const auto name = part.string();
+        auto it         = std::ranges::find(folder->children, name, &AssetFolder::name);
+        if(it == folder->children.end())
+        {
+            folder->children.push_back(AssetFolder {.name = name});
+            it = std::prev(folder->children.end());
+        }
+        folder = &*it;
+    }
+    return *folder;
 }
 
 void ResourcesLayer::refresh()
 {
-    mRoot         = AssetFolder {.name = kResourcesRoot};
-    mNeedsRefresh = false;
-    mScannedRoot  = mAssets->ResourcesRoot();
+    auto &database = mLibrary->Database();
+    database.Refresh(mAssets->ResourcesRoot());
+    mDatabaseRevision = database.Revision();
+    mMaterialCount    = mAssets->GetMaterials().size();
+    mNeedsRefresh     = false;
+    mRoot             = AssetFolder {.name = kResourcesRoot};
 
+    for(const auto &path: database.Folders())
+    {
+        (void)folderFor(path);
+    }
+    for(const auto &record: database.Records())
+    {
+        const auto parent = std::filesystem::path(record.path).parent_path().generic_string();
+        folderFor(parent).entries.push_back(
+            AssetEntry {.kind = record.type, .label = record.name, .relativePath = record.path});
+    }
+
+    // Built from the registry. A directory of the same name would duplicate ImGui ids.
+    std::erase_if(mRoot.children,
+                  [](const AssetFolder &folder) { return folder.name == "Primitives"; });
     AssetFolder primitivesFolder {.name = "Primitives"};
     for(std::uint8_t i = 0; i < static_cast<std::uint8_t>(fg::PrimitiveType::Count); ++i)
     {
         const auto type = static_cast<fg::PrimitiveType>(i);
-        (void)mPrimitives->GetMesh(type);
         primitivesFolder.entries.push_back(AssetEntry {
             .kind      = EntryKind::Primitive,
             .label     = fg::PrimitiveMeshFactory::GetDisplayName(type),
@@ -270,7 +212,7 @@ void ResourcesLayer::refresh()
         .label      = "Default",
         .materialId = mPrimitives->GetDefaultMaterial(),
     });
-    for(const auto &material : mAssets->GetMaterials())
+    for(const auto &material: mAssets->GetMaterials())
     {
         materialsFolder.entries.push_back(AssetEntry {
             .kind       = EntryKind::Material,
@@ -280,104 +222,32 @@ void ResourcesLayer::refresh()
     }
     mRoot.children.push_back(std::move(materialsFolder));
 
-    mDirectories.clear();
-    scanDirectory(mScannedRoot, {}, mRoot);
-    mNextDirectoryCheck = std::chrono::steady_clock::now() + std::chrono::seconds(1);
-
     ensureStandardFolders();
-    SortFolder(mRoot);
+
+    const auto sortAll = [](auto &self, AssetFolder &folder) -> void {
+        for(auto &child: folder.children)
+        {
+            self(self, child);
+        }
+        SortFolder(folder);
+    };
+    sortAll(sortAll, mRoot);
+
+    // The selected file may have been removed outside the editor.
+    if(mSelected && mSelected->kind != EntryKind::Primitive &&
+       mSelected->kind != EntryKind::Material &&
+       !database.Find(mSelected->relativePath.generic_string()))
+    {
+        mSelected.reset();
+    }
 }
 
 void ResourcesLayer::ensureStandardFolders()
 {
-    auto ensure = [this](std::string_view name) {
-        const bool has =
-            std::ranges::any_of(mRoot.children, [&](const AssetFolder &folder) {
-                return folder.name == name;
-            });
-        if(!has)
-        {
-            mRoot.children.push_back(AssetFolder {.name = std::string(name)});
-        }
-    };
-    ensure("Models");
-    ensure("Textures");
-    ensure("Prefabs");
-    ensure("Fonts");
-}
-
-void ResourcesLayer::scanDirectory(const std::filesystem::path &absoluteDir,
-                                   const std::filesystem::path &relativeDir, AssetFolder &folder)
-{
-    std::error_code ec;
-    // Record before enumeration so changes during the scan trigger another refresh.
-    mDirectories.push_back({absoluteDir, std::filesystem::last_write_time(absoluteDir, ec)});
-    for(std::filesystem::directory_iterator it(absoluteDir, ec), end; it != end; it.increment(ec))
+    for(const auto *name: {"Models", "Textures", "Prefabs", "Fonts"})
     {
-        const auto &entry = *it;
-        const auto name = entry.path().filename().string();
-        if(name.starts_with('.'))
-        {
-            continue;
-        }
-        if(relativeDir.empty() && (IsEngineOnlyFolder(name) || IsVirtualRootFolder(name)))
-        {
-            continue;
-        }
-
-        if(entry.is_directory(ec))
-        {
-            AssetFolder child {.name = name};
-            const auto childRelative =
-                relativeDir.empty() ? std::filesystem::path {name} : relativeDir / name;
-            scanDirectory(entry.path(), childRelative, child);
-
-            folder.children.push_back(std::move(child));
-            continue;
-        }
-
-        if(!entry.is_regular_file(ec) || ShouldSkipFile(entry.path()))
-        {
-            continue;
-        }
-
-        const auto relativePath =
-            relativeDir.empty() ? std::filesystem::path {name} : relativeDir / name;
-        const auto ext = entry.path().extension().string();
-
-        AssetEntry asset {
-            .kind         = EntryKind::File,
-            .label        = name,
-            .relativePath = relativePath,
-        };
-
-        if(fg::AssetRegistry::IsModelExtension(ext))
-        {
-            asset.kind = EntryKind::Model;
-        }
-        else if(fg::AssetRegistry::IsTextureExtension(ext))
-        {
-            asset.kind = EntryKind::Texture;
-        }
-        else if(fg::AssetRegistry::IsPrefabExtension(ext))
-        {
-            asset.kind  = EntryKind::Prefab;
-            asset.label = relativePath.stem().string();
-        }
-        else if(fg::AssetRegistry::IsBankFilename(name) ||
-                fg::AssetRegistry::IsBankExtension(ext))
-        {
-            asset.kind = EntryKind::Bank;
-        }
-        else if(fg::AssetRegistry::IsAudioClipExtension(ext))
-        {
-            asset.kind = EntryKind::AudioClip;
-        }
-
-        folder.entries.push_back(std::move(asset));
+        (void)folderFor(name);
     }
-
-    SortFolder(folder);
 }
 
 const ResourcesLayer::AssetFolder *ResourcesLayer::currentFolder() const
@@ -513,42 +383,21 @@ bool ResourcesLayer::CreatePrefabFromEntity(fr::Entity entity, std::filesystem::
         .relativePath = relative,
     };
     mSelectedFolder.reset();
-    mNeedsRefresh = true;
-    mStatus       = std::format("Created prefab '{}'", relativeStr);
+    MarkDirty();
+    mStatus = std::format("Created prefab '{}'", relativeStr);
     return true;
 }
 
 bool ResourcesLayer::isSelected(const AssetEntry &entry) const
 {
-    if(!mSelected)
-    {
-        return false;
-    }
-
-    if(entry.kind != mSelected->kind)
-    {
-        return false;
-    }
-
-    switch(entry.kind)
-    {
-    case EntryKind::Primitive:
-        return entry.primitive == mSelected->primitive;
-    case EntryKind::Material:
-        return entry.materialId == mSelected->materialId;
-    case EntryKind::Model:
-    case EntryKind::Texture:
-    case EntryKind::Prefab:
-    case EntryKind::File:
-        return entry.relativePath == mSelected->relativePath;
-    }
-    return false;
+    return mSelected && toItem(*mSelected).SameAs(toItem(entry));
 }
 
 void ResourcesLayer::selectEntry(const AssetEntry &entry)
 {
-    mSelected       = entry;
+    mSelected = entry;
     mSelectedFolder.reset();
+    mLibrary->SetBrowserSelection(toItem(entry));
 }
 
 void ResourcesLayer::selectFolder(const AssetFolder &folder)
@@ -559,22 +408,21 @@ void ResourcesLayer::selectFolder(const AssetFolder &folder)
 
 void ResourcesLayer::beginDrag(const AssetEntry &entry) const
 {
-    if(entry.kind != EntryKind::Primitive && entry.kind != EntryKind::Model &&
-       entry.kind != EntryKind::Prefab && entry.kind != EntryKind::Material)
+    if(entry.kind == EntryKind::File || entry.kind == EntryKind::Font)
     {
         return;
     }
 
     if(ImGui::BeginDragDropSource())
     {
-        ResourceDragPayload payload {.kind      = entry.kind,
-                                     .primitive = entry.primitive,
+        ResourceDragPayload payload {.kind       = entry.kind,
+                                     .primitive  = entry.primitive,
                                      .materialId = entry.materialId,
-                                     .meshId    = entry.meshId};
+                                     .meshId     = entry.meshId};
         const auto path = entry.relativePath.generic_string();
         std::snprintf(payload.relativePath, sizeof(payload.relativePath), "%s", path.c_str());
         ImGui::SetDragDropPayload(kDragPayloadId, &payload, sizeof(payload));
-        ImGui::Text("%s %s", KindIcon(entry.kind), entry.label.c_str());
+        ImGui::Text("%s %s", AssetIcon(entry.kind), entry.label.c_str());
         ImGui::EndDragDropSource();
     }
 }
@@ -616,32 +464,23 @@ bool ResourcesLayer::drawFolderRow(const AssetFolder &folder, ViewMode mode)
     return false;
 }
 
-bool ResourcesLayer::drawEntryRow(const AssetEntry &entry, ViewMode mode)
+void ResourcesLayer::handleEntryInteraction(const AssetEntry &entry)
 {
-    if(!passesFilter(entry.label) &&
-       !((entry.kind == EntryKind::File || entry.kind == EntryKind::Model ||
-          entry.kind == EntryKind::Texture || entry.kind == EntryKind::Prefab) &&
-         passesFilter(entry.relativePath.string())))
-    {
-        return false;
-    }
-
-    const bool selected = isSelected(entry);
-    const auto flags    = ImGuiSelectableFlags_AllowDoubleClick |
-                       (mode == ViewMode::Details ? ImGuiSelectableFlags_SpanAllColumns
-                                                  : ImGuiSelectableFlags_None);
-    ImGui::PushID(entry.label.c_str());
-    ImGui::PushStyleColor(ImGuiCol_Text, KindColor(entry.kind));
-    const std::string label = std::format("{}  {}", KindIcon(entry.kind), entry.label);
-    const bool clicked      = ImGui::Selectable(label.c_str(), selected, flags);
-    ImGui::PopStyleColor();
-    if(clicked)
+    // Applies to the last item: click, double click, drag source and context menu.
+    if(ImGui::IsItemClicked(ImGuiMouseButton_Left))
     {
         selectEntry(entry);
     }
-    if(ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+    if(ImGui::IsItemHovered())
     {
-        handleEntryActivation(entry);
+        if(ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        {
+            handleEntryActivation(entry);
+        }
+        else if(!entry.relativePath.empty())
+        {
+            ImGui::SetItemTooltip("%s", entry.relativePath.generic_string().c_str());
+        }
     }
     beginDrag(entry);
 
@@ -654,35 +493,64 @@ bool ResourcesLayer::drawEntryRow(const AssetEntry &entry, ViewMode mode)
         {
             spawnSelected();
         }
-        if(entry.kind == EntryKind::Material)
+        if(entry.kind == EntryKind::Material &&
+           ImGui::MenuItem("Assign to Selection", nullptr, false,
+                           mSelection->Get() != SelectionContext::Invalid &&
+                               !mSimulation->IsPlaying()))
         {
-            if(ImGui::MenuItem("Assign to Selection", nullptr, false,
-                               mSelection->Get() != SelectionContext::Invalid &&
-                                   !mSimulation->IsPlaying()))
+            assignMaterialToSelection(entry.materialId);
+        }
+        if(!entry.relativePath.empty())
+        {
+            const auto path = entry.relativePath.generic_string();
+            if(ImGui::MenuItem("Copy Path"))
             {
-                assignMaterialToSelection(entry.materialId);
+                ImGui::SetClipboardText(path.c_str());
+            }
+            if(ImGui::MenuItem("Find References", nullptr, false, !mLibrary->ProjectRoot().empty()))
+            {
+                mReferencesOf = path;
+                mReferences   = editorassets::FindReferences(mLibrary->ProjectRoot(), path);
             }
         }
         ImGui::EndPopup();
     }
+}
+
+void ResourcesLayer::drawEntryRow(const AssetEntry &entry, ViewMode mode)
+{
+    const auto item = toItem(entry);
+    ImGui::PushID(item.Key().c_str());
+    const float size    = ImGui::GetFrameHeight();
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(size, size));
+    if(ImGui::IsItemVisible())
+    {
+        mLibrary->DrawThumbnail(ImGui::GetWindowDrawList(), origin, size, item);
+    }
+    ImGui::SameLine();
+    const auto flags = mode == ViewMode::Details ? ImGuiSelectableFlags_SpanAllColumns
+                                                 : ImGuiSelectableFlags_None;
+    ImGui::Selectable(entry.label.c_str(), isSelected(entry), flags, ImVec2(0.0f, size));
+    if(mScrollToSelected && isSelected(entry))
+    {
+        ImGui::SetScrollHereY();
+        mScrollToSelected = false;
+    }
+    handleEntryInteraction(entry);
     ImGui::PopID();
-    return false;
 }
 
 void ResourcesLayer::drawListView(const AssetFolder &folder)
 {
-    for(const auto &child : folder.children)
+    for(const auto &child: folder.children)
     {
-        if(!mFilter.empty() && !passesFilter(child.name))
-        {
-            continue;
-        }
         if(drawFolderRow(child, ViewMode::List))
         {
             return;
         }
     }
-    for(const auto &entry : folder.entries)
+    for(const auto &entry: folder.entries)
     {
         drawEntryRow(entry, ViewMode::List);
     }
@@ -690,132 +558,89 @@ void ResourcesLayer::drawListView(const AssetFolder &folder)
 
 void ResourcesLayer::drawGridView(const AssetFolder &folder)
 {
-    const float cellW = EditorUiScale::S(96.0f);
-    const float cellH = EditorUiScale::S(108.0f);
-    const float avail = ImGui::GetContentRegionAvail().x;
-    const int columns = std::max(1, static_cast<int>(avail / cellW));
-    int column        = 0;
+    const float cell   = EditorUiScale::S(mThumbnailSize);
+    const float pad    = EditorUiScale::S(8.0f);
+    const float height = cell + ImGui::GetTextLineHeight() * 2.0f + pad;
+    const int columns  = std::max(
+        1, static_cast<int>((ImGui::GetContentRegionAvail().x + pad) / (cell + pad)));
+    int column = 0;
 
-    auto drawCell = [&](const char *id, const char *icon, const ImVec4 &color,
-                        const std::string &label, bool selected, auto onClick, auto onActivate,
-                        const std::filesystem::path *dropDest = nullptr) {
+    // One cell: the item (for input) plus its picture and two lines of name.
+    const auto drawCell = [&](const char *id, const std::string &label, bool selected,
+                              auto drawPicture, auto interact) {
+        if(column > 0)
+        {
+            ImGui::SameLine(0.0f, pad);
+        }
         ImGui::PushID(id);
-        ImGui::BeginGroup();
-        const ImVec2 size {cellW - EditorUiScale::S(8.0f), cellH - EditorUiScale::S(8.0f)};
-        if(ImGui::Selectable("##cell", selected, ImGuiSelectableFlags_AllowDoubleClick, size))
+        const ImVec2 min = ImGui::GetCursorScreenPos();
+        const ImVec2 max(min.x + cell, min.y + height);
+        ImGui::InvisibleButton("##cell", ImVec2(cell, height));
+        const bool visible = ImGui::IsItemVisible();
+        const bool hovered = ImGui::IsItemHovered();
+        if(selected && mScrollToSelected)
         {
-            onClick();
+            ImGui::SetScrollHereY();
+            mScrollToSelected = false;
         }
-        if(ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        if(visible)
         {
-            onActivate();
+            auto *draw = ImGui::GetWindowDrawList();
+            if(selected || hovered)
+            {
+                draw->AddRectFilled(min, max, Carbon::U32(Carbon::Color().layer01));
+            }
+            drawPicture(draw, min);
+            draw->PushClipRect(min, max, true);
+            draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
+                          ImVec2(min.x + pad * 0.5f, min.y + cell + pad * 0.5f),
+                          ImGui::GetColorU32(ImGuiCol_Text), label.c_str(), nullptr, cell - pad);
+            draw->PopClipRect();
+            if(selected)
+            {
+                draw->AddRect(min, max, Carbon::U32(Carbon::Color().interactive), 0.0f, 0, 2.0f);
+            }
         }
-        const ImVec2 min = ImGui::GetItemRectMin();
-        const ImVec2 max = ImGui::GetItemRectMax();
-        if(dropDest)
-        {
-            acceptHierarchyPrefabDrop(*dropDest);
-        }
-        ImDrawList *draw = ImGui::GetWindowDrawList();
-        const ImVec2 iconPos {min.x + (max.x - min.x) * 0.5f,
-                              min.y + EditorUiScale::S(28.0f)};
-        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.8f, iconPos, ImGui::GetColorU32(color),
-                      icon);
-        const ImVec2 textSize =
-            ImGui::CalcTextSize(label.c_str(), nullptr, false,
-                                size.x - EditorUiScale::S(8.0f));
-        const ImVec2 textPos {
-            min.x + (size.x - std::min(textSize.x, size.x - EditorUiScale::S(8.0f))) * 0.5f,
-            max.y - EditorUiScale::S(28.0f)};
-        const ImVec2 clipMax {max.x - EditorUiScale::S(4.0f), max.y - EditorUiScale::S(4.0f)};
-        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textPos, ImGui::GetColorU32(ImGuiCol_Text),
-                      label.c_str(), nullptr, size.x - EditorUiScale::S(8.0f), nullptr);
-        (void)clipMax;
-        ImGui::EndGroup();
+        interact();
         ImGui::PopID();
+        column = (column + 1) % columns;
     };
 
-    for(const auto &child : folder.children)
+    for(const auto &child: folder.children)
     {
-        if(!mFilter.empty() && !passesFilter(child.name))
-        {
-            continue;
-        }
-        if(column > 0)
-        {
-            ImGui::SameLine();
-        }
-        const bool selected = mSelectedFolder && *mSelectedFolder == child.name;
-        const auto id       = std::format("folder_{}", child.name);
-        const auto dropDest = currentRelativePath() / child.name;
+        const auto drop = currentRelativePath() / child.name;
         drawCell(
-            id.c_str(), ICON_FG_FOLDER, Carbon::Color().supportWarning, child.name, selected,
-            [&] { selectFolder(child); }, [&] { enterFolder(child.name); }, &dropDest);
-        column = (column + 1) % columns;
-        if(column == 0)
-        {
-            // next row
-        }
+            std::format("folder_{}", child.name).c_str(), child.name,
+            mSelectedFolder && *mSelectedFolder == child.name,
+            [&](ImDrawList *draw, ImVec2 min) {
+                const float fontSize = cell * 0.5f;
+                const ImVec2 size    = ImGui::GetFont()->CalcTextSizeA(
+                    fontSize, std::numeric_limits<float>::max(), 0.0f, ICON_FG_FOLDER);
+                draw->AddText(ImGui::GetFont(), fontSize,
+                              ImVec2(min.x + (cell - size.x) * 0.5f, min.y + (cell - size.y) * 0.5f),
+                              Carbon::U32(Carbon::Color().supportWarning), ICON_FG_FOLDER);
+            },
+            [&] {
+                if(ImGui::IsItemClicked(ImGuiMouseButton_Left))
+                {
+                    selectFolder(child);
+                }
+                if(ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                {
+                    mPendingFolder = child.name;
+                }
+                acceptHierarchyPrefabDrop(drop);
+            });
     }
 
-    for(const auto &entry : folder.entries)
+    for(const auto &entry: folder.entries)
     {
-        if(!passesFilter(entry.label) &&
-           !((entry.kind == EntryKind::File || entry.kind == EntryKind::Model ||
-              entry.kind == EntryKind::Texture || entry.kind == EntryKind::Prefab) &&
-             passesFilter(entry.relativePath.string())))
-        {
-            continue;
-        }
-        if(column > 0)
-        {
-            ImGui::SameLine();
-        }
-        const auto id = std::format("entry_{}_{}", static_cast<int>(entry.kind), entry.label);
-        ImGui::PushID(id.c_str());
-        ImGui::BeginGroup();
-        const ImVec2 size {cellW - EditorUiScale::S(8.0f), cellH - EditorUiScale::S(8.0f)};
-        if(ImGui::Selectable("##cell", isSelected(entry), ImGuiSelectableFlags_AllowDoubleClick,
-                             size))
-        {
-            selectEntry(entry);
-        }
-        if(ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-        {
-            handleEntryActivation(entry);
-        }
-        beginDrag(entry);
-        if(ImGui::BeginPopupContextItem())
-        {
-            selectEntry(entry);
-            const bool canSpawn = entry.kind == EntryKind::Primitive ||
-                                  entry.kind == EntryKind::Model || entry.kind == EntryKind::Prefab;
-            if(ImGui::MenuItem("Add to Scene", nullptr, false,
-                               canSpawn && !mSimulation->IsPlaying()))
-            {
-                spawnSelected();
-            }
-            ImGui::EndPopup();
-        }
-        const ImVec2 min = ImGui::GetItemRectMin();
-        const ImVec2 max = ImGui::GetItemRectMax();
-        ImDrawList *draw = ImGui::GetWindowDrawList();
-        const char *icon = KindIcon(entry.kind);
-        const ImVec2 iconSize = ImGui::CalcTextSize(icon);
-        const ImVec2 iconPos {min.x + (max.x - min.x - iconSize.x * 1.8f) * 0.5f,
-                              min.y + EditorUiScale::S(22.0f)};
-        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.8f, iconPos,
-                      ImGui::GetColorU32(KindColor(entry.kind)), icon);
-        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
-                      ImVec2(min.x + EditorUiScale::S(6.0f), max.y - EditorUiScale::S(26.0f)),
-                      ImGui::GetColorU32(ImGuiCol_Text), entry.label.c_str(), nullptr,
-                      size.x - EditorUiScale::S(12.0f));
-        ImGui::EndGroup();
-        ImGui::PopID();
-        column = (column + 1) % columns;
+        const auto item = toItem(entry);
+        drawCell(
+            item.Key().c_str(), entry.label, isSelected(entry),
+            [&](ImDrawList *draw, ImVec2 min) { mLibrary->DrawThumbnail(draw, min, cell, item); },
+            [&] { handleEntryInteraction(entry); });
     }
-
-    (void)cellH;
 }
 
 void ResourcesLayer::drawDetailsView(const AssetFolder &folder)
@@ -823,23 +648,20 @@ void ResourcesLayer::drawDetailsView(const AssetFolder &folder)
     constexpr ImGuiTableFlags flags =
         ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
         ImGuiTableFlags_SizingStretchProp;
-    if(!ImGui::BeginTable("##resource_details", 3, flags))
+    if(!ImGui::BeginTable("##resource_details", 4, flags))
     {
         return;
     }
 
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 0.50f);
-    ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthStretch, 0.20f);
-    ImGui::TableSetupColumn("Path", ImGuiTableColumnFlags_WidthStretch, 0.30f);
+    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 0.40f);
+    ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthStretch, 0.15f);
+    ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthStretch, 0.12f);
+    ImGui::TableSetupColumn("Path", ImGuiTableColumnFlags_WidthStretch, 0.33f);
     ImGui::TableHeadersRow();
 
-    for(const auto &child : folder.children)
+    for(const auto &child: folder.children)
     {
-        if(!mFilter.empty() && !passesFilter(child.name))
-        {
-            continue;
-        }
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
         if(drawFolderRow(child, ViewMode::Details))
@@ -849,81 +671,57 @@ void ResourcesLayer::drawDetailsView(const AssetFolder &folder)
         }
         ImGui::TableSetColumnIndex(1);
         ImGui::TextUnformatted("Folder");
-        ImGui::TableSetColumnIndex(2);
-        ImGui::TextDisabled("—");
     }
 
-    for(const auto &entry : folder.entries)
+    for(const auto &entry: folder.entries)
     {
-        if(!passesFilter(entry.label) &&
-           !((entry.kind == EntryKind::File || entry.kind == EntryKind::Model ||
-              entry.kind == EntryKind::Texture || entry.kind == EntryKind::Prefab) &&
-             passesFilter(entry.relativePath.string())))
-        {
-            continue;
-        }
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
         drawEntryRow(entry, ViewMode::Details);
         ImGui::TableSetColumnIndex(1);
-        ImGui::TextUnformatted(KindLabel(entry.kind));
+        ImGui::TextUnformatted(editorassets::TypeName(entry.kind));
+        const auto path = entry.relativePath.generic_string();
         ImGui::TableSetColumnIndex(2);
-        if(entry.relativePath.empty())
+        if(const auto *record = mLibrary->Database().Find(path))
         {
-            ImGui::TextDisabled("—");
+            ImGui::Text("%.1f KB", static_cast<double>(record->size) / 1024.0);
         }
-        else
-        {
-            ImGui::TextUnformatted(entry.relativePath.generic_string().c_str());
-        }
+        ImGui::TableSetColumnIndex(3);
+        ImGui::TextUnformatted(path.c_str());
     }
 
     ImGui::EndTable();
 }
 
 void ResourcesLayer::collectMatches(const AssetFolder &folder,
-                                    std::vector<const AssetEntry *> &out) const
+                                    const editorassets::SearchQuery &query, AssetFolder &out) const
 {
-    for(const auto &entry : folder.entries)
+    for(const auto &entry: folder.entries)
     {
-        if(passesFilter(entry.label) ||
-           ((entry.kind == EntryKind::File || entry.kind == EntryKind::Model ||
-             entry.kind == EntryKind::Texture || entry.kind == EntryKind::Prefab) &&
-            passesFilter(entry.relativePath.string())))
+        if(query.Matches(entry.kind, entry.label, entry.relativePath.generic_string()))
         {
-            out.push_back(&entry);
+            out.entries.push_back(entry);
         }
     }
-    for(const auto &child : folder.children)
+    for(const auto &child: folder.children)
     {
-        collectMatches(child, out);
+        collectMatches(child, query, out);
     }
 }
 
-void ResourcesLayer::drawSearchResults()
+void ResourcesLayer::drawContents(const AssetFolder &folder)
 {
-    std::vector<const AssetEntry *> matches;
-    collectMatches(mRoot, matches);
-    if(matches.empty())
+    switch(mViewMode)
     {
-        ImGui::TextDisabled("No assets match \"%s\".", mFilter.c_str());
-        return;
-    }
-
-    if(mViewMode == ViewMode::Details)
-    {
-        AssetFolder fake {.name = "Search"};
-        for(const auto *entry : matches)
-        {
-            fake.entries.push_back(*entry);
-        }
-        drawDetailsView(fake);
-        return;
-    }
-
-    for(const auto *entry : matches)
-    {
-        drawEntryRow(*entry, ViewMode::List);
+    case ViewMode::List:
+        drawListView(folder);
+        break;
+    case ViewMode::Grid:
+        drawGridView(folder);
+        break;
+    case ViewMode::Details:
+        drawDetailsView(folder);
+        break;
     }
 }
 
@@ -965,12 +763,6 @@ void ResourcesLayer::drawBreadcrumbs()
 
 void ResourcesLayer::drawBrowser()
 {
-    if(!mFilter.empty() && mViewMode != ViewMode::Grid)
-    {
-        drawSearchResults();
-        return;
-    }
-
     const auto *folder = currentFolder();
     if(folder == nullptr)
     {
@@ -978,23 +770,35 @@ void ResourcesLayer::drawBrowser()
         folder = &mRoot;
     }
 
-    if(!mFilter.empty() && mViewMode == ViewMode::Grid)
+    auto query = editorassets::SearchQuery::Parse(mFilter);
+    if(mTypeFilter != 0)
     {
-        drawSearchResults();
-        return;
+        query.types &= mTypeFilter;
+    }
+    if(query.Empty())
+    {
+        drawContents(*folder);
+    }
+    else
+    {
+        // A search or a type filter looks through the current folder and everything below.
+        AssetFolder matches {.name = "Search"};
+        collectMatches(*folder, query, matches);
+        if(matches.entries.empty())
+        {
+            ImGui::TextDisabled("No assets match.");
+        }
+        else
+        {
+            drawContents(matches);
+        }
     }
 
-    switch(mViewMode)
+    // Entered after drawing: the folder being iterated must not change under the views.
+    if(mPendingFolder)
     {
-    case ViewMode::List:
-        drawListView(*folder);
-        break;
-    case ViewMode::Grid:
-        drawGridView(*folder);
-        break;
-    case ViewMode::Details:
-        drawDetailsView(*folder);
-        break;
+        enterFolder(*mPendingFolder);
+        mPendingFolder.reset();
     }
 }
 
@@ -1074,7 +878,7 @@ void ResourcesLayer::processPendingImports()
                 .relativePath = model->relativePath,
                 .meshId       = model->submeshes.empty() ? 0u : model->submeshes.front().meshId,
             };
-            mNeedsRefresh = true;
+            MarkDirty();
         }
         else
         {
@@ -1092,7 +896,7 @@ void ResourcesLayer::processPendingImports()
                 .relativePath = texture->relativePath,
                 .textureId    = texture->textureId,
             };
-            mNeedsRefresh = true;
+            MarkDirty();
         }
         else
         {
@@ -1114,7 +918,7 @@ void ResourcesLayer::processPendingImports()
                     .label        = bank->label,
                     .relativePath = bank->relativePath,
                 };
-                mNeedsRefresh = true;
+                MarkDirty();
             }
             else
             {
@@ -1131,7 +935,7 @@ void ResourcesLayer::processPendingImports()
                     .label        = clip->label,
                     .relativePath = clip->relativePath,
                 };
-                mNeedsRefresh = true;
+                MarkDirty();
             }
             else
             {
@@ -1479,6 +1283,31 @@ void ResourcesLayer::drawToolbar()
     }
 }
 
+void ResourcesLayer::drawReferences(const std::string &path)
+{
+    ImGui::SeparatorText("References");
+    ImGui::BeginDisabled(mLibrary->ProjectRoot().empty());
+    if(ImGui::Button("Find References"))
+    {
+        mReferencesOf = path;
+        mReferences   = editorassets::FindReferences(mLibrary->ProjectRoot(), path);
+    }
+    ImGui::EndDisabled();
+    if(mReferencesOf != path)
+    {
+        return;
+    }
+    if(mReferences.empty())
+    {
+        ImGui::TextWrapped("Not used by any saved scene, prefab or material.");
+    }
+    for(const auto &reference: mReferences)
+    {
+        ImGui::Bullet();
+        ImGui::TextWrapped("%s", reference.c_str());
+    }
+}
+
 void ResourcesLayer::drawInspector()
 {
     if(mSelectedFolder)
@@ -1498,8 +1327,42 @@ void ResourcesLayer::drawInspector()
         return;
     }
 
-    ImGui::Text("%s %s", KindIcon(mSelected->kind), KindLabel(mSelected->kind));
-    ImGui::Text("Name: %s", mSelected->label.c_str());
+    const auto item     = toItem(*mSelected);
+    const float preview = std::min(ImGui::GetContentRegionAvail().x, EditorUiScale::S(192.0f));
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(preview, preview));
+    mLibrary->DrawThumbnail(ImGui::GetWindowDrawList(), origin, preview, item);
+
+    ImGui::Text("%s %s", AssetIcon(mSelected->kind), editorassets::TypeName(mSelected->kind));
+    ImGui::TextWrapped("Name: %s", mSelected->label.c_str());
+    if(const auto *record = mLibrary->Database().Find(item.path))
+    {
+        ImGui::Text("Size: %.1f KB", static_cast<double>(record->size) / 1024.0);
+    }
+    if(const auto *info = mLibrary->Info(item))
+    {
+        if(info->width > 0)
+        {
+            ImGui::Text("Dimensions: %u x %u", info->width, info->height);
+        }
+        if(info->triangles > 0)
+        {
+            ImGui::Text("Triangles: %u", info->triangles);
+            ImGui::Text("Materials: %u", info->materials);
+        }
+        if(info->joints > 0)
+        {
+            ImGui::Text("Joints: %u", info->joints);
+        }
+        for(const auto &clip: info->clips)
+        {
+            ImGui::BulletText("%s", clip.c_str());
+        }
+        if(info->durationSec > 0.0f)
+        {
+            ImGui::Text("Duration: %.2f s", info->durationSec);
+        }
+    }
 
     switch(mSelected->kind)
     {
@@ -1515,7 +1378,8 @@ void ResourcesLayer::drawInspector()
     case EntryKind::Model:
     {
         ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
-        if(const auto model = mAssets->LoadModel(mSelected->relativePath))
+        // Listing never loads; loading here would defeat the catalog.
+        if(const auto *model = mAssets->FindModel(mSelected->relativePath.generic_string()))
         {
             ImGui::Text("Submeshes: %zu", model->submeshes.size());
             for(std::size_t i = 0; i < model->submeshes.size(); ++i)
@@ -1533,15 +1397,9 @@ void ResourcesLayer::drawInspector()
         break;
     }
     case EntryKind::Texture:
-    {
+    case EntryKind::Font:
         ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
-        if(const auto texture = mAssets->LoadTexture(mSelected->relativePath))
-        {
-            mSelected->textureId = texture->textureId;
-            ImGui::Text("Texture ID: %u", texture->textureId);
-        }
         break;
-    }
     case EntryKind::Material:
         ImGui::Text("Material ID: %u", mSelected->materialId);
         ImGui::BeginDisabled(mSimulation->IsPlaying() ||
@@ -1564,7 +1422,7 @@ void ResourcesLayer::drawInspector()
     case EntryKind::Bank:
     {
         ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
-        if(const auto bank = mAssets->LoadBank(mSelected->relativePath))
+        if(const auto *bank = mAssets->FindBank(mSelected->relativePath.generic_string()))
         {
             ImGui::Text("Events: %zu", bank->eventPaths.size());
         }
@@ -1573,10 +1431,6 @@ void ResourcesLayer::drawInspector()
     case EntryKind::AudioClip:
     {
         ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
-        if(const auto clip = mAssets->LoadAudioClip(mSelected->relativePath))
-        {
-            ImGui::Text("Duration: %.2f s", clip->durationSec);
-        }
         ImGui::BeginDisabled(mSimulation->IsPlaying() ||
                              mSelection->Get() == SelectionContext::Invalid);
         if(ImGui::Button("Assign to Selection"))
@@ -1591,6 +1445,7 @@ void ResourcesLayer::drawInspector()
         break;
     }
     case EntryKind::File:
+    case EntryKind::None:
         ImGui::TextWrapped("Path: Resources/%s", mSelected->relativePath.string().c_str());
         break;
     }
@@ -1602,32 +1457,72 @@ void ResourcesLayer::drawInspector()
     }
 }
 
+void ResourcesLayer::revealRequested()
+{
+    const auto item = mLibrary->TakeRevealRequest();
+    if(!item)
+    {
+        return;
+    }
+    refresh();
+    mFilter.clear();
+    mTypeFilter = 0;
+    mFolderPath.clear();
+
+    std::filesystem::path folder;
+    if(item->type == EntryKind::Primitive)
+    {
+        folder = "Primitives";
+    }
+    else if(item->type == EntryKind::Material)
+    {
+        folder = "Materials";
+    }
+    else
+    {
+        folder = std::filesystem::path(item->path).parent_path();
+    }
+    for(const auto &part: folder)
+    {
+        mFolderPath.push_back(part.string());
+    }
+    const auto *contents = currentFolder();
+    if(contents == nullptr)
+    {
+        return;
+    }
+    for(const auto &entry: contents->entries)
+    {
+        if(toItem(entry).SameAs(*item))
+        {
+            selectEntry(entry);
+            mScrollToSelected = true;
+        }
+    }
+    ImGui::SetNextWindowFocus();
+}
+
 void ResourcesLayer::onUpdate()
 {
     mFileDialog.Poll(mAssets->CatalogGeneration());
     processPendingImports();
-    if(mScannedRoot != mAssets->ResourcesRoot())
-    {
-        mNeedsRefresh = true;
-    }
-
-    const auto now = std::chrono::steady_clock::now();
-    if(!mNeedsRefresh && now >= mNextDirectoryCheck)
-    {
-        mNextDirectoryCheck = now + std::chrono::seconds(1);
-        mNeedsRefresh = std::ranges::any_of(mDirectories, [](const DirectoryStamp &dir) {
-            std::error_code ec;
-            return std::filesystem::last_write_time(dir.path, ec) != dir.modified;
-        });
-    }
 }
 
 void ResourcesLayer::onGui()
 {
-    if(mNeedsRefresh)
+    if(mCatalogGeneration != mAssets->CatalogGeneration())
+    {
+        mCatalogGeneration = mAssets->CatalogGeneration();
+        mSelected.reset();
+        mReferencesOf.clear();
+        mNeedsRefresh = true;
+    }
+    if(mNeedsRefresh || mDatabaseRevision != mLibrary->Database().Revision() ||
+       mMaterialCount != mAssets->GetMaterials().size())
     {
         refresh();
     }
+    revealRequested();
 
     const auto title = EditorDock::WindowId(getName().c_str());
     if(!ImGui::Begin(title.c_str()))
@@ -1639,9 +1534,46 @@ void ResourcesLayer::onGui()
     drawToolbar();
 
     ImGui::SetNextItemWidth(-1.0f);
+    ImGui::SetNextItemWidth(EditorUiScale::S(140.0f));
+    constexpr EntryKind kFilterable[] = {EntryKind::Model,  EntryKind::Texture,
+                                         EntryKind::Material, EntryKind::Prefab,
+                                         EntryKind::AudioClip, EntryKind::Bank,
+                                         EntryKind::Font};
+    const char *filterName = "All types";
+    for(const auto kind: kFilterable)
+    {
+        if(mTypeFilter == editorassets::MaskOf(kind))
+        {
+            filterName = editorassets::TypeName(kind);
+        }
+    }
+    if(ImGui::BeginCombo("##type_filter", filterName))
+    {
+        if(ImGui::Selectable("All types", mTypeFilter == 0))
+        {
+            mTypeFilter = 0;
+        }
+        for(const auto kind: kFilterable)
+        {
+            if(ImGui::Selectable(editorassets::TypeName(kind),
+                                 mTypeFilter == editorassets::MaskOf(kind)))
+            {
+                mTypeFilter = editorassets::MaskOf(kind);
+                // Materials and files live in different folders: search from the root.
+                mFolderPath.clear();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(EditorUiScale::S(100.0f));
+    ImGui::SliderFloat("##thumbnail_size", &mThumbnailSize, 64.0f, 160.0f, "%.0f px");
+    ImGui::SetItemTooltip("Thumbnail size");
+    ImGui::SameLine();
+
     char filterBuf[128] {};
     std::snprintf(filterBuf, sizeof(filterBuf), "%s", mFilter.c_str());
-    if(ImGui::InputTextWithHint("##resource_filter", ICON_FG_SEARCH " Filter...", filterBuf,
+    if(ImGui::InputTextWithHint("##resource_filter", ICON_FG_SEARCH " Search (t:texture rock)", filterBuf,
                                 sizeof(filterBuf)))
     {
         mFilter = filterBuf;

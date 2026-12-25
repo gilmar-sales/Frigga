@@ -65,6 +65,14 @@ void AudioAssetsLayer::onGui()
     ImGui::Separator();
 
     const std::string filter = mFilter;
+    // Banks on disk are listed without having to be selected in Resources first.
+    for(const auto &path : mAssets->DiscoverBankFiles())
+    {
+        if(!mAssets->FindBank(path.generic_string()))
+        {
+            (void)mAssets->LoadBank(path);
+        }
+    }
     for(const auto &bank : mAssets->GetBanks())
     {
         ImGui::PushID(bank.relativePath.c_str());

@@ -9,10 +9,11 @@ AudioInspectorLayer::AudioInspectorLayer(skr::Arc<fg::AssetRegistry> assets,
                                          skr::Arc<SelectionContext> selection,
                                          skr::Arc<fr::Registry> registry,
                                          skr::Arc<fg::SceneSimulationState> simulation,
-                                         skr::Arc<fg::AudioController> controller)
+                                         skr::Arc<fg::AudioController> controller,
+                                         skr::Arc<AssetLibrary> library)
     : Layer("Audio Inspector"), mAssets(std::move(assets)), mSelection(std::move(selection)),
       mRegistry(std::move(registry)), mSimulation(std::move(simulation)),
-      mController(std::move(controller))
+      mController(std::move(controller)), mLibrary(std::move(library))
 {
 }
 
@@ -76,8 +77,10 @@ void AudioInspectorLayer::onGui()
         mRegistry->TryGetComponents<fg::AudioSourceComponent>(
             selection, [&](fg::AudioSourceComponent &source) {
                 ImGui::SeparatorText("Source");
-                EditorAudioUi::DrawSourceFields(source, mAssets, mController, selection,
+                ImGui::PushID(static_cast<int>(selection));
+                EditorAudioUi::DrawSourceFields(source, mAssets, *mLibrary, mController, selection,
                                                 editingLocked, true);
+                ImGui::PopID();
             });
     }
 

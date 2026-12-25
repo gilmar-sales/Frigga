@@ -9,6 +9,8 @@
 #include <imgui.h>
 #include <optional>
 
+class AssetLibrary;
+
 namespace EditorMaterialUi
 {
     enum class TextureSlot
@@ -25,6 +27,7 @@ namespace EditorMaterialUi
     {
         skr::Arc<fg::AssetRegistry> assets;
         bool                          editingLocked = false;
+        AssetLibrary                 *library       = nullptr;
         std::function<void(TextureSlot)> requestImport;
     };
 

@@ -15,12 +15,14 @@
 /// Editor for `.audiobank.json` files: browse the banks under Resources/Audio/Banks,
 /// edit their events (clip / volume / pitch / loop / bus) and save them back, which
 /// reloads the bank in the audio engine.
+class AssetLibrary;
+
 class AudioBanksLayer: public fg::Layer
 {
   public:
     AudioBanksLayer(skr::Arc<fg::AssetRegistry> assets, skr::Arc<fg::IAudioEngine> audioEngine,
                     skr::Arc<fg::AudioController> controller,
-                    skr::Arc<fg::SceneSimulationState> simulation);
+                    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<AssetLibrary> library);
     ~AudioBanksLayer() override = default;
 
     void onGui() override;
@@ -47,4 +49,5 @@ class AudioBanksLayer: public fg::Layer
     std::string                        mStatus;
     char                               mNewBankName[96] {};
     char                               mFilter[96] {};
+    skr::Arc<AssetLibrary> mLibrary;
 };

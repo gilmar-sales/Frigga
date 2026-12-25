@@ -36,6 +36,7 @@ namespace EditorFontUi
         ImGui::PushID(label);
         if(ImGui::BeginCombo(label, preview))
         {
+            assets->WarmFonts();
             for(const auto &font : assets->GetFonts())
             {
                 if(!font.atlas || !font.atlas->Valid())

@@ -1,4 +1,5 @@
 #include "TerrainPanel.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 
 #include "Editor/Theme/Carbon.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -64,24 +65,17 @@ namespace
         return true;
     }
 
-    void TextureCombo(const char *label, std::string &path, const fg::AssetRegistry &assets)
+    void TextureField(const char *label, std::string &path, AssetLibrary &library)
     {
-        if(!ImGui::BeginCombo(label, path.empty() ? "(none)" : path.c_str()))
+        const auto current =
+            path.empty() ? AssetItem {}
+                         : AssetItem::File(editorassets::AssetType::Texture, path);
+        AssetItem picked;
+        if(library.Field(label, editorassets::MaskOf(editorassets::AssetType::Texture), current,
+                         picked))
         {
-            return;
+            path = picked.path;
         }
-        if(ImGui::Selectable("(none)", path.empty()))
-        {
-            path.clear();
-        }
-        for(const auto &texture: assets.GetTextures())
-        {
-            if(ImGui::Selectable(texture.relativePath.c_str(), path == texture.relativePath))
-            {
-                path = texture.relativePath;
-            }
-        }
-        ImGui::EndCombo();
     }
 } // namespace
 
@@ -202,7 +196,7 @@ void TerrainPanel::sculptTab(fra::Window *window, std::uint64_t generation)
     }
 }
 
-void TerrainPanel::paintTab(fg::TerrainComponent &terrain, const fg::AssetRegistry &assets)
+void TerrainPanel::paintTab(fg::TerrainComponent &terrain, AssetLibrary &library)
 {
     mSettings.tool = TerrainTool::Paint;
     ImGui::TextWrapped("Drag to paint the selected layer, Shift paints the first one.");
@@ -236,10 +230,9 @@ void TerrainPanel::paintTab(fg::TerrainComponent &terrain, const fg::AssetRegist
         auto &layer = terrain.layers[mSettings.layer];
         ImGui::PushID("layer");
         InputString("Name", layer.name);
-        TextureCombo("Albedo", layer.albedo, assets);
-        TextureCombo("Normal", layer.normal, assets);
-        TextureCombo("ORM", layer.orm, assets);
-        InputString("Albedo path", layer.albedo);
+        TextureField("Albedo", layer.albedo, library);
+        TextureField("Normal", layer.normal, library);
+        TextureField("ORM", layer.orm, library);
         ImGui::ColorEdit3("Tint", &layer.tint.x, ImGuiColorEditFlags_Float);
         ImGui::DragFloat("Tile size", &layer.tileSize, 0.1f, 0.25f, 128.0f, "%.2f m");
         ImGui::SliderFloat("Roughness", &layer.roughness, 0.0f, 1.0f);
@@ -265,7 +258,7 @@ void TerrainPanel::paintTab(fg::TerrainComponent &terrain, const fg::AssetRegist
     }
 }
 
-void TerrainPanel::foliageTab(fg::TerrainComponent &terrain, const fg::AssetRegistry &assets)
+void TerrainPanel::foliageTab(fg::TerrainComponent &terrain, AssetLibrary &library)
 {
     ImGui::Text("%zu instances", terrain.foliage.size());
     if(Carbon::Button("Add type", Carbon::ButtonKind::Tertiary, 0.0f, Carbon::kSizeSm))
@@ -299,24 +292,23 @@ void TerrainPanel::foliageTab(fg::TerrainComponent &terrain, const fg::AssetRegi
     auto &type  = terrain.foliageTypes[mSettings.foliageType];
     auto edited = type;
     InputString("Name", edited.name);
-    if(ImGui::BeginCombo("Mesh", edited.mesh.c_str()))
+    fg::PrimitiveType primitive {};
+    const auto mesh = fg::PrimitiveMeshFactory::TryParsePrimitive(edited.mesh, primitive)
+                          ? AssetItem::Primitive(primitive)
+                      : edited.mesh.empty()
+                          ? AssetItem {}
+                          : AssetItem::File(editorassets::AssetType::Model, edited.mesh);
+    AssetItem picked;
+    ImGui::PushID(static_cast<int>(mSettings.foliageType));
+    if(library.Field("Mesh",
+                     editorassets::MaskOf(editorassets::AssetType::Primitive) |
+                         editorassets::MaskOf(editorassets::AssetType::Model),
+                     mesh, picked, {.allowNone = false, .onlyStatic = true}))
     {
-        for(int p = 0; p < static_cast<int>(fg::PrimitiveType::Count); ++p)
-        {
-            const char *name =
-                fg::PrimitiveMeshFactory::GetDisplayName(static_cast<fg::PrimitiveType>(p));
-            if(ImGui::Selectable(name, edited.mesh == name)) edited.mesh = name;
-        }
-        for(const auto &model: assets.GetModels())
-        {
-            if(!model.skinned &&
-               ImGui::Selectable(model.relativePath.c_str(), edited.mesh == model.relativePath))
-            {
-                edited.mesh = model.relativePath;
-            }
-        }
-        ImGui::EndCombo();
+        edited.mesh =
+            picked.type == editorassets::AssetType::Primitive ? picked.name : picked.path;
     }
+    ImGui::PopID();
     ImGui::DragFloatRange2("Scale", &edited.minScale, &edited.maxScale, 0.01f, 0.01f, 50.0f);
     ImGui::DragFloat("Spacing", &edited.spacing, 0.1f, 0.2f, 100.0f, "%.1f m");
     ImGui::DragFloat("Sink", &edited.sink, 0.02f, -10.0f, 10.0f, "%.2f m");
@@ -505,7 +497,7 @@ void TerrainPanel::transfer(fg::TerrainComponent &terrain)
 }
 
 void TerrainPanel::Draw(fg::TerrainComponent &terrain, fra::Window *window,
-                        std::uint64_t generation, const fg::AssetRegistry &assets)
+                        std::uint64_t generation, AssetLibrary &library)
 {
     validate(terrain);
     mDialog.Poll(generation);
@@ -531,12 +523,12 @@ void TerrainPanel::Draw(fg::TerrainComponent &terrain, fra::Window *window,
         }
         if(ImGui::BeginTabItem("Paint"))
         {
-            paintTab(terrain, assets);
+            paintTab(terrain, library);
             ImGui::EndTabItem();
         }
         if(ImGui::BeginTabItem("Foliage"))
         {
-            foliageTab(terrain, assets);
+            foliageTab(terrain, library);
             ImGui::EndTabItem();
         }
         if(ImGui::BeginTabItem("Generate"))

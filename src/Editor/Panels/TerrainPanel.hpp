@@ -7,6 +7,8 @@
 #include <imgui.h>
 
 /// Terrain tools of the selected entity: the inspector section and the viewport brush.
+class AssetLibrary;
+
 class TerrainPanel
 {
   public:
@@ -18,7 +20,7 @@ class TerrainPanel
     void Reset();
     /// Inspector section.
     void Draw(fg::TerrainComponent &terrain, fra::Window *window, std::uint64_t generation,
-              const fg::AssetRegistry &assets);
+              AssetLibrary &library);
     [[nodiscard]] bool Sculpting() const
     {
         return mEnabled && mSettings.tool != EditorViewport::TerrainTool::None;
@@ -52,8 +54,8 @@ class TerrainPanel
     void history(fg::TerrainComponent &terrain);
     void brushSettings();
     void sculptTab(fra::Window *window, std::uint64_t generation);
-    void paintTab(fg::TerrainComponent &terrain, const fg::AssetRegistry &assets);
-    void foliageTab(fg::TerrainComponent &terrain, const fg::AssetRegistry &assets);
+    void paintTab(fg::TerrainComponent &terrain, AssetLibrary &library);
+    void foliageTab(fg::TerrainComponent &terrain, AssetLibrary &library);
     void generateTab(fg::TerrainComponent &terrain);
     void settingsTab(fg::TerrainComponent &terrain, fra::Window *window, std::uint64_t generation);
     void showDialog(Transfer transfer, fra::Window *window, std::uint64_t generation);

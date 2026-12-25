@@ -7,7 +7,7 @@
 #include "Editor/Selection/RotationEditState.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
 #include "TerrainPanel.hpp"
-#include "Editor/Ui/MaterialPicker.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
 #include "Frigga/ECS/Components/EntityRef.hpp"
@@ -43,7 +43,7 @@ class HierarchyLayer: public fg::Layer
                    skr::Arc<fg::UserComponentRegistry> userComponents,
                    skr::Arc<ResourcesLayer> resources,
                    skr::Arc<fg::AudioController> audioController,
-                   skr::Arc<MaterialPicker> materialPicker, skr::Arc<TerrainPanel> terrain,
+                   skr::Arc<AssetLibrary> library, skr::Arc<TerrainPanel> terrain,
                    skr::Arc<EditorPreferences> preferences);
     ~HierarchyLayer() override = default;
 
@@ -169,7 +169,7 @@ class HierarchyLayer: public fg::Layer
     skr::Arc<fg::UserComponentRegistry> mUserComponents;
     skr::Arc<ResourcesLayer> mResources;
     skr::Arc<fg::AudioController> mAudioController;
-    skr::Arc<MaterialPicker> mMaterialPicker;
+    skr::Arc<AssetLibrary> mLibrary;
     skr::Arc<TerrainPanel> mTerrain;
     skr::Arc<EditorPreferences> mPreferences;
     fr::Entity nodeToRename;
@@ -281,8 +281,4 @@ class HierarchyLayer: public fg::Layer
     /// Row where a Shift+click range starts.
     fr::Entity mRangeAnchor = SelectionContext::Invalid;
 
-    /// Cache of texture id -> display label for drawTextureSlot. Cleared
-    /// whenever the texture catalog size changes (import/remove).
-    mutable std::unordered_map<std::uint32_t, std::string> mTexturePathLabels;
-    mutable std::size_t mTexturePathLabelCatalogSize = 0;
 };

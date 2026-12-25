@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Editor/Panels/ResourcesLayer.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Frigga/Asset/AssetRegistry.hpp"
 #include "Frigga/Audio/AudioController.hpp"
 #include "Frigga/ECS/Components/AudioSourceComponent.hpp"
@@ -32,54 +32,59 @@ namespace EditorAudioUi
 
     inline void DrawSourceFields(fg::AudioSourceComponent &source,
                                  const skr::Arc<fg::AssetRegistry> &assets,
+                                 AssetLibrary &library,
                                  const skr::Arc<fg::AudioController> &controller, fr::Entity entity,
                                  bool editingLocked, bool showTransport)
     {
         ImGui::BeginDisabled(editingLocked);
 
-        const auto events = assets->GetAllEventPaths();
-        const auto &clips = assets->GetAudioClips();
-
-        const char *preview = "(select event or clip)";
-        if(!source.eventPath.empty())
+        const auto *record = library.Database().Find(source.eventPath);
+        const bool isClip  = record && record->type == editorassets::AssetType::AudioClip;
+        AssetItem current;
+        if(isClip)
         {
-            preview = source.eventPath.c_str();
+            current = AssetItem::File(record->type, record->path);
+        }
+        else if(!source.eventPath.empty())
+        {
+            current.name = source.eventPath; // A bank event.
         }
 
-        if(ImGui::BeginCombo("Event / Clip", preview))
+        AssetItem picked;
+        if(library.Field("Audio Clip", editorassets::MaskOf(editorassets::AssetType::AudioClip),
+                         current, picked) &&
+           !editingLocked)
         {
-            if(!events.empty())
+            source.eventPath = picked.path;
+            if(!picked.Empty())
             {
-                ImGui::SeparatorText("Bank events");
-                for(const auto &eventPath : events)
+                (void)assets->LoadAudioClip(picked.path);
+            }
+        }
+
+        const bool isEvent = !isClip && !source.eventPath.empty();
+        if(ImGui::BeginCombo("Bank Event", isEvent ? source.eventPath.c_str() : "(none)"))
+        {
+            // Banks list their events only once loaded.
+            for(const auto &bank: assets->DiscoverBankFiles())
+            {
+                if(!assets->FindBank(bank.generic_string()))
                 {
-                    const bool selected = source.eventPath == eventPath;
-                    if(ImGui::Selectable(eventPath.c_str(), selected))
-                    {
-                        source.eventPath = eventPath;
-                    }
+                    (void)assets->LoadBank(bank);
                 }
             }
-
-            if(!clips.empty())
+            const auto events = assets->GetAllEventPaths();
+            for(const auto &eventPath: events)
             {
-                ImGui::SeparatorText("Audio clips");
-                for(const auto &clip : clips)
+                if(ImGui::Selectable(eventPath.c_str(), source.eventPath == eventPath))
                 {
-                    const auto path = NormalizeAudioRef(clip.relativePath);
-                    const bool selected = source.eventPath == path;
-                    if(ImGui::Selectable(path.c_str(), selected))
-                    {
-                        source.eventPath = path;
-                    }
+                    source.eventPath = eventPath;
                 }
             }
-
-            if(events.empty() && clips.empty())
+            if(events.empty())
             {
-                ImGui::TextDisabled("Import a bank or clip in Resources.");
+                ImGui::TextDisabled("Import a bank in Resources.");
             }
-
             ImGui::EndCombo();
         }
 
@@ -89,17 +94,6 @@ namespace EditorAudioUi
             {
                 source.eventPath =
                     NormalizeAudioRef(static_cast<const char *>(payload->Data));
-            }
-            if(const ImGuiPayload *payload =
-                   ImGui::AcceptDragDropPayload(ResourcesLayer::kDragPayloadId))
-            {
-                const auto *drag =
-                    static_cast<const ResourcesLayer::ResourceDragPayload *>(payload->Data);
-                if(drag->kind == ResourcesLayer::EntryKind::AudioClip && drag->relativePath[0] != '\0')
-                {
-                    source.eventPath = NormalizeAudioRef(drag->relativePath);
-                    (void)assets->LoadAudioClip(source.eventPath);
-                }
             }
             ImGui::EndDragDropTarget();
         }

@@ -3,15 +3,16 @@
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 AudioWaveformLayer::AudioWaveformLayer(skr::Arc<fg::AssetRegistry> assets,
                                        skr::Arc<fg::IAudioEngine> audioEngine,
-                                       skr::Arc<fg::AudioController> controller)
+                                       skr::Arc<fg::AudioController> controller, skr::Arc<AssetLibrary> library)
     : Layer("Waveform"), mAssets(std::move(assets)), mAudioEngine(std::move(audioEngine)),
-      mController(std::move(controller))
+      mController(std::move(controller)), mLibrary(std::move(library))
 {
 }
 
@@ -46,26 +47,16 @@ void AudioWaveformLayer::onGui()
         return;
     }
 
-    const auto &clips = mAssets->GetAudioClips();
-    if(clips.empty())
+    AssetItem picked;
+    const auto current =
+        mSelectedClip.empty()
+            ? AssetItem {}
+            : AssetItem::File(editorassets::AssetType::AudioClip, mSelectedClip);
+    if(mLibrary->Field("Clip", editorassets::MaskOf(editorassets::AssetType::AudioClip), current,
+                       picked))
     {
-        ImGui::TextDisabled("Import .wav/.ogg clips into Resources/Audio/Clips.");
-        ImGui::End();
-        return;
-    }
-
-    if(ImGui::BeginCombo("Clip", mSelectedClip.empty() ? "(select clip)" : mSelectedClip.c_str()))
-    {
-        for(const auto &clip : clips)
-        {
-            const bool selected = clip.relativePath == mSelectedClip;
-            if(ImGui::Selectable(clip.relativePath.c_str(), selected))
-            {
-                mSelectedClip   = clip.relativePath;
-                mWaveformLoaded = false;
-            }
-        }
-        ImGui::EndCombo();
+        mSelectedClip   = picked.path;
+        mWaveformLoaded = false;
     }
 
     ensureWaveformLoaded();

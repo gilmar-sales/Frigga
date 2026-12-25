@@ -11,6 +11,8 @@
 #include <Freya/Core/Window.hpp>
 #include <Freyr/Freyr.hpp>
 
+class AssetLibrary;
+
 class AudioWorkflow: public Workflow
 {
   public:
@@ -18,7 +20,7 @@ class AudioWorkflow: public Workflow
                   skr::Arc<SelectionContext> selection, skr::Arc<fr::Registry> registry,
                   skr::Arc<fg::SceneSimulationState> simulation,
                   skr::Arc<fg::IAudioEngine> audioEngine, skr::Arc<fg::AudioController> controller,
-                  skr::Arc<fra::Window> window);
+                  skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library);
 
     ~AudioWorkflow() override = default;
 

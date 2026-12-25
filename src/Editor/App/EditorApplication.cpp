@@ -8,7 +8,7 @@
 #include <Freya/Events/Keyboard.hpp>
 #include <Freya/Events/Mouse.hpp>
 
-#include "Editor/Ui/MaterialPicker.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Editor/Ui/SelectableText.hpp"
 #include "Editor/Theme/UiScale.hpp"
 #include "Editor/Theme/CarbonIconsFont.hpp"
@@ -51,7 +51,7 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
     PushLayer(mScope->GetServiceProvider()->GetService<HomeLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<SplashLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<MainLayer>());
-    PushLayer(mScope->GetServiceProvider()->GetService<MaterialPicker>());
+    PushLayer(mScope->GetServiceProvider()->GetService<AssetLibrary>());
     PushLayer(mScope->GetServiceProvider()->GetService<PreferencesLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<ProjectSettingsLayer>());
     PushLayer(mScope->GetServiceProvider()->GetService<InputMapLayer>());

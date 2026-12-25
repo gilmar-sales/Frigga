@@ -1,5 +1,6 @@
 #include "MaterialInspector.hpp"
 #include "Editor/Theme/Carbon.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include <algorithm>
@@ -11,54 +12,38 @@ namespace EditorMaterialUi
                          std::optional<fra::TextureHandle> &textureSlot, bool &changed,
                          const TextureSlotContext &ctx)
     {
-        std::string pathLabel = "(none)";
-        const auto textureId  = fg::FromTextureSlot(textureSlot);
+        const auto textureId = fg::FromTextureSlot(textureSlot);
+        AssetItem current;
         if(textureId)
         {
-            std::string path;
-            if(ctx.assets->TryGetTexturePath(*textureId, path))
+            current = ctx.library->TextureItem(*textureId);
+            if(current.Empty())
             {
-                pathLabel = path;
-            }
-            else
-            {
-                pathLabel = std::format("id {}", *textureId);
+                current.name = std::format("id {}", *textureId);
             }
         }
 
         ImGui::PushID(label);
-        ImGui::Text("%s", label);
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", pathLabel.c_str());
         ImGui::BeginDisabled(ctx.editingLocked);
-        if(ImGui::Button("Import..."))
+        AssetItem picked;
+        if(ctx.library->Field(label, editorassets::MaskOf(editorassets::AssetType::Texture),
+                              current, picked) &&
+           !ctx.editingLocked)
         {
-            if(ctx.requestImport)
+            if(picked.Empty())
             {
-                ctx.requestImport(slot);
+                textureSlot.reset();
+                changed = true;
+            }
+            else if(const auto texture = ctx.assets->LoadTexture(picked.path))
+            {
+                textureSlot = fg::AsTextureHandle(texture->textureId);
+                changed     = true;
             }
         }
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!textureId.has_value());
-        if(ImGui::Button("Clear"))
+        if(ImGui::SmallButton("Import...") && ctx.requestImport)
         {
-            textureSlot.reset();
-            changed = true;
-        }
-        ImGui::EndDisabled();
-
-        if(ImGui::BeginCombo("##pick", "From library..."))
-        {
-            for(const auto &texture : ctx.assets->GetTextures())
-            {
-                const bool selected = textureId && *textureId == texture.textureId;
-                if(ImGui::Selectable(texture.relativePath.c_str(), selected))
-                {
-                    textureSlot = fg::AsTextureHandle(texture.textureId);
-                    changed     = true;
-                }
-            }
-            ImGui::EndCombo();
+            ctx.requestImport(slot);
         }
         ImGui::EndDisabled();
         ImGui::PopID();

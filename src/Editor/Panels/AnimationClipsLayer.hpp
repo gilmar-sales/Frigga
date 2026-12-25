@@ -6,12 +6,14 @@
 
 #include <Frigga/Frigga.hpp>
 
+class AssetLibrary;
+
 class AnimationClipsLayer: public fg::Layer
 {
   public:
     AnimationClipsLayer(skr::Arc<fg::AssetRegistry> assets, skr::Arc<SelectionContext> selection,
                         skr::Arc<fr::Registry> registry,
-                        skr::Arc<fg::SceneSimulationState> simulation);
+                        skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<AssetLibrary> library);
     ~AnimationClipsLayer() override = default;
 
     void onGui() override;
@@ -21,4 +23,5 @@ class AnimationClipsLayer: public fg::Layer
     skr::Arc<SelectionContext> mSelection;
     skr::Arc<fr::Registry> mRegistry;
     skr::Arc<fg::SceneSimulationState> mSimulation;
+    skr::Arc<AssetLibrary> mLibrary;
 };

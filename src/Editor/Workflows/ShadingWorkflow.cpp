@@ -1,6 +1,7 @@
 #include "ShadingWorkflow.hpp"
 
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Editor/Panels/MaterialPropertiesLayer.hpp"
 #include "Editor/Panels/MaterialsLayer.hpp"
 #include "Editor/Panels/PlaceholderLayer.hpp"
@@ -15,14 +16,15 @@ ShadingWorkflow::ShadingWorkflow(skr::Arc<fg::AssetRegistry> assets,
                                  skr::Arc<fra::MeshPool> meshPool, skr::Arc<fr::Registry> registry,
                                  skr::Arc<fg::Scene> scene, skr::Arc<EditorPreferences> preferences,
                                  skr::Arc<fg::SceneSimulationState> simulation,
-                                 skr::Arc<fra::Window> window)
+                                 skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library)
     : Workflow("Shading",
                {
-                   skr::MakeArc<MaterialsLayer>(assets, primitives, materialSelection, simulation),
+                   skr::MakeArc<MaterialsLayer>(assets, primitives, materialSelection, simulation,
+                                                library),
                    skr::MakeArc<PlaceholderLayer>(
                        "Shader Graph", "Node graph for authoring shaders."),
                    skr::MakeArc<MaterialPropertiesLayer>(assets, primitives, materialSelection,
-                                                         simulation, window),
+                                                         simulation, window, library),
                    skr::MakeArc<ShadingPreviewLayer>(renderer, registry, meshPool, primitives,
                                                      materialSelection, scene, preferences,
                                                      simulation),

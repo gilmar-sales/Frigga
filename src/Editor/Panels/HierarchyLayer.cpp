@@ -227,13 +227,13 @@ HierarchyLayer::HierarchyLayer(
     skr::Arc<SelectionContext> selection, skr::Arc<fg::SceneSimulationState> simulation,
     skr::Arc<fra::Window> window, skr::Arc<fg::UserComponentRegistry> userComponents,
     skr::Arc<ResourcesLayer> resources, skr::Arc<fg::AudioController> audioController,
-    skr::Arc<MaterialPicker> materialPicker, skr::Arc<TerrainPanel> terrain,
+    skr::Arc<AssetLibrary> library, skr::Arc<TerrainPanel> terrain,
     skr::Arc<EditorPreferences> preferences)
     : mRegistry(std::move(registry)), mScene(std::move(scene)), mPrimitives(std::move(primitives)),
       mAssets(std::move(assets)), mSelection(std::move(selection)),
       mSimulation(std::move(simulation)), mWindow(std::move(window)),
       mUserComponents(std::move(userComponents)), mResources(std::move(resources)),
-      mAudioController(std::move(audioController)), mMaterialPicker(std::move(materialPicker)),
+      mAudioController(std::move(audioController)), mLibrary(std::move(library)),
       mTerrain(std::move(terrain)), mPreferences(std::move(preferences)),
       nodeToRename(SelectionContext::Invalid)
 {
@@ -1480,71 +1480,39 @@ void HierarchyLayer::setPrimaryCamera(fr::Entity entity)
 void HierarchyLayer::drawTextureSlot(const char *label, PendingTextureSlot slot,
                                      std::optional<std::uint32_t> &textureId, bool &changed)
 {
-    std::string pathLabel = "(none)";
+    AssetItem current;
     if(textureId)
     {
-        if(mTexturePathLabelCatalogSize != mAssets->GetTextures().size())
+        current = mLibrary->TextureItem(*textureId);
+        if(current.Empty())
         {
-            mTexturePathLabels.clear();
-            mTexturePathLabelCatalogSize = mAssets->GetTextures().size();
-        }
-        if(const auto it = mTexturePathLabels.find(*textureId);
-           it != mTexturePathLabels.end())
-        {
-            pathLabel = it->second;
-        }
-        else
-        {
-            std::string path;
-            if(mAssets->TryGetTexturePath(*textureId, path))
-            {
-                pathLabel = path;
-            }
-            else
-            {
-                pathLabel = std::format("id {}", *textureId);
-            }
-            mTexturePathLabels[*textureId] = pathLabel;
+            current.name = std::format("id {}", *textureId);
         }
     }
 
     ImGui::PushID(label);
-    ImGui::Text("%s", label);
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", pathLabel.c_str());
-    if(ImGui::Button("Import..."))
+    ImGui::PushID(static_cast<int>(mSelection->Get()));
+    AssetItem picked;
+    if(mLibrary->Field(label, editorassets::MaskOf(editorassets::AssetType::Texture), current,
+                       picked) &&
+       !mSimulation->IsPlaying())
+    {
+        if(picked.Empty())
+        {
+            textureId.reset();
+            changed = true;
+        }
+        else if(const auto texture = mAssets->LoadTexture(picked.path))
+        {
+            textureId = texture->textureId;
+            changed   = true;
+        }
+    }
+    if(ImGui::SmallButton("Import..."))
     {
         requestTextureForSlot(slot);
     }
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!textureId.has_value());
-    if(ImGui::Button("Clear"))
-    {
-        textureId.reset();
-        changed = true;
-    }
-    ImGui::EndDisabled();
-
-    if(ImGui::BeginCombo("##pick", "From library..."))
-    {
-        const auto &textures = mAssets->GetTextures();
-        ImGuiListClipper clipper;
-        clipper.Begin(static_cast<int>(textures.size()));
-        while(clipper.Step())
-        {
-            for(int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
-            {
-                const auto &texture  = textures[static_cast<std::size_t>(i)];
-                const bool selected = textureId && *textureId == texture.textureId;
-                if(ImGui::Selectable(texture.relativePath.c_str(), selected))
-                {
-                    textureId = texture.textureId;
-                    changed   = true;
-                }
-            }
-        }
-        ImGui::EndCombo();
-    }
+    ImGui::PopID();
     ImGui::PopID();
 }
 
@@ -3150,8 +3118,10 @@ void HierarchyLayer::drawComponents()
             bool open = true;
             if(drawComponentHeader("Audio Source", "audioSource", &open))
             {
-                EditorAudioUi::DrawSourceFields(source, mAssets, mAudioController, selection,
+                ImGui::PushID(static_cast<int>(selection));
+                EditorAudioUi::DrawSourceFields(source, mAssets, *mLibrary, mAudioController, selection,
                                                 mSimulation->IsPlaying(), true);
+                ImGui::PopID();
             }
             if(!open && !mSimulation->IsPlaying())
             {
@@ -3167,7 +3137,7 @@ void HierarchyLayer::drawComponents()
             {
                 ImGui::PushID("terrain");
                 mTerrain->Select(selection);
-                mTerrain->Draw(terrain, mWindow.get(), mAssets->CatalogGeneration(), *mAssets);
+                mTerrain->Draw(terrain, mWindow.get(), mAssets->CatalogGeneration(), *mLibrary);
                 ImGui::PopID();
             }
             if(!open && !mSimulation->IsPlaying())
@@ -3570,70 +3540,47 @@ void HierarchyLayer::drawComponents()
             const bool isImported = !isPrimitive && mAssets->TryFindModelByMeshId(
                                                         mesh.meshId, currentModel, currentSubmesh);
 
-            std::string preview = "Unknown";
-            if(isPrimitive)
+            auto current = mLibrary->MeshItem(mesh.meshId);
+            if(current.Empty())
             {
-                preview = fg::PrimitiveMeshFactory::GetDisplayName(currentPrimitive);
+                current.name = "Unknown";
             }
-            else if(isImported)
+            AssetItem picked;
+            ImGui::PushID(static_cast<int>(selection));
+            ImGui::BeginDisabled(mSimulation->IsPlaying());
+            if(mLibrary->Field("Mesh",
+                               editorassets::MaskOf(editorassets::AssetType::Primitive) |
+                                   editorassets::MaskOf(editorassets::AssetType::Model),
+                               current, picked, {.allowNone = false}) &&
+               !mSimulation->IsPlaying())
             {
-                preview = currentModel->submeshes.size() == 1
-                              ? currentModel->label
-                              : std::format("{} [{}]", currentModel->label, currentSubmesh);
-            }
-
-            if(ImGui::BeginCombo("Mesh", preview.c_str()))
-            {
-                if(ImGui::BeginMenu("Primitives"))
+                // Loading may move the registry's models: currentModel is dead after this.
+                if(picked.type == editorassets::AssetType::Primitive)
                 {
-                    for(std::uint8_t i = 0; i < static_cast<std::uint8_t>(fg::PrimitiveType::Count);
-                        ++i)
-                    {
-                        const auto type     = static_cast<fg::PrimitiveType>(i);
-                        const bool selected = isPrimitive && type == currentPrimitive;
-                        if(ImGui::Selectable(fg::PrimitiveMeshFactory::GetDisplayName(type),
-                                             selected))
-                        {
-                            mesh.meshId = mPrimitives->GetMesh(type);
-                        }
-                        if(selected)
-                        {
-                            ImGui::SetItemDefaultFocus();
-                        }
-                    }
-                    ImGui::EndMenu();
+                    mesh.meshId = mPrimitives->GetMesh(picked.primitive);
                 }
-
-                if(ImGui::BeginMenu("Imported"))
+                else if(const auto model = mAssets->LoadModel(picked.path);
+                        model && !model->submeshes.empty())
                 {
-                    if(mAssets->GetModels().empty())
+                    mesh.meshId = model->submeshes.front().meshId;
+                }
+            }
+            else if(isImported && currentModel->submeshes.size() > 1)
+            {
+                if(ImGui::BeginCombo("Submesh", std::to_string(currentSubmesh).c_str()))
+                {
+                    for(std::size_t i = 0; i < currentModel->submeshes.size(); ++i)
                     {
-                        ImGui::TextDisabled("Import models in Resources");
-                    }
-                    for(const auto &model: mAssets->GetModels())
-                    {
-                        for(std::size_t i = 0; i < model.submeshes.size(); ++i)
+                        if(ImGui::Selectable(std::to_string(i).c_str(), i == currentSubmesh))
                         {
-                            const auto label    = model.submeshes.size() == 1
-                                                      ? model.label
-                                                      : std::format("{} [{}]", model.label, i);
-                            const bool selected = isImported &&
-                                                  model.relativePath == currentModel->relativePath &&
-                                                  static_cast<std::uint32_t>(i) == currentSubmesh;
-                            if(ImGui::Selectable(label.c_str(), selected))
-                            {
-                                mesh.meshId = model.submeshes[i].meshId;
-                            }
-                            if(selected)
-                            {
-                                ImGui::SetItemDefaultFocus();
-                            }
+                            mesh.meshId = currentModel->submeshes[i].meshId;
                         }
                     }
-                    ImGui::EndMenu();
+                    ImGui::EndCombo();
                 }
-                ImGui::EndCombo();
             }
+            ImGui::EndDisabled();
+            ImGui::PopID();
 
             Carbon::Checkbox("Cast Shadows", &mesh.castShadows);
 
@@ -3646,10 +3593,6 @@ void HierarchyLayer::drawComponents()
             if(!isPrimitive)
             {
                 ImGui::TextDisabled("Mesh ID: %u", mesh.meshId);
-                if(isImported)
-                {
-                    ImGui::TextWrapped("Source: Resources/%s", currentModel->relativePath.c_str());
-                }
             }
         }
         if(!open && !mSimulation->IsPlaying())
@@ -3687,19 +3630,17 @@ void HierarchyLayer::drawComponents()
                         mAssets->DuplicateMaterial(material.materialId, "Unique Material");
                 }
 
-                if(ImGui::Button("Choose Material..."))
+                AssetItem picked;
+                ImGui::PushID(static_cast<int>(selection));
+                if(mLibrary->Field("Material",
+                                   editorassets::MaskOf(editorassets::AssetType::Material),
+                                   mLibrary->MaterialItem(material.materialId), picked,
+                                   {.allowNone = false}) &&
+                   !mSimulation->IsPlaying())
                 {
-                    // The picker outlives this frame, so the callback re-finds the component
-                    // through the entity instead of holding a reference into the registry.
-                    mMaterialPicker->Open(
-                        "Choose Material", material.materialId,
-                        [registry = mRegistry, selection](std::uint32_t materialId) {
-                            registry->TryGetComponents<fg::MaterialComponent>(
-                                selection, [materialId](fg::MaterialComponent &component) {
-                                    component.materialId = materialId;
-                                });
-                        });
+                    material.materialId = picked.materialId;
                 }
+                ImGui::PopID();
 
                 ImGui::BeginDisabled(isShared);
                 auto info = mPrimitives->GetMaterialCreateInfo(material.materialId);
@@ -3707,6 +3648,7 @@ void HierarchyLayer::drawComponents()
                 EditorMaterialUi::TextureSlotContext textureCtx{
                     .assets        = mAssets,
                     .editingLocked = mSimulation->IsPlaying() || isShared,
+                    .library       = mLibrary.get(),
                     .requestImport =
                         [this](EditorMaterialUi::TextureSlot slot) {
                             switch(slot)
@@ -3733,11 +3675,15 @@ void HierarchyLayer::drawComponents()
                         },
                 };
 
+                ImGui::PushID(static_cast<int>(selection));
+                ImGui::PushID(static_cast<int>(material.materialId));
                 if(EditorMaterialUi::DrawMaterialCreateInfo(
                        info, mSimulation->IsPlaying() || isShared, textureCtx))
                 {
                     mPrimitives->UpdateMaterial(material.materialId, info);
                 }
+                ImGui::PopID();
+                ImGui::PopID();
                 ImGui::EndDisabled();
 
                 ImGui::EndDisabled();
@@ -3876,12 +3822,26 @@ void HierarchyLayer::drawComponents()
             {
                 ImGui::BeginDisabled(mSimulation->IsPlaying());
 
-                char sourceBuf[256];
-                std::snprintf(sourceBuf, sizeof(sourceBuf), "%s", animator.modelSource.c_str());
-                if(ImGui::InputText("Model Source", sourceBuf, sizeof(sourceBuf)))
+                const auto source =
+                    animator.modelSource.empty()
+                        ? AssetItem {}
+                        : AssetItem::File(editorassets::AssetType::Model, animator.modelSource);
+                AssetItem picked;
+                ImGui::PushID(static_cast<int>(selection));
+                if(mLibrary->Field("Model Source",
+                                   editorassets::MaskOf(editorassets::AssetType::Model), source,
+                                   picked, {.onlyAnimated = true}) &&
+                   !mSimulation->IsPlaying())
                 {
-                    animator.modelSource = sourceBuf;
+                    if(!picked.Empty())
+                    {
+                        (void)mAssets->LoadModel(picked.path);
+                    }
+                    animator.modelSource = picked.path;
+                    animator.clipName.clear();
+                    animator.timeSec = 0.0f;
                 }
+                ImGui::PopID();
 
                 if(ImGui::BeginCombo("Clip", animator.clipName.empty() ? "(first clip)"
                                                                        : animator.clipName.c_str()))
@@ -3892,6 +3852,12 @@ void HierarchyLayer::drawComponents()
                         animator.timeSec = 0.0f;
                     }
 
+                    // Clips are known once the model is loaded.
+                    if(!mAssets->FindModel(animator.modelSource) &&
+                       mLibrary->Database().Find(animator.modelSource))
+                    {
+                        (void)mAssets->LoadModel(animator.modelSource);
+                    }
                     if(const auto *model = mAssets->FindModel(animator.modelSource);
                        model != nullptr)
                     {

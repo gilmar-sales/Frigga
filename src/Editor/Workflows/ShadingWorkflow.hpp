@@ -11,6 +11,8 @@
 #include <Freya/Freya.hpp>
 #include <Freyr/Freyr.hpp>
 
+class AssetLibrary;
+
 class ShadingWorkflow: public Workflow
 {
   public:
@@ -20,7 +22,7 @@ class ShadingWorkflow: public Workflow
                     skr::Arc<fra::Renderer> renderer, skr::Arc<fra::MeshPool> meshPool,
                     skr::Arc<fr::Registry> registry, skr::Arc<fg::Scene> scene,
                     skr::Arc<EditorPreferences> preferences,
-                    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window);
+                    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library);
 
     ~ShadingWorkflow() = default;
 

@@ -1,6 +1,7 @@
 #include "AudioWorkflow.hpp"
 
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Editor/Panels/AudioAssetsLayer.hpp"
 #include "Editor/Panels/AudioBanksLayer.hpp"
 #include "Editor/Panels/AudioInspectorLayer.hpp"
@@ -15,16 +16,16 @@ AudioWorkflow::AudioWorkflow(skr::Arc<HierarchyLayer> hierarchy,
                              skr::Arc<fg::SceneSimulationState> simulation,
                              skr::Arc<fg::IAudioEngine> audioEngine,
                              skr::Arc<fg::AudioController> controller,
-                             skr::Arc<fra::Window> window)
+                             skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library)
     : Workflow("Audio",
                {
                     hierarchy,
                     skr::MakeArc<AudioMixerLayer>(audioEngine),
-                    skr::MakeArc<AudioBanksLayer>(assets, audioEngine, controller, simulation),
-                   skr::MakeArc<AudioWaveformLayer>(assets, audioEngine, controller),
+                    skr::MakeArc<AudioBanksLayer>(assets, audioEngine, controller, simulation, library),
+                   skr::MakeArc<AudioWaveformLayer>(assets, audioEngine, controller, library),
                    skr::MakeArc<AudioAssetsLayer>(assets, selection, registry, simulation, window),
                    skr::MakeArc<AudioInspectorLayer>(assets, selection, registry, simulation,
-                                                     controller),
+                                                     controller, library),
                })
 {
 }

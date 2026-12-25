@@ -3,6 +3,7 @@
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Editor/Theme/UiScale.hpp"
 
 #include <algorithm>
@@ -25,7 +26,7 @@ namespace
         return false;
     }
 
-    void ClipField(fg::AssetRegistry &assets, std::string &clip)
+    void ClipField(AssetLibrary &library, std::string &clip)
     {
         ImGui::SetNextItemWidth(-EditorUiScale::S(34.0f));
         (void)InputTextStd("##clip", clip);
@@ -36,17 +37,18 @@ namespace
         }
         if(ImGui::BeginPopup("##clip_pick"))
         {
-            const auto &clips = assets.GetAudioClips();
+            const auto clips =
+                library.Items(editorassets::MaskOf(editorassets::AssetType::AudioClip));
             if(clips.empty())
             {
-                ImGui::TextDisabled("No clips loaded.");
+                ImGui::TextDisabled("No clips in Resources.");
             }
             for(const auto &candidate : clips)
             {
-                const bool selected = candidate.relativePath == clip;
-                if(ImGui::Selectable(candidate.relativePath.c_str(), selected))
+                const bool selected = candidate.path == clip;
+                if(ImGui::Selectable(candidate.path.c_str(), selected))
                 {
-                    clip = candidate.relativePath;
+                    clip = candidate.path;
                 }
             }
             ImGui::EndPopup();
@@ -74,9 +76,9 @@ namespace
 AudioBanksLayer::AudioBanksLayer(skr::Arc<fg::AssetRegistry> assets,
                                  skr::Arc<fg::IAudioEngine> audioEngine,
                                  skr::Arc<fg::AudioController> controller,
-                                 skr::Arc<fg::SceneSimulationState> simulation)
+                                 skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<AssetLibrary> library)
     : Layer("Audio Banks"), mAssets(std::move(assets)), mAudioEngine(std::move(audioEngine)),
-      mController(std::move(controller)), mSimulation(std::move(simulation))
+      mController(std::move(controller)), mSimulation(std::move(simulation)), mLibrary(std::move(library))
 {
 }
 
@@ -378,7 +380,7 @@ void AudioBanksLayer::drawEventEditor(bool playing)
 
             ImGui::TableNextColumn();
             ImGui::BeginDisabled(playing);
-            ClipField(*mAssets, event.clip);
+            ClipField(*mLibrary, event.clip);
             ImGui::EndDisabled();
             if(!event.clip.empty())
             {

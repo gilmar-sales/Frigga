@@ -6,11 +6,13 @@
 
 #include <Frigga/Core/Layer.hpp>
 
+class AssetLibrary;
+
 class AudioWaveformLayer: public fg::Layer
 {
   public:
     AudioWaveformLayer(skr::Arc<fg::AssetRegistry> assets, skr::Arc<fg::IAudioEngine> audioEngine,
-                       skr::Arc<fg::AudioController> controller);
+                       skr::Arc<fg::AudioController> controller, skr::Arc<AssetLibrary> library);
     ~AudioWaveformLayer() override = default;
 
     void onGui() override;
@@ -26,4 +28,5 @@ class AudioWaveformLayer: public fg::Layer
     bool mWaveformLoaded = false;
     float mTrimStartSec = 0.0f;
     float mTrimEndSec   = 0.0f;
+    skr::Arc<AssetLibrary> mLibrary;
 };

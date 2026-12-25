@@ -7,13 +7,16 @@
 
 #include <Frigga/Core/Layer.hpp>
 
+class AssetLibrary;
+
 class MaterialsLayer: public fg::Layer
 {
   public:
     MaterialsLayer(skr::Arc<fg::AssetRegistry> assets,
                    skr::Arc<fg::PrimitiveMeshFactory> primitives,
                    skr::Arc<MaterialSelectionContext> materialSelection,
-                   skr::Arc<fg::SceneSimulationState> simulation);
+                   skr::Arc<fg::SceneSimulationState> simulation,
+                   skr::Arc<AssetLibrary> library);
     ~MaterialsLayer() override = default;
 
     void onGui() override;
@@ -23,5 +26,6 @@ class MaterialsLayer: public fg::Layer
     skr::Arc<fg::PrimitiveMeshFactory> mPrimitives;
     skr::Arc<MaterialSelectionContext> mMaterialSelection;
     skr::Arc<fg::SceneSimulationState> mSimulation;
+    skr::Arc<AssetLibrary> mLibrary;
     char mFilter[128] = {};
 };

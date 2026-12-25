@@ -2,6 +2,7 @@
 
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Panels/AnimationClipsLayer.hpp"
+#include "Editor/Ui/AssetLibrary.hpp"
 #include "Editor/Panels/AnimationMasksLayer.hpp"
 #include "Editor/Panels/AnimationPreviewLayer.hpp"
 #include "Editor/Panels/AnimationTimelineLayer.hpp"
@@ -19,7 +20,7 @@ AnimationWorkflow::AnimationWorkflow(skr::Arc<HierarchyLayer> hierarchy,
                                      skr::Arc<fra::MeshPool> meshPool, skr::Arc<fg::Scene> scene,
                                      skr::Arc<EditorPreferences> preferences,
                                      skr::Arc<fg::AnimationController> controller,
-                                     skr::Arc<AnimationMaskContext> maskContext)
+                                     skr::Arc<AnimationMaskContext> maskContext, skr::Arc<AssetLibrary> library)
     : Workflow("Animation",
                {
                    hierarchy,
@@ -32,7 +33,7 @@ AnimationWorkflow::AnimationWorkflow(skr::Arc<HierarchyLayer> hierarchy,
                                                      controller, maskContext),
                    skr::MakeArc<AnimGraphEditorLayer>(assets, selection, registry, simulation,
                                                       controller),
-                   skr::MakeArc<AnimationClipsLayer>(assets, selection, registry, simulation),
+                   skr::MakeArc<AnimationClipsLayer>(assets, selection, registry, simulation, library),
                })
 {
 }

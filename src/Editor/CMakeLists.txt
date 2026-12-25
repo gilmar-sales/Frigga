@@ -2,7 +2,7 @@
 #
 #   FriggaEditorServices  headless editor services (project files, scaffolding,
 #                         migration, publish pipeline, paths, preferences,
-#                         MCP diagnostics).
+#                         asset catalog and thumbnails, MCP diagnostics).
 #                         No ImGui; unit tests link it directly.
 #                         Must not include anything from the UI directories.
 #   Editor                ImGui application: App/ (entry point, layers, session),
@@ -10,7 +10,7 @@
 
 # NOTE: globs use CONFIGURE_DEPENDS so `cmake --build` picks up new files
 # (Ninja re-globs automatically on the next build).
-set(_editor_service_dirs Project Publish Paths Preferences Diagnostics)
+set(_editor_service_dirs Project Publish Paths Preferences Diagnostics Assets)
 
 set(_editor_service_src)
 foreach (_dir IN LISTS _editor_service_dirs)
@@ -28,6 +28,9 @@ target_include_directories(FriggaEditorServices PUBLIC
         "${PROJECT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(FriggaEditorServices PUBLIC Frigga::Frigga)
+# Asset thumbnails: assimp for models, the stb_image header Freya vendors for images.
+target_link_libraries(FriggaEditorServices PRIVATE assimp)
+target_include_directories(FriggaEditorServices PRIVATE "${freya_SOURCE_DIR}/src")
 
 # --- Editor executable ----------------------------------------------------------
 file(GLOB_RECURSE _editor_src CONFIGURE_DEPENDS
