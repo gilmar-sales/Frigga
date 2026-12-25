@@ -1,4 +1,5 @@
 #include "Frigga/Graphics/GraphicsConfigIO.hpp"
+#include <Frigga/Graphics/GraphicsFeatures.hpp>
 #include <Frigga/Serialization/JsonPretty.hpp>
 
 #define SIMDJSON_STATIC_REFLECTION 1
@@ -13,7 +14,7 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        constexpr int kGraphicsConfigVersion = 3;
+        constexpr int kGraphicsConfigVersion = 4;
 
         struct GraphicsConfigDto
         {
@@ -82,6 +83,53 @@ namespace FRIGGA_NAMESPACE
             double      sunDirY = 0.7;
             double      sunDirZ = 0.3;
             double      sunIntensity = 0.0;
+            // Version 4.
+            bool        enableShadows = true;
+            bool        enableSsao = true;
+            bool        enableBloom = true;
+            bool        enableFog = false;
+            bool        enableVolumetricFog = false;
+            bool        enableSsr = false;
+            bool        autoExposure = false;
+            double      autoExposureMinEv = -8.0;
+            double      autoExposureMaxEv = 4.0;
+            double      autoExposureSpeedUp = 2.0;
+            double      autoExposureSpeedDown = 1.0;
+            double      autoExposureCompensationEv = 0.0;
+            double      bloomScatter = 0.8;
+            double      fogDensity = 0.02;
+            double      fogHeightFalloff = 0.1;
+            double      fogBaseHeight = 0.0;
+            double      fogDistanceStart = 0.0;
+            double      fogSunInScatter = 0.25;
+            double      fogColorR = 0.62;
+            double      fogColorG = 0.70;
+            double      fogColorB = 0.80;
+            double      volFogDensity = 0.03;
+            double      volFogHeightFalloff = 0.1;
+            double      volFogBaseHeight = 0.0;
+            double      volFogMaxDistance = 120.0;
+            double      volFogAnisotropy = 0.6;
+            double      volFogSunStrength = 1.0;
+            double      volFogAmbientStrength = 0.15;
+            double      volFogAmbientR = 0.62;
+            double      volFogAmbientG = 0.70;
+            double      volFogAmbientB = 0.80;
+            double      ssrMaxRoughness = 0.4;
+            double      ssrMaxDistance = 40.0;
+            int64_t     ssrMaxSteps = 48;
+            int64_t     vsmPhysicalPages = 2048;
+            double      vsmResolutionScale = 1.0;
+            double      vsmLocalTexelScale = 2.0;
+            int64_t     vsmMaxLocalViews = 64;
+            int64_t     vsmFilter = 2;
+            bool        windowBorderless = false;
+            bool        windowMaximized = false;
+            bool        windowResizable = true;
+            bool        windowHighPixelDensity = true;
+            bool        animLod = true;
+            bool        animQuantizeJoints = true;
+            int64_t     gpuAnimSkeletonCapacity = 1024;
         };
 
         [[nodiscard]] std::string NormalizeQualityName(std::string_view name)
@@ -512,6 +560,52 @@ namespace FRIGGA_NAMESPACE
             {
                 return asDouble(out.sunIntensity);
             }
+            if(key == "enableShadows") { return asBool(out.enableShadows); }
+            if(key == "enableSsao") { return asBool(out.enableSsao); }
+            if(key == "enableBloom") { return asBool(out.enableBloom); }
+            if(key == "enableFog") { return asBool(out.enableFog); }
+            if(key == "enableVolumetricFog") { return asBool(out.enableVolumetricFog); }
+            if(key == "enableSsr") { return asBool(out.enableSsr); }
+            if(key == "autoExposure") { return asBool(out.autoExposure); }
+            if(key == "autoExposureMinEv") { return asDouble(out.autoExposureMinEv); }
+            if(key == "autoExposureMaxEv") { return asDouble(out.autoExposureMaxEv); }
+            if(key == "autoExposureSpeedUp") { return asDouble(out.autoExposureSpeedUp); }
+            if(key == "autoExposureSpeedDown") { return asDouble(out.autoExposureSpeedDown); }
+            if(key == "autoExposureCompensationEv") { return asDouble(out.autoExposureCompensationEv); }
+            if(key == "bloomScatter") { return asDouble(out.bloomScatter); }
+            if(key == "fogDensity") { return asDouble(out.fogDensity); }
+            if(key == "fogHeightFalloff") { return asDouble(out.fogHeightFalloff); }
+            if(key == "fogBaseHeight") { return asDouble(out.fogBaseHeight); }
+            if(key == "fogDistanceStart") { return asDouble(out.fogDistanceStart); }
+            if(key == "fogSunInScatter") { return asDouble(out.fogSunInScatter); }
+            if(key == "fogColorR") { return asDouble(out.fogColorR); }
+            if(key == "fogColorG") { return asDouble(out.fogColorG); }
+            if(key == "fogColorB") { return asDouble(out.fogColorB); }
+            if(key == "volFogDensity") { return asDouble(out.volFogDensity); }
+            if(key == "volFogHeightFalloff") { return asDouble(out.volFogHeightFalloff); }
+            if(key == "volFogBaseHeight") { return asDouble(out.volFogBaseHeight); }
+            if(key == "volFogMaxDistance") { return asDouble(out.volFogMaxDistance); }
+            if(key == "volFogAnisotropy") { return asDouble(out.volFogAnisotropy); }
+            if(key == "volFogSunStrength") { return asDouble(out.volFogSunStrength); }
+            if(key == "volFogAmbientStrength") { return asDouble(out.volFogAmbientStrength); }
+            if(key == "volFogAmbientR") { return asDouble(out.volFogAmbientR); }
+            if(key == "volFogAmbientG") { return asDouble(out.volFogAmbientG); }
+            if(key == "volFogAmbientB") { return asDouble(out.volFogAmbientB); }
+            if(key == "ssrMaxRoughness") { return asDouble(out.ssrMaxRoughness); }
+            if(key == "ssrMaxDistance") { return asDouble(out.ssrMaxDistance); }
+            if(key == "ssrMaxSteps") { return asInt(1, 256, out.ssrMaxSteps); }
+            if(key == "vsmPhysicalPages") { return asInt(64, 4096, out.vsmPhysicalPages); }
+            if(key == "vsmResolutionScale") { return asDouble(out.vsmResolutionScale); }
+            if(key == "vsmLocalTexelScale") { return asDouble(out.vsmLocalTexelScale); }
+            if(key == "vsmMaxLocalViews") { return asInt(0, 1024, out.vsmMaxLocalViews); }
+            if(key == "vsmFilter") { return asInt(0, 2, out.vsmFilter); }
+            if(key == "windowBorderless") { return asBool(out.windowBorderless); }
+            if(key == "windowMaximized") { return asBool(out.windowMaximized); }
+            if(key == "windowResizable") { return asBool(out.windowResizable); }
+            if(key == "windowHighPixelDensity") { return asBool(out.windowHighPixelDensity); }
+            if(key == "animLod") { return asBool(out.animLod); }
+            if(key == "animQuantizeJoints") { return asBool(out.animQuantizeJoints); }
+            if(key == "gpuAnimSkeletonCapacity") { return asInt(1, 65536, out.gpuAnimSkeletonCapacity); }
             return true;
         }
 
@@ -582,6 +676,52 @@ namespace FRIGGA_NAMESPACE
             document.sunDirY = config.sunDirY;
             document.sunDirZ = config.sunDirZ;
             document.sunIntensity = config.sunIntensity;
+            document.enableShadows = config.enableShadows;
+            document.enableSsao = config.enableSsao;
+            document.enableBloom = config.enableBloom;
+            document.enableFog = config.enableFog;
+            document.enableVolumetricFog = config.enableVolumetricFog;
+            document.enableSsr = config.enableSsr;
+            document.autoExposure = config.autoExposure;
+            document.autoExposureMinEv = config.autoExposureMinEv;
+            document.autoExposureMaxEv = config.autoExposureMaxEv;
+            document.autoExposureSpeedUp = config.autoExposureSpeedUp;
+            document.autoExposureSpeedDown = config.autoExposureSpeedDown;
+            document.autoExposureCompensationEv = config.autoExposureCompensationEv;
+            document.bloomScatter = config.bloomScatter;
+            document.fogDensity = config.fogDensity;
+            document.fogHeightFalloff = config.fogHeightFalloff;
+            document.fogBaseHeight = config.fogBaseHeight;
+            document.fogDistanceStart = config.fogDistanceStart;
+            document.fogSunInScatter = config.fogSunInScatter;
+            document.fogColorR = config.fogColorR;
+            document.fogColorG = config.fogColorG;
+            document.fogColorB = config.fogColorB;
+            document.volFogDensity = config.volFogDensity;
+            document.volFogHeightFalloff = config.volFogHeightFalloff;
+            document.volFogBaseHeight = config.volFogBaseHeight;
+            document.volFogMaxDistance = config.volFogMaxDistance;
+            document.volFogAnisotropy = config.volFogAnisotropy;
+            document.volFogSunStrength = config.volFogSunStrength;
+            document.volFogAmbientStrength = config.volFogAmbientStrength;
+            document.volFogAmbientR = config.volFogAmbientR;
+            document.volFogAmbientG = config.volFogAmbientG;
+            document.volFogAmbientB = config.volFogAmbientB;
+            document.ssrMaxRoughness = config.ssrMaxRoughness;
+            document.ssrMaxDistance = config.ssrMaxDistance;
+            document.ssrMaxSteps = config.ssrMaxSteps;
+            document.vsmPhysicalPages = config.vsmPhysicalPages;
+            document.vsmResolutionScale = config.vsmResolutionScale;
+            document.vsmLocalTexelScale = config.vsmLocalTexelScale;
+            document.vsmMaxLocalViews = config.vsmMaxLocalViews;
+            document.vsmFilter = config.vsmFilter;
+            document.windowBorderless = config.windowBorderless;
+            document.windowMaximized = config.windowMaximized;
+            document.windowResizable = config.windowResizable;
+            document.windowHighPixelDensity = config.windowHighPixelDensity;
+            document.animLod = config.animLod;
+            document.animQuantizeJoints = config.animQuantizeJoints;
+            document.gpuAnimSkeletonCapacity = config.gpuAnimSkeletonCapacity;
             return document;
         }
 
@@ -809,7 +949,31 @@ namespace FRIGGA_NAMESPACE
                           SkyVec3(config.skyHorizonR, config.skyHorizonG, config.skyHorizonB),
                           SkyVec3(config.skyGroundR, config.skyGroundG, config.skyGroundB))
             .SetSkySun(SkyVec3(config.sunDirX, config.sunDirY, config.sunDirZ),
-                       static_cast<float>(config.sunIntensity));
+                       static_cast<float>(config.sunIntensity))
+            .SetEnableShadows(config.enableShadows)
+            .SetEnableSsao(config.enableSsao)
+            .SetEnableBloom(config.enableBloom)
+            .SetEnableFog(config.enableFog)
+            .SetEnableVolumetricFog(config.enableVolumetricFog)
+            .SetEnableSsr(config.enableSsr)
+            .SetAutoExposure(config.autoExposure)
+            .SetAutoExposureRange(static_cast<float>(config.autoExposureMinEv),
+                                  static_cast<float>(config.autoExposureMaxEv))
+            .SetAutoExposureSpeeds(static_cast<float>(config.autoExposureSpeedUp),
+                                   static_cast<float>(config.autoExposureSpeedDown))
+            .SetAutoExposureCompensation(static_cast<float>(config.autoExposureCompensationEv))
+            .SetBloomScatter(static_cast<float>(config.bloomScatter))
+            .SetFogSettings(GraphicsFeatures::FogOf(config))
+            .SetVolumetricFogSettings(GraphicsFeatures::VolumetricFogOf(config))
+            .SetSsrSettings(GraphicsFeatures::SsrOf(config))
+            .SetVsmSettings(GraphicsFeatures::VsmOf(config))
+            .SetBorderless(config.windowBorderless)
+            .SetMaximized(config.windowMaximized)
+            .SetResizable(config.windowResizable)
+            .SetHighPixelDensity(config.windowHighPixelDensity)
+            .SetAnimLodEnabled(config.animLod)
+            .SetQuantizeGpuAnimJoints(config.animQuantizeJoints)
+            .SetGpuAnimSkeletonCapacity(static_cast<std::uint32_t>(config.gpuAnimSkeletonCapacity));
     }
 
 } // namespace FRIGGA_NAMESPACE

@@ -120,7 +120,7 @@ TEST(GraphicsConfig, RoundTripsVersion2Fields)
 
     fg::GraphicsConfig parsed;
     ASSERT_TRUE(fg::ParseGraphicsConfig(fg::SerializeGraphicsConfig(original), parsed));
-    EXPECT_EQ(parsed.version, 3);
+    EXPECT_EQ(parsed.version, 4);
     EXPECT_TRUE(parsed.fxaa);
     EXPECT_EQ(parsed.upscalerQuality, 5);
     EXPECT_TRUE(parsed.motionBlur);
@@ -130,4 +130,45 @@ TEST(GraphicsConfig, RoundTripsVersion2Fields)
     EXPECT_DOUBLE_EQ(parsed.skyZenithB, 0.33);
     EXPECT_DOUBLE_EQ(parsed.sunDirY, -0.5);
     EXPECT_DOUBLE_EQ(parsed.sunIntensity, 4.5);
+}
+
+TEST(GraphicsConfig, RoundTripsVersion4Fields)
+{
+    auto original                  = fg::MakeDefaultGraphicsConfig();
+    original.enableShadows         = false;
+    original.enableFog             = true;
+    original.enableVolumetricFog   = true;
+    original.enableSsr             = true;
+    original.autoExposure          = true;
+    original.autoExposureMinEv     = -6.5;
+    original.autoExposureCompensationEv = 1.25;
+    original.bloomScatter          = 0.35;
+    original.fogDensity            = 0.125;
+    original.volFogAmbientB        = 0.9;
+    original.ssrMaxSteps           = 96;
+    original.vsmFilter             = 1;
+    original.windowBorderless      = true;
+    original.windowResizable       = false;
+    original.animQuantizeJoints    = false;
+    original.gpuAnimSkeletonCapacity = 4096;
+
+    fg::GraphicsConfig parsed;
+    ASSERT_TRUE(fg::ParseGraphicsConfig(fg::SerializeGraphicsConfig(original), parsed));
+    EXPECT_EQ(parsed.version, 4);
+    EXPECT_FALSE(parsed.enableShadows);
+    EXPECT_TRUE(parsed.enableFog);
+    EXPECT_TRUE(parsed.enableVolumetricFog);
+    EXPECT_TRUE(parsed.enableSsr);
+    EXPECT_TRUE(parsed.autoExposure);
+    EXPECT_DOUBLE_EQ(parsed.autoExposureMinEv, -6.5);
+    EXPECT_DOUBLE_EQ(parsed.autoExposureCompensationEv, 1.25);
+    EXPECT_DOUBLE_EQ(parsed.bloomScatter, 0.35);
+    EXPECT_DOUBLE_EQ(parsed.fogDensity, 0.125);
+    EXPECT_DOUBLE_EQ(parsed.volFogAmbientB, 0.9);
+    EXPECT_EQ(parsed.ssrMaxSteps, 96);
+    EXPECT_EQ(parsed.vsmFilter, 1);
+    EXPECT_TRUE(parsed.windowBorderless);
+    EXPECT_FALSE(parsed.windowResizable);
+    EXPECT_FALSE(parsed.animQuantizeJoints);
+    EXPECT_EQ(parsed.gpuAnimSkeletonCapacity, 4096);
 }

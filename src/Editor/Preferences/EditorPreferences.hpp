@@ -136,6 +136,55 @@ struct GraphicsPreferences
     double sunDirZ      = 0.3;
     double sunIntensity = 0.0;
 
+    /// Render features (version 4 of graphics.json). Toggles, fog, volumetric fog and
+    /// auto exposure compensation apply live; the rest on restart.
+    bool enableShadows       = true;
+    bool enableSsao          = true;
+    bool enableBloom         = true;
+    bool enableFog           = false;
+    bool enableVolumetricFog = false;
+    bool enableSsr           = false;
+    bool autoExposure        = false;
+    double autoExposureMinEv          = -8.0;
+    double autoExposureMaxEv          = 4.0;
+    double autoExposureSpeedUp        = 2.0;
+    double autoExposureSpeedDown      = 1.0;
+    double autoExposureCompensationEv = 0.0;
+    double bloomScatter               = 0.8;
+    double fogDensity                 = 0.02;
+    double fogHeightFalloff           = 0.1;
+    double fogBaseHeight              = 0.0;
+    double fogDistanceStart           = 0.0;
+    double fogSunInScatter            = 0.25;
+    double fogColorR                  = 0.62;
+    double fogColorG                  = 0.70;
+    double fogColorB                  = 0.80;
+    double volFogDensity              = 0.03;
+    double volFogHeightFalloff        = 0.1;
+    double volFogBaseHeight           = 0.0;
+    double volFogMaxDistance          = 120.0;
+    double volFogAnisotropy           = 0.6;
+    double volFogSunStrength          = 1.0;
+    double volFogAmbientStrength      = 0.15;
+    double volFogAmbientR             = 0.62;
+    double volFogAmbientG             = 0.70;
+    double volFogAmbientB             = 0.80;
+    double ssrMaxRoughness            = 0.4;
+    double ssrMaxDistance             = 40.0;
+    int    ssrMaxSteps                = 48;
+    int    vsmPhysicalPages           = 2048;
+    double vsmResolutionScale         = 1.0;
+    double vsmLocalTexelScale         = 2.0;
+    int    vsmMaxLocalViews           = 64;
+    int    vsmFilter                  = 2;
+    bool   windowBorderless           = false;
+    bool   windowMaximized            = false;
+    bool   windowResizable            = true;
+    bool   windowHighPixelDensity     = true;
+    bool   animLod                    = true;
+    bool   animQuantizeJoints         = true;
+    int    gpuAnimSkeletonCapacity    = 1024;
+
     /// Shader development (startup-only).
     bool        shaderHotReload  = false;
     std::string shaderSourceRoot;

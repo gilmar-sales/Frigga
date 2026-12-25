@@ -6,6 +6,8 @@
 #include "Editor/Theme/Carbon.hpp"
 #include "Editor/Viewport/FreyaGraphicsRuntime.hpp"
 
+#include <Frigga/Graphics/GraphicsFeatures.hpp>
+
 #include <cstring>
 
 using namespace SettingsWidgets;
@@ -110,7 +112,28 @@ void ProjectSettingsLayer::applyProjectGraphics()
         static_cast<std::uint32_t>(prefs.bloomResolutionDivisor) !=
             mFreyaOptions->bloomResolutionDivisor ||
         depthPrecision != mFreyaOptions->depthPrecision ||
-        prefs.motionBlur != fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::MotionBlur);
+        prefs.motionBlur != fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::MotionBlur) ||
+        prefs.enableShadows != fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Shadows) ||
+        prefs.enableSsao != fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Ssao) ||
+        prefs.enableBloom != fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Bloom);
+
+    // Features that toggle at runtime: the renderer and light service read these each frame.
+    mRenderer->SetFog(prefs.enableFog);
+    mRenderer->SetVolumetricFog(prefs.enableVolumetricFog);
+    mRenderer->SetSsr(prefs.enableSsr);
+    mRenderer->SetAutoExposure(prefs.autoExposure);
+    mLightService->SetAutoExposureCompensation(static_cast<float>(prefs.autoExposureCompensationEv));
+    mLightService->SetFogSettings(fg::GraphicsFeatures::FogOf(prefs));
+    mLightService->SetVolumetricFogSettings(fg::GraphicsFeatures::VolumetricFogOf(prefs));
+    mFreyaOptions->bloomScatter    = static_cast<float>(prefs.bloomScatter);
+    mFreyaOptions->fog             = fg::GraphicsFeatures::FogOf(prefs);
+    mFreyaOptions->volumetricFog   = fg::GraphicsFeatures::VolumetricFogOf(prefs);
+    fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Fog, prefs.enableFog);
+    fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::VolumetricFog,
+                 prefs.enableVolumetricFog);
+    fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Ssr, prefs.enableSsr);
+    fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::AutoExposure, prefs.autoExposure);
+
     mFreyaOptions->skyMode = static_cast<fra::SkyMode>(std::clamp(prefs.skyMode, 0, 1));
     mFreyaOptions->skyIntensity = static_cast<float>(prefs.skyIntensity);
     mFreyaOptions->skyZenithColor =
@@ -143,6 +166,9 @@ void ProjectSettingsLayer::applyBuildTimeOptions()
     mFreyaOptions->depthPrecision =
         static_cast<fra::DepthPrecision>(std::clamp(prefs.depthPrecision, 0, 2));
     fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::MotionBlur, prefs.motionBlur);
+    fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Shadows, prefs.enableShadows);
+    fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Ssao, prefs.enableSsao);
+    fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Bloom, prefs.enableBloom);
     mPendingGraphics.rebuildRenderGraph = true;
 }
 
@@ -236,6 +262,33 @@ void ProjectSettingsLayer::drawWindowTab()
         prefs.clearColorA = clearColor[3];
         mFreyaOptions->clearColor =
             fra::Vec4 {clearColor[0], clearColor[1], clearColor[2], clearColor[3]};
+        persist();
+    }
+
+    // Stored with the graphics preferences (shared with the Editor window), so they go through
+    // prefs: Capture copies them into graphics.json.
+    Row("Borderless", Apply::Restart, "Removes the window frame. Applies on restart.");
+    if(Carbon::Checkbox("##WindowBorderless", &prefs.windowBorderless))
+    {
+        persist();
+    }
+
+    Row("Maximized", Apply::Restart, "Opens the window maximized. Applies on restart.");
+    if(Carbon::Checkbox("##WindowMaximized", &prefs.windowMaximized))
+    {
+        persist();
+    }
+
+    Row("Resizable", Apply::Restart, "Lets the player resize the window. Applies on restart.");
+    if(Carbon::Checkbox("##WindowResizable", &prefs.windowResizable))
+    {
+        persist();
+    }
+
+    Row("High Pixel Density", Apply::Restart,
+        "Renders at the display's native pixel density. Applies on restart.");
+    if(Carbon::Checkbox("##WindowHighDpi", &prefs.windowHighPixelDensity))
+    {
         persist();
     }
     ImGui::EndTable();
@@ -441,6 +494,13 @@ void ProjectSettingsLayer::drawQualityTab()
                 persist();
             }
         };
+        Row("Shadows Enabled", Apply::Live, "Turns the shadow pass on or off. Quality sets its detail.");
+        if(Carbon::Checkbox("##ShadowsEnabled", &prefs.enableShadows))
+        {
+            applyBuildTimeOptions();
+            persist();
+        }
+
         qualityRow("Shadows", "##Shadows", prefs.gameplayViewport.shadowQuality);
         qualityRow("SSAO", "##Ssao", prefs.gameplayViewport.ssaoQuality);
         qualityRow("Bloom", "##Bloom", prefs.gameplayViewport.bloomQuality);
@@ -471,6 +531,76 @@ void ProjectSettingsLayer::drawQualityTab()
         if(ImGui::SliderFloat("##AnimBakeHz", &bakeHz, 1.0f, 120.0f, "%.0f Hz"))
         {
             prefs.animBakeHz = bakeHz;
+            persist();
+        }
+
+        Row("Distance LOD", Apply::Restart, "Lowers the pose rate of characters far from the camera.");
+        if(Carbon::Checkbox("##AnimLod", &prefs.animLod))
+        {
+            persist();
+        }
+
+        Row("Quantize Joints", Apply::Restart,
+            "Stores skinning joints at lower precision to save GPU memory.");
+        if(Carbon::Checkbox("##AnimQuantizeJoints", &prefs.animQuantizeJoints))
+        {
+            persist();
+        }
+
+        Row("Skeleton Capacity", Apply::Restart,
+            "Skeletons that can be resident on the GPU for skinning at once.");
+        int skeletonCapacity = prefs.gpuAnimSkeletonCapacity;
+        if(ImGui::InputInt("##GpuAnimSkeletonCapacity", &skeletonCapacity, 64, 256))
+        {
+            prefs.gpuAnimSkeletonCapacity = std::max(1, skeletonCapacity);
+            persist();
+        }
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Shadow maps");
+    if(BeginSettings("##QualityVsm"))
+    {
+        static constexpr const char *kVsmFilterLabels = "Hard\0PCF 2x2\0PCF 4x4\0";
+
+        Row("Physical Pages", Apply::Restart,
+            "Virtual shadow map pages in the atlas. More allows finer detail, uses more memory.");
+        int pages = prefs.vsmPhysicalPages;
+        if(ImGui::InputInt("##VsmPhysicalPages", &pages, 256, 1024))
+        {
+            prefs.vsmPhysicalPages = std::max(64, pages);
+            persist();
+        }
+
+        Row("Resolution Scale", Apply::Restart, "Scales the shadow map resolution.");
+        float scale = static_cast<float>(prefs.vsmResolutionScale);
+        if(ImGui::SliderFloat("##VsmResolutionScale", &scale, 0.25f, 2.0f, "%.2f"))
+        {
+            prefs.vsmResolutionScale = scale;
+            persist();
+        }
+
+        Row("Local Texel Scale", Apply::Restart, "Texel density of local shadow views.");
+        float texel = static_cast<float>(prefs.vsmLocalTexelScale);
+        if(ImGui::SliderFloat("##VsmLocalTexelScale", &texel, 0.5f, 8.0f, "%.2f"))
+        {
+            prefs.vsmLocalTexelScale = texel;
+            persist();
+        }
+
+        Row("Max Local Views", Apply::Restart, "Local shadow views rendered per frame.");
+        int views = prefs.vsmMaxLocalViews;
+        if(ImGui::SliderInt("##VsmMaxLocalViews", &views, 0, 256))
+        {
+            prefs.vsmMaxLocalViews = views;
+            persist();
+        }
+
+        Row("Filter", Apply::Restart, "Softness of shadow edges.");
+        int filter = std::clamp(prefs.vsmFilter, 0, 2);
+        if(ImGui::Combo("##VsmFilter", &filter, kVsmFilterLabels))
+        {
+            prefs.vsmFilter = filter;
             persist();
         }
         ImGui::EndTable();
@@ -533,6 +663,13 @@ void ProjectSettingsLayer::drawEffectsTab()
     ImGui::SeparatorText("Ambient occlusion (SSAO)");
     if(BeginSettings("##EffectsSsao"))
     {
+        Row("Enabled", Apply::Live, "Turns the occlusion pass on or off.");
+        if(Carbon::Checkbox("##SsaoEnabled", &prefs.enableSsao))
+        {
+            applyBuildTimeOptions();
+            persist();
+        }
+
         Row("Resolution", Apply::Live,
             "Resolution of the occlusion pass. Lower is faster; the quality preset is in Quality.");
         int ssaoDivisor = DivisorToIndex(prefs.ssaoResolutionDivisor);
@@ -584,6 +721,13 @@ void ProjectSettingsLayer::drawEffectsTab()
     ImGui::SeparatorText("Bloom");
     if(BeginSettings("##EffectsBloom"))
     {
+        Row("Enabled", Apply::Live, "Turns the bloom passes on or off.");
+        if(Carbon::Checkbox("##BloomEnabled", &prefs.enableBloom))
+        {
+            applyBuildTimeOptions();
+            persist();
+        }
+
         Row("Resolution", Apply::Live, "Resolution of the bloom passes. Lower is faster.");
         int bloomDivisor = DivisorToIndex(prefs.bloomResolutionDivisor);
         if(ImGui::Combo("##BloomResolution", &bloomDivisor, kDivisorLabels))
@@ -619,6 +763,15 @@ void ProjectSettingsLayer::drawEffectsTab()
             mFreyaOptions->bloomExtractScale = extract;
             persist();
         }
+
+        Row("Scatter", Apply::Live, "Spread of the bloom glow across the mip chain.");
+        float scatter = static_cast<float>(prefs.bloomScatter);
+        if(ImGui::SliderFloat("##BloomScatter", &scatter, 0.0f, 1.0f, "%.2f"))
+        {
+            prefs.bloomScatter          = scatter;
+            mFreyaOptions->bloomScatter = scatter;
+            persist();
+        }
         ImGui::EndTable();
     }
 
@@ -648,6 +801,267 @@ void ProjectSettingsLayer::drawEffectsTab()
         {
             prefs.motionBlurMaxPixels          = maxPixels;
             mFreyaOptions->motionBlurMaxPixels = maxPixels;
+            persist();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Fog");
+    if(BeginSettings("##EffectsFog"))
+    {
+        const auto pushFog = [this, &prefs] {
+            mLightService->SetFogSettings(fg::GraphicsFeatures::FogOf(prefs));
+            mFreyaOptions->fog = fg::GraphicsFeatures::FogOf(prefs);
+            persist();
+        };
+
+        Row("Enabled", Apply::Live, "Blends distance haze into lit surfaces. The sky is not fogged.");
+        if(Carbon::Checkbox("##FogEnabled", &prefs.enableFog))
+        {
+            mRenderer->SetFog(prefs.enableFog);
+            fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Fog, prefs.enableFog);
+            persist();
+        }
+
+        ImGui::BeginDisabled(!prefs.enableFog);
+        Row("Density", Apply::Live, "How quickly fog thickens with distance.");
+        float v = static_cast<float>(prefs.fogDensity);
+        if(ImGui::DragFloat("##FogDensity", &v, 0.001f, 0.0f, 1.0f, "%.4f"))
+        {
+            prefs.fogDensity = v;
+            pushFog();
+        }
+
+        Row("Height Falloff", Apply::Live, "How quickly fog thins above the base height.");
+        v = static_cast<float>(prefs.fogHeightFalloff);
+        if(ImGui::DragFloat("##FogHeightFalloff", &v, 0.005f, 0.0f, 2.0f, "%.3f"))
+        {
+            prefs.fogHeightFalloff = v;
+            pushFog();
+        }
+
+        Row("Base Height", Apply::Live, "World height at which the fog is densest, in metres.");
+        v = static_cast<float>(prefs.fogBaseHeight);
+        if(ImGui::DragFloat("##FogBaseHeight", &v, 0.1f, -500.0f, 500.0f, "%.1f"))
+        {
+            prefs.fogBaseHeight = v;
+            pushFog();
+        }
+
+        Row("Distance Start", Apply::Live, "Distance from the camera where fog begins, in metres.");
+        v = static_cast<float>(prefs.fogDistanceStart);
+        if(ImGui::DragFloat("##FogDistanceStart", &v, 0.5f, 0.0f, 2000.0f, "%.1f"))
+        {
+            prefs.fogDistanceStart = v;
+            pushFog();
+        }
+
+        Row("Sun In-Scatter", Apply::Live, "How much the sun tints the fog.");
+        v = static_cast<float>(prefs.fogSunInScatter);
+        if(ImGui::SliderFloat("##FogSunInScatter", &v, 0.0f, 1.0f, "%.2f"))
+        {
+            prefs.fogSunInScatter = v;
+            pushFog();
+        }
+
+        Row("Colour", Apply::Live, "Tint of the fog.");
+        float fogColor[3] = {static_cast<float>(prefs.fogColorR),
+                             static_cast<float>(prefs.fogColorG),
+                             static_cast<float>(prefs.fogColorB)};
+        if(ImGui::ColorEdit3("##FogColor", fogColor))
+        {
+            prefs.fogColorR = fogColor[0];
+            prefs.fogColorG = fogColor[1];
+            prefs.fogColorB = fogColor[2];
+            pushFog();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Volumetric fog");
+    if(BeginSettings("##EffectsVolumetricFog"))
+    {
+        const auto pushVolumetric = [this, &prefs] {
+            mLightService->SetVolumetricFogSettings(fg::GraphicsFeatures::VolumetricFogOf(prefs));
+            mFreyaOptions->volumetricFog = fg::GraphicsFeatures::VolumetricFogOf(prefs);
+            persist();
+        };
+
+        Row("Enabled", Apply::Live, "Light shafts from the sun through a froxel grid. Costs GPU time.");
+        if(Carbon::Checkbox("##VolFogEnabled", &prefs.enableVolumetricFog))
+        {
+            mRenderer->SetVolumetricFog(prefs.enableVolumetricFog);
+            fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::VolumetricFog,
+                         prefs.enableVolumetricFog);
+            persist();
+        }
+
+        ImGui::BeginDisabled(!prefs.enableVolumetricFog);
+        Row("Density", Apply::Live, "Amount of participating medium in the air.");
+        float v = static_cast<float>(prefs.volFogDensity);
+        if(ImGui::DragFloat("##VolFogDensity", &v, 0.001f, 0.0f, 1.0f, "%.4f"))
+        {
+            prefs.volFogDensity = v;
+            pushVolumetric();
+        }
+
+        Row("Height Falloff", Apply::Live, "How quickly the medium thins above the base height.");
+        v = static_cast<float>(prefs.volFogHeightFalloff);
+        if(ImGui::DragFloat("##VolFogHeightFalloff", &v, 0.005f, 0.0f, 2.0f, "%.3f"))
+        {
+            prefs.volFogHeightFalloff = v;
+            pushVolumetric();
+        }
+
+        Row("Base Height", Apply::Live, "World height at which the medium is densest, in metres.");
+        v = static_cast<float>(prefs.volFogBaseHeight);
+        if(ImGui::DragFloat("##VolFogBaseHeight", &v, 0.1f, -500.0f, 500.0f, "%.1f"))
+        {
+            prefs.volFogBaseHeight = v;
+            pushVolumetric();
+        }
+
+        Row("Max Distance", Apply::Live, "Far limit of the volumetric grid, in metres.");
+        v = static_cast<float>(prefs.volFogMaxDistance);
+        if(ImGui::DragFloat("##VolFogMaxDistance", &v, 1.0f, 1.0f, 2000.0f, "%.0f m"))
+        {
+            prefs.volFogMaxDistance = v;
+            pushVolumetric();
+        }
+
+        Row("Anisotropy", Apply::Live, "Forward scattering bias: higher glows more toward the sun.");
+        v = static_cast<float>(prefs.volFogAnisotropy);
+        if(ImGui::SliderFloat("##VolFogAnisotropy", &v, -1.0f, 1.0f, "%.2f"))
+        {
+            prefs.volFogAnisotropy = v;
+            pushVolumetric();
+        }
+
+        Row("Sun Strength", Apply::Live, "Light gained from the sun inside the medium.");
+        v = static_cast<float>(prefs.volFogSunStrength);
+        if(ImGui::SliderFloat("##VolFogSunStrength", &v, 0.0f, 4.0f, "%.2f"))
+        {
+            prefs.volFogSunStrength = v;
+            pushVolumetric();
+        }
+
+        Row("Ambient Strength", Apply::Live, "Light gained from the ambient term inside the medium.");
+        v = static_cast<float>(prefs.volFogAmbientStrength);
+        if(ImGui::SliderFloat("##VolFogAmbientStrength", &v, 0.0f, 2.0f, "%.2f"))
+        {
+            prefs.volFogAmbientStrength = v;
+            pushVolumetric();
+        }
+
+        Row("Ambient Colour", Apply::Live, "Tint of the ambient light inside the medium.");
+        float ambient[3] = {static_cast<float>(prefs.volFogAmbientR),
+                            static_cast<float>(prefs.volFogAmbientG),
+                            static_cast<float>(prefs.volFogAmbientB)};
+        if(ImGui::ColorEdit3("##VolFogAmbientColor", ambient))
+        {
+            prefs.volFogAmbientR = ambient[0];
+            prefs.volFogAmbientG = ambient[1];
+            prefs.volFogAmbientB = ambient[2];
+            pushVolumetric();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Screen-space reflections");
+    if(BeginSettings("##EffectsSsr"))
+    {
+        Row("Enabled", Apply::Live, "Reflects visible geometry in glossy surfaces, over IBL.");
+        if(Carbon::Checkbox("##SsrEnabled", &prefs.enableSsr))
+        {
+            mRenderer->SetSsr(prefs.enableSsr);
+            fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::Ssr, prefs.enableSsr);
+            persist();
+        }
+
+        ImGui::BeginDisabled(!prefs.enableSsr);
+        Row("Max Roughness", Apply::Restart,
+            "Surfaces rougher than this fall back to IBL. Applies on restart.");
+        float roughness = static_cast<float>(prefs.ssrMaxRoughness);
+        if(ImGui::SliderFloat("##SsrMaxRoughness", &roughness, 0.0f, 1.0f, "%.2f"))
+        {
+            prefs.ssrMaxRoughness = roughness;
+            persist();
+        }
+
+        Row("Max Distance", Apply::Restart, "Length of the reflection ray, in metres. Applies on restart.");
+        float ssrDistance = static_cast<float>(prefs.ssrMaxDistance);
+        if(ImGui::DragFloat("##SsrMaxDistance", &ssrDistance, 0.5f, 1.0f, 500.0f, "%.1f m"))
+        {
+            prefs.ssrMaxDistance = ssrDistance;
+            persist();
+        }
+
+        Row("Max Steps", Apply::Restart, "Ray march steps per pixel. Applies on restart.");
+        int steps = prefs.ssrMaxSteps;
+        if(ImGui::SliderInt("##SsrMaxSteps", &steps, 1, 256))
+        {
+            prefs.ssrMaxSteps = steps;
+            persist();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Auto exposure");
+    if(BeginSettings("##EffectsAutoExposure"))
+    {
+        Row("Enabled", Apply::Live, "Adapts exposure to the scene's average brightness over time.");
+        if(Carbon::Checkbox("##AutoExposure", &prefs.autoExposure))
+        {
+            mRenderer->SetAutoExposure(prefs.autoExposure);
+            fra::SetFlag(mFreyaOptions->renderFlags, fra::RenderFlags::AutoExposure,
+                         prefs.autoExposure);
+            persist();
+        }
+
+        ImGui::BeginDisabled(!prefs.autoExposure);
+        Row("Compensation", Apply::Live, "Extra exposure in EV on top of the metered value.");
+        float ev = static_cast<float>(prefs.autoExposureCompensationEv);
+        if(ImGui::SliderFloat("##AutoExposureCompensation", &ev, -4.0f, 4.0f, "%.2f EV"))
+        {
+            prefs.autoExposureCompensationEv = ev;
+            mLightService->SetAutoExposureCompensation(ev);
+            mFreyaOptions->autoExposureCompensationEv = ev;
+            persist();
+        }
+
+        Row("Min EV", Apply::Restart, "Darkest exposure the meter can reach. Applies on restart.");
+        float minEv = static_cast<float>(prefs.autoExposureMinEv);
+        if(ImGui::DragFloat("##AutoExposureMinEv", &minEv, 0.1f, -16.0f, 0.0f, "%.1f EV"))
+        {
+            prefs.autoExposureMinEv = minEv;
+            persist();
+        }
+
+        Row("Max EV", Apply::Restart, "Brightest exposure the meter can reach. Applies on restart.");
+        float maxEv = static_cast<float>(prefs.autoExposureMaxEv);
+        if(ImGui::DragFloat("##AutoExposureMaxEv", &maxEv, 0.1f, 0.0f, 16.0f, "%.1f EV"))
+        {
+            prefs.autoExposureMaxEv = maxEv;
+            persist();
+        }
+
+        Row("Adapt Up", Apply::Restart, "Speed of adaptation toward brighter scenes. Applies on restart.");
+        float speedUp = static_cast<float>(prefs.autoExposureSpeedUp);
+        if(ImGui::SliderFloat("##AutoExposureSpeedUp", &speedUp, 0.0f, 10.0f, "%.2f /s"))
+        {
+            prefs.autoExposureSpeedUp = speedUp;
+            persist();
+        }
+
+        Row("Adapt Down", Apply::Restart, "Speed of adaptation toward darker scenes. Applies on restart.");
+        float speedDown = static_cast<float>(prefs.autoExposureSpeedDown);
+        if(ImGui::SliderFloat("##AutoExposureSpeedDown", &speedDown, 0.0f, 10.0f, "%.2f /s"))
+        {
+            prefs.autoExposureSpeedDown = speedDown;
             persist();
         }
         ImGui::EndDisabled();

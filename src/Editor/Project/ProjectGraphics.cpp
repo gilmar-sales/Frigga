@@ -87,6 +87,64 @@ namespace
         to.sunDirZ      = from.sunDirZ;
         to.sunIntensity = from.sunIntensity;
     }
+
+    /// Fields added in version 4 (render feature toggles, fog/SSR/VSM tuning, window, animation).
+    template <typename From, typename To> void CopyVersion4(const From &from, To &to)
+    {
+        to.enableShadows       = from.enableShadows;
+        to.enableSsao          = from.enableSsao;
+        to.enableBloom         = from.enableBloom;
+        to.enableFog           = from.enableFog;
+        to.enableVolumetricFog = from.enableVolumetricFog;
+        to.enableSsr           = from.enableSsr;
+        to.autoExposure        = from.autoExposure;
+
+        to.autoExposureMinEv          = from.autoExposureMinEv;
+        to.autoExposureMaxEv          = from.autoExposureMaxEv;
+        to.autoExposureSpeedUp        = from.autoExposureSpeedUp;
+        to.autoExposureSpeedDown      = from.autoExposureSpeedDown;
+        to.autoExposureCompensationEv = from.autoExposureCompensationEv;
+        to.bloomScatter               = from.bloomScatter;
+
+        to.fogDensity          = from.fogDensity;
+        to.fogHeightFalloff    = from.fogHeightFalloff;
+        to.fogBaseHeight       = from.fogBaseHeight;
+        to.fogDistanceStart    = from.fogDistanceStart;
+        to.fogSunInScatter     = from.fogSunInScatter;
+        to.fogColorR           = from.fogColorR;
+        to.fogColorG           = from.fogColorG;
+        to.fogColorB           = from.fogColorB;
+
+        to.volFogDensity       = from.volFogDensity;
+        to.volFogHeightFalloff = from.volFogHeightFalloff;
+        to.volFogBaseHeight    = from.volFogBaseHeight;
+        to.volFogMaxDistance   = from.volFogMaxDistance;
+        to.volFogAnisotropy    = from.volFogAnisotropy;
+        to.volFogSunStrength   = from.volFogSunStrength;
+        to.volFogAmbientStrength = from.volFogAmbientStrength;
+        to.volFogAmbientR      = from.volFogAmbientR;
+        to.volFogAmbientG      = from.volFogAmbientG;
+        to.volFogAmbientB      = from.volFogAmbientB;
+
+        to.ssrMaxRoughness     = from.ssrMaxRoughness;
+        to.ssrMaxDistance      = from.ssrMaxDistance;
+        to.ssrMaxSteps         = from.ssrMaxSteps;
+
+        to.vsmPhysicalPages    = from.vsmPhysicalPages;
+        to.vsmResolutionScale  = from.vsmResolutionScale;
+        to.vsmLocalTexelScale  = from.vsmLocalTexelScale;
+        to.vsmMaxLocalViews    = from.vsmMaxLocalViews;
+        to.vsmFilter           = from.vsmFilter;
+
+        to.windowBorderless       = from.windowBorderless;
+        to.windowMaximized        = from.windowMaximized;
+        to.windowResizable        = from.windowResizable;
+        to.windowHighPixelDensity = from.windowHighPixelDensity;
+
+        to.animLod                = from.animLod;
+        to.animQuantizeJoints     = from.animQuantizeJoints;
+        to.gpuAnimSkeletonCapacity = from.gpuAnimSkeletonCapacity;
+    }
 } // namespace
 
 namespace ProjectGraphics
@@ -96,6 +154,7 @@ namespace ProjectGraphics
         CopyVersion1(config, graphics);
         CopyVersion2(config, graphics);
         CopyVersion3(config, graphics);
+        CopyVersion4(config, graphics);
 
         auto &game         = graphics.gameplayViewport;
         game.shadowQuality = QualityFromLabel(config.shadowQuality, game.shadowQuality);
@@ -111,6 +170,7 @@ namespace ProjectGraphics
         CopyVersion1(graphics, config);
         CopyVersion2(graphics, config);
         CopyVersion3(graphics, config);
+        CopyVersion4(graphics, config);
 
         const auto &game        = graphics.gameplayViewport;
         config.shadowQuality    = Label(game.shadowQuality);
@@ -128,6 +188,7 @@ namespace ProjectGraphics
         }
         CopyVersion2(graphics, config);
         CopyVersion3(graphics, config);
+        CopyVersion4(graphics, config);
         config.version = fg::MakeDefaultGraphicsConfig().version;
         return true;
     }

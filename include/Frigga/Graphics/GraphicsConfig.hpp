@@ -17,7 +17,7 @@ namespace FRIGGA_NAMESPACE
     /// Quality fields use Freya preset names: Low, Medium, High, Ultra, Off.
     struct FRI_API GraphicsConfig
     {
-        int version = 3;
+        int version = 4;
 
         std::uint32_t width       = 1280;
         std::uint32_t height      = 720;
@@ -100,6 +100,55 @@ namespace FRIGGA_NAMESPACE
         double sunDirY         = 0.7;
         double sunDirZ         = 0.3;
         double sunIntensity    = 0.0;
+
+        // Added in version 4: render features and their tuning. Toggles and the
+        // fog / volumetric fog / auto exposure values apply live; the rest on restart.
+        bool enableShadows        = true;
+        bool enableSsao           = true;
+        bool enableBloom          = true;
+        bool enableFog            = false;
+        bool enableVolumetricFog  = false;
+        bool enableSsr            = false;
+        bool autoExposure         = false;
+        double autoExposureMinEv         = -8.0;
+        double autoExposureMaxEv         = 4.0;
+        double autoExposureSpeedUp       = 2.0;
+        double autoExposureSpeedDown     = 1.0;
+        double autoExposureCompensationEv = 0.0;
+        double bloomScatter              = 0.8;
+        double fogDensity                = 0.02;
+        double fogHeightFalloff          = 0.1;
+        double fogBaseHeight             = 0.0;
+        double fogDistanceStart          = 0.0;
+        double fogSunInScatter           = 0.25;
+        double fogColorR                 = 0.62;
+        double fogColorG                 = 0.70;
+        double fogColorB                 = 0.80;
+        double volFogDensity             = 0.03;
+        double volFogHeightFalloff       = 0.1;
+        double volFogBaseHeight          = 0.0;
+        double volFogMaxDistance         = 120.0;
+        double volFogAnisotropy          = 0.6;
+        double volFogSunStrength         = 1.0;
+        double volFogAmbientStrength     = 0.15;
+        double volFogAmbientR            = 0.62;
+        double volFogAmbientG            = 0.70;
+        double volFogAmbientB            = 0.80;
+        double ssrMaxRoughness           = 0.4;
+        double ssrMaxDistance            = 40.0;
+        int    ssrMaxSteps               = 48;
+        int    vsmPhysicalPages          = 2048;
+        double vsmResolutionScale        = 1.0;
+        double vsmLocalTexelScale        = 2.0;
+        int    vsmMaxLocalViews          = 64;
+        int    vsmFilter                 = 2; ///< fra::VsmFilter: 0=Hard, 1=Pcf2x2, 2=Pcf4x4
+        bool   windowBorderless          = false;
+        bool   windowMaximized           = false;
+        bool   windowResizable           = true;
+        bool   windowHighPixelDensity    = true;
+        bool   animLod                   = true;
+        bool   animQuantizeJoints        = true;
+        int    gpuAnimSkeletonCapacity   = 1024;
     };
 
     [[nodiscard]] FRI_API GraphicsConfig MakeDefaultGraphicsConfig();

@@ -39,6 +39,7 @@
 #include <Frigga/Diagnostics/RuntimeDiagnostics.hpp>
 #include <Frigga/Frigga.hpp>
 #include <Frigga/Graphics/GraphicsConfigIO.hpp>
+#include <Frigga/Graphics/GraphicsFeatures.hpp>
 
 #include <algorithm>
 #include <cstdlib>
@@ -131,6 +132,30 @@ namespace
                                  static_cast<float>(graphics.sunDirY),
                                  static_cast<float>(graphics.sunDirZ)),
                        static_cast<float>(graphics.sunIntensity))
+            .SetEnableShadows(graphics.enableShadows)
+            .SetEnableSsao(graphics.enableSsao)
+            .SetEnableBloom(graphics.enableBloom)
+            .SetEnableFog(graphics.enableFog)
+            .SetEnableVolumetricFog(graphics.enableVolumetricFog)
+            .SetEnableSsr(graphics.enableSsr)
+            .SetAutoExposure(graphics.autoExposure)
+            .SetAutoExposureRange(static_cast<float>(graphics.autoExposureMinEv),
+                                  static_cast<float>(graphics.autoExposureMaxEv))
+            .SetAutoExposureSpeeds(static_cast<float>(graphics.autoExposureSpeedUp),
+                                   static_cast<float>(graphics.autoExposureSpeedDown))
+            .SetAutoExposureCompensation(static_cast<float>(graphics.autoExposureCompensationEv))
+            .SetBloomScatter(static_cast<float>(graphics.bloomScatter))
+            .SetFogSettings(fg::GraphicsFeatures::FogOf(graphics))
+            .SetVolumetricFogSettings(fg::GraphicsFeatures::VolumetricFogOf(graphics))
+            .SetSsrSettings(fg::GraphicsFeatures::SsrOf(graphics))
+            .SetVsmSettings(fg::GraphicsFeatures::VsmOf(graphics))
+            .SetBorderless(graphics.windowBorderless)
+            .SetMaximized(graphics.windowMaximized)
+            .SetResizable(graphics.windowResizable)
+            .SetHighPixelDensity(graphics.windowHighPixelDensity)
+            .SetAnimLodEnabled(graphics.animLod)
+            .SetQuantizeGpuAnimJoints(graphics.animQuantizeJoints)
+            .SetGpuAnimSkeletonCapacity(static_cast<std::uint32_t>(graphics.gpuAnimSkeletonCapacity))
             .SetGpuAnimClipCapacity(fg::kDefaultGpuAnimClipCapacity)
             .SetGpuAnimBakeBytes(fg::kDefaultGpuAnimBakeBytes);
     }
