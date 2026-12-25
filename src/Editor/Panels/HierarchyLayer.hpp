@@ -135,6 +135,25 @@ class HierarchyLayer: public fg::Layer
                          std::optional<std::uint32_t> &textureId, bool &changed);
     void drawComponentContextMenu(std::string_view kind);
     void drawNavigationInspector(fr::Entity entity);
+    // One Components-panel section each, in HierarchyInspectors.cpp. drawComponents() calls them in
+    // this order for the selected entity; a section does nothing when its component is absent.
+    void drawPrefabInspector(fr::Entity selection);
+    void drawTransformInspector(fr::Entity selection);
+    void drawCameraInspector(fr::Entity selection);
+    void drawAudioListenerInspector(fr::Entity selection);
+    void drawAudioSourceInspector(fr::Entity selection);
+    void drawTerrainInspector(fr::Entity selection);
+    void drawBillboardInspector(fr::Entity selection);
+    void drawParticleEmitterInspector(fr::Entity selection);
+    void drawHealthBarInspector(fr::Entity selection);
+    void drawBillboardTextInspector(fr::Entity selection);
+    void drawPostProcessInspector(fr::Entity selection);
+    void drawLightInspector(fr::Entity selection);
+    void drawMeshInspector(fr::Entity selection);
+    void drawMaterialInspector(fr::Entity selection);
+    void drawRigidBodyInspector(fr::Entity selection);
+    void drawAnimatorInspector(fr::Entity selection);
+    void drawUserComponentInspectors(fr::Entity selection);
     void drawNavigationMenu(fr::Entity entity);
     [[nodiscard]] bool drawComponentHeader(const char *label, std::string_view kind,
                                            bool *open = nullptr);
