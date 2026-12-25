@@ -119,6 +119,23 @@ struct GraphicsPreferences
     double meshLodStep     = 1.75;
     double animBakeHz      = 30.0;
 
+    /// Procedural sky (fra::SkyMode: 0=Clear, 1=Procedural). Live.
+    int    skyMode      = 0;
+    double skyIntensity = 1.0;
+    double skyZenithR   = 0.20;
+    double skyZenithG   = 0.42;
+    double skyZenithB   = 0.85;
+    double skyHorizonR  = 0.70;
+    double skyHorizonG  = 0.80;
+    double skyHorizonB  = 0.92;
+    double skyGroundR   = 0.18;
+    double skyGroundG   = 0.16;
+    double skyGroundB   = 0.14;
+    double sunDirX      = 0.4;
+    double sunDirY      = 0.7;
+    double sunDirZ      = 0.3;
+    double sunIntensity = 0.0;
+
     /// Shader development (startup-only).
     bool        shaderHotReload  = false;
     std::string shaderSourceRoot;

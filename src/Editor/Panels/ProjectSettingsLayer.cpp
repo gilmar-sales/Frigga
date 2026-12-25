@@ -111,6 +111,22 @@ void ProjectSettingsLayer::applyProjectGraphics()
             mFreyaOptions->bloomResolutionDivisor ||
         depthPrecision != mFreyaOptions->depthPrecision ||
         prefs.motionBlur != fra::HasFlag(mFreyaOptions->renderFlags, fra::RenderFlags::MotionBlur);
+    mFreyaOptions->skyMode = static_cast<fra::SkyMode>(std::clamp(prefs.skyMode, 0, 1));
+    mFreyaOptions->skyIntensity = static_cast<float>(prefs.skyIntensity);
+    mFreyaOptions->skyZenithColor =
+        fra::Vec3(static_cast<float>(prefs.skyZenithR), static_cast<float>(prefs.skyZenithG),
+                  static_cast<float>(prefs.skyZenithB));
+    mFreyaOptions->skyHorizonColor =
+        fra::Vec3(static_cast<float>(prefs.skyHorizonR), static_cast<float>(prefs.skyHorizonG),
+                  static_cast<float>(prefs.skyHorizonB));
+    mFreyaOptions->skyGroundColor =
+        fra::Vec3(static_cast<float>(prefs.skyGroundR), static_cast<float>(prefs.skyGroundG),
+                  static_cast<float>(prefs.skyGroundB));
+    mFreyaOptions->skySunDirection = fra::Vec3(static_cast<float>(prefs.sunDirX),
+                                               static_cast<float>(prefs.sunDirY),
+                                               static_cast<float>(prefs.sunDirZ));
+    mFreyaOptions->skySunIntensity = static_cast<float>(prefs.sunIntensity);
+
     if(buildTimeChanged)
     {
         applyBuildTimeOptions();
@@ -311,6 +327,102 @@ void ProjectSettingsLayer::drawLightingTab()
             prefs.ambientIntensity          = ambientIntensity;
             persist();
         }
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Sky");
+    if(BeginSettings("##LightingSky"))
+    {
+        static constexpr const char *kSkyModeLabels = "Clear colour\0Procedural\0";
+
+        Row("Mode", Apply::Live, "What the window shows where no geometry is drawn.");
+        int skyMode = std::clamp(prefs.skyMode, 0, 1);
+        if(ImGui::Combo("##SkyMode", &skyMode, kSkyModeLabels))
+        {
+            prefs.skyMode                = skyMode;
+            mFreyaOptions->skyMode       = static_cast<fra::SkyMode>(skyMode);
+            persist();
+        }
+
+        ImGui::BeginDisabled(prefs.skyMode == 0);
+        Row("Intensity", Apply::Live, "Scales the brightness of the procedural sky.");
+        float skyIntensity = static_cast<float>(prefs.skyIntensity);
+        if(ImGui::SliderFloat("##SkyIntensity", &skyIntensity, 0.0f, 4.0f, "%.2f"))
+        {
+            prefs.skyIntensity          = skyIntensity;
+            mFreyaOptions->skyIntensity = skyIntensity;
+            persist();
+        }
+
+        float zenith[3] = {
+            static_cast<float>(prefs.skyZenithR),
+            static_cast<float>(prefs.skyZenithG),
+            static_cast<float>(prefs.skyZenithB),
+        };
+        Row("Zenith", Apply::Live, "Sky colour straight overhead.");
+        if(ImGui::ColorEdit3("##SkyZenith", zenith))
+        {
+            prefs.skyZenithR            = zenith[0];
+            prefs.skyZenithG            = zenith[1];
+            prefs.skyZenithB            = zenith[2];
+            mFreyaOptions->skyZenithColor = fra::Vec3(zenith[0], zenith[1], zenith[2]);
+            persist();
+        }
+
+        float horizon[3] = {
+            static_cast<float>(prefs.skyHorizonR),
+            static_cast<float>(prefs.skyHorizonG),
+            static_cast<float>(prefs.skyHorizonB),
+        };
+        Row("Horizon", Apply::Live, "Sky colour at the horizon line.");
+        if(ImGui::ColorEdit3("##SkyHorizon", horizon))
+        {
+            prefs.skyHorizonR            = horizon[0];
+            prefs.skyHorizonG            = horizon[1];
+            prefs.skyHorizonB            = horizon[2];
+            mFreyaOptions->skyHorizonColor = fra::Vec3(horizon[0], horizon[1], horizon[2]);
+            persist();
+        }
+
+        float ground[3] = {
+            static_cast<float>(prefs.skyGroundR),
+            static_cast<float>(prefs.skyGroundG),
+            static_cast<float>(prefs.skyGroundB),
+        };
+        Row("Ground", Apply::Live, "Colour of the ground below the horizon.");
+        if(ImGui::ColorEdit3("##SkyGround", ground))
+        {
+            prefs.skyGroundR            = ground[0];
+            prefs.skyGroundG            = ground[1];
+            prefs.skyGroundB            = ground[2];
+            mFreyaOptions->skyGroundColor = fra::Vec3(ground[0], ground[1], ground[2]);
+            persist();
+        }
+
+        float sunDir[3] = {
+            static_cast<float>(prefs.sunDirX),
+            static_cast<float>(prefs.sunDirY),
+            static_cast<float>(prefs.sunDirZ),
+        };
+        Row("Sun Direction", Apply::Live, "Direction towards the sun, +Y up. Normalised.");
+        if(ImGui::DragFloat3("##SunDirection", sunDir, 0.01f, -1.0f, 1.0f, "%.2f"))
+        {
+            prefs.sunDirX = sunDir[0];
+            prefs.sunDirY = sunDir[1];
+            prefs.sunDirZ = sunDir[2];
+            mFreyaOptions->skySunDirection = fra::Vec3(sunDir[0], sunDir[1], sunDir[2]);
+            persist();
+        }
+
+        Row("Sun Intensity", Apply::Live, "Sun glow brightness. 0 hides the sun.");
+        float sunIntensity = static_cast<float>(prefs.sunIntensity);
+        if(ImGui::SliderFloat("##SunIntensity", &sunIntensity, 0.0f, 20.0f, "%.2f"))
+        {
+            prefs.sunIntensity          = sunIntensity;
+            mFreyaOptions->skySunIntensity = sunIntensity;
+            persist();
+        }
+        ImGui::EndDisabled();
         ImGui::EndTable();
     }
 }

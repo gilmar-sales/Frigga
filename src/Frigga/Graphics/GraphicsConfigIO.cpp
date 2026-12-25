@@ -13,7 +13,7 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        constexpr int kGraphicsConfigVersion = 2;
+        constexpr int kGraphicsConfigVersion = 3;
 
         struct GraphicsConfigDto
         {
@@ -66,6 +66,22 @@ namespace FRIGGA_NAMESPACE
             double      meshLodPixelRef = 128.0;
             double      meshLodStep = 1.75;
             double      animBakeHz = 30.0;
+            // Version 3.
+            int64_t     skyMode = 0;
+            double      skyIntensity = 1.0;
+            double      skyZenithR = 0.20;
+            double      skyZenithG = 0.42;
+            double      skyZenithB = 0.85;
+            double      skyHorizonR = 0.70;
+            double      skyHorizonG = 0.80;
+            double      skyHorizonB = 0.92;
+            double      skyGroundR = 0.18;
+            double      skyGroundG = 0.16;
+            double      skyGroundB = 0.14;
+            double      sunDirX = 0.4;
+            double      sunDirY = 0.7;
+            double      sunDirZ = 0.3;
+            double      sunIntensity = 0.0;
         };
 
         [[nodiscard]] std::string NormalizeQualityName(std::string_view name)
@@ -436,6 +452,66 @@ namespace FRIGGA_NAMESPACE
             {
                 return asDouble(out.animBakeHz);
             }
+            if(key == "skyMode")
+            {
+                return asInt(0, 1, out.skyMode);
+            }
+            if(key == "skyIntensity")
+            {
+                return asDouble(out.skyIntensity);
+            }
+            if(key == "skyZenithR")
+            {
+                return asDouble(out.skyZenithR);
+            }
+            if(key == "skyZenithG")
+            {
+                return asDouble(out.skyZenithG);
+            }
+            if(key == "skyZenithB")
+            {
+                return asDouble(out.skyZenithB);
+            }
+            if(key == "skyHorizonR")
+            {
+                return asDouble(out.skyHorizonR);
+            }
+            if(key == "skyHorizonG")
+            {
+                return asDouble(out.skyHorizonG);
+            }
+            if(key == "skyHorizonB")
+            {
+                return asDouble(out.skyHorizonB);
+            }
+            if(key == "skyGroundR")
+            {
+                return asDouble(out.skyGroundR);
+            }
+            if(key == "skyGroundG")
+            {
+                return asDouble(out.skyGroundG);
+            }
+            if(key == "skyGroundB")
+            {
+                return asDouble(out.skyGroundB);
+            }
+            if(key == "sunDirX")
+            {
+                return asDouble(out.sunDirX);
+            }
+            if(key == "sunDirY")
+            {
+                return asDouble(out.sunDirY);
+            }
+            if(key == "sunDirZ")
+            {
+                return asDouble(out.sunDirZ);
+            }
+            if(key == "sunIntensity")
+            {
+                return asDouble(out.sunIntensity);
+            }
             return true;
         }
 
@@ -491,6 +567,21 @@ namespace FRIGGA_NAMESPACE
             document.meshLodPixelRef = config.meshLodPixelRef;
             document.meshLodStep = config.meshLodStep;
             document.animBakeHz = config.animBakeHz;
+            document.skyMode = config.skyMode;
+            document.skyIntensity = config.skyIntensity;
+            document.skyZenithR = config.skyZenithR;
+            document.skyZenithG = config.skyZenithG;
+            document.skyZenithB = config.skyZenithB;
+            document.skyHorizonR = config.skyHorizonR;
+            document.skyHorizonG = config.skyHorizonG;
+            document.skyHorizonB = config.skyHorizonB;
+            document.skyGroundR = config.skyGroundR;
+            document.skyGroundG = config.skyGroundG;
+            document.skyGroundB = config.skyGroundB;
+            document.sunDirX = config.sunDirX;
+            document.sunDirY = config.sunDirY;
+            document.sunDirZ = config.sunDirZ;
+            document.sunIntensity = config.sunIntensity;
             return document;
         }
 
@@ -647,6 +738,14 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
+    namespace
+    {
+        fra::Vec3 SkyVec3(const double x, const double y, const double z)
+        {
+            return fra::Vec3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
+        }
+    } // namespace
+
     void ApplyGraphicsConfig(fra::EngineOptionsBuilder &builder, const GraphicsConfig &config)
     {
         const auto deferredDebugView = static_cast<fra::DeferredDebugView>(
@@ -703,7 +802,14 @@ namespace FRIGGA_NAMESPACE
                 static_cast<fra::DepthPrecision>(std::clamp(config.depthPrecision, 0, 2)))
             .SetMeshLodPixelRef(static_cast<float>(config.meshLodPixelRef))
             .SetMeshLodStep(static_cast<float>(config.meshLodStep))
-            .SetAnimBakeHz(static_cast<float>(config.animBakeHz));
+            .SetAnimBakeHz(static_cast<float>(config.animBakeHz))
+            .SetSkyMode(static_cast<fra::SkyMode>(std::clamp(config.skyMode, 0, 1)))
+            .SetSkyIntensity(static_cast<float>(config.skyIntensity))
+            .SetSkyColors(SkyVec3(config.skyZenithR, config.skyZenithG, config.skyZenithB),
+                          SkyVec3(config.skyHorizonR, config.skyHorizonG, config.skyHorizonB),
+                          SkyVec3(config.skyGroundR, config.skyGroundG, config.skyGroundB))
+            .SetSkySun(SkyVec3(config.sunDirX, config.sunDirY, config.sunDirZ),
+                       static_cast<float>(config.sunIntensity));
     }
 
 } // namespace FRIGGA_NAMESPACE

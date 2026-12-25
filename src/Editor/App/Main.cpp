@@ -115,6 +115,22 @@ namespace
             .SetMeshLodPixelRef(static_cast<float>(graphics.meshLodPixelRef))
             .SetMeshLodStep(static_cast<float>(graphics.meshLodStep))
             .SetAnimBakeHz(static_cast<float>(graphics.animBakeHz))
+            .SetSkyMode(static_cast<fra::SkyMode>(std::clamp(graphics.skyMode, 0, 1)))
+            .SetSkyIntensity(static_cast<float>(graphics.skyIntensity))
+            .SetSkyColors(
+                fra::Vec3(static_cast<float>(graphics.skyZenithR),
+                          static_cast<float>(graphics.skyZenithG),
+                          static_cast<float>(graphics.skyZenithB)),
+                fra::Vec3(static_cast<float>(graphics.skyHorizonR),
+                          static_cast<float>(graphics.skyHorizonG),
+                          static_cast<float>(graphics.skyHorizonB)),
+                fra::Vec3(static_cast<float>(graphics.skyGroundR),
+                          static_cast<float>(graphics.skyGroundG),
+                          static_cast<float>(graphics.skyGroundB)))
+            .SetSkySun(fra::Vec3(static_cast<float>(graphics.sunDirX),
+                                 static_cast<float>(graphics.sunDirY),
+                                 static_cast<float>(graphics.sunDirZ)),
+                       static_cast<float>(graphics.sunIntensity))
             .SetGpuAnimClipCapacity(fg::kDefaultGpuAnimClipCapacity)
             .SetGpuAnimBakeBytes(fg::kDefaultGpuAnimBakeBytes);
     }

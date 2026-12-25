@@ -67,6 +67,26 @@ namespace
         to.meshLodStep            = from.meshLodStep;
         to.animBakeHz             = from.animBakeHz;
     }
+
+    /// Fields added in version 3 (procedural sky).
+    template <typename From, typename To> void CopyVersion3(const From &from, To &to)
+    {
+        to.skyMode      = from.skyMode;
+        to.skyIntensity = from.skyIntensity;
+        to.skyZenithR   = from.skyZenithR;
+        to.skyZenithG   = from.skyZenithG;
+        to.skyZenithB   = from.skyZenithB;
+        to.skyHorizonR  = from.skyHorizonR;
+        to.skyHorizonG  = from.skyHorizonG;
+        to.skyHorizonB  = from.skyHorizonB;
+        to.skyGroundR   = from.skyGroundR;
+        to.skyGroundG   = from.skyGroundG;
+        to.skyGroundB   = from.skyGroundB;
+        to.sunDirX      = from.sunDirX;
+        to.sunDirY      = from.sunDirY;
+        to.sunDirZ      = from.sunDirZ;
+        to.sunIntensity = from.sunIntensity;
+    }
 } // namespace
 
 namespace ProjectGraphics
@@ -75,6 +95,7 @@ namespace ProjectGraphics
     {
         CopyVersion1(config, graphics);
         CopyVersion2(config, graphics);
+        CopyVersion3(config, graphics);
 
         auto &game         = graphics.gameplayViewport;
         game.shadowQuality = QualityFromLabel(config.shadowQuality, game.shadowQuality);
@@ -89,6 +110,7 @@ namespace ProjectGraphics
     {
         CopyVersion1(graphics, config);
         CopyVersion2(graphics, config);
+        CopyVersion3(graphics, config);
 
         const auto &game        = graphics.gameplayViewport;
         config.shadowQuality    = Label(game.shadowQuality);
@@ -105,6 +127,7 @@ namespace ProjectGraphics
             return false;
         }
         CopyVersion2(graphics, config);
+        CopyVersion3(graphics, config);
         config.version = fg::MakeDefaultGraphicsConfig().version;
         return true;
     }

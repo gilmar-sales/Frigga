@@ -20,6 +20,10 @@ TEST(GraphicsConfig, SerializeRoundTripPreservesDefaults)
     EXPECT_EQ(parsed.fullscreen, original.fullscreen);
     EXPECT_EQ(parsed.frameCount, original.frameCount);
     EXPECT_NEAR(parsed.clearColorR, original.clearColorR, 1e-9);
+    EXPECT_EQ(parsed.skyMode, original.skyMode);
+    EXPECT_NEAR(parsed.skyZenithB, original.skyZenithB, 1e-9);
+    EXPECT_NEAR(parsed.sunDirY, original.sunDirY, 1e-9);
+    EXPECT_NEAR(parsed.sunIntensity, original.sunIntensity, 1e-9);
     EXPECT_NEAR(parsed.drawDistance, original.drawDistance, 1e-9);
     EXPECT_EQ(parsed.maxLights, original.maxLights);
     EXPECT_NEAR(parsed.iblIntensity, original.iblIntensity, 1e-9);
@@ -109,13 +113,21 @@ TEST(GraphicsConfig, RoundTripsVersion2Fields)
     original.motionBlur      = true;
     original.depthPrecision  = 2;
     original.meshLodStep     = 2.5;
+    original.skyMode         = 1;
+    original.skyZenithB      = 0.33;
+    original.sunDirY         = -0.5;
+    original.sunIntensity    = 4.5;
 
     fg::GraphicsConfig parsed;
     ASSERT_TRUE(fg::ParseGraphicsConfig(fg::SerializeGraphicsConfig(original), parsed));
-    EXPECT_EQ(parsed.version, 2);
+    EXPECT_EQ(parsed.version, 3);
     EXPECT_TRUE(parsed.fxaa);
     EXPECT_EQ(parsed.upscalerQuality, 5);
     EXPECT_TRUE(parsed.motionBlur);
     EXPECT_EQ(parsed.depthPrecision, 2);
     EXPECT_DOUBLE_EQ(parsed.meshLodStep, 2.5);
+    EXPECT_EQ(parsed.skyMode, 1);
+    EXPECT_DOUBLE_EQ(parsed.skyZenithB, 0.33);
+    EXPECT_DOUBLE_EQ(parsed.sunDirY, -0.5);
+    EXPECT_DOUBLE_EQ(parsed.sunIntensity, 4.5);
 }
