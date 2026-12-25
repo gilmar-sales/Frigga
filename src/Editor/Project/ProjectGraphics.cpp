@@ -145,6 +145,13 @@ namespace
         to.animQuantizeJoints     = from.animQuantizeJoints;
         to.gpuAnimSkeletonCapacity = from.gpuAnimSkeletonCapacity;
     }
+
+    /// Fields added in version 5 (sky fade).
+    template <typename From, typename To> void CopyVersion5(const From &from, To &to)
+    {
+        to.fogSkyFadeStart = from.fogSkyFadeStart;
+        to.fogSkyFadeEnd   = from.fogSkyFadeEnd;
+    }
 } // namespace
 
 namespace ProjectGraphics
@@ -155,6 +162,7 @@ namespace ProjectGraphics
         CopyVersion2(config, graphics);
         CopyVersion3(config, graphics);
         CopyVersion4(config, graphics);
+        CopyVersion5(config, graphics);
 
         auto &game         = graphics.gameplayViewport;
         game.shadowQuality = QualityFromLabel(config.shadowQuality, game.shadowQuality);
@@ -171,6 +179,7 @@ namespace ProjectGraphics
         CopyVersion2(graphics, config);
         CopyVersion3(graphics, config);
         CopyVersion4(graphics, config);
+        CopyVersion5(graphics, config);
 
         const auto &game        = graphics.gameplayViewport;
         config.shadowQuality    = Label(game.shadowQuality);
@@ -186,9 +195,20 @@ namespace ProjectGraphics
         {
             return false;
         }
-        CopyVersion2(graphics, config);
-        CopyVersion3(graphics, config);
-        CopyVersion4(graphics, config);
+        // Only what the file predates: the rest is the project's own.
+        if(config.version < 2)
+        {
+            CopyVersion2(graphics, config);
+        }
+        if(config.version < 3)
+        {
+            CopyVersion3(graphics, config);
+        }
+        if(config.version < 4)
+        {
+            CopyVersion4(graphics, config);
+        }
+        CopyVersion5(graphics, config);
         config.version = fg::MakeDefaultGraphicsConfig().version;
         return true;
     }

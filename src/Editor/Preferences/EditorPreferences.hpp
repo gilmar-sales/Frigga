@@ -159,6 +159,8 @@ struct GraphicsPreferences
     double fogColorR                  = 0.62;
     double fogColorG                  = 0.70;
     double fogColorB                  = 0.80;
+    double fogSkyFadeStart            = 0.0;
+    double fogSkyFadeEnd              = 0.0;
     double volFogDensity              = 0.03;
     double volFogHeightFalloff        = 0.1;
     double volFogBaseHeight           = 0.0;

@@ -17,7 +17,7 @@ namespace FRIGGA_NAMESPACE
     /// Quality fields use Freya preset names: Low, Medium, High, Ultra, Off.
     struct FRI_API GraphicsConfig
     {
-        int version = 4;
+        int version = 5;
 
         std::uint32_t width       = 1280;
         std::uint32_t height      = 720;
@@ -149,6 +149,11 @@ namespace FRIGGA_NAMESPACE
         bool   animLod                   = true;
         bool   animQuantizeJoints        = true;
         int    gpuAnimSkeletonCapacity   = 1024;
+
+        // Added in version 5: geometry dissolves into the sky between these view distances,
+        // in metres. Needs enableFog; off while the end is not past the start. Applies live.
+        double fogSkyFadeStart = 0.0;
+        double fogSkyFadeEnd   = 0.0;
     };
 
     [[nodiscard]] FRI_API GraphicsConfig MakeDefaultGraphicsConfig();

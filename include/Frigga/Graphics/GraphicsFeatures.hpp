@@ -21,6 +21,8 @@ namespace FRIGGA_NAMESPACE::GraphicsFeatures
         fog.color         = fra::Vec3(static_cast<float>(g.fogColorR),
                                       static_cast<float>(g.fogColorG),
                                       static_cast<float>(g.fogColorB));
+        fog.skyFadeStart = static_cast<float>(g.fogSkyFadeStart);
+        fog.skyFadeEnd   = static_cast<float>(g.fogSkyFadeEnd);
         return fog;
     }
 

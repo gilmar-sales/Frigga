@@ -14,7 +14,7 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        constexpr int kGraphicsConfigVersion = 4;
+        constexpr int kGraphicsConfigVersion = 5;
 
         struct GraphicsConfigDto
         {
@@ -105,6 +105,8 @@ namespace FRIGGA_NAMESPACE
             double      fogColorR = 0.62;
             double      fogColorG = 0.70;
             double      fogColorB = 0.80;
+            double      fogSkyFadeStart = 0.0;
+            double      fogSkyFadeEnd = 0.0;
             double      volFogDensity = 0.03;
             double      volFogHeightFalloff = 0.1;
             double      volFogBaseHeight = 0.0;
@@ -581,6 +583,8 @@ namespace FRIGGA_NAMESPACE
             if(key == "fogColorR") { return asDouble(out.fogColorR); }
             if(key == "fogColorG") { return asDouble(out.fogColorG); }
             if(key == "fogColorB") { return asDouble(out.fogColorB); }
+            if(key == "fogSkyFadeStart") { return asDouble(out.fogSkyFadeStart); }
+            if(key == "fogSkyFadeEnd") { return asDouble(out.fogSkyFadeEnd); }
             if(key == "volFogDensity") { return asDouble(out.volFogDensity); }
             if(key == "volFogHeightFalloff") { return asDouble(out.volFogHeightFalloff); }
             if(key == "volFogBaseHeight") { return asDouble(out.volFogBaseHeight); }
@@ -697,6 +701,8 @@ namespace FRIGGA_NAMESPACE
             document.fogColorR = config.fogColorR;
             document.fogColorG = config.fogColorG;
             document.fogColorB = config.fogColorB;
+            document.fogSkyFadeStart = config.fogSkyFadeStart;
+            document.fogSkyFadeEnd = config.fogSkyFadeEnd;
             document.volFogDensity = config.volFogDensity;
             document.volFogHeightFalloff = config.volFogHeightFalloff;
             document.volFogBaseHeight = config.volFogBaseHeight;

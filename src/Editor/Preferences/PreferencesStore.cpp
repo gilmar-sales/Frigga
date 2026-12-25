@@ -581,6 +581,8 @@ void PreferencesStore::Save(const EditorPreferences &preferences,
     json << "    \"fogColorR\": " << g.fogColorR << ",\n";
     json << "    \"fogColorG\": " << g.fogColorG << ",\n";
     json << "    \"fogColorB\": " << g.fogColorB << ",\n";
+    json << "    \"fogSkyFadeStart\": " << g.fogSkyFadeStart << ",\n";
+    json << "    \"fogSkyFadeEnd\": " << g.fogSkyFadeEnd << ",\n";
     json << "    \"volFogDensity\": " << g.volFogDensity << ",\n";
     json << "    \"volFogHeightFalloff\": " << g.volFogHeightFalloff << ",\n";
     json << "    \"volFogBaseHeight\": " << g.volFogBaseHeight << ",\n";

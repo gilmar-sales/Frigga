@@ -63,3 +63,18 @@ TEST(ProjectGraphics, UpgradeKeepsVersion1ValuesAndFillsTheNewOnes)
     EXPECT_TRUE(config.fxaa);
     EXPECT_FALSE(ProjectGraphics::Upgrade(editor, config));
 }
+
+TEST(ProjectGraphics, UpgradeFromVersion4OnlyAddsTheSkyFade)
+{
+    fg::GraphicsConfig config;
+    ASSERT_TRUE(
+        fg::ParseGraphicsConfig(R"json({"version": 4, "fogDensity": 0.5})json", config));
+
+    GraphicsPreferences editor;
+    editor.fogDensity    = 0.1;
+    editor.fogSkyFadeEnd = 600.0;
+
+    EXPECT_TRUE(ProjectGraphics::Upgrade(editor, config));
+    EXPECT_DOUBLE_EQ(config.fogDensity, 0.5);
+    EXPECT_DOUBLE_EQ(config.fogSkyFadeEnd, 600.0);
+}

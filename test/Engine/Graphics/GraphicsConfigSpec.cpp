@@ -120,7 +120,7 @@ TEST(GraphicsConfig, RoundTripsVersion2Fields)
 
     fg::GraphicsConfig parsed;
     ASSERT_TRUE(fg::ParseGraphicsConfig(fg::SerializeGraphicsConfig(original), parsed));
-    EXPECT_EQ(parsed.version, 4);
+    EXPECT_EQ(parsed.version, 5);
     EXPECT_TRUE(parsed.fxaa);
     EXPECT_EQ(parsed.upscalerQuality, 5);
     EXPECT_TRUE(parsed.motionBlur);
@@ -151,10 +151,12 @@ TEST(GraphicsConfig, RoundTripsVersion4Fields)
     original.windowResizable       = false;
     original.animQuantizeJoints    = false;
     original.gpuAnimSkeletonCapacity = 4096;
+    original.fogSkyFadeStart         = 250.0;
+    original.fogSkyFadeEnd           = 600.0;
 
     fg::GraphicsConfig parsed;
     ASSERT_TRUE(fg::ParseGraphicsConfig(fg::SerializeGraphicsConfig(original), parsed));
-    EXPECT_EQ(parsed.version, 4);
+    EXPECT_EQ(parsed.version, 5);
     EXPECT_FALSE(parsed.enableShadows);
     EXPECT_TRUE(parsed.enableFog);
     EXPECT_TRUE(parsed.enableVolumetricFog);
@@ -171,4 +173,6 @@ TEST(GraphicsConfig, RoundTripsVersion4Fields)
     EXPECT_FALSE(parsed.windowResizable);
     EXPECT_FALSE(parsed.animQuantizeJoints);
     EXPECT_EQ(parsed.gpuAnimSkeletonCapacity, 4096);
+    EXPECT_DOUBLE_EQ(parsed.fogSkyFadeStart, 250.0);
+    EXPECT_DOUBLE_EQ(parsed.fogSkyFadeEnd, 600.0);
 }

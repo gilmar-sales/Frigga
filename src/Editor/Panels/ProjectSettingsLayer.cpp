@@ -876,6 +876,28 @@ void ProjectSettingsLayer::drawEffectsTab()
             prefs.fogColorB = fogColor[2];
             pushFog();
         }
+
+        Row("Sky Fade Start", Apply::Live,
+            "Distance where geometry starts dissolving into the sky, in metres.");
+        v = static_cast<float>(prefs.fogSkyFadeStart);
+        if(ImGui::DragFloat("##FogSkyFadeStart", &v, 1.0f, 0.0f, 10000.0f, "%.0f",
+                            ImGuiSliderFlags_AlwaysClamp))
+        {
+            prefs.fogSkyFadeStart = v;
+            pushFog();
+        }
+
+        Row("Sky Fade End", Apply::Live,
+            "Only the sky is visible from here on. Off while not past Sky Fade Start; keep it "
+            "below Draw Distance.");
+        v = static_cast<float>(prefs.fogSkyFadeEnd);
+        if(ImGui::DragFloat("##FogSkyFadeEnd", &v, 1.0f, 0.0f, 10000.0f,
+                            prefs.fogSkyFadeEnd > prefs.fogSkyFadeStart ? "%.0f" : "%.0f (off)",
+                            ImGuiSliderFlags_AlwaysClamp))
+        {
+            prefs.fogSkyFadeEnd = v;
+            pushFog();
+        }
         ImGui::EndDisabled();
         ImGui::EndTable();
     }
