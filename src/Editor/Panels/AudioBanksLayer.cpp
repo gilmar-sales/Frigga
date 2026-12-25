@@ -91,6 +91,17 @@ void AudioBanksLayer::onGui()
         return;
     }
 
+    // The selected bank may have been renamed: saving would recreate the old file.
+    if(mCatalogGeneration != mAssets->CatalogGeneration())
+    {
+        mCatalogGeneration = mAssets->CatalogGeneration();
+        mSelectedBank.clear();
+        mDefinition = {};
+        mLoaded     = false;
+        mDirty      = false;
+        mListDirty  = true;
+    }
+
     if(mListDirty)
     {
         refreshBankList();
@@ -124,6 +135,7 @@ void AudioBanksLayer::onGui()
         ImGui::TextDisabled("%s", mStatus.c_str());
     }
 
+    mLibrary->SetBankDirty(mDirty);
     ImGui::End();
 }
 

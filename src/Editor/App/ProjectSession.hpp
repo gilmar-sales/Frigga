@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Editor/Assets/AssetMove.hpp"
 #include <cstdint>
 #include <functional>
 
@@ -222,6 +223,11 @@ class ProjectSession
     /// Writes the material library to `{project}/Resources/Materials/library.json`. Skipped
     /// until the project's library has loaded, so a failed load cannot overwrite it.
     bool SaveMaterialLibrary();
+
+    /// Renames or moves an asset (paths relative to Resources/). The open scene and the
+    /// material library are saved, the references on disk rewritten and both loaded again.
+    bool MoveAsset(std::string_view from, std::string_view to, editorassets::MoveReport &report,
+                   std::string &error);
 
     /// Migrates the open project to the current format (or force-rewrites managed files).
     bool MigrateOpenProject(bool force = false);

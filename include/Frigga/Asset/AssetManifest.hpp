@@ -96,9 +96,17 @@ namespace FRIGGA_NAMESPACE
             return mRoot;
         }
 
+        /// Moves every record of @p from to @p to, keeping its guid, so ids stored in scenes
+        /// survive a rename. Returns false when nothing was recorded for @p from.
+        bool Rename(std::string_view from, std::string_view to);
+
         void Clear();
 
       private:
+        /// A guid for a new entry that no other entry holds: a renamed asset keeps the guid
+        /// seeded by its old path, which a new file at that path would otherwise repeat.
+        [[nodiscard]] std::string newGuid(std::string_view type, std::string_view path) const;
+
         std::filesystem::path mRoot;
         std::unordered_map<ManifestKey, ImportRecord, ManifestKeyHash, ManifestKeyEqual> mEntries;
     };

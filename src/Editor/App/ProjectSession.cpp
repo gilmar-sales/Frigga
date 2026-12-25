@@ -1229,6 +1229,56 @@ void ProjectSession::unbindProjectResources()
     }
 }
 
+bool ProjectSession::MoveAsset(std::string_view from, std::string_view to,
+                               editorassets::MoveReport &report, std::string &error)
+{
+    const auto root = GetProjectRoot();
+    if(!root || !mScene || !mAssets)
+    {
+        error = "No project open";
+        return false;
+    }
+    if(mSimulation->IsPlaying())
+    {
+        error = "Stop play mode before moving assets";
+        return false;
+    }
+    if(IsBuilding())
+    {
+        error = "Wait for the build to finish";
+        return false;
+    }
+    error = editorassets::CheckMove(*root, from, to);
+    if(!error.empty())
+    {
+        return false;
+    }
+
+    const auto scene = mScene->GetPath();
+    if(scene.empty())
+    {
+        error = "Save the scene first";
+        return false;
+    }
+    if(!mScene->SaveScene() || !SaveMaterialLibrary())
+    {
+        error = "Could not save the scene and materials; nothing was moved";
+        return false;
+    }
+
+    // The registry must not hold, or write back, anything under the old path.
+    mAssets->ClearCatalog();
+    mMaterialLibraryLoaded = false;
+    const bool moved       = editorassets::MoveAsset(*root, from, to, report, error);
+    bindProjectResources(*root);
+    if(!mScene->LoadScene(scene))
+    {
+        error = "Moved, but the scene failed to load again";
+        return false;
+    }
+    return moved;
+}
+
 std::vector<std::filesystem::path> ProjectSession::ListSceneFiles() const
 {
     std::vector<std::filesystem::path> scenes;

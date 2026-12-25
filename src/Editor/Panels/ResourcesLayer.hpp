@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/App/EditorFileDialog.hpp"
+#include "Editor/App/ProjectSession.hpp"
 
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Editor/Ui/AssetLibrary.hpp"
@@ -37,7 +38,7 @@ class ResourcesLayer: public fg::Layer
                    skr::Arc<fg::AssetRegistry> assets, skr::Arc<fr::Registry> registry,
                    skr::Arc<fg::Scene> scene, skr::Arc<SelectionContext> selection,
                    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window,
-                   skr::Arc<AssetLibrary> library);
+                   skr::Arc<AssetLibrary> library, skr::Arc<ProjectSession> session);
     ~ResourcesLayer() override = default;
 
     void onUpdate() override;
@@ -96,6 +97,9 @@ class ResourcesLayer: public fg::Layer
     void drawInspector();
     void drawReferences(const std::string &path);
     void revealRequested();
+    void requestMove(const std::string &path);
+    void drawMovePopup();
+    void processPendingMove();
     [[nodiscard]] static AssetItem toItem(const AssetEntry &entry);
     void handleEntryActivation(const AssetEntry &entry);
     [[nodiscard]] bool isSelected(const AssetEntry &entry) const;
@@ -154,6 +158,18 @@ class ResourcesLayer: public fg::Layer
     std::vector<std::string> mFolderPath;
     ViewMode mViewMode = ViewMode::Grid;
     std::string mStatus;
+
+    skr::Arc<ProjectSession> mSession;
+
+    /// The rename dialog: the asset, the folder and the name without its fixed suffix.
+    std::string mMoveFrom;
+    char mMoveFolder[256] {};
+    char mMoveName[128] {};
+    bool mOpenMovePopup = false;
+    /// Confirmed destination, applied outside the frame so no thumbnail is drawn mid reload.
+    std::optional<std::string> mPendingMove;
+    std::optional<AssetItem> mMovedItem;
+    std::uint64_t mMoveGeneration = 0;
 
     EditorFileDialog mFileDialog;
     PendingImport mPendingImport = PendingImport::None;

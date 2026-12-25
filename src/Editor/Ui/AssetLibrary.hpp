@@ -95,6 +95,10 @@ class AssetLibrary: public fg::Layer
     void onGuiEnd() override;
 
     [[nodiscard]] editorassets::AssetDatabase &Database() { return mDatabase; }
+    // A catalog reload discards the audio workflow's in-memory bank definition.
+    void SetBankDirty(bool dirty) { mBankDirty = dirty; }
+    [[nodiscard]] bool HasUnsavedBank() const { return mBankDirty; }
+
     /// Project folder that owns the current Resources/, or empty when no project is open.
     [[nodiscard]] std::filesystem::path ProjectRoot() const;
 
@@ -205,6 +209,7 @@ class AssetLibrary: public fg::Layer
 
     editorassets::AssetDatabase mDatabase;
     std::unordered_map<std::string, Entry> mEntries;
+    bool mBankDirty = false;
     std::uint64_t mCatalogGeneration = 0;
 
     std::unique_ptr<fra::UiModelPreview> mPreview;

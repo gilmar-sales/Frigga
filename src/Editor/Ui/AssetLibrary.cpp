@@ -303,6 +303,7 @@ void AssetLibrary::onUpdate()
         mPicked.reset();
         mBrowserSelection.reset();
         mReveal.reset();
+        mBankDirty = false;
     }
 }
 

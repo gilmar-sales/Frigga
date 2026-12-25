@@ -1,9 +1,9 @@
 #include "AssetDatabase.hpp"
 
+#include "AssetReferences.hpp"
+
 #include <algorithm>
 #include <cctype>
-#include <fstream>
-#include <iterator>
 #include <system_error>
 
 namespace editorassets
@@ -257,43 +257,12 @@ namespace editorassets
             return found;
         }
 
-        // A reference is the whole path inside a JSON string, optionally after a "scheme:"
-        // prefix and before a "#index" suffix (model owned materials).
-        const auto mentions = [assetPath](const std::string &text) {
-            for(auto at = text.find(assetPath); at != std::string::npos;
-                at      = text.find(assetPath, at + 1))
-            {
-                const auto after = at + assetPath.size();
-                const bool opens = at > 0 && (text[at - 1] == '"' || text[at - 1] == ':');
-                const bool closes =
-                    after < text.size() && (text[after] == '"' || text[after] == '#');
-                if(opens && closes)
-                {
-                    return true;
-                }
-            }
-            return false;
-        };
-
-        for(const auto *folder: {"Scenes", "Resources"})
+        for(const auto &file: ReferencingFiles(projectRoot))
         {
-            std::error_code ec;
-            for(std::filesystem::recursive_directory_iterator it(projectRoot / folder, ec), end;
-                !ec && it != end; it.increment(ec))
+            std::string text = ReadText(file);
+            if(RewriteReferences(text, assetPath, assetPath))
             {
-                const auto name = Lower(it->path().filename().string());
-                if(!it->is_regular_file(ec) || IsHiddenFile(name) ||
-                   (!name.ends_with(".json") && !name.ends_with(".prefab")))
-                {
-                    continue;
-                }
-                std::ifstream input(it->path(), std::ios::binary);
-                const std::string text {std::istreambuf_iterator<char>(input), {}};
-                if(mentions(text))
-                {
-                    found.push_back(
-                        it->path().lexically_relative(projectRoot).generic_string());
-                }
+                found.push_back(file.lexically_relative(projectRoot).generic_string());
             }
         }
         std::ranges::sort(found);

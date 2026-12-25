@@ -113,6 +113,14 @@ uploads to the GPU, which needs Freya's thread-safe `MeshPool`. Mesh collider hu
 ahead by the loader (`src/Frigga/Physics/ColliderCooking.hpp`). `AbstractApplication::Update` drives both the loader and
 `FrameDispatcher` before each frame. See `docs/scene-loading.md`.
 
+**Editor assets.** `src/Editor/Assets` belongs to the headless editor services.
+`AssetDatabase` indexes project files independently of the runtime catalog. `Ui/AssetLibrary`
+shares thumbnails, picker state and selection across panels. Resources → Rename / Move (F2)
+goes through `ProjectSession` to save and reload the open scene. `AssetMove` keeps backups
+in `.frigga-move` until the file, animation sidecars, manifest and saved references have
+all moved. `AssetReferences` supplies the same path matching for Find References and moves.
+C++ path literals are reported for manual review.
+
 **Gameplay modules.** User projects are built against a self-contained SDK
 (`include/` + dep headers + `cmake/FriggaSdk.cmake`, packed into `build/Sdk` by
 `cmake/PackFriggaSdk.cmake`). Modules register via `FRI_MODULE` (`include/Frigga/Module/FriModule.hpp`)

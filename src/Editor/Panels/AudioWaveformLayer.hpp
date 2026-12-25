@@ -29,4 +29,5 @@ class AudioWaveformLayer: public fg::Layer
     float mTrimStartSec = 0.0f;
     float mTrimEndSec   = 0.0f;
     skr::Arc<AssetLibrary> mLibrary;
+    std::uint64_t mCatalogGeneration = 0;
 };

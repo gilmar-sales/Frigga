@@ -390,6 +390,7 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
         file.write(out.data(), static_cast<std::streamsize>(out.size()));
+        file.close();
         return static_cast<bool>(file);
     }
 
@@ -400,7 +401,7 @@ namespace FRIGGA_NAMESPACE
         {
             return it->second.guid;
         }
-        const auto guid = StableGuid(type, relativePath);
+        const auto guid = newGuid(type, relativePath);
         mEntries.emplace(ManifestKey {.type = std::string(type),
                                       .path = std::string(relativePath)},
                          ImportRecord {.relativePath = std::string(relativePath),
@@ -423,7 +424,7 @@ namespace FRIGGA_NAMESPACE
         {
             ImportRecord record {.relativePath = relative,
                                  .type = std::string(type),
-                                 .guid = StableGuid(type, relative),
+                                 .guid = newGuid(type, relative),
                                  .settings = std::move(settings),
                                  .dependencies = std::move(dependencies)};
             std::error_code ec;
@@ -535,6 +536,52 @@ namespace FRIGGA_NAMESPACE
             return left.relativePath < right.relativePath;
         });
         return records;
+    }
+
+    bool AssetManifest::Rename(std::string_view from, std::string_view to)
+    {
+        std::vector<ImportRecord> moved;
+        for(auto it = mEntries.begin(); it != mEntries.end();)
+        {
+            if(it->second.relativePath != from)
+            {
+                ++it;
+                continue;
+            }
+            moved.push_back(std::move(it->second));
+            it = mEntries.erase(it);
+        }
+        for(auto &record: moved)
+        {
+            record.relativePath = to;
+            ManifestKey key {.type = record.type, .path = record.relativePath};
+            mEntries.insert_or_assign(std::move(key), std::move(record));
+        }
+        bool changed = !moved.empty();
+        for(auto &[key, record]: mEntries)
+        {
+            for(auto &dependency: record.dependencies)
+            {
+                if(dependency == from)
+                {
+                    dependency = to;
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    std::string AssetManifest::newGuid(std::string_view type, std::string_view path) const
+    {
+        const auto base = StableGuid(type, path);
+        auto guid       = base;
+        const auto taken = [&](const auto &entry) { return entry.second.guid == guid; };
+        for(int suffix = 2; std::ranges::any_of(mEntries, taken); ++suffix)
+        {
+            guid = std::format("{}-{}", base, suffix);
+        }
+        return guid;
     }
 
     void AssetManifest::Clear()

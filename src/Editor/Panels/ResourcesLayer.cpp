@@ -127,10 +127,12 @@ ResourcesLayer::ResourcesLayer(skr::Arc<fg::PrimitiveMeshFactory> primitives,
                                skr::Arc<fg::AssetRegistry> assets, skr::Arc<fr::Registry> registry,
                                skr::Arc<fg::Scene> scene, skr::Arc<SelectionContext> selection,
                                skr::Arc<fg::SceneSimulationState> simulation,
-                               skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library)
+                               skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library,
+                               skr::Arc<ProjectSession> session)
     : fg::Layer("Resources"), mPrimitives(std::move(primitives)), mAssets(std::move(assets)),
       mRegistry(std::move(registry)), mScene(std::move(scene)), mSelection(std::move(selection)),
-      mSimulation(std::move(simulation)), mWindow(std::move(window)), mLibrary(std::move(library))
+      mSimulation(std::move(simulation)), mWindow(std::move(window)), mLibrary(std::move(library)),
+      mSession(std::move(session))
 {
 }
 
@@ -503,6 +505,10 @@ void ResourcesLayer::handleEntryInteraction(const AssetEntry &entry)
         if(!entry.relativePath.empty())
         {
             const auto path = entry.relativePath.generic_string();
+            if(ImGui::MenuItem("Rename / Move...", "F2", false, !mSimulation->IsPlaying()))
+            {
+                requestMove(path);
+            }
             if(ImGui::MenuItem("Copy Path"))
             {
                 ImGui::SetClipboardText(path.c_str());
@@ -1308,6 +1314,114 @@ void ResourcesLayer::drawReferences(const std::string &path)
     }
 }
 
+void ResourcesLayer::requestMove(const std::string &path)
+{
+    const std::filesystem::path file(path);
+    const auto name = file.filename().string();
+    mMoveFrom = path;
+    mMoveGeneration = mSession->ProjectGeneration();
+    mStatus.clear();
+    std::snprintf(mMoveFolder, sizeof(mMoveFolder), "%s",
+                  file.parent_path().generic_string().c_str());
+    std::snprintf(mMoveName, sizeof(mMoveName), "%s",
+                  name.substr(0, name.size() - editorassets::AssetSuffix(path).size()).c_str());
+    mOpenMovePopup = true;
+}
+
+void ResourcesLayer::drawMovePopup()
+{
+    constexpr const char *kPopup = "Rename or move asset";
+    // Opened here: the request comes from inside another popup, with its own id stack.
+    if(std::exchange(mOpenMovePopup, false))
+    {
+        ImGui::OpenPopup(kPopup);
+    }
+    if(!ImGui::BeginPopupModal(kPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        return;
+    }
+
+    const float width = EditorUiScale::S(400.0f);
+    ImGui::TextDisabled("%s", mMoveFrom.c_str());
+    (void)Carbon::TextInput("Name", "##move_name", mMoveName, sizeof(mMoveName), width);
+    (void)Carbon::TextInput("Folder in Resources", "##move_folder", mMoveFolder,
+                            sizeof(mMoveFolder), width);
+
+    const auto suffix = editorassets::AssetSuffix(mMoveFrom);
+    const auto to =
+        (std::filesystem::path(mMoveFolder) / (std::string(mMoveName) + suffix)).generic_string();
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+    ImGui::TextWrapped("New path: %s", to.c_str());
+    ImGui::TextWrapped("The open scene is saved, references in scenes, prefabs and materials are "
+                       "updated and the scene is loaded again. Save pending audio bank and animation edits first. This cannot be undone.");
+    if(!mStatus.empty())
+    {
+        Carbon::ErrorNotification(mStatus.c_str());
+    }
+    ImGui::PopTextWrapPos();
+
+    if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary))
+    {
+        mStatus.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(to == mMoveFrom || mMoveName[0] == '\0' || mSimulation->IsPlaying());
+    if(Carbon::Button("Save and move", Carbon::ButtonKind::Primary))
+    {
+        mPendingMove = to;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::EndPopup();
+}
+
+void ResourcesLayer::processPendingMove()
+{
+    if(!mPendingMove)
+    {
+        return;
+    }
+    const auto to = std::move(*mPendingMove);
+    mPendingMove.reset();
+
+    if(mMoveGeneration != mSession->ProjectGeneration())
+    {
+        return;
+    }
+    if(mLibrary->HasUnsavedBank())
+    {
+        mStatus = "Save the edited audio bank before moving assets.";
+        mOpenMovePopup = true;
+        return;
+    }
+    editorassets::MoveReport report;
+    std::string error;
+    const bool moved = mSession->MoveAsset(mMoveFrom, to, report, error);
+    // Entity and material ids changed with the reload.
+    mSelection->Clear();
+    MarkDirty();
+    mReferencesOf.clear();
+    if(!moved)
+    {
+        mStatus = error;
+        mMoveGeneration = mSession->ProjectGeneration();
+        mOpenMovePopup = true;
+        return;
+    }
+
+    mStatus = std::format("Moved to '{}', {} file(s) updated", to, report.updated.size());
+    if(!report.sources.empty())
+    {
+        mStatus += ". Code still uses the old path:";
+        for(const auto &source: report.sources)
+        {
+            mStatus += "\n" + source;
+        }
+    }
+    mMovedItem = AssetItem::File(editorassets::ClassifyFile(std::filesystem::path(to)), to);
+}
+
 void ResourcesLayer::drawInspector()
 {
     if(mSelectedFolder)
@@ -1459,7 +1573,11 @@ void ResourcesLayer::drawInspector()
 
 void ResourcesLayer::revealRequested()
 {
-    const auto item = mLibrary->TakeRevealRequest();
+    auto item = mLibrary->TakeRevealRequest();
+    if(mMovedItem)
+    {
+        item = std::exchange(mMovedItem, std::nullopt);
+    }
     if(!item)
     {
         return;
@@ -1506,6 +1624,7 @@ void ResourcesLayer::onUpdate()
 {
     mFileDialog.Poll(mAssets->CatalogGeneration());
     processPendingImports();
+    processPendingMove();
 }
 
 void ResourcesLayer::onGui()
@@ -1608,6 +1727,14 @@ void ResourcesLayer::onGui()
 
         ImGui::EndTable();
     }
+
+    if(ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) &&
+       ImGui::IsKeyPressed(ImGuiKey_F2, false) && !mSimulation->IsPlaying() && mSelected &&
+       !mSelected->relativePath.empty())
+    {
+        requestMove(mSelected->relativePath.generic_string());
+    }
+    drawMovePopup();
 
     ImGui::End();
 }

@@ -50,4 +50,5 @@ class AudioBanksLayer: public fg::Layer
     char                               mNewBankName[96] {};
     char                               mFilter[96] {};
     skr::Arc<AssetLibrary> mLibrary;
+    std::uint64_t mCatalogGeneration = 0;
 };

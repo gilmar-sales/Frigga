@@ -40,6 +40,14 @@ void AudioWaveformLayer::ensureWaveformLoaded()
 
 void AudioWaveformLayer::onGui()
 {
+    // The selected clip may have been renamed.
+    if(mCatalogGeneration != mAssets->CatalogGeneration())
+    {
+        mCatalogGeneration = mAssets->CatalogGeneration();
+        mSelectedClip.clear();
+        mWaveformLoaded = false;
+    }
+
     const auto title = EditorDock::WindowId(getName().c_str());
     if(!ImGui::Begin(title.c_str()))
     {

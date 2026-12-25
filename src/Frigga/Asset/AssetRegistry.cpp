@@ -364,6 +364,8 @@ namespace FRIGGA_NAMESPACE
         // Persist pending manifest imports against the previous root before
         // retargeting lookups.
         FlushManifest();
+        // The file may have changed on disk (project reload, asset rename): read it again.
+        mManifestLoaded = false;
         mResourcesRoot = root.empty() ? EngineResourcesRoot() : std::move(root);
         if(mAudioEngine)
         {
