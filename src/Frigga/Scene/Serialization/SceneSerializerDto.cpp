@@ -150,4 +150,56 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         out = transform;
         return true;
     }
+
+    void WriteParticleTuning(const fra::ParticleEmitter &emitter, SceneParticleEmitterDto &dto)
+    {
+        dto.gravity = std::vector<float> {emitter.gravity.x, emitter.gravity.y, emitter.gravity.z};
+        dto.drag    = emitter.drag;
+        dto.angularVelocity       = emitter.angularVelocity;
+        dto.angularVelocityJitter = emitter.angularVelocityJitter;
+        dto.turbulenceStrength    = emitter.turbulenceStrength;
+        dto.turbulenceScale       = emitter.turbulenceScale;
+        dto.turbulenceSpeed       = emitter.turbulenceSpeed;
+        dto.shape                 = EmitterShapeToString(emitter.shape);
+        dto.shapeRadius           = emitter.shapeRadius;
+        dto.shapeConeAngle        = emitter.shapeConeAngle;
+        dto.shapeExtents          = std::vector<float> {
+            emitter.shapeExtents.x, emitter.shapeExtents.y, emitter.shapeExtents.z};
+        dto.atlasColumns = emitter.atlasColumns;
+        dto.atlasRows    = emitter.atlasRows;
+        dto.animFps      = emitter.animFps;
+    }
+
+    std::string_view ReadParticleTuning(const SceneParticleEmitterDto &dto,
+                                        fra::ParticleEmitter &emitter)
+    {
+        if(dto.gravity && !ReadVec3(*dto.gravity, emitter.gravity))
+        {
+            return "gravity";
+        }
+        if(dto.shape && !TryParseEmitterShape(*dto.shape, emitter.shape))
+        {
+            return "shape";
+        }
+        if(dto.shapeExtents && !ReadVec3(*dto.shapeExtents, emitter.shapeExtents))
+        {
+            return "shapeExtents";
+        }
+        emitter.drag                  = dto.drag.value_or(emitter.drag);
+        emitter.angularVelocity       = dto.angularVelocity.value_or(emitter.angularVelocity);
+        emitter.angularVelocityJitter =
+            dto.angularVelocityJitter.value_or(emitter.angularVelocityJitter);
+        emitter.turbulenceStrength = dto.turbulenceStrength.value_or(emitter.turbulenceStrength);
+        emitter.turbulenceScale    = dto.turbulenceScale.value_or(emitter.turbulenceScale);
+        emitter.turbulenceSpeed    = dto.turbulenceSpeed.value_or(emitter.turbulenceSpeed);
+        emitter.shapeRadius        = dto.shapeRadius.value_or(emitter.shapeRadius);
+        emitter.shapeConeAngle     = dto.shapeConeAngle.value_or(emitter.shapeConeAngle);
+        const auto tiles           = [](std::optional<int64_t> value, std::uint32_t fallback) {
+            return value ? static_cast<std::uint32_t>(std::max<int64_t>(*value, 1)) : fallback;
+        };
+        emitter.atlasColumns = tiles(dto.atlasColumns, emitter.atlasColumns);
+        emitter.atlasRows    = tiles(dto.atlasRows, emitter.atlasRows);
+        emitter.animFps      = dto.animFps.value_or(emitter.animFps);
+        return {};
+    }
 } // namespace FRIGGA_NAMESPACE::SceneSerializationDetail

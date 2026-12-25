@@ -81,6 +81,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 
     bool TryParseBillboardAlign(std::string_view name, fra::BillboardAlign &out);
 
+    const char *EmitterShapeToString(fra::EmitterShape shape);
+
+    bool TryParseEmitterShape(std::string_view name, fra::EmitterShape &out);
+
     const char *BillboardBlendToString(fra::BillboardBlend blend);
 
     bool TryParseBillboardBlend(std::string_view name, fra::BillboardBlend &out);
@@ -101,6 +105,15 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     SceneTransformDto ToDto(const TransformComponent &transform);
 
     bool FromDto(const SceneTransformDto &dto, TransformComponent &out);
+
+    // ---- Particles
+    /// Writes the forces, rotation, turbulence, shape and flipbook settings of @p emitter.
+    void WriteParticleTuning(const fra::ParticleEmitter &emitter, SceneParticleEmitterDto &dto);
+
+    /// Reads them back; absent values keep what @p emitter has. Returns an empty view on success,
+    /// otherwise the name of the invalid field.
+    std::string_view ReadParticleTuning(const SceneParticleEmitterDto &dto,
+                                        fra::ParticleEmitter &emitter);
 
     // ---- Material
     std::optional<std::string> TexturePathOrNull(const skr::Arc<AssetRegistry> &assets,

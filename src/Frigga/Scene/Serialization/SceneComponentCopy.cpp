@@ -188,6 +188,7 @@ namespace FRIGGA_NAMESPACE
                         .maxParticles   = e.maxParticles,
                         .playing        = p.playing,
                     };
+                    WriteParticleTuning(e, *document.particles);
                     found = true;
                 });
             if(!found)

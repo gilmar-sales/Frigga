@@ -147,6 +147,22 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<std::string> texture;
         int64_t            maxParticles = 256;
         bool               playing      = true;
+        // v15+. Optional so that older files keep the emitter defaults. `origin` is not stored:
+        // the renderer takes it from the entity's world transform every frame.
+        std::optional<std::vector<float>> gravity;
+        std::optional<float>              drag;
+        std::optional<float>              angularVelocity;
+        std::optional<float>              angularVelocityJitter;
+        std::optional<float>              turbulenceStrength;
+        std::optional<float>              turbulenceScale;
+        std::optional<float>              turbulenceSpeed;
+        std::optional<std::string>        shape;
+        std::optional<float>              shapeRadius;
+        std::optional<float>              shapeConeAngle;
+        std::optional<std::vector<float>> shapeExtents;
+        std::optional<int64_t>            atlasColumns;
+        std::optional<int64_t>            atlasRows;
+        std::optional<float>              animFps;
     };
 
     struct SceneHealthBarDto

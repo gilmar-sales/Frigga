@@ -132,6 +132,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                     .maxParticles   = e.maxParticles,
                     .playing        = p.playing,
                 };
+                WriteParticleTuning(e, *dto.particles);
             });
 
         registry.TryGetComponents<BillboardTextComponent>(

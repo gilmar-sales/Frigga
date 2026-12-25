@@ -301,6 +301,10 @@ namespace FRIGGA_NAMESPACE
             {
                 return false;
             }
+            if(!ReadParticleTuning(pDto, e).empty())
+            {
+                return false;
+            }
             loadOptionalTexture(pDto.texture, p.textureId);
             e.maxParticles = static_cast<std::uint32_t>(std::max<int64_t>(pDto.maxParticles, 1));
             p.playing      = pDto.playing;

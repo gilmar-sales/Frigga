@@ -153,7 +153,15 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 
     const char *BillboardAlignToString(fra::BillboardAlign align)
     {
-        return align == fra::BillboardAlign::Cylindrical ? "Cylindrical" : "Screen";
+        switch(align)
+        {
+        case fra::BillboardAlign::Cylindrical:
+            return "Cylindrical";
+        case fra::BillboardAlign::Spherical:
+            return "Spherical";
+        default:
+            return "Screen";
+        }
     }
 
     bool TryParseBillboardAlign(std::string_view name, fra::BillboardAlign &out)
@@ -163,10 +171,44 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             out = fra::BillboardAlign::Cylindrical;
             return true;
         }
+        if(name == "Spherical")
+        {
+            out = fra::BillboardAlign::Spherical;
+            return true;
+        }
         if(name == "Screen" || name.empty())
         {
             out = fra::BillboardAlign::Screen;
             return true;
+        }
+        return false;
+    }
+
+    const char *EmitterShapeToString(fra::EmitterShape shape)
+    {
+        switch(shape)
+        {
+        case fra::EmitterShape::Sphere:
+            return "Sphere";
+        case fra::EmitterShape::Box:
+            return "Box";
+        case fra::EmitterShape::Cone:
+            return "Cone";
+        default:
+            return "Point";
+        }
+    }
+
+    bool TryParseEmitterShape(std::string_view name, fra::EmitterShape &out)
+    {
+        for(const auto shape: {fra::EmitterShape::Point, fra::EmitterShape::Sphere,
+                               fra::EmitterShape::Box, fra::EmitterShape::Cone})
+        {
+            if(name == EmitterShapeToString(shape))
+            {
+                out = shape;
+                return true;
+            }
         }
         return false;
     }

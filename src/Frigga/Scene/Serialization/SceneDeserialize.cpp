@@ -534,6 +534,11 @@ namespace FRIGGA_NAMESPACE
                     error = std::format("Invalid particles.blend on '{}'", entityDto.name);
                     return false;
                 }
+                if(const auto field = ReadParticleTuning(pDto, e); !field.empty())
+                {
+                    error = std::format("Invalid particles.{} on '{}'", field, entityDto.name);
+                    return false;
+                }
                 loadOptionalTexture(pDto.texture, p.textureId);
                 e.maxParticles = static_cast<std::uint32_t>(
                     std::max<int64_t>(pDto.maxParticles, 1));

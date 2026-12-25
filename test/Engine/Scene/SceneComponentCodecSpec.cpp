@@ -414,6 +414,20 @@ namespace
         particles.runtime.color1         = {0.2f, 0.1f, 0.05f, 0.0f};
         particles.runtime.blend          = fra::BillboardBlend::Alpha;
         particles.runtime.maxParticles   = 64;
+        particles.runtime.gravity        = {0.0f, -9.8f, 0.5f};
+        particles.runtime.drag           = 0.5f;
+        particles.runtime.angularVelocity       = 1.5f;
+        particles.runtime.angularVelocityJitter = 0.25f;
+        particles.runtime.turbulenceStrength    = 0.75f;
+        particles.runtime.turbulenceScale       = 2.0f;
+        particles.runtime.turbulenceSpeed       = 3.0f;
+        particles.runtime.shape                 = fra::EmitterShape::Cone;
+        particles.runtime.shapeRadius           = 1.25f;
+        particles.runtime.shapeConeAngle        = 45.0f;
+        particles.runtime.shapeExtents          = {1.0f, 2.0f, 3.0f};
+        particles.runtime.atlasColumns          = 4;
+        particles.runtime.atlasRows             = 2;
+        particles.runtime.animFps               = 24.0f;
         return particles;
     }
 
@@ -425,6 +439,20 @@ namespace
         const auto &e = expected.runtime;
         ExpectVec3Near(a.velocity, e.velocity);
         ExpectVec3Near(a.velocityJitter, e.velocityJitter);
+        ExpectVec3Near(a.gravity, e.gravity);
+        EXPECT_NEAR(a.drag, e.drag, kEpsilon);
+        EXPECT_NEAR(a.angularVelocity, e.angularVelocity, kEpsilon);
+        EXPECT_NEAR(a.angularVelocityJitter, e.angularVelocityJitter, kEpsilon);
+        EXPECT_NEAR(a.turbulenceStrength, e.turbulenceStrength, kEpsilon);
+        EXPECT_NEAR(a.turbulenceScale, e.turbulenceScale, kEpsilon);
+        EXPECT_NEAR(a.turbulenceSpeed, e.turbulenceSpeed, kEpsilon);
+        EXPECT_EQ(a.shape, e.shape);
+        EXPECT_NEAR(a.shapeRadius, e.shapeRadius, kEpsilon);
+        EXPECT_NEAR(a.shapeConeAngle, e.shapeConeAngle, kEpsilon);
+        ExpectVec3Near(a.shapeExtents, e.shapeExtents);
+        EXPECT_EQ(a.atlasColumns, e.atlasColumns);
+        EXPECT_EQ(a.atlasRows, e.atlasRows);
+        EXPECT_NEAR(a.animFps, e.animFps, kEpsilon);
         EXPECT_NEAR(a.spawnRate, e.spawnRate, kEpsilon);
         EXPECT_NEAR(a.lifetime, e.lifetime, kEpsilon);
         EXPECT_NEAR(a.size0, e.size0, kEpsilon);
@@ -936,9 +964,9 @@ TEST_F(SceneComponentCodecSpec, Clipboard_OmittedRequiredKeyIsRejected)
         *mScene, target, R"({"version":1,"kind":"postProcess","postProcess":{}})"));
 }
 
-// ---- Current behaviour that loses or rewrites a field ---------------------------------------
+// ---- Fields added or fixed in scene format v15 ------------------------------------------------
 
-TEST_F(SceneComponentCodecSpec, Billboard_SphericalAlignIsWrittenAsScreen)
+TEST_F(SceneComponentCodecSpec, Billboard_SphericalAlignRoundTrips)
 {
     fg::BillboardComponent billboard = MakeBillboard();
     billboard.align                  = fra::BillboardAlign::Spherical;
@@ -948,53 +976,49 @@ TEST_F(SceneComponentCodecSpec, Billboard_SphericalAlignIsWrittenAsScreen)
 
     std::string json;
     ASSERT_TRUE(fg::SceneSerializer::CopyComponent(*mScene, source, "billboard", json));
-    // current behaviour: only Screen and Cylindrical have a clipboard/scene name, so Spherical is
-    // written as "Screen" and comes back as Screen.
     ASSERT_TRUE(fg::SceneSerializer::PasteComponent(*mScene, target, json));
     ASSERT_TRUE(mRegistry->TryGetComponents<fg::BillboardComponent>(
         target, [](const fg::BillboardComponent &pasted) {
-            EXPECT_EQ(pasted.align, fra::BillboardAlign::Screen);
+            EXPECT_EQ(pasted.align, fra::BillboardAlign::Spherical);
         }));
 }
 
-TEST_F(SceneComponentCodecSpec, Particles_RuntimeTuningIsNotSerialized)
+TEST_F(SceneComponentCodecSpec, Particles_WithoutTuningKeysKeepDefaults)
 {
-    fg::ParticleEmitterComponent particles = MakeParticles();
-    particles.runtime.origin               = {1.0f, 2.0f, 3.0f};
-    particles.runtime.gravity              = {0.0f, -9.8f, 0.0f};
-    particles.runtime.drag                 = 0.5f;
-    particles.runtime.atlasColumns         = 4;
+    const auto target = mRegistry->CreateEntity(fg::NameComponent {.name = "Target"});
+    mRegistry->ExecuteTasks();
 
-    // current behaviour: origin, gravity, drag and atlasColumns are not part of the scene or the
-    // clipboard DTO, so they come back at their defaults after copy/paste and after save/load.
-    // The serialized fields still round-trip.
+    // The keys a v14 file has.
+    ASSERT_TRUE(fg::SceneSerializer::PasteComponent(
+        *mScene, target,
+        R"({"version":1,"kind":"particles","particles":{"velocity":[0,1,0],)"
+        R"("velocityJitter":[0,0,0],"spawnRate":10,"lifetime":1,"size0":0.1,"size1":0.1,)"
+        R"("color0":[1,1,1,1],"color1":[1,1,1,0],"blend":"Additive","maxParticles":8,)"
+        R"("playing":true}})"));
+
     const fra::ParticleEmitter defaults {};
-    const auto source = mRegistry->CreateEntity(fg::NameComponent {.name = "Source"}, particles);
+    ASSERT_TRUE(mRegistry->TryGetComponents<fg::ParticleEmitterComponent>(
+        target, [&](const fg::ParticleEmitterComponent &pasted) {
+            ExpectVec3Near(pasted.runtime.gravity, defaults.gravity);
+            EXPECT_EQ(pasted.runtime.shape, defaults.shape);
+            EXPECT_EQ(pasted.runtime.atlasColumns, defaults.atlasColumns);
+            EXPECT_NEAR(pasted.runtime.animFps, defaults.animFps, kEpsilon);
+        }));
+}
+
+TEST_F(SceneComponentCodecSpec, Particles_UnknownShapeIsRejected)
+{
+    const auto source = mRegistry->CreateEntity(fg::NameComponent {.name = "Source"},
+                                                MakeParticles());
     const auto target = mRegistry->CreateEntity(fg::NameComponent {.name = "Target"});
     mRegistry->ExecuteTasks();
 
     std::string json;
     ASSERT_TRUE(fg::SceneSerializer::CopyComponent(*mScene, source, "particles", json));
-    ASSERT_TRUE(fg::SceneSerializer::PasteComponent(*mScene, target, json));
-    const auto checkDefaults = [&](const fg::ParticleEmitterComponent &actual) {
-        ExpectVec3Near(actual.runtime.origin, defaults.origin);
-        ExpectVec3Near(actual.runtime.gravity, defaults.gravity);
-        EXPECT_NEAR(actual.runtime.drag, defaults.drag, kEpsilon);
-        EXPECT_EQ(actual.runtime.atlasColumns, defaults.atlasColumns);
-        ExpectParticles(actual, particles);
-    };
-    ASSERT_TRUE(mRegistry->TryGetComponents<fg::ParticleEmitterComponent>(
-        target, [&](const fg::ParticleEmitterComponent &pasted) { checkDefaults(pasted); }));
-
-    ExpectSaveLoadRoundTrip(particles, [](const fg::ParticleEmitterComponent &actual,
-                                          const fg::ParticleEmitterComponent &expected) {
-        const fra::ParticleEmitter defaults {};
-        ExpectVec3Near(actual.runtime.origin, defaults.origin);
-        ExpectVec3Near(actual.runtime.gravity, defaults.gravity);
-        EXPECT_NEAR(actual.runtime.drag, defaults.drag, kEpsilon);
-        EXPECT_EQ(actual.runtime.atlasColumns, defaults.atlasColumns);
-        ExpectParticles(actual, expected);
-    });
+    const auto at = json.find("\"Cone\"");
+    ASSERT_NE(at, std::string::npos);
+    json.replace(at, 6, "\"Ring\"");
+    EXPECT_FALSE(fg::SceneSerializer::PasteComponent(*mScene, target, json));
 }
 
 TEST_F(SceneComponentCodecSpec, BillboardText_FontIdFallsBackToDefaultFont)
