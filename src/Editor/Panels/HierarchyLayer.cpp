@@ -5,32 +5,35 @@
 #include <Frigga/Scene/SceneEvents.hpp>
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/History/ApplyHistory.hpp"
+#include "Editor/History/RenameCommand.hpp"
 #include "Editor/Panels/ResourcesLayer.hpp"
 #include "Editor/Preferences/PreferencesStore.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
+#include "Editor/Theme/UiScale.hpp"
 #include "Editor/Ui/AudioComponentInspector.hpp"
 #include "Editor/Ui/ComponentClipboard.hpp"
 #include "Editor/Ui/FontPicker.hpp"
+#include "Editor/Ui/HistoryShortcut.hpp"
 #include "Editor/Ui/MaterialInspector.hpp"
-#include "Editor/Theme/UiScale.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/ECS/Components/AudioSourceComponent.hpp"
 #include "Frigga/ECS/Components/BillboardComponent.hpp"
-#include "Frigga/ECS/Components/TerrainComponent.hpp"
 #include "Frigga/ECS/Components/BillboardTextComponent.hpp"
 #include "Frigga/ECS/Components/CameraComponent.hpp"
 #include "Frigga/ECS/Components/EntityRef.hpp"
-#include "Frigga/ECS/Components/PostProcessComponent.hpp"
 #include "Frigga/ECS/Components/HealthBarComponent.hpp"
 #include "Frigga/ECS/Components/LightComponent.hpp"
 #include "Frigga/ECS/Components/MaterialComponent.hpp"
 #include "Frigga/ECS/Components/MeshComponent.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/Components/ParticleEmitterComponent.hpp"
+#include "Frigga/ECS/Components/PostProcessComponent.hpp"
 #include "Frigga/ECS/Components/PrefabComponent.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
+#include "Frigga/ECS/Components/TerrainComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/Components/UserDataComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
@@ -161,7 +164,7 @@ HierarchyLayer::HierarchyLayer(
     skr::Arc<fra::Window> window, skr::Arc<fg::UserComponentRegistry> userComponents,
     skr::Arc<ResourcesLayer> resources, skr::Arc<fg::AudioController> audioController,
     skr::Arc<AssetLibrary> library, skr::Arc<TerrainPanel> terrain,
-    skr::Arc<EditorPreferences> preferences,
+    skr::Arc<EditorPreferences> preferences, skr::Arc<CommandHistory> history,
     skr::Arc<skr::Logger<DeleteEntitiesCommand>> historyLogger)
     : mRegistry(std::move(registry)), mScene(std::move(scene)), mPrimitives(std::move(primitives)),
       mAssets(std::move(assets)), mSelection(std::move(selection)),
@@ -169,7 +172,8 @@ HierarchyLayer::HierarchyLayer(
       mUserComponents(std::move(userComponents)), mResources(std::move(resources)),
       mAudioController(std::move(audioController)), mLibrary(std::move(library)),
       mTerrain(std::move(terrain)), mPreferences(std::move(preferences)),
-      mHistoryLogger(std::move(historyLogger)), nodeToRename(SelectionContext::Invalid)
+      mHistory(std::move(history)), mHistoryLogger(std::move(historyLogger)),
+      nodeToRename(SelectionContext::Invalid)
 {
     mSceneUnloading = mRegistry->AddEventListener<fg::SceneUnloading>(
         [selection = mSelection, simulation = mSimulation, history = mHistory](
@@ -268,6 +272,11 @@ const char *HierarchyLayer::resolveEntityIcon(fr::Entity entity) const
     return "";
 }
 
+void HierarchyLayer::recordCreated(fr::Entity entity)
+{
+    mHistory->RecordCreated(mRegistry->HandleOf(entity));
+}
+
 void HierarchyLayer::parentNewEntity(fr::Entity entity)
 {
     if(!mSelection->HasSelection())
@@ -325,6 +334,7 @@ void HierarchyLayer::processPendingDuplicate()
         if(mRegistry->IsAlive(handle) &&
            fg::SceneSerializer::DuplicateEntity(*mScene, handle.entity, copy))
         {
+            recordCreated(copy);
             copies.push_back(copy);
         }
     }
@@ -458,45 +468,17 @@ void HierarchyLayer::processPendingDelete()
 
 bool HierarchyLayer::handleHistoryShortcut()
 {
-    const ImGuiIO &io  = ImGui::GetIO();
-    const bool     undo = !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false);
-    const bool     redo = (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false)) ||
-                      (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Y, false));
-    if(!undo && !redo)
+    const auto step = PollHistoryShortcut();
+    if(step == HistoryStep::None)
     {
         return false;
     }
     // While the terrain brush sculpts, TerrainPanel::Viewport owns Ctrl+Z / Ctrl+Y.
-    if(mTerrain->Sculpting() || mSimulation->IsPlaying())
+    if(!mTerrain->Sculpting())
     {
-        return true;
+        mHistory->RequestStep(step);
     }
-    mPendingHistory = undo ? PendingHistoryStep::Undo : PendingHistoryStep::Redo;
     return true;
-}
-
-void HierarchyLayer::processPendingHistory()
-{
-    const auto step = std::exchange(mPendingHistory, PendingHistoryStep::None);
-    if(step == PendingHistoryStep::None || mSimulation->IsPlaying())
-    {
-        return;
-    }
-    if(step == PendingHistoryStep::Undo ? !mHistory->CanUndo() : !mHistory->CanRedo())
-    {
-        return;
-    }
-    // Restored entities have new ids: a selection made before the step may point at nothing.
-    mSelection->Clear();
-    if(step == PendingHistoryStep::Undo)
-    {
-        mHistory->Undo();
-    }
-    else
-    {
-        mHistory->Redo();
-    }
-    fg::TransformUtil::Flush(*mRegistry);
 }
 
 void HierarchyLayer::assignLayer(const std::vector<fr::Entity> &entities, std::string_view layer)
@@ -1040,8 +1022,11 @@ void HierarchyLayer::onUpdate()
     processPendingEntityParents();
     processPendingDuplicate();
     processPendingDelete();
-    processPendingHistory();
+    // Creations of this update (the factories and the duplicate above) are one undo entry.
+    CommitPendingCreations(*mHistory, mScene, mRegistry, mHistoryLogger, mSimulation->IsPlaying());
+    ApplyPendingHistory(*mHistory, *mSelection, *mRegistry, mSimulation->IsPlaying());
     processPendingLayers();
+    processPendingReparents();
 }
 
 void HierarchyLayer::drawEntityAndComponentMenus()
@@ -1580,12 +1565,42 @@ void HierarchyLayer::reparentDragged(fr::Entity dragged, fr::Entity parent)
     for(const auto entity: entities)
     {
         // An entity leaving its parent stays in the layer it was in.
-        const auto layer = fg::SceneLayers::LayerOf(*mRegistry, entity);
+        const auto layer  = fg::SceneLayers::LayerOf(*mRegistry, entity);
+        const auto before = ReparentCommand::Capture(*mRegistry, entity);
         if(fg::TransformUtil::Reparent(*mRegistry, entity, parent, true) &&
            parent == fr::NullEntity)
         {
             assignLayer({entity}, layer);
         }
+        mPendingReparents.push_back({.entity = mRegistry->HandleOf(entity), .before = before});
+    }
+}
+
+void HierarchyLayer::processPendingReparents()
+{
+    auto pending = std::exchange(mPendingReparents, {});
+    if(pending.empty() || mSimulation->IsPlaying())
+    {
+        return;
+    }
+    // The moves and the layer assignments are applied: read the poses they left.
+    fg::TransformUtil::Flush(*mRegistry);
+
+    std::vector<ReparentCommand::Entry> entries;
+    for(auto &pendingMove: pending)
+    {
+        const auto entity = mRegistry->Resolve(pendingMove.entity);
+        if(!entity)
+        {
+            continue;
+        }
+        entries.push_back({.handle = pendingMove.entity,
+                           .before = std::move(pendingMove.before),
+                           .after  = ReparentCommand::Capture(*mRegistry, *entity)});
+    }
+    if(auto command = ReparentCommand::Make(mRegistry, mHistory->Remap(), std::move(entries)))
+    {
+        mHistory->Push(std::move(command));
     }
 }
 
@@ -2407,8 +2422,17 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
                 });
                 mExpandedPaths.insert(moved.begin(), moved.end());
             }
+            std::string previous;
+            mRegistry->TryGetComponents<fg::NameComponent>(
+                entity, [&](fg::NameComponent &name) { previous = name.name; });
             mRegistry->TryGetComponents<fg::NameComponent>(
                 entity, [](fg::NameComponent &name) { name.name = buffer; });
+            if(auto command =
+                   RenameCommand::Make(mRegistry, mHistory->Remap(), mRegistry->HandleOf(entity),
+                                       previous, std::string(buffer)))
+            {
+                mHistory->Push(std::move(command));
+            }
             nodeToRename = SelectionContext::Invalid;
             bufferEntity = SelectionContext::Invalid;
         }

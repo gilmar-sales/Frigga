@@ -236,6 +236,7 @@ void HierarchyLayer::createEmptyEntity()
             std::stringstream entity_name;
             entity_name << "Empty(" << entity << ")";
             name.name = entity_name.str();
+            recordCreated(entity);
             parentNewEntity(entity);
         },
         fg::NameComponent{});
@@ -255,6 +256,7 @@ void HierarchyLayer::createPrimitiveEntity(fg::PrimitiveType type)
     const auto entity = mRegistry->CreateEntity(
         fg::NameComponent{.name = displayName}, fg::TransformComponent{},
         fg::MeshComponent{.meshId = meshId}, fg::MaterialComponent{.materialId = materialId});
+    recordCreated(entity);
     parentNewEntity(entity);
 }
 
@@ -270,6 +272,7 @@ void HierarchyLayer::createCameraEntity()
             .name = "Camera"
     },
         fg::TransformComponent{.position = {0.0f, 1.5f, -5.0f}}, fg::CameraComponent{});
+    recordCreated(entity);
     parentNewEntity(entity);
 }
 
@@ -283,6 +286,7 @@ void HierarchyLayer::createAudioSourceEntity()
     const auto entity =
         mRegistry->CreateEntity(fg::NameComponent{.name = "Audio Source"}, fg::TransformComponent{},
                                 fg::AudioSourceComponent{});
+    recordCreated(entity);
     parentNewEntity(entity);
 }
 
@@ -296,6 +300,7 @@ void HierarchyLayer::createAudioListenerEntity()
     const auto entity =
         mRegistry->CreateEntity(fg::NameComponent{.name = "Audio Listener"},
                                 fg::TransformComponent{}, fg::AudioListenerComponent{});
+    recordCreated(entity);
     parentNewEntity(entity);
 }
 
@@ -309,6 +314,7 @@ void HierarchyLayer::createLightEntity(fra::LightType type)
     const auto entity =
         mRegistry->CreateEntity(fg::NameComponent{.name = getLightDisplayName(type)},
                                 makeDefaultLightTransform(type), makeDefaultLight(type));
+    recordCreated(entity);
     parentNewEntity(entity);
 }
 
@@ -317,6 +323,7 @@ void HierarchyLayer::createTerrainEntity()
     if(mSimulation->IsPlaying()) return;
     const auto entity = mRegistry->CreateEntity(fg::NameComponent{.name = "Terrain"},
                                                 fg::TransformComponent{}, fg::TerrainComponent{});
+    recordCreated(entity);
     parentNewEntity(entity);
     mSelection->Select(entity);
 }
@@ -344,6 +351,7 @@ void HierarchyLayer::createBillboardEntity()
             .name = "Billboard"
     },
         fg::TransformComponent{.position = {0.0f, 1.0f, 0.0f}}, fg::BillboardComponent{});
+    recordCreated(entity);
     parentNewEntity(entity);
 }
 
@@ -358,6 +366,7 @@ void HierarchyLayer::createParticleEntity()
             .name = "Particles"
     },
         fg::TransformComponent{.position = {0.0f, 0.5f, 0.0f}}, fg::ParticleEmitterComponent{});
+    recordCreated(entity);
     parentNewEntity(entity);
 }
 
@@ -374,6 +383,7 @@ void HierarchyLayer::createPostProcessEntity()
         fx.scope = fg::PostProcessScope::Camera;
     }
     const auto entity = mRegistry->CreateEntity(fg::NameComponent{.name = "Post Process"}, fx);
+    recordCreated(entity);
     parentNewEntity(entity);
 }
 

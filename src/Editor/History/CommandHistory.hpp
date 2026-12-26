@@ -10,6 +10,8 @@
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 /// A reversible editor action. Commands are executed before they are pushed. Undo and Redo
 /// return false when the scene no longer matches what the command expects.
@@ -49,11 +51,31 @@ class EntityRemap
     std::unordered_map<fr::EntityHandle, fr::EntityHandle, HandleHash> mNewer;
 };
 
+enum class HistoryStep : std::uint8_t
+{
+    None,
+    Undo,
+    Redo,
+};
+
 /// Bounded undo/redo stack of ICommand. Not thread-safe: it belongs to the editor's main thread.
 class CommandHistory
 {
   public:
     static constexpr std::size_t kCapacity = 64;
+
+    /// A shortcut asks for a step. The request waits for its owner to take it (outside the UI
+    /// pass), so several panels seeing the same key press still run one step. The newest wins.
+    void RequestStep(HistoryStep step)
+    {
+        mRequest = step;
+    }
+
+    /// Returns the pending request and clears it.
+    [[nodiscard]] HistoryStep TakeRequest()
+    {
+        return std::exchange(mRequest, HistoryStep::None);
+    }
 
     /// Adds an executed command. Clears the redo stack; the oldest command is dropped past
     /// kCapacity.
@@ -65,7 +87,21 @@ class CommandHistory
     /// Redoes the newest undone command; same failure rule as Undo.
     bool Redo();
 
-    /// Drops both stacks and the entity remap. Call whenever the scene is replaced.
+    /// A creation happened: its root waits for the owner to commit it (see CommitPendingCreations).
+    /// Creations of one user action are committed as one entry.
+    void RecordCreated(fr::EntityHandle root)
+    {
+        mCreated.push_back(root);
+    }
+
+    /// Returns the roots recorded since the last call and clears them.
+    [[nodiscard]] std::vector<fr::EntityHandle> TakeCreated()
+    {
+        return std::exchange(mCreated, {});
+    }
+
+    /// Drops both stacks, the entity remap and the creations not yet committed. Call whenever the
+    /// scene is replaced.
     void Clear();
 
     [[nodiscard]] bool CanUndo() const
@@ -88,4 +124,6 @@ class CommandHistory
     std::deque<std::unique_ptr<ICommand>> mUndo;
     std::deque<std::unique_ptr<ICommand>> mRedo;
     skr::Arc<EntityRemap> mRemap = skr::MakeArc<EntityRemap>();
+    HistoryStep mRequest         = HistoryStep::None;
+    std::vector<fr::EntityHandle> mCreated;
 };

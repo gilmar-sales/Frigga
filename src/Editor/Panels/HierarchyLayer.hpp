@@ -3,6 +3,7 @@
 #include "Editor/App/EditorFileDialog.hpp"
 #include "Editor/History/CommandHistory.hpp"
 #include "Editor/History/DeleteEntitiesCommand.hpp"
+#include "Editor/History/ReparentCommand.hpp"
 
 #include "Editor/Preferences/EditorPreferences.hpp"
 #include "Editor/Selection/HierarchyFilter.hpp"
@@ -45,9 +46,9 @@ class HierarchyLayer: public fg::Layer
                    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window,
                    skr::Arc<fg::UserComponentRegistry> userComponents,
                    skr::Arc<ResourcesLayer> resources,
-                   skr::Arc<fg::AudioController> audioController,
-                   skr::Arc<AssetLibrary> library, skr::Arc<TerrainPanel> terrain,
-                   skr::Arc<EditorPreferences> preferences,
+                   skr::Arc<fg::AudioController> audioController, skr::Arc<AssetLibrary> library,
+                   skr::Arc<TerrainPanel> terrain, skr::Arc<EditorPreferences> preferences,
+                   skr::Arc<CommandHistory> history,
                    skr::Arc<skr::Logger<DeleteEntitiesCommand>> historyLogger);
     ~HierarchyLayer() override = default;
 
@@ -78,6 +79,8 @@ class HierarchyLayer: public fg::Layer
     void addUserComponentToEntity(fr::Entity entity, std::string_view typeId);
     [[nodiscard]] bool hasUserComponentType(std::string_view typeId) const;
     void parentNewEntity(fr::Entity entity);
+    /// A create function made @p entity (a new root): it becomes one undo entry on the next update.
+    void recordCreated(fr::Entity entity);
     void createPrefabFromSelection();
     /// Queues a copy of the selection and its children; onUpdate creates and selects the copies.
     void duplicateSelection();
@@ -171,8 +174,9 @@ class HierarchyLayer: public fg::Layer
     void processPendingDelete();
     /// Ctrl+Z / Ctrl+Y while the hierarchy has focus. Returns true when the key was consumed.
     bool handleHistoryShortcut();
-    void processPendingHistory();
     void processPendingLayers();
+    /// Pushes the drag-and-drop moves of this update as one entry, once their layers are assigned.
+    void processPendingReparents();
     void drawDeleteDialog();
     /// Queues moving the entities (through their top-level ancestors) to a layer; "" is none.
     void assignLayer(const std::vector<fr::Entity> &entities, std::string_view layer);
@@ -275,16 +279,9 @@ class HierarchyLayer: public fg::Layer
     std::vector<PendingEntityParent> mPendingEntityParents;
     std::vector<fr::EntityHandle> mPendingDuplicate;
     std::vector<fr::EntityHandle> mPendingDelete;
-    enum class PendingHistoryStep : std::uint8_t
-    {
-        None,
-        Undo,
-        Redo,
-    };
-    /// Undo/redo touch the scene, so it runs in onUpdate, not while the tree is drawn.
-    PendingHistoryStep mPendingHistory = PendingHistoryStep::None;
-    /// Shared with the scene-unloading listener, which clears it on every scene replacement.
-    skr::Arc<CommandHistory> mHistory = skr::MakeArc<CommandHistory>();
+    /// Shared with the Editor viewport and the scene-unloading listener, which clears it on every
+    /// scene replacement.
+    skr::Arc<CommandHistory> mHistory;
     skr::Arc<skr::Logger<DeleteEntitiesCommand>> mHistoryLogger;
     /// Waiting for the answer of the delete dialog.
     std::vector<fr::EntityHandle> mConfirmDelete;
@@ -298,6 +295,14 @@ class HierarchyLayer: public fg::Layer
         std::vector<fr::EntityHandle> entities;
         std::string layer;
     };
+    struct PendingReparent
+    {
+        fr::EntityHandle entity;
+        ReparentCommand::Pose before;
+    };
+    /// Moves made by drag and drop; their "after" pose is read in onUpdate.
+    std::vector<PendingReparent> mPendingReparents;
+
     std::vector<PendingLayerAssignment> mPendingLayers;
     std::string mPendingLayerRemoval;
     /// Closed layer groups, by name.

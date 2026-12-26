@@ -2,6 +2,7 @@
 
 #include "Editor/App/EditorFileDialog.hpp"
 #include "Editor/App/ProjectSession.hpp"
+#include "Editor/History/CommandHistory.hpp"
 
 #include "Editor/Selection/SelectionContext.hpp"
 #include "Editor/Ui/AssetLibrary.hpp"
@@ -44,7 +45,7 @@ class ResourcesLayer: public fg::Layer
                    skr::Arc<fg::Scene> scene, skr::Arc<SelectionContext> selection,
                    skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fra::Window> window,
                    skr::Arc<AssetLibrary> library, skr::Arc<ProjectSession> session,
-                   skr::Arc<fra::MeshPool> meshPool);
+                   skr::Arc<fra::MeshPool> meshPool, skr::Arc<CommandHistory> history);
     ~ResourcesLayer() override = default;
 
     void onUpdate() override;
@@ -220,6 +221,7 @@ class ResourcesLayer: public fg::Layer
     std::string mStatus;
 
     skr::Arc<ProjectSession> mSession;
+    skr::Arc<CommandHistory> mHistory;
 
     /// The rename dialog: the asset, the folder and the name without its fixed suffix.
     std::string mMoveFrom;

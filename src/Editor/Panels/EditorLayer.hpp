@@ -1,14 +1,16 @@
 #pragma once
 
-#include <Frigga/Navigation/NavigationWorld.hpp>
 #include "Editor/App/ProjectSession.hpp"
-#include "Editor/Selection/SelectionContext.hpp"
-#include "TerrainPanel.hpp"
-#include "ResourcesLayer.hpp"
+#include "Editor/History/CommandHistory.hpp"
+#include "Editor/History/TransformCommand.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
+#include "Editor/Selection/SelectionContext.hpp"
 #include "Editor/Viewport/FocusBounds.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Editor/Viewport/ViewportTarget.hpp"
+#include "ResourcesLayer.hpp"
+#include "TerrainPanel.hpp"
+#include <Frigga/Navigation/NavigationWorld.hpp>
 
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
@@ -33,7 +35,7 @@ class EditorLayer: public fg::Layer
                 skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain,
                 skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool,
                 skr::Arc<fg::NavigationWorld> navigation, skr::Arc<ResourcesLayer> resources,
-                skr::Arc<AssetLibrary> library);
+                skr::Arc<AssetLibrary> library, skr::Arc<CommandHistory> history);
     ~EditorLayer() override = default;
 
     void onAttach() override;
@@ -62,6 +64,11 @@ class EditorLayer: public fg::Layer
     /// Drop target of the viewport image for spawnable assets; call right after presenting it.
     void acceptAssetDrop();
     void drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bool allowManipulate);
+    /// Records the selection's local poses at the start of a gizmo drag.
+    void beginGizmoDrag();
+    /// Pushes the drag as one undo entry (no-op when nothing changed). Also runs when the gizmo
+    /// disappears mid-drag, e.g. the selection changed: the registry holds the poses to keep.
+    void endGizmoDrag();
     void handleNavigation();
     /// Moves the editor camera, keeping its direction, so the selection and its children fill
     /// the view.
@@ -98,6 +105,7 @@ class EditorLayer: public fg::Layer
     skr::Arc<fra::MeshPool> mMeshPool;
     skr::Arc<ResourcesLayer> mResources;
     skr::Arc<AssetLibrary> mLibrary;
+    skr::Arc<CommandHistory> mHistory;
     fg::ViewportTarget mViewport;
     EditorViewport::AppliedQualityCache mQualityCache {};
     std::uint32_t mWidth         = 0;
@@ -113,6 +121,13 @@ class EditorLayer: public fg::Layer
     bool mViewportFocused        = false;
     /// Ctrl or Shift was held on the last viewport click.
     bool mPickAdditive = false;
+
+    struct GizmoDrag
+    {
+        bool active = false;
+        std::vector<TransformCommand::Entry> entries;
+    };
+    GizmoDrag mGizmoDrag;
 
     ImGuizmo::OPERATION mOperation = ImGuizmo::TRANSLATE;
     ImGuizmo::MODE mMode           = ImGuizmo::LOCAL;

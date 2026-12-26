@@ -130,13 +130,12 @@ ResourcesLayer::ResourcesLayer(skr::Arc<fg::PrimitiveMeshFactory> primitives,
                                skr::Arc<fg::Scene> scene, skr::Arc<SelectionContext> selection,
                                skr::Arc<fg::SceneSimulationState> simulation,
                                skr::Arc<fra::Window> window, skr::Arc<AssetLibrary> library,
-                               skr::Arc<ProjectSession> session,
-                               skr::Arc<fra::MeshPool> meshPool)
+                               skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool,
+                               skr::Arc<CommandHistory> history)
     : fg::Layer("Resources"), mPrimitives(std::move(primitives)), mAssets(std::move(assets)),
       mRegistry(std::move(registry)), mScene(std::move(scene)), mSelection(std::move(selection)),
       mSimulation(std::move(simulation)), mWindow(std::move(window)), mLibrary(std::move(library)),
-      mSession(std::move(session)),
-      mMeshPool(std::move(meshPool))
+      mSession(std::move(session)), mMeshPool(std::move(meshPool)), mHistory(std::move(history))
 {
 }
 
@@ -961,6 +960,7 @@ fr::Entity ResourcesLayer::spawnMesh(std::uint32_t meshId, const std::string &na
         fg::NameComponent{.name = name}, fg::TransformComponent{},
         fg::MeshComponent{.meshId = meshId},
         fg::MaterialComponent{.materialId = mPrimitives->GetDefaultMaterial()});
+    mHistory->RecordCreated(mRegistry->HandleOf(entity));
     mSelection->Select(entity);
     mStatus = std::format("Spawned '{}'", name);
     return entity;
@@ -1049,6 +1049,7 @@ fr::Entity ResourcesLayer::spawnModel(const AssetEntry &entry)
             fg::TransformUtil::Reparent(*mRegistry, child, root, false);
         }
     }
+    mHistory->RecordCreated(mRegistry->HandleOf(root));
     mSelection->Select(root);
     mStatus = std::format("Spawned model '{}' ({} nodes)", model->label, entities.size());
     return root;
@@ -1069,6 +1070,7 @@ bool ResourcesLayer::InstantiatePrefab(const std::filesystem::path &relativePath
         return false;
     }
 
+    mHistory->RecordCreated(mRegistry->HandleOf(root));
     mSelection->Select(root);
     mStatus = std::format("Instantiated prefab '{}'", relativePath.string());
     return true;

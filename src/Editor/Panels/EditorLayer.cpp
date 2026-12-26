@@ -1,30 +1,32 @@
 #include "EditorLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/App/DockLayout.hpp"
-#include "Editor/Viewport/EditorViewportHost.hpp"
+#include "Editor/History/ApplyHistory.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
-#include "Editor/Viewport/ViewportDpi.hpp"
-#include "Editor/Viewport/ViewAxes.hpp"
+#include "Editor/Ui/HistoryShortcut.hpp"
 #include "Editor/Viewport/ComponentGizmos.hpp"
+#include "Editor/Viewport/EditorViewportHost.hpp"
 #include "Editor/Viewport/FocusBounds.hpp"
-#include "Editor/Viewport/SceneGeometry.hpp"
 #include "Editor/Viewport/GroupTransform.hpp"
+#include "Editor/Viewport/SceneGeometry.hpp"
+#include "Editor/Viewport/ViewAxes.hpp"
+#include "Editor/Viewport/ViewportDpi.hpp"
 #include "Editor/Viewport/ViewportQuality.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
 #include "Frigga/ECS/Components/MeshComponent.hpp"
-#include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/Components/TerrainComponent.hpp"
-#include "Frigga/Scene/SceneLayers.hpp"
+#include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
+#include "Frigga/Editor/AudioDebugDraw.hpp"
+#include "Frigga/Editor/CameraDebugDraw.hpp"
+#include "Frigga/Editor/InfiniteGridDraw.hpp"
+#include "Frigga/Editor/LightDebugDraw.hpp"
 #include "Frigga/Gui/Backends/imgui_impl_vulkan.h"
 #include "Frigga/Gui/GuiLayer.hpp"
 #include "Frigga/Physics/ColliderDebugDraw.hpp"
-#include "Frigga/Editor/LightDebugDraw.hpp"
-#include "Frigga/Editor/CameraDebugDraw.hpp"
-#include "Frigga/Editor/AudioDebugDraw.hpp"
-#include "Frigga/Editor/InfiniteGridDraw.hpp"
+#include "Frigga/Scene/SceneLayers.hpp"
 
 #include <algorithm>
 #include <array>
@@ -55,14 +57,15 @@ EditorLayer::EditorLayer(skr::Arc<fra::Renderer> renderer, skr::Arc<fr::Registry
                          skr::Arc<EditorPreferences> preferences, skr::Arc<TerrainPanel> terrain,
                          skr::Arc<ProjectSession> session, skr::Arc<fra::MeshPool> meshPool,
                          skr::Arc<fg::NavigationWorld> navigation,
-                         skr::Arc<ResourcesLayer> resources, skr::Arc<AssetLibrary> library)
+                         skr::Arc<ResourcesLayer> resources, skr::Arc<AssetLibrary> library,
+                         skr::Arc<CommandHistory> history)
     : fg::Layer("Editor"), mRenderer(std::move(renderer)), mRegistry(std::move(registry)),
       mPrimitives(std::move(primitives)), mSelection(std::move(selection)),
       mScene(std::move(scene)), mSimulation(std::move(simulation)),
-      mUserComponents(std::move(userComponents)),
-      mPreferences(std::move(preferences)), mTerrain(std::move(terrain)),
-      mSession(std::move(session)), mMeshPool(std::move(meshPool)), mViewport(mRenderer), mNavigation(std::move(navigation)),
-      mResources(std::move(resources)), mLibrary(std::move(library))
+      mUserComponents(std::move(userComponents)), mPreferences(std::move(preferences)),
+      mTerrain(std::move(terrain)), mSession(std::move(session)), mMeshPool(std::move(meshPool)),
+      mViewport(mRenderer), mNavigation(std::move(navigation)), mResources(std::move(resources)),
+      mLibrary(std::move(library)), mHistory(std::move(history))
 {
     // The toolbar shows the progress, so the bake must not block the frame.
     mNavigation->SetAsyncBake(true);
@@ -93,6 +96,8 @@ void EditorLayer::onSuspend()
 void EditorLayer::onUpdate()
 {
     consumePickResult();
+    // Same step as the Hierarchy: whichever panel asked, it runs once here.
+    ApplyPendingHistory(*mHistory, *mSelection, *mRegistry, mSimulation->IsPlaying());
 
     if(mSimulation->IsPlaying())
     {
@@ -131,6 +136,8 @@ void EditorLayer::onGuiBegin()
         mViewportHovered   = false;
         mViewportFocused   = false;
         mNavMode           = NavMode::None;
+        // Play restores the scene on Stop; a drag begun before it is not recorded.
+        mGizmoDrag = {};
         EditorViewportHost::Request({&mViewport, 0, 0, false});
         return;
     }
@@ -309,6 +316,16 @@ void EditorLayer::onGuiEnd()
         {
             mViewportHovered = false;
             mNavMode         = NavMode::None;
+        }
+
+        // Undo/redo follows the Hierarchy's rules: the sculpt brush owns Ctrl+Z while it is active.
+        if((mViewportHovered || mViewportFocused) && mNavMode == NavMode::None &&
+           !ImGuizmo::IsUsing() && !ImGui::GetIO().WantTextInput && !mTerrain->Sculpting())
+        {
+            if(const auto step = PollHistoryShortcut(); step != HistoryStep::None)
+            {
+                mHistory->RequestStep(step);
+            }
         }
 
         // Hovering is enough for shortcuts, so typing in another panel or its Ctrl shortcuts
@@ -1013,10 +1030,63 @@ fra::Vec3 EditorLayer::cameraUp(const fg::TransformComponent &camera)
     return up;
 }
 
+void EditorLayer::beginGizmoDrag()
+{
+    mGizmoDrag.entries.clear();
+    for(const auto entity: mSelection->Items())
+    {
+        if(!mRegistry->IsAlive(entity))
+        {
+            continue;
+        }
+        mRegistry->TryGetComponents<fg::TransformComponent>(
+            entity, [&](fg::TransformComponent &local) {
+                mGizmoDrag.entries.push_back({mRegistry->HandleOf(entity), local, local});
+            });
+    }
+    mGizmoDrag.active = true;
+}
+
+void EditorLayer::endGizmoDrag()
+{
+    if(!mGizmoDrag.active)
+    {
+        return;
+    }
+    mGizmoDrag.active = false;
+    auto entries      = std::exchange(mGizmoDrag.entries, {});
+
+    // The gizmo has already written the final poses; read them now as the "after" side.
+    std::vector<TransformCommand::Entry> finished;
+    for(auto &entry: entries)
+    {
+        const auto entity = mRegistry->Resolve(entry.handle);
+        if(!entity)
+        {
+            continue;
+        }
+        bool found = false;
+        mRegistry->TryGetComponents<fg::TransformComponent>(*entity,
+                                                            [&](fg::TransformComponent &local) {
+                                                                entry.after = local;
+                                                                found       = true;
+                                                            });
+        if(found)
+        {
+            finished.push_back(std::move(entry));
+        }
+    }
+    if(auto command = TransformCommand::Make(mRegistry, mHistory->Remap(), std::move(finished)))
+    {
+        mHistory->Push(std::move(command));
+    }
+}
+
 void EditorLayer::drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bool allowManipulate)
 {
     if(imageSize.x < 1.0f || imageSize.y < 1.0f)
     {
+        endGizmoDrag();
         return;
     }
 
@@ -1024,6 +1094,7 @@ void EditorLayer::drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bo
     fra::Mat4 projectionVulkan;
     if(!computeActiveCamera(viewVulkan, projectionVulkan))
     {
+        endGizmoDrag();
         return;
     }
     // Match Freya view; undo Vulkan Y-flip so ImGuizmo's OpenGL NDC mapping lines up
@@ -1037,12 +1108,14 @@ void EditorLayer::drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bo
 
     if(!allowManipulate || !mSelection->HasSelection())
     {
+        endGizmoDrag();
         return;
     }
 
     const fr::Entity selected = mSelection->Get();
     if(!mRegistry->HasComponent<fg::TransformComponent>(selected))
     {
+        endGizmoDrag();
         return;
     }
 
@@ -1055,7 +1128,13 @@ void EditorLayer::drawGizmos(const ImVec2 &imageMin, const ImVec2 &imageSize, bo
 
             if(!ImGuizmo::IsUsing())
             {
+                endGizmoDrag();
                 return;
+            }
+            // First frame of the drag: nothing has been written yet, so these are the start poses.
+            if(!mGizmoDrag.active)
+            {
+                beginGizmoDrag();
             }
             if(mSelection->Count() == 1)
             {

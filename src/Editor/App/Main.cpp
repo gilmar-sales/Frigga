@@ -264,6 +264,8 @@ int main(int argc, char *argv[])
             return skr::MakeArc<EditorStartup>(startup);
         })
         .AddSingleton<SelectionContext>()
+        // One undo stack for the Hierarchy and the Editor viewport.
+        .AddSingleton<CommandHistory>()
         .AddSingleton<diagnostics::FrameStatsHistory>()
         .AddSingleton<diagnostics::TraceSlot>()
         .AddSingleton<TerrainPanel>()

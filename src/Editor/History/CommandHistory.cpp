@@ -77,5 +77,6 @@ void CommandHistory::Clear()
 {
     mUndo.clear();
     mRedo.clear();
+    mCreated.clear();
     mRemap->Clear();
 }

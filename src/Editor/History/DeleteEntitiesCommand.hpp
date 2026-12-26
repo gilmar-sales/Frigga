@@ -44,6 +44,14 @@ class DeleteEntitiesCommand final: public ICommand
             const skr::Arc<skr::Logger<DeleteEntitiesCommand>> &logger,
             const skr::Arc<EntityRemap> &remap, std::span<const fr::EntityHandle> roots);
 
+    /// Same capture as Execute, but nothing is destroyed: the entities stay in place. Creation
+    /// uses it, since undoing a creation is a delete. Returns nullptr like Execute when a root
+    /// cannot be captured or none is alive.
+    static std::unique_ptr<DeleteEntitiesCommand> Track(
+        const skr::Arc<fg::Scene> &scene, const skr::Arc<fr::Registry> &registry,
+        const skr::Arc<skr::Logger<DeleteEntitiesCommand>> &logger,
+        const skr::Arc<EntityRemap> &remap, std::span<const fr::EntityHandle> roots);
+
     bool Undo() override;
     bool Redo() override;
 
@@ -81,6 +89,13 @@ class DeleteEntitiesCommand final: public ICommand
 
     /// Re-applies a node's layer, prefab link, camera flags and terrain on @p entity.
     void applyNode(fr::Entity entity, const Node &node);
+
+    /// Captures every live handle into @p roots and records its entity in @p live. False when a
+    /// root could not be captured.
+    static bool captureRoots(fg::Scene &scene, fr::Registry &registry,
+                             std::span<const fr::EntityHandle> handles,
+                             const skr::Arc<skr::Logger<DeleteEntitiesCommand>> &logger,
+                             std::vector<Root> &roots, std::vector<fr::Entity> &live);
 
     /// Serializes @p entity and its subtree. Logs and returns nullopt when it cannot be captured.
     static std::optional<Root> Capture(fg::Scene &scene, fr::Registry &registry, fr::Entity entity,

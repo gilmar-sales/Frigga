@@ -1,7 +1,13 @@
 #include "EmptyApp.hpp"
 
+#include <Editor/History/ApplyHistory.hpp>
 #include <Editor/History/CommandHistory.hpp>
+#include <Editor/History/CreateEntitiesCommand.hpp>
 #include <Editor/History/DeleteEntitiesCommand.hpp>
+#include <Editor/History/RenameCommand.hpp>
+#include <Editor/History/ReparentCommand.hpp>
+#include <Editor/History/TransformCommand.hpp>
+#include <Editor/Selection/SelectionContext.hpp>
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/PrimitiveMeshFactory.hpp>
@@ -891,4 +897,426 @@ TEST_F(CommandHistorySpec, NotPreserved_SceneMainCameraPointerIsNotRepointed)
     ASSERT_TRUE(mHistory->Undo());
 
     EXPECT_NE(mScene->GetMainCameraEntity(), One("Cam"));
+}
+
+// --- Shared request and selection (ApplyPendingHistory) -----------------------------------------
+
+TEST_F(CommandHistorySpec, Request_NewestWinsAndIsTakenOnce)
+{
+    EXPECT_EQ(mHistory->TakeRequest(), HistoryStep::None);
+    mHistory->RequestStep(HistoryStep::Undo);
+    mHistory->RequestStep(HistoryStep::Redo);
+    EXPECT_EQ(mHistory->TakeRequest(), HistoryStep::Redo);
+    EXPECT_EQ(mHistory->TakeRequest(), HistoryStep::None);
+}
+
+TEST_F(CommandHistorySpec, Apply_UndoRunsOnceAndRestoresTheDeletedEntity)
+{
+    SelectionContext selection;
+    const auto crate = Spawn("Crate");
+    DeleteAndPush(crate);
+    ASSERT_TRUE(Named("Crate").empty());
+
+    // Two panels may both request the same key press: only one undo runs.
+    mHistory->RequestStep(HistoryStep::Undo);
+    mHistory->RequestStep(HistoryStep::Undo);
+    EXPECT_TRUE(ApplyPendingHistory(*mHistory, selection, *mRegistry, false));
+    EXPECT_EQ(Named("Crate").size(), 1u);
+    // The second request was merged into the first, so nothing is left to run.
+    EXPECT_FALSE(ApplyPendingHistory(*mHistory, selection, *mRegistry, false));
+    EXPECT_FALSE(mHistory->CanUndo());
+    EXPECT_TRUE(mHistory->CanRedo());
+}
+
+TEST_F(CommandHistorySpec, Apply_WhilePlaying_ConsumesTheRequestWithoutRunningIt)
+{
+    SelectionContext selection;
+    const auto crate = Spawn("Crate");
+    DeleteAndPush(crate);
+
+    mHistory->RequestStep(HistoryStep::Undo);
+    EXPECT_FALSE(ApplyPendingHistory(*mHistory, selection, *mRegistry, true));
+    EXPECT_TRUE(Named("Crate").empty());
+    EXPECT_TRUE(mHistory->CanUndo());
+    EXPECT_EQ(mHistory->TakeRequest(), HistoryStep::None);
+}
+
+TEST_F(CommandHistorySpec, Apply_KeepsSurvivingSelectionAndDropsDeletedEntities)
+{
+    SelectionContext selection;
+    const auto keep  = Spawn("Keep");
+    const auto crate = Spawn("Crate");
+    mRegistry->ExecuteTasks();
+    DeleteAndPush(crate);
+    ASSERT_TRUE(mHistory->Undo());
+    // Undo re-created the crate under a new handle; the old selection must not follow it.
+    selection.Select(keep);
+    selection.Add(crate);
+
+    mHistory->RequestStep(HistoryStep::Redo);
+    ASSERT_TRUE(ApplyPendingHistory(*mHistory, selection, *mRegistry, false));
+
+    EXPECT_TRUE(selection.Contains(keep));
+    EXPECT_EQ(selection.Count(), 1u);
+    EXPECT_EQ(selection.Get(), keep);
+}
+
+TEST_F(CommandHistorySpec, Apply_SelectionOfAnEntityThatUndoRecreatesIsNotRevivedByItsOldId)
+{
+    SelectionContext selection;
+    const auto crate = Spawn("Crate");
+    mRegistry->ExecuteTasks();
+    // The selection still holds the crate when it is deleted (the Hierarchy normally drops it).
+    selection.Select(crate);
+    DeleteAndPush(crate);
+
+    mHistory->RequestStep(HistoryStep::Undo);
+    ASSERT_TRUE(ApplyPendingHistory(*mHistory, selection, *mRegistry, false));
+    const auto restored = One("Crate");
+    ASSERT_NE(restored, fr::NullEntity);
+    EXPECT_FALSE(selection.Contains(restored));
+    EXPECT_FALSE(selection.HasSelection());
+}
+
+// --- Transform edits (TransformCommand) ---------------------------------------------------------
+
+namespace
+{
+    /// Moves @p entity to @p to the way a finished gizmo drag leaves it, and returns the entry
+    /// (start pose captured first).
+    TransformCommand::Entry MoveEntry(fr::Registry &registry, fr::Entity entity, fra::Vec3 to)
+    {
+        TransformCommand::Entry entry{.handle = registry.HandleOf(entity)};
+        registry.TryGetComponents<fg::TransformComponent>(
+            entity, [&](fg::TransformComponent &local) { entry.before = local; });
+        registry.TryGetComponents<fg::TransformComponent>(entity,
+                                                          [&](fg::TransformComponent &local) {
+                                                              local.position = to;
+                                                              entry.after    = local;
+                                                          });
+        fg::TransformUtil::Flush(registry);
+        return entry;
+    }
+
+    /// Local x of @p entity, or -999 when it has no transform.
+    float LocalX(fr::Registry &registry, fr::Entity entity)
+    {
+        float x = -999.0f;
+        registry.TryGetComponents<fg::TransformComponent>(
+            entity, [&](fg::TransformComponent &local) { x = local.position.x; });
+        return x;
+    }
+} // namespace
+
+TEST_F(CommandHistorySpec, Transform_UndoRestoresTheStartPoseAndRedoReappliesTheEnd)
+{
+    const auto crate = Spawn("Crate");
+    auto command     = TransformCommand::Make(mRegistry, mHistory->Remap(),
+                                              {MoveEntry(*mRegistry, crate, {5.0f, 0.0f, 0.0f})});
+    ASSERT_NE(command.get(), nullptr);
+    mHistory->Push(std::move(command));
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_NEAR(LocalX(*mRegistry, crate), 0.0f, 1e-4f);
+    ASSERT_TRUE(mHistory->Redo());
+    EXPECT_NEAR(LocalX(*mRegistry, crate), 5.0f, 1e-4f);
+}
+
+TEST_F(CommandHistorySpec, Transform_MultiSelection_OneUndoRestoresEveryEntity)
+{
+    const auto a = Spawn("A");
+    const auto b = Spawn("B", fr::NullEntity,
+                         fg::TransformComponent{
+                             .position = {1.0f, 0, 0}
+    });
+    mRegistry->ExecuteTasks();
+    auto command = TransformCommand::Make(mRegistry, mHistory->Remap(),
+                                          {MoveEntry(*mRegistry, a, {4.0f, 0.0f, 0.0f}),
+                                           MoveEntry(*mRegistry, b, {6.0f, 0.0f, 0.0f})});
+    ASSERT_NE(command.get(), nullptr);
+    mHistory->Push(std::move(command));
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_NEAR(LocalX(*mRegistry, a), 0.0f, 1e-4f);
+    EXPECT_NEAR(LocalX(*mRegistry, b), 1.0f, 1e-4f);
+}
+
+TEST_F(CommandHistorySpec, Transform_WithoutRealChange_PushesNothing)
+{
+    const auto crate = Spawn("Crate");
+    TransformCommand::Entry still{.handle = mRegistry->HandleOf(crate)};
+    mRegistry->TryGetComponents<fg::TransformComponent>(crate, [&](fg::TransformComponent &local) {
+        still.before = local;
+        still.after  = local;
+    });
+    // Re-decomposing a matrix can move a float by rounding: that is not an edit.
+    still.after.position.x += 1e-9f;
+
+    EXPECT_EQ(TransformCommand::Make(mRegistry, mHistory->Remap(), {still}).get(), nullptr);
+}
+
+TEST_F(CommandHistorySpec, Transform_FollowsAnEntityThatAnEarlierUndoRecreated)
+{
+    const auto crate = Spawn("Crate");
+    auto move        = TransformCommand::Make(mRegistry, mHistory->Remap(),
+                                              {MoveEntry(*mRegistry, crate, {5.0f, 0.0f, 0.0f})});
+    ASSERT_NE(move.get(), nullptr);
+    mHistory->Push(std::move(move));
+    DeleteAndPush(crate);
+
+    // Undo the delete first: the crate comes back under a new handle, still at the moved pose.
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_NEAR(LocalX(*mRegistry, One("Crate")), 5.0f, 1e-4f);
+
+    // The move's entry still holds the old handle; the remap leads it to the restored crate.
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_NEAR(LocalX(*mRegistry, One("Crate")), 0.0f, 1e-4f);
+}
+
+TEST_F(CommandHistorySpec, Transform_OneEntityGone_UndoChangesNothing)
+{
+    const auto a = Spawn("A");
+    const auto b = Spawn("B");
+    mRegistry->ExecuteTasks();
+    auto command = TransformCommand::Make(mRegistry, mHistory->Remap(),
+                                          {MoveEntry(*mRegistry, a, {4.0f, 0.0f, 0.0f}),
+                                           MoveEntry(*mRegistry, b, {6.0f, 0.0f, 0.0f})});
+    ASSERT_NE(command.get(), nullptr);
+
+    mRegistry->DestroyEntity(b);
+    fg::TransformUtil::Flush(*mRegistry);
+
+    // All or nothing: the surviving entity keeps its edited pose.
+    EXPECT_FALSE(command->Undo());
+    EXPECT_NEAR(LocalX(*mRegistry, a), 4.0f, 1e-4f);
+}
+
+// --- Creation (CreateEntitiesCommand, CommitPendingCreations) -----------------------------------
+
+TEST_F(CommandHistorySpec, Create_UndoDeletesAndRedoRestores)
+{
+    const auto crate = Spawn("Crate");
+    mRegistry->ExecuteTasks();
+    const std::vector<fr::EntityHandle> roots{mRegistry->HandleOf(crate)};
+    auto command =
+        CreateEntitiesCommand::Make(mScene, mRegistry, mDeleteLogger, mHistory->Remap(), roots);
+    ASSERT_NE(command.get(), nullptr);
+    mHistory->Push(std::move(command));
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_TRUE(Named("Crate").empty());
+    ASSERT_TRUE(mHistory->Redo());
+    ASSERT_EQ(Named("Crate").size(), 1u);
+    EXPECT_TRUE(mRegistry->HasComponent<fg::MeshComponent>(One("Crate")));
+}
+
+TEST_F(CommandHistorySpec, Create_UndoThenRedoKeepsEditsMadeBeforeTheUndo)
+{
+    const auto crate = Spawn("Crate");
+    mRegistry->ExecuteTasks();
+    const std::vector<fr::EntityHandle> roots{mRegistry->HandleOf(crate)};
+    mHistory->Push(
+        CreateEntitiesCommand::Make(mScene, mRegistry, mDeleteLogger, mHistory->Remap(), roots));
+
+    // The user moves the new crate before undoing the creation.
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        crate, [](fg::TransformComponent &local) { local.position.x = 7.0f; });
+    fg::TransformUtil::Flush(*mRegistry);
+
+    ASSERT_TRUE(mHistory->Undo());
+    ASSERT_TRUE(mHistory->Redo());
+    EXPECT_NEAR(LocalX(*mRegistry, One("Crate")), 7.0f, 1e-4f);
+}
+
+TEST_F(CommandHistorySpec, Create_ChildrenComeBackUnderTheirRestoredParent)
+{
+    const auto enemy = Spawn("Enemy");
+    Spawn("Gun", enemy);
+    mRegistry->ExecuteTasks();
+    const std::vector<fr::EntityHandle> roots{mRegistry->HandleOf(enemy)};
+    mHistory->Push(
+        CreateEntitiesCommand::Make(mScene, mRegistry, mDeleteLogger, mHistory->Remap(), roots));
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_TRUE(Named("Gun").empty());
+    ASSERT_TRUE(mHistory->Redo());
+    EXPECT_EQ(ChildNames(One("Enemy")), std::vector<std::string>{"Gun"});
+}
+
+TEST_F(CommandHistorySpec, Create_UnnamedRoot_PushesNothing)
+{
+    const auto unnamed = mRegistry->CreateEntity(fg::TransformComponent{});
+    mRegistry->ExecuteTasks();
+    const std::vector<fr::EntityHandle> roots{mRegistry->HandleOf(unnamed)};
+
+    EXPECT_EQ(
+        CreateEntitiesCommand::Make(mScene, mRegistry, mDeleteLogger, mHistory->Remap(), roots)
+            .get(),
+        nullptr);
+}
+
+TEST_F(CommandHistorySpec, Commit_OneUserActionIsOneEntry_AndPlayingDropsCreations)
+{
+    const auto a = Spawn("A");
+    const auto b = Spawn("B");
+    mRegistry->ExecuteTasks();
+    mHistory->RecordCreated(mRegistry->HandleOf(a));
+    mHistory->RecordCreated(mRegistry->HandleOf(b));
+
+    EXPECT_TRUE(CommitPendingCreations(*mHistory, mScene, mRegistry, mDeleteLogger, false));
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_TRUE(Named("A").empty());
+    EXPECT_TRUE(Named("B").empty());
+    EXPECT_FALSE(mHistory->CanUndo());
+
+    // A creation made while playing is not recorded, and is not committed later either.
+    const auto c = Spawn("C");
+    mRegistry->ExecuteTasks();
+    mHistory->RecordCreated(mRegistry->HandleOf(c));
+    EXPECT_FALSE(CommitPendingCreations(*mHistory, mScene, mRegistry, mDeleteLogger, true));
+    EXPECT_FALSE(mHistory->CanUndo());
+    EXPECT_FALSE(CommitPendingCreations(*mHistory, mScene, mRegistry, mDeleteLogger, false));
+}
+
+// --- Reparent and rename ------------------------------------------------------------------------
+
+TEST_F(CommandHistorySpec, Reparent_UndoRestoresOldParentPoseAndLayer_RedoMovesAgain)
+{
+    fg::SceneLayer layer;
+    layer.name = "Props";
+    mScene->GetLayers().push_back(layer);
+    const auto oldParent = Spawn("Old");
+    const auto newParent = Spawn("New");
+    const auto child     = Spawn("Child", oldParent,
+                                 fg::TransformComponent{
+                                     .position = {1, 2, 3}
+    });
+    mRegistry->ExecuteTasks();
+    fg::SceneLayers::Assign(*mRegistry, {child}, "Props");
+    fg::TransformUtil::Flush(*mRegistry);
+    const auto before = ReparentCommand::Capture(*mRegistry, child);
+
+    fg::TransformUtil::Reparent(*mRegistry, child, newParent, false);
+    fg::TransformUtil::Flush(*mRegistry);
+    auto command =
+        ReparentCommand::Make(mRegistry, mHistory->Remap(),
+                              {
+                                  {.handle = mRegistry->HandleOf(child),
+                                   .before = before,
+                                   .after  = ReparentCommand::Capture(*mRegistry, child)}
+    });
+    ASSERT_NE(command.get(), nullptr);
+    mHistory->Push(std::move(command));
+    ASSERT_EQ(mRegistry->GetParent(child), newParent);
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_EQ(mRegistry->GetParent(child), oldParent);
+    EXPECT_NEAR(LocalX(*mRegistry, child), 1.0f, 1e-4f);
+    EXPECT_EQ(fg::SceneLayers::LayerOf(*mRegistry, child), "Props");
+
+    ASSERT_TRUE(mHistory->Redo());
+    EXPECT_EQ(mRegistry->GetParent(child), newParent);
+}
+
+TEST_F(CommandHistorySpec, Reparent_WithoutRealChange_PushesNothing)
+{
+    const auto parent = Spawn("Parent");
+    const auto child  = Spawn("Child");
+    mRegistry->ExecuteTasks();
+    const auto pose = ReparentCommand::Capture(*mRegistry, child);
+    EXPECT_EQ(ReparentCommand::Make(
+                  mRegistry, mHistory->Remap(),
+                  {
+                      {.handle = mRegistry->HandleOf(child), .before = pose, .after = pose}
+    })
+                  .get(),
+              nullptr);
+    (void)parent;
+}
+
+TEST_F(CommandHistorySpec, Reparent_OldParentGone_UndoFailsAndChangesNothing)
+{
+    const auto oldParent = Spawn("Old");
+    const auto newParent = Spawn("New");
+    const auto child     = Spawn("Child", oldParent);
+    mRegistry->ExecuteTasks();
+    const auto before = ReparentCommand::Capture(*mRegistry, child);
+    fg::TransformUtil::Reparent(*mRegistry, child, newParent, false);
+    fg::TransformUtil::Flush(*mRegistry);
+    auto command =
+        ReparentCommand::Make(mRegistry, mHistory->Remap(),
+                              {
+                                  {.handle = mRegistry->HandleOf(child),
+                                   .before = before,
+                                   .after  = ReparentCommand::Capture(*mRegistry, child)}
+    });
+    ASSERT_NE(command.get(), nullptr);
+
+    mRegistry->DestroyEntity(oldParent);
+    fg::TransformUtil::Flush(*mRegistry);
+    EXPECT_FALSE(command->Undo());
+    EXPECT_EQ(mRegistry->GetParent(child), newParent);
+}
+
+TEST_F(CommandHistorySpec, Reparent_OldParentRecreatedByAnEarlierUndo_IsFoundThroughTheRemap)
+{
+    const auto oldParent = Spawn("Old");
+    const auto newParent = Spawn("New");
+    const auto child     = Spawn("Child", oldParent);
+    mRegistry->ExecuteTasks();
+    const auto before = ReparentCommand::Capture(*mRegistry, child);
+    fg::TransformUtil::Reparent(*mRegistry, child, newParent, false);
+    fg::TransformUtil::Flush(*mRegistry);
+    mHistory->Push(
+        ReparentCommand::Make(mRegistry, mHistory->Remap(),
+                              {
+                                  {.handle = mRegistry->HandleOf(child),
+                                   .before = before,
+                                   .after  = ReparentCommand::Capture(*mRegistry, child)}
+    }));
+    DeleteAndPush(oldParent);
+
+    ASSERT_TRUE(mHistory->Undo()); // the old parent comes back under a new handle
+    ASSERT_TRUE(mHistory->Undo()); // the move goes back under it
+    EXPECT_EQ(mRegistry->GetParent(One("Child")), One("Old"));
+}
+
+TEST_F(CommandHistorySpec, Rename_UndoRestoresTheName_RedoAppliesIt)
+{
+    const auto crate = Spawn("Crate");
+    mRegistry->ExecuteTasks();
+    fg::TransformUtil::Flush(*mRegistry);
+    auto command = RenameCommand::Make(mRegistry, mHistory->Remap(), mRegistry->HandleOf(crate),
+                                       "Crate", "Box");
+    ASSERT_NE(command.get(), nullptr);
+    mRegistry->TryGetComponents<fg::NameComponent>(
+        crate, [](fg::NameComponent &name) { name.name = "Box"; });
+    mHistory->Push(std::move(command));
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_EQ(Named("Crate").size(), 1u);
+    EXPECT_TRUE(Named("Box").empty());
+    ASSERT_TRUE(mHistory->Redo());
+    EXPECT_EQ(Named("Box").size(), 1u);
+}
+
+TEST_F(CommandHistorySpec, Rename_SameName_PushesNothing)
+{
+    const auto crate = Spawn("Crate");
+    EXPECT_EQ(RenameCommand::Make(mRegistry, mHistory->Remap(), mRegistry->HandleOf(crate), "Crate",
+                                  "Crate")
+                  .get(),
+              nullptr);
+}
+
+TEST_F(CommandHistorySpec, Rename_EntityGone_UndoFails)
+{
+    const auto crate = Spawn("Crate");
+    mRegistry->ExecuteTasks();
+    auto command = RenameCommand::Make(mRegistry, mHistory->Remap(), mRegistry->HandleOf(crate),
+                                       "Crate", "Box");
+    ASSERT_NE(command.get(), nullptr);
+    mRegistry->DestroyEntity(crate);
+    fg::TransformUtil::Flush(*mRegistry);
+    EXPECT_FALSE(command->Undo());
 }

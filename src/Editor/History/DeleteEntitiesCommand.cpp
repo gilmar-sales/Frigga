@@ -68,24 +68,7 @@ std::unique_ptr<DeleteEntitiesCommand> DeleteEntitiesCommand::Execute(
     // Capture everything before destroying anything: the captures read the live subtrees.
     std::vector<Root> roots;
     std::vector<fr::Entity> live;
-    bool complete = true;
-    for(const auto handle: handles)
-    {
-        const auto entity = registry->Resolve(handle);
-        if(!entity)
-        {
-            continue;
-        }
-        live.push_back(*entity);
-
-        auto root = Capture(*scene, *registry, *entity, logger);
-        if(!root)
-        {
-            complete = false;
-            continue;
-        }
-        roots.push_back(std::move(*root));
-    }
+    const bool complete = captureRoots(*scene, *registry, handles, logger, roots, live);
 
     // Deleted even when a capture failed: the command is the only part that is skipped.
     for(const auto entity: live)
@@ -98,8 +81,50 @@ std::unique_ptr<DeleteEntitiesCommand> DeleteEntitiesCommand::Execute(
     {
         return nullptr;
     }
-    return std::unique_ptr<DeleteEntitiesCommand>(new DeleteEntitiesCommand(
-        scene, registry, logger, remap, std::move(roots)));
+    return std::unique_ptr<DeleteEntitiesCommand>(
+        new DeleteEntitiesCommand(scene, registry, logger, remap, std::move(roots)));
+}
+
+std::unique_ptr<DeleteEntitiesCommand> DeleteEntitiesCommand::Track(
+    const skr::Arc<fg::Scene> &scene, const skr::Arc<fr::Registry> &registry,
+    const skr::Arc<skr::Logger<DeleteEntitiesCommand>> &logger, const skr::Arc<EntityRemap> &remap,
+    std::span<const fr::EntityHandle> handles)
+{
+    std::vector<Root> roots;
+    std::vector<fr::Entity> live;
+    const bool complete = captureRoots(*scene, *registry, handles, logger, roots, live);
+    if(!complete || roots.empty())
+    {
+        return nullptr;
+    }
+    return std::unique_ptr<DeleteEntitiesCommand>(
+        new DeleteEntitiesCommand(scene, registry, logger, remap, std::move(roots)));
+}
+
+bool DeleteEntitiesCommand::captureRoots(fg::Scene &scene, fr::Registry &registry,
+                                         std::span<const fr::EntityHandle> handles,
+                                         const skr::Arc<skr::Logger<DeleteEntitiesCommand>> &logger,
+                                         std::vector<Root> &roots, std::vector<fr::Entity> &live)
+{
+    bool complete = true;
+    for(const auto handle: handles)
+    {
+        const auto entity = registry.Resolve(handle);
+        if(!entity)
+        {
+            continue;
+        }
+        live.push_back(*entity);
+
+        auto root = Capture(scene, registry, *entity, logger);
+        if(!root)
+        {
+            complete = false;
+            continue;
+        }
+        roots.push_back(std::move(*root));
+    }
+    return complete;
 }
 
 std::optional<DeleteEntitiesCommand::Root>
