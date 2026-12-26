@@ -95,11 +95,16 @@ namespace FRIGGA_NAMESPACE
                                  const skr::Arc<IPhysicsWorld> &physicsWorld,
                                  const skr::Arc<SceneSimulationState> &simulation,
                                  const skr::Arc<fra::TerrainPool> &terrainPool,
-                                 const skr::Arc<PrimitiveMeshFactory> &primitives)
+                                 const skr::Arc<PrimitiveMeshFactory> &primitives,
+                                 const skr::Arc<TerrainPrefabCache> &terrainPrefabs,
+                                 const skr::Arc<fra::MeshPool> &meshPool,
+                                 const skr::Arc<fra::MaterialPool> &materialPool)
         : mRegistry(registry), mRenderer(renderer), mWindow(window), mLightService(lightService),
           mScene(scene), mAssets(assets), mFreyaOptions(freyaOptions), mTextures(textures),
           mEffectBuilder(effectBuilder), mPhysicsWorld(physicsWorld), mSimulation(simulation),
-          mTerrains(std::make_unique<TerrainDrawCache>(terrainPool, assets, primitives))
+          mTerrains(std::make_unique<TerrainDrawCache>(terrainPool, assets, primitives,
+                                                        terrainPrefabs, meshPool,
+                                                        materialPool))
     {
     }
 
@@ -530,7 +535,7 @@ namespace FRIGGA_NAMESPACE
 
         mTerrainUploads.clear();
         mTerrains->Collect(
-            *mRegistry,
+            *mRegistry, *mScene, mSimulation && mSimulation->IsPlaying(),
             [&](fr::Entity entity) {
                 return (isolate && !IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity)) ||
                        (layers && SceneLayers::IsHidden(*mRegistry, entity));

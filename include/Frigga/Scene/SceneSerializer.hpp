@@ -9,12 +9,14 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace FRIGGA_NAMESPACE
 {
 
     struct SceneBlueprint;
     class SceneLoader;
+    class TerrainPrefabCache;
     namespace SceneSerializationDetail
     {
         struct SceneDocument;
@@ -77,13 +79,16 @@ namespace FRIGGA_NAMESPACE
 
       private:
         friend class SceneLoader;
+        friend class TerrainPrefabCache;
 
         /// Resolves the assets of a parsed document (loading the missing ones) and converts its
         /// components. The scene's entities are not touched.
         static bool Build(Scene &scene, const SceneSerializationDetail::SceneDocument &document,
                           SceneBlueprint &blueprint, std::string &error);
-        /// Adds the entities to the scene.
-        static void Instantiate(Scene &scene, SceneBlueprint blueprint);
+        /// Adds the entities to the scene and returns them in blueprint order.
+        static std::vector<fr::Entity> Instantiate(Scene &scene, SceneBlueprint blueprint);
+        /// Undoes the camera changes of an Instantiate that only adds to the scene.
+        static void RestoreCameras(Scene &scene, const EditorCamera &editor, fr::Entity main);
         /// Swaps the scene's entities and path for the blueprint's.
         static void Replace(Scene &scene, SceneBlueprint blueprint, std::filesystem::path path);
     };

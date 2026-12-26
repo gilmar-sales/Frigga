@@ -39,6 +39,52 @@ namespace FRIGGA_NAMESPACE
         std::uint32_t      techniqueId        = 0;
     };
 
+    /// One bit per editable value of a MaterialCreateInfo.
+    namespace MaterialField
+    {
+        enum : std::uint32_t
+        {
+            Albedo             = 1u << 0,
+            Normal             = 1u << 1,
+            Roughness          = 1u << 2,
+            Emissive           = 1u << 3,
+            Metalness          = 1u << 4,
+            Occlusion          = 1u << 5,
+            AlbedoFactor       = 1u << 6,
+            RoughnessFactor    = 1u << 7,
+            MetalnessFactor    = 1u << 8,
+            EmissiveFactor     = 1u << 9,
+            AoFactor           = 1u << 10,
+            AlphaCutoff        = 1u << 11,
+            AlphaMode          = 1u << 12,
+            Clearcoat          = 1u << 13,
+            ClearcoatRoughness = 1u << 14,
+            Transmission       = 1u << 15,
+            Ior                = 1u << 16,
+            Flags              = 1u << 17,
+            TechniqueId        = 1u << 18,
+            All                = (1u << 19) - 1,
+        };
+    } // namespace MaterialField
+
+    /// The values a user changed on a model material. The importer owns everything else, and
+    /// Frigga cannot read it back, so only these are saved and applied over each import.
+    struct FRI_API MaterialEdit
+    {
+        MaterialCreateInfo values {};
+        std::uint32_t      fields = 0; ///< MaterialField bits set in `values`.
+    };
+
+    /// MaterialField bits whose value differs between `a` and `b`.
+    [[nodiscard]] FRI_API std::uint32_t ChangedMaterialFields(const MaterialCreateInfo &a,
+                                                              const MaterialCreateInfo &b);
+    /// Copies the `fields` of `from` into `to`.
+    FRI_API void CopyMaterialFields(const MaterialCreateInfo &from, std::uint32_t fields,
+                                    MaterialCreateInfo &to);
+    /// Writes only the `fields` of `info` into `builder`.
+    FRI_API void ApplyMaterialFields(fra::MaterialBuilder &builder, const MaterialCreateInfo &info,
+                                     std::uint32_t fields);
+
     /// Writes every field of `info` into `builder` (Freya fills unset fields with defaults).
     FRI_API void ApplyMaterialCreateInfo(fra::MaterialBuilder &builder, const MaterialCreateInfo &info);
 } // namespace FRIGGA_NAMESPACE

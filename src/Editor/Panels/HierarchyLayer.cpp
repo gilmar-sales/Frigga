@@ -383,7 +383,9 @@ void HierarchyLayer::handleHierarchyInput()
     {
         mSelection->RequestFocus(ImGui::GetFrameCount());
     }
-    else if(ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+    else if(ImGui::IsKeyPressed(ImGuiKey_Delete, false) &&
+            !(mTerrain->EditingCurve() &&
+              mRegistry->HasComponent<fg::TerrainComponent>(selected)))
     {
         deleteSelection();
     }
@@ -1001,7 +1003,7 @@ void HierarchyLayer::processPendingTextureImport()
             case PendingTextureSlot::None:
                 break;
             }
-            mPrimitives->UpdateMaterial(material.materialId, info);
+            mAssets->UpdateMaterial(material.materialId, info);
         });
 
     if(slot == PendingTextureSlot::Billboard)

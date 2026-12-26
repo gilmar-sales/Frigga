@@ -248,28 +248,6 @@ namespace editorassets
             }
         }
 
-        std::vector<fs::path> Sidecars(const fs::path &relative)
-        {
-            return {fg::ClipEventSidecarRelativePath(relative),
-                    fg::AnimationMaskSidecarRelativePath(relative)};
-        }
-
-        /// Sidecars are named after the stem, so "a.glb" and "a.fbx" share them.
-        bool HasSiblingModel(const fs::path &model)
-        {
-            std::error_code ec;
-            for(const auto &entry: fs::directory_iterator(model.parent_path(), ec))
-            {
-                if(entry.path().filename() != model.filename() &&
-                   entry.path().stem() == model.stem() &&
-                   ClassifyFile(entry.path()) == AssetType::Model)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         bool IsInside(const fs::path &relative)
         {
             if(relative.empty() || relative.has_root_path())
@@ -364,6 +342,28 @@ namespace editorassets
         return out;
     }
 
+    std::vector<fs::path> ModelSidecars(const fs::path &relative)
+    {
+        return {fg::ClipEventSidecarRelativePath(relative),
+                fg::AnimationMaskSidecarRelativePath(relative)};
+    }
+
+    /// Sidecars are named after the stem, so "a.glb" and "a.fbx" share them.
+    bool HasSiblingModel(const fs::path &model)
+    {
+        std::error_code ec;
+        for(const auto &entry: fs::directory_iterator(model.parent_path(), ec))
+        {
+            if(entry.path().filename() != model.filename() &&
+               entry.path().stem() == model.stem() &&
+               ClassifyFile(entry.path()) == AssetType::Model)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     std::string CheckMove(const fs::path &projectRoot, std::string_view from, std::string_view to)
     try
     {
@@ -450,10 +450,10 @@ namespace editorassets
         const bool isModel = ClassifyFile(source) == AssetType::Model;
         if(isModel)
         {
-            for(const auto &sidecar: Sidecars(target))
+            for(const auto &sidecar: ModelSidecars(target))
             {
-                if(fs::exists(resources / sidecar, ec) && sidecar != Sidecars(source).front() &&
-                   sidecar != Sidecars(source).back())
+                if(fs::exists(resources / sidecar, ec) && sidecar != ModelSidecars(source).front() &&
+                   sidecar != ModelSidecars(source).back())
                 {
                     return "Already exists: " + sidecar.generic_string();
                 }
@@ -553,8 +553,8 @@ namespace editorassets
             if(ClassifyFile(source) == AssetType::Model)
             {
                 const bool shared  = HasSiblingModel(resources / source);
-                const auto olds    = Sidecars(source);
-                const auto targets = Sidecars(target);
+                const auto olds    = ModelSidecars(source);
+                const auto targets = ModelSidecars(target);
                 for(std::size_t i = 0; i < olds.size(); ++i)
                 {
                     if(olds[i] != targets[i] && fs::exists(resources / olds[i]))

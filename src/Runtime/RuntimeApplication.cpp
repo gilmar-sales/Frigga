@@ -4,6 +4,7 @@
 #include <Frigga/Diagnostics/RuntimeDiagnostics.hpp>
 #include <Frigga/ECS/EcsLayout.hpp>
 #include <Frigga/Input/InputMapIO.hpp>
+#include <Frigga/Scene/SceneSerializer.hpp>
 
 #include <chrono>
 #include <cstdlib>
@@ -105,6 +106,10 @@ RuntimeApplication::RuntimeApplication(const skr::Arc<skr::ServiceProvider> &ser
         mWindow->Close();
         return;
     }
+
+    // Scenes name materials by guid; the library holds the values and model material changes.
+    (void)fg::SceneSerializer::LoadMaterialLibrary(
+        *mScene, project->root / "Resources" / "Materials" / "library.json");
 
     if(!mScene->LoadScene(project->ScenePath()))
     {

@@ -1,3 +1,4 @@
+#include <Frigga/Scene/Prefab.hpp>
 #include <Frigga/ECS/Systems/NavigationSystem.hpp>
 #include <Frigga/ECS/Components/PhysicsJointComponent.hpp>
 #include <Frigga/Navigation/NavigationWorld.hpp>
@@ -41,6 +42,8 @@
 #include <Freya/Core/Renderer.hpp>
 #include <Freyr/Freyr.hpp>
 #include <Skirnir/Logging/Logger.hpp>
+#include "../../../src/Frigga/Terrain/TerrainPrefabCache.hpp"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -431,7 +434,23 @@ TEST_F(SceneSerializerSpec, TerrainRoundTripAndInvalidData)
     terrain.data.SetHeight(7, 15, -3.5f);
     terrain.data.SetCellHole(3, 4, true);
     terrain.layers[1].name = "Mud";
-    terrain.foliageTypes.push_back({.name = "Rock", .mesh = "Sphere", .spacing = 1.5f});
+    terrain.foliageTypes.push_back({.name = "Rock", .asset = "Sphere", .spacing = 1.5f});
+    terrain.foliageTypes.push_back({.name  = "Grass",
+                                    .kind  = fg::TerrainFoliageKind::Grass,
+                                    .grass = {.texture = "Textures/blade.png",
+                                              .planes  = 2,
+                                              .columns = 2,
+                                              .rows    = 2,
+                                              .tile    = 3,
+                                              .flipY   = true}});
+    terrain.splines.push_back({.name     = "Fence",
+                               .points   = {{0.0f, 1.0f}, {4.0f, 2.0f}},
+                               .pieces   = {{.prefab = "Prefabs/Panel.prefab", .repeat = 3}},
+                               .post     = "Prefabs/Post.prefab",
+                               .mode     = fg::TerrainSplineMode::Spacing,
+                               .closed   = true,
+                               .rows     = 2,
+                               .seed     = 9});
     terrain.foliage.push_back({.type = 0, .x = 2.0f, .z = -3.0f, .yaw = 1.0f, .scale = 1.25f});
     terrain.collision = false;
     const auto id     = mRegistry->CreateEntity(fg::NameComponent{.name = "Hill"},
@@ -454,11 +473,80 @@ TEST_F(SceneSerializerSpec, TerrainRoundTripAndInvalidData)
         EXPECT_TRUE(restored.data.CellHole(3, 4));
         EXPECT_EQ(restored.layers, terrain.layers);
         EXPECT_EQ(restored.foliageTypes, terrain.foliageTypes);
+        EXPECT_EQ(restored.splines, terrain.splines);
         EXPECT_EQ(restored.foliage, terrain.foliage);
         EXPECT_FALSE(restored.collision);
         ++count;
     });
     EXPECT_EQ(count, 1);
+}
+
+TEST_F(SceneSerializerSpec, TerrainPrefabsThatBehaveBecomeEntitiesOnlyWhilePlaying)
+{
+    namespace fs    = std::filesystem;
+    const auto root = fs::temp_directory_path() / "frigga-terrain-prefabs";
+    fs::remove_all(root);
+    fs::create_directories(root / "Prefabs");
+    mAssets->SetResourcesRoot(root);
+
+    const auto save = [&](std::string_view name, bool solid) {
+        const auto cube = fg::MeshComponent{.meshId = mPrimitives->GetMesh(fg::PrimitiveType::Cube)};
+        const auto look =
+            fg::MaterialComponent{.materialId = mPrimitives->GetDefaultMaterial()};
+        const auto entity = mRegistry->CreateEntity(fg::NameComponent{.name = std::string(name)},
+                                                    fg::TransformComponent{}, cube, look);
+        if(solid) mRegistry->AddComponents(entity, fg::RigidBodyComponent{});
+        mRegistry->ExecuteTasks();
+        ASSERT_TRUE(fg::Prefab::Save(*mAssets, *mScene, entity,
+                                     fs::path("Prefabs") / (std::string(name) + ".prefab")));
+        mRegistry->DestroyEntity(entity);
+        mRegistry->ExecuteTasks();
+    };
+    save("Post", true);
+    save("Bush", false);
+
+    fg::TerrainComponent terrain;
+    terrain.foliageTypes = {{.name = "Bush", .asset = "Prefabs/Bush.prefab"},
+                            {.name = "Post", .asset = "Prefabs/Post.prefab"}};
+    terrain.foliage      = {{.type = 0, .x = 1.0f}, {.type = 1, .x = 4.0f, .z = 2.0f}};
+    terrain.splines      = {{.points  = {{0.0f, 10.0f}, {4.0f, 10.0f}},
+                             .pieces  = {{.prefab = "Prefabs/Post.prefab"}},
+                             .mode    = fg::TerrainSplineMode::Spacing,
+                             .spacing = 2.0f}};
+    mRegistry->CreateEntity(fg::NameComponent{.name = "Ground"}, fg::TransformComponent{},
+                            terrain);
+    mRegistry->ExecuteTasks();
+
+    const auto bodies = [&] {
+        int count = 0;
+        mRegistry->CreateMutation()->Each(
+            [&](fr::Entity, fg::RigidBodyComponent &body) { count += body.body.IsValid(); });
+        return count;
+    };
+    const auto named = [&] {
+        int count = 0;
+        mRegistry->CreateMutation()->Each([&](fr::Entity, fg::NameComponent &) { ++count; });
+        return count;
+    };
+
+    auto world  = skr::MakeArc<fg::JoltPhysicsWorld>();
+    auto logger = skr::MakeArc<skr::Logger<fg::SceneSimulationState>>(
+        skr::MakeArc<skr::LoggerOptions>());
+    auto cache = skr::MakeArc<fg::TerrainPrefabCache>(mAssets, mPrimitives);
+    fg::SceneSimulationState simulation(mRegistry, world, mScene, mPrimitives, mUserComponents,
+                                        logger, {}, {}, cache);
+
+    const int entities      = named();
+    int fixtureBodies = 0;
+    mRegistry->CreateMutation()->Each(
+        [&](fr::Entity, fg::RigidBodyComponent &) { ++fixtureBodies; });
+    simulation.Play();
+    // One scattered post and three along the curve; the bush stays instanced.
+    EXPECT_EQ(named(), entities + 4);
+    EXPECT_EQ(bodies(), fixtureBodies + 4);
+    simulation.Stop();
+    EXPECT_EQ(named(), entities);
+    fs::remove_all(root);
 }
 
 TEST_F(SceneSerializerSpec, LayersRoundTripAndFollowTheTopLevelEntity)
@@ -1321,6 +1409,56 @@ TEST_F(SceneSerializerSpec, MaterialLibrary_RoundTripsListedMaterialsAcrossCatal
     EXPECT_FALSE(mAssets->IsSharedMaterial(materials[0].materialId));
 
     std::filesystem::remove(path, ec);
+}
+
+TEST_F(SceneSerializerSpec, MaterialLibrary_KeepsModelMaterialEdits)
+{
+    constexpr auto guid = "model:Models/Hero.glb#0";
+    const auto modelMaterial = [&] {
+        const auto id = mAssets->CreateMaterial({}, "Submesh", false);
+        mAssets->SetMaterialGuid(id, guid);
+        return id;
+    };
+
+    const auto edited = modelMaterial();
+    auto info         = mAssets->GetMaterialCreateInfo(edited);
+    info.roughnessFactor = 0.25f;
+    mAssets->UpdateMaterial(edited, info);
+
+    const auto path =
+        std::filesystem::temp_directory_path() / "frigga_material_library_model_edit.json";
+    ASSERT_TRUE(fg::SceneSerializer::SaveMaterialLibrary(*mScene, path));
+
+    // Reopening: the library loads first, the model import creates its material afterwards.
+    mAssets->ClearCatalog();
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    EXPECT_TRUE(mAssets->GetMaterials().empty());
+
+    const auto reloaded = modelMaterial();
+    const auto result   = mAssets->GetMaterialCreateInfo(reloaded);
+    EXPECT_FLOAT_EQ(result.roughnessFactor, 0.25f);
+    const auto &edit = mAssets->GetMaterialEdits().at(guid);
+    EXPECT_EQ(edit.fields, fg::MaterialField::RoughnessFactor);
+
+    // Saving again without loading the model must not drop the change.
+    mAssets->ClearCatalog();
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    ASSERT_TRUE(fg::SceneSerializer::SaveMaterialLibrary(*mScene, path));
+    mAssets->ClearCatalog();
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    EXPECT_EQ(mAssets->GetMaterialEdits().count(guid), 1u);
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+TEST_F(SceneSerializerSpec, MaterialLibrary_RemovedMaterialIsNotSaved)
+{
+    const auto id = mAssets->CreateMaterial({}, "Gone");
+    EXPECT_TRUE(mAssets->RemoveMaterial(id));
+    EXPECT_TRUE(mAssets->GetMaterials().empty());
+    EXPECT_TRUE(mAssets->GetMaterialGuid(id).empty());
+    EXPECT_FALSE(mAssets->RemoveMaterial(id));
 }
 
 TEST_F(SceneSerializerSpec, MaterialLibrary_MissingFileLoadsEmpty)

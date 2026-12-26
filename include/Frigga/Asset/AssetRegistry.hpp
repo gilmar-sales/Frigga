@@ -254,6 +254,15 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] fg::MaterialCreateInfo GetMaterialCreateInfo(std::uint32_t materialId) const;
 
+        /// Unlists a library material. Entities that use it keep the live material.
+        /// Returns false for model owned and unlisted materials.
+        bool RemoveMaterial(std::uint32_t materialId);
+
+        /// User changes to model materials, by guid, including models that are not loaded.
+        [[nodiscard]] const std::map<std::string, MaterialEdit> &GetMaterialEdits() const;
+        /// Records @p edit and applies it now, or when a material takes @p guid.
+        void SetMaterialEdit(const std::string &guid, const MaterialEdit &edit);
+
         /// Stable identity of a listed or model-owned material. Scenes and the material library
         /// store the guid, so a reload resolves back to the same material. Empty when none.
         [[nodiscard]] std::string GetMaterialGuid(std::uint32_t materialId) const;
@@ -466,6 +475,8 @@ namespace FRIGGA_NAMESPACE
         std::unordered_set<std::uint32_t> mMaterialIds;
         std::unordered_map<std::string, std::uint32_t> mMaterialIdByGuid;
         std::unordered_map<std::uint32_t, std::string> mMaterialGuidById;
+        std::map<std::string, MaterialEdit> mMaterialEdits;
+        void applyMaterialEdit(std::uint32_t materialId, const MaterialEdit &edit);
 
         mutable std::vector<std::string> mEventPathsCache;
         mutable bool mEventPathsDirty = true;

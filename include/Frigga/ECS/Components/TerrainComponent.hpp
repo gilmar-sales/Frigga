@@ -30,12 +30,39 @@ namespace FRIGGA_NAMESPACE
         bool operator==(const TerrainSurfaceLayer &) const = default;
     };
 
-    /// A mesh that can be scattered over the terrain.
+    enum class TerrainFoliageKind : std::uint8_t
+    {
+        Prefab,
+        Grass, ///< Crossed quads generated from one texture
+    };
+
+    struct TerrainGrass
+    {
+        std::string texture; ///< Relative to Resources/; alpha cuts the shape
+        float width       = 0.8f; ///< Metres at scale 1
+        float height      = 0.6f; ///< Metres at scale 1
+        std::uint32_t planes = 3; ///< Crossed quads, 1 to 4
+        fra::Vec3 tint{1.0f, 1.0f, 1.0f};
+        float alphaCutoff = 0.4f;
+        std::uint32_t columns = 1; ///< Tiles across the texture atlas, 1 to 8
+        std::uint32_t rows    = 1; ///< Tiles down the texture atlas, 1 to 8
+        /// 0 gives each tuft a random tile; 1 and up pick one, counted row by row.
+        std::uint32_t tile = 0;
+        bool flipX         = false; ///< Mirrors the image
+        bool flipY         = false; ///< Turns the image upside down
+
+        bool operator==(const TerrainGrass &) const = default;
+    };
+
+    /// Something that can be scattered over the terrain.
     struct TerrainFoliageType
     {
         std::string name;
-        /// Primitive name ("Cone", "Sphere", ...) or a model path relative to Resources/.
-        std::string mesh   = "Cone";
+        TerrainFoliageKind kind = TerrainFoliageKind::Prefab;
+        /// Prefab path relative to Resources/. Older scenes may hold a primitive name or a
+        /// static model path here, which still draws.
+        std::string asset;
+        TerrainGrass grass;
         float minScale     = 0.8f;
         float maxScale     = 1.2f;
         float spacing      = 3.0f; ///< Minimum distance between instances, metres
@@ -43,9 +70,57 @@ namespace FRIGGA_NAMESPACE
         float minSlope     = 0.0f; ///< Degrees
         float maxSlope     = 35.0f;
         bool alignToNormal = false;
-        bool castShadows   = true;
+        bool castShadows   = true; ///< Legacy primitives and models; prefabs use their meshes
 
         bool operator==(const TerrainFoliageType &) const = default;
+    };
+
+    enum class TerrainSplineMode : std::uint8_t
+    {
+        Chain,   ///< Pieces end to end (fences, walls)
+        Spacing, ///< Pivots at a fixed distance (bushes, lamp posts)
+    };
+
+    struct TerrainSplinePiece
+    {
+        std::string prefab;       ///< Relative to Resources/
+        std::uint32_t repeat = 1; ///< Times in a row before the next piece
+
+        bool operator==(const TerrainSplinePiece &) const = default;
+    };
+
+    /// Prefabs laid along a curve. The pieces are derived from this every time it changes.
+    /// A piece runs along its local X axis; `yaw` turns models authored along another one.
+    struct TerrainSpline
+    {
+        std::string name;
+        std::vector<fra::Vec2> points; ///< Terrain local XZ
+        std::vector<TerrainSplinePiece> pieces;
+        std::string post;     ///< Chain: placed at every joint
+        std::string startCap; ///< Replaces the first post
+        std::string endCap;   ///< Replaces the last post
+        TerrainSplineMode mode = TerrainSplineMode::Chain;
+        bool closed            = false;
+        bool smooth            = false; ///< Curve through the points instead of straight runs
+        bool stretch           = true;  ///< Scale or respace so each run is filled exactly
+        bool followSlope       = true;  ///< Chain: pitch pieces with the ground
+        bool shuffle           = false; ///< Random piece order, weighted by `repeat`
+        float gap              = 0.0f;  ///< Chain: metres between pieces
+        float spacing          = 2.0f;  ///< Spacing: metres between pivots
+        float startMargin      = 0.0f;
+        float endMargin        = 0.0f;
+        float offset           = 0.0f; ///< Metres to the right of the curve
+        float rowSpacing       = 1.0f;
+        std::uint32_t rows     = 1;
+        float sink             = 0.0f;
+        float yaw              = 0.0f; ///< Degrees, added to every piece
+        float jitter           = 0.0f; ///< Spacing: random metres
+        float yawJitter        = 0.0f; ///< Spacing: random degrees
+        float minScale         = 1.0f;
+        float maxScale         = 1.0f;
+        std::uint32_t seed     = 1;
+
+        bool operator==(const TerrainSpline &) const = default;
     };
 
     /// Placement in terrain local XZ; the height follows the ground.
@@ -86,12 +161,13 @@ namespace FRIGGA_NAMESPACE
         std::vector<TerrainSurfaceLayer> layers = DefaultTerrainLayers();
         std::vector<TerrainFoliageType> foliageTypes;
         std::vector<TerrainFoliageInstance> foliage;
+        std::vector<TerrainSpline> splines;
         float antiTiling     = 0.5f;
         float macroVariation = 0.15f;
         bool castShadows     = true;
         bool collision       = true;
 
-        /// Bump after changing `foliage` or `foliageTypes`.
+        /// Bump after changing `foliage`, `foliageTypes` or `splines`.
         std::uint64_t foliageRevision = 0;
         PhysicsBodyHandle body{};    ///< Runtime only
         TerrainCursorState cursor{}; ///< Editor only

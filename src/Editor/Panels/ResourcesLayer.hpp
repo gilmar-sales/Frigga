@@ -17,6 +17,7 @@
 #include <Freya/Asset/MeshPool.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -69,6 +70,53 @@ class ResourcesLayer: public fg::Layer
     };
 
   private:
+    /// What Copy took: a file or folder in Resources, or a library material.
+    struct Clipboard
+    {
+        std::string path;
+        std::uint32_t materialId        = 0;
+        std::uint64_t projectGeneration = 0;
+    };
+
+    /// The asset or folder a delete confirmation is about.
+    struct PendingDelete
+    {
+        std::string path;
+        std::string name;
+        std::uint32_t materialId = 0;
+        bool folder              = false;
+        std::vector<std::string> references;
+    };
+
+    [[nodiscard]] std::filesystem::path resourcesDirectory() const;
+    [[nodiscard]] bool canEditFiles() const;
+    [[nodiscard]] static bool isVirtualPath(const std::filesystem::path &relative);
+    [[nodiscard]] bool isLibraryMaterial(const AssetEntry &entry) const;
+    [[nodiscard]] bool canPaste(const std::filesystem::path &folder) const;
+    void copyFile(const std::string &path);
+    void copyMaterial(std::uint32_t materialId);
+    void copySelection();
+    void paste(const std::filesystem::path &folder);
+    void requestNewFolder(const std::filesystem::path &parent);
+    void requestDelete(PendingDelete target);
+    void requestDeleteSelection();
+    void performDelete(const PendingDelete &target);
+    void openInFileManager(const std::filesystem::path &relative);
+    void drawFolderMenu(const AssetFolder &folder);
+    void drawBackgroundMenu();
+    void drawFilePopups();
+    void handleFileShortcuts();
+
+    std::optional<Clipboard> mClipboard;
+    std::optional<PendingDelete> mDelete;
+    /// Runs on the next update: the folder tree must not change while it is being drawn.
+    std::function<void()> mPendingFileOp;
+    std::string mNewFolderParent;
+    std::string mNewFolderError;
+    char mNewFolderName[128]{};
+    bool mOpenNewFolderPopup = false;
+    bool mOpenDeletePopup    = false;
+
     enum class PendingImport
     {
         None,

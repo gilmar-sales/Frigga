@@ -28,7 +28,8 @@ e assim aproveitam o culling por GPU, as sombras virtuais e o picking que a Frey
 |---|---|
 | Sculpt | Raise, Smooth, Flatten, Set height, Ramp, Stamp, Noise, Terrace, Erosion, Thermal, Holes |
 | Paint | Até 8 camadas (texturas albedo/normal/ORM, triplanar, height blend) e auto paint |
-| Foliage | Tipos com primitiva ou modelo estático, espalhar e apagar |
+| Foliage | Tipos de prefab ou de grama (textura), espalhar e apagar |
+| Curves | Prefabs ao longo de curvas: cercas, muros, sebes |
 | Generate | Ruído fractal, ilha, terraços, erosão do terreno todo |
 | Settings | Resolução, tamanho, faixa de altura, sombras, colisão, RAW16 |
 
@@ -36,10 +37,48 @@ Atalhos: `Shift` inverte, `[` e `]` mudam o raio (`Shift` muda a força), `Ctrl+
 desfazem e refazem, `Esc` cancela o traço, `Ctrl+clique` seleciona outro objeto. Os atalhos
 valem com o ponteiro sobre o viewport. O histórico dura enquanto a entidade está selecionada.
 
+## Foliage
+
+- **Add prefab**: espalha um prefab. Um prefab só com malhas é desenhado por instancing,
+  sem criar entidades. Com qualquer outro componente (colisor, script, luz, áudio, partículas,
+  animador...), cada posição vira uma entidade filha do terreno ao dar **Play** e some no
+  **Stop**. No modo Edit só as malhas aparecem. Para milhares de instâncias, use prefabs só
+  visuais.
+- **Add grass**: basta uma textura com transparência. Largura, altura, número de planos
+  cruzados (1 a 4), tint e corte de alfa são ajustáveis. Se a textura for um atlas, informe
+  **Atlas columns, rows** (2 e 2 para um 2x2): cada tufo sorteia um quadro, ou fixe um em **Tile**
+  (contados por linha, a partir do canto superior esquerdo). **Flip horizontally** e
+  **Flip vertically** espelham a imagem. A grama não projeta sombra (o passe
+  de sombra da Freya não aplica a máscara de alfa) e ainda não balança com vento.
+- Cenas antigas com primitiva ou modelo continuam sendo desenhadas.
+
+## Curves
+
+No viewport, clique para criar pontos (sobre a linha, insere no meio), arraste para mover e
+use `Shift`+clique ou `Delete` para remover. `Ctrl+Z` desfaz as edições de pontos.
+
+| Parâmetro | Efeito |
+|---|---|
+| Pieces / Repeat | Sequência de prefabs; cada um repete N vezes antes do próximo |
+| Random order | Sorteia as peças, com peso igual a Repeat |
+| Mode: End to end | Peças encostadas, para cercas e muros. Gap, Post em cada junta, Start/End cap |
+| Mode: Fixed spacing | Pivôs a cada N metros, para arbustos. Jitter de posição e rotação |
+| Stretch to fill / Space evenly | Ajusta para terminar exatamente no fim de cada trecho |
+| Smooth / Closed | Curva pelos pontos (senão trechos retos) / fecha o contorno |
+| Rows, Side offset | Fileiras paralelas e deslocamento lateral |
+| Margins, Sink, Scale, Seed | Folgas nas pontas, afundar, variação de escala, semente |
+
+Uma peça corre ao longo do eixo **X** local. Para modelos feitos ao longo de Z, use
+**Piece rotation** = 90. No modo End to end o comprimento vem dos limites das malhas, e o
+pivô do modelo pode estar no meio ou na ponta.
+
 ## API
 
+- `TerrainComponent::splines`, `LayoutTerrainSpline`, `SampleTerrainSpline`.
+
 - `fg::TerrainComponent`: `fra::TerrainData data`, `layers`, `foliageTypes`, `foliage`,
-  `castShadows`, `collision`. Depois de alterar vegetação, incremente `foliageRevision`.
+  `castShadows`, `collision`. Depois de alterar vegetação ou curvas, incremente
+  `foliageRevision`.
 - `Frigga/Terrain/Terrain.hpp`: `ScatterTerrainFoliage`, `EraseTerrainFoliage`,
   `RemoveTerrainFoliageType`, `TerrainFoliageMatrix`, `TerrainCollisionHeights`.
 - `IPhysicsWorld::CreateHeightField`: colisor estático criado ao entrar em Play.
@@ -71,13 +110,15 @@ carregar. Corpos estáticos criados pelos módulos em runtime não entram nesse 
 
 ## Formato
 
-Cenas e prefabs usam a versão 14, com o campo `terrain`. O antigo `terrainHeights` (65 × 65)
-é migrado ao carregar. Recompile os módulos de gameplay com a ABI 19.
+Cenas e prefabs usam a versão 16, com o campo `terrain`; a 16 acrescenta prefabs, grama e
+curvas, e o antigo `mesh` de cada tipo de vegetação é lido como `asset`. O antigo `terrainHeights` (65 × 65)
+é migrado ao carregar. Recompile os módulos de gameplay com a ABI 22.
 
 ## Limites
 
 - Até 8 terrenos por cena e 8 camadas por terreno.
 - Um buraco só remove colisão onde todas as células em volta de uma amostra são buracos;
   um buraco de uma célula continua sólido na física.
-- Vegetação não aceita modelos com esqueleto e não tem colisão.
-- Ainda não há streaming, splines, estradas, água nem edit layers não destrutivas.
+- Colisão de vegetação e curvas vem dos corpos rígidos do próprio prefab, e existe só no Play.
+- Terrenos dentro de um prefab colocado por outro terreno são ignorados.
+- Ainda não há streaming, estradas, água nem edit layers não destrutivas.

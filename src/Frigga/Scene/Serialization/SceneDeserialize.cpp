@@ -671,7 +671,13 @@ namespace FRIGGA_NAMESPACE
         return true;
     }
 
-    void SceneSerializer::Instantiate(Scene &scene, SceneBlueprint blueprint)
+    void SceneSerializer::RestoreCameras(Scene &scene, const EditorCamera &editor, fr::Entity main)
+    {
+        scene.mEditorCamera     = editor;
+        scene.mMainCameraEntity = main;
+    }
+
+    std::vector<fr::Entity> SceneSerializer::Instantiate(Scene &scene, SceneBlueprint blueprint)
     {
         scene.mEditorCamera = blueprint.editorCamera;
         if(blueprint.layers)
@@ -944,6 +950,7 @@ namespace FRIGGA_NAMESPACE
         // Resolve restored parent links before readers access the scene outside PostUpdate.
         scene.FlushEcs();
         TransformUtil::RefreshAllWorlds(*registry);
+        return createdEntities;
     }
 
 } // namespace FRIGGA_NAMESPACE

@@ -25,6 +25,7 @@ namespace FRIGGA_NAMESPACE
     class SceneSimulationState;
     class PrimitiveMeshFactory;
     class TerrainDrawCache;
+    class TerrainPrefabCache;
 
     /// Builds the frame's draw submissions from the ECS world. Not an ECS system: the application
     /// calls Draw once per frame after the pipelines (Simulation, Main, HierarchyPropagation,
@@ -43,7 +44,10 @@ namespace FRIGGA_NAMESPACE
                       const skr::Arc<IPhysicsWorld> &physicsWorld,
                       const skr::Arc<SceneSimulationState> &simulation,
                       const skr::Arc<fra::TerrainPool> &terrainPool,
-                      const skr::Arc<PrimitiveMeshFactory> &primitives);
+                      const skr::Arc<PrimitiveMeshFactory> &primitives,
+                      const skr::Arc<TerrainPrefabCache> &terrainPrefabs,
+                      const skr::Arc<fra::MeshPool> &meshPool,
+                      const skr::Arc<fra::MaterialPool> &materialPool);
 
         ~SceneRenderer();
 

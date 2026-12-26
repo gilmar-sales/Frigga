@@ -29,6 +29,100 @@ namespace FRIGGA_NAMESPACE
                    SlotUnresolved(info.metalness, dto.metalness) ||
                    SlotUnresolved(info.occlusion, dto.occlusion);
         }
+
+        /// Writes only the changed values. An empty texture path means the slot was cleared.
+        SceneMaterialDto EditToDto(const skr::Arc<AssetRegistry> &assets, const MaterialEdit &edit)
+        {
+            const auto &info = edit.values;
+            const auto has   = [&edit](std::uint32_t field) { return (edit.fields & field) != 0; };
+            const auto slot  = [&](std::uint32_t field,
+                                  const std::optional<fra::TextureHandle> &texture)
+                -> std::optional<std::string> {
+                if(!has(field))
+                {
+                    return std::nullopt;
+                }
+                const auto id = FromTextureSlot(texture);
+                return id ? TexturePathOrNull(assets, id) : std::string {};
+            };
+
+            SceneMaterialDto dto {.isDefault = false};
+            dto.albedo    = slot(MaterialField::Albedo, info.albedo);
+            dto.normal    = slot(MaterialField::Normal, info.normal);
+            dto.roughness = slot(MaterialField::Roughness, info.roughness);
+            dto.emissive  = slot(MaterialField::Emissive, info.emissive);
+            dto.metalness = slot(MaterialField::Metalness, info.metalness);
+            dto.occlusion = slot(MaterialField::Occlusion, info.occlusion);
+            if(has(MaterialField::AlbedoFactor))
+                dto.albedoFactor = std::vector<float> {info.albedoFactor.x, info.albedoFactor.y,
+                                                       info.albedoFactor.z, info.albedoFactor.w};
+            if(has(MaterialField::EmissiveFactor))
+                dto.emissiveFactor = std::vector<float> {
+                    info.emissiveFactor.x, info.emissiveFactor.y, info.emissiveFactor.z};
+            if(has(MaterialField::RoughnessFactor)) dto.roughnessFactor = info.roughnessFactor;
+            if(has(MaterialField::MetalnessFactor)) dto.metalnessFactor = info.metalnessFactor;
+            if(has(MaterialField::AoFactor)) dto.aoFactor = info.aoFactor;
+            if(has(MaterialField::AlphaCutoff)) dto.alphaCutoff = info.alphaCutoff;
+            if(has(MaterialField::Clearcoat)) dto.clearcoat = info.clearcoat;
+            if(has(MaterialField::ClearcoatRoughness))
+                dto.clearcoatRoughness = info.clearcoatRoughness;
+            if(has(MaterialField::Transmission)) dto.transmission = info.transmission;
+            if(has(MaterialField::Ior)) dto.ior = info.ior;
+            if(has(MaterialField::TechniqueId)) dto.techniqueId = info.techniqueId;
+            if(has(MaterialField::AlphaMode))
+                dto.alphaMode = info.alphaMode == fra::AlphaMode::Mask    ? "mask"
+                                : info.alphaMode == fra::AlphaMode::Blend ? "blend"
+                                                                          : "opaque";
+            if(has(MaterialField::Flags))
+            {
+                dto.unlit       = fra::HasFlag(info.flags, fra::MaterialFlags::Unlit);
+                dto.doubleSided = fra::HasFlag(info.flags, fra::MaterialFlags::DoubleSided);
+                dto.receiveShadows = fra::HasFlag(info.flags, fra::MaterialFlags::ReceiveShadow);
+                dto.packedMetallicRoughness =
+                    fra::HasFlag(info.flags, fra::MaterialFlags::PackedMR);
+            }
+            return dto;
+        }
+
+        MaterialEdit EditFromDto(const skr::Arc<AssetRegistry> &assets,
+                                 const skr::Arc<skr::Logger<Scene>> &logger,
+                                 const SceneMaterialDto &dto)
+        {
+            MaterialEdit edit {};
+            (void)MaterialInfoFromDto(assets, logger, dto, edit.values);
+            const auto mark = [&edit](bool present, std::uint32_t field) {
+                if(present)
+                {
+                    edit.fields |= field;
+                }
+            };
+            // A texture that is missing on disk leaves the imported one alone.
+            const auto markSlot = [&mark](const std::optional<std::string> &path,
+                                          const std::optional<fra::TextureHandle> &texture,
+                                          std::uint32_t field) {
+                mark(path && (path->empty() || texture), field);
+            };
+            markSlot(dto.albedo, edit.values.albedo, MaterialField::Albedo);
+            markSlot(dto.normal, edit.values.normal, MaterialField::Normal);
+            markSlot(dto.roughness, edit.values.roughness, MaterialField::Roughness);
+            markSlot(dto.emissive, edit.values.emissive, MaterialField::Emissive);
+            markSlot(dto.metalness, edit.values.metalness, MaterialField::Metalness);
+            markSlot(dto.occlusion, edit.values.occlusion, MaterialField::Occlusion);
+            mark(dto.albedoFactor.has_value(), MaterialField::AlbedoFactor);
+            mark(dto.emissiveFactor.has_value(), MaterialField::EmissiveFactor);
+            mark(dto.roughnessFactor.has_value(), MaterialField::RoughnessFactor);
+            mark(dto.metalnessFactor.has_value(), MaterialField::MetalnessFactor);
+            mark(dto.aoFactor.has_value(), MaterialField::AoFactor);
+            mark(dto.alphaCutoff.has_value(), MaterialField::AlphaCutoff);
+            mark(dto.alphaMode.has_value(), MaterialField::AlphaMode);
+            mark(dto.clearcoat.has_value(), MaterialField::Clearcoat);
+            mark(dto.clearcoatRoughness.has_value(), MaterialField::ClearcoatRoughness);
+            mark(dto.transmission.has_value(), MaterialField::Transmission);
+            mark(dto.ior.has_value(), MaterialField::Ior);
+            mark(dto.unlit.has_value(), MaterialField::Flags);
+            mark(dto.techniqueId.has_value(), MaterialField::TechniqueId);
+            return edit;
+        }
     } // namespace
 
     bool SceneSerializer::SaveMaterialLibrary(Scene &scene, const std::filesystem::path &path)
@@ -46,6 +140,7 @@ namespace FRIGGA_NAMESPACE
                     continue;
                 }
                 // Model submesh materials belong to their model, which recreates them on import.
+                // Only the user's changes to them are saved, below.
                 const auto guid = scene.mAssets->GetMaterialGuid(asset.materialId);
                 if(guid.starts_with("model:"))
                 {
@@ -64,6 +159,15 @@ namespace FRIGGA_NAMESPACE
                     .name     = asset.name,
                     .guid     = guid,
                     .material = std::move(material),
+                });
+            }
+
+            for(const auto &[guid, edit]: scene.mAssets->GetMaterialEdits())
+            {
+                library.materials.push_back(SceneMaterialLibraryEntryDto {
+                    .name     = guid,
+                    .guid     = guid,
+                    .material = EditToDto(scene.mAssets, edit),
                 });
             }
         }
@@ -124,6 +228,12 @@ namespace FRIGGA_NAMESPACE
 
         for(const auto &entry: library.materials)
         {
+            if(entry.guid.starts_with("model:"))
+            {
+                scene.mAssets->SetMaterialEdit(
+                    entry.guid, EditFromDto(scene.mAssets, scene.mLogger, entry.material));
+                continue;
+            }
             fg::MaterialCreateInfo info {};
             if(!MaterialInfoFromDto(scene.mAssets, scene.mLogger, entry.material, info))
             {

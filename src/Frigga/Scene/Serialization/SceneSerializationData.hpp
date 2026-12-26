@@ -355,10 +355,30 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         bool triplanar       = false;
     };
 
+    struct SceneTerrainGrassDto
+    {
+        std::string texture;
+        float width          = 0.8f;
+        float height         = 0.6f;
+        std::uint32_t planes = 3;
+        std::vector<float> tint;
+        float alphaCutoff = 0.4f;
+        /// Atlas; absent means a single image.
+        std::optional<std::uint32_t> columns;
+        std::optional<std::uint32_t> rows;
+        std::optional<std::uint32_t> tile;
+        std::optional<bool> flipX;
+        std::optional<bool> flipY;
+    };
+
     struct SceneTerrainFoliageDto
     {
         std::string name;
-        std::string mesh;
+        /// Read only: v14 and v15 named the primitive or model here.
+        std::optional<std::string> mesh;
+        std::optional<std::string> asset;
+        /// Present for grass types (v16+).
+        std::optional<SceneTerrainGrassDto> grass;
         float minScale     = 0.8f;
         float maxScale     = 1.2f;
         float spacing      = 3.0f;
@@ -369,6 +389,43 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         bool castShadows   = true;
     };
 
+    struct SceneTerrainSplinePieceDto
+    {
+        std::string prefab;
+        std::uint32_t repeat = 1;
+    };
+
+    struct SceneTerrainSplineDto
+    {
+        std::string name;
+        /// [x, z] per point.
+        std::vector<float> points;
+        std::vector<SceneTerrainSplinePieceDto> pieces;
+        std::string post;
+        std::string startCap;
+        std::string endCap;
+        std::string mode   = "chain";
+        bool closed        = false;
+        bool smooth        = false;
+        bool stretch       = true;
+        bool followSlope   = true;
+        bool shuffle       = false;
+        float gap          = 0.0f;
+        float spacing      = 2.0f;
+        float startMargin  = 0.0f;
+        float endMargin    = 0.0f;
+        float offset       = 0.0f;
+        float rowSpacing   = 1.0f;
+        std::uint32_t rows = 1;
+        float sink         = 0.0f;
+        float yaw          = 0.0f;
+        float jitter       = 0.0f;
+        float yawJitter    = 0.0f;
+        float minScale     = 1.0f;
+        float maxScale     = 1.0f;
+        std::uint32_t seed = 1;
+    };
+
     struct SceneTerrainDto
     {
         /// Base64 of fra::TerrainData::Serialize.
@@ -377,6 +434,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::vector<SceneTerrainFoliageDto> foliageTypes;
         /// [type, x, z, yaw, scale] per instance.
         std::vector<float> foliage;
+        /// Prefabs along curves (v16+).
+        std::optional<std::vector<SceneTerrainSplineDto>> splines;
         float antiTiling     = 0.5f;
         float macroVariation = 0.15f;
         bool castShadows     = true;

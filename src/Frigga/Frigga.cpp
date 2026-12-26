@@ -47,6 +47,7 @@
 #include <Frigga/Scene/Scene.hpp>
 #include <Frigga/Scene/SceneLoader.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
+#include "Terrain/TerrainPrefabCache.hpp"
 
 namespace FRIGGA_NAMESPACE
 {
@@ -115,6 +116,7 @@ namespace FRIGGA_NAMESPACE
         services.AddSingleton<fg::NavigationWorld>();
         services.AddSingleton<fg::NavigationController>();
         services.AddSingleton<fg::Scene>();
+        services.AddSingleton<fg::TerrainPrefabCache>();
         services.AddSingleton<fg::SceneSimulationState>();
         services.AddSingleton<fg::SceneLoader>();
         services.AddSingleton<fg::FrameDispatcher>();

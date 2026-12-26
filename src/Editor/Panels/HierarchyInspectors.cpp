@@ -806,7 +806,7 @@ void HierarchyLayer::drawMaterialInspector(fr::Entity selection)
                 if(EditorMaterialUi::DrawMaterialCreateInfo(
                        info, mSimulation->IsPlaying() || isShared, textureCtx))
                 {
-                    mPrimitives->UpdateMaterial(material.materialId, info);
+                    mAssets->UpdateMaterial(material.materialId, info);
                 }
                 ImGui::PopID();
                 ImGui::PopID();

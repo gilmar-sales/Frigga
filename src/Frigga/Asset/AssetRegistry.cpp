@@ -432,6 +432,7 @@ namespace FRIGGA_NAMESPACE
         mMaterialIds.clear();
         mMaterialIdByGuid.clear();
         mMaterialGuidById.clear();
+        mMaterialEdits.clear();
         mEventPathsDirty = true;
         mSkinnedDirty    = true;
         {
@@ -1755,6 +1756,22 @@ namespace FRIGGA_NAMESPACE
             forgetSharedMaterialLocked(materialId);
         }
 
+        // A model material only takes what changed: writing every field would replace the
+        // imported textures, which Frigga cannot read back, with empty slots.
+        if(const auto guid = GetMaterialGuid(materialId); guid.starts_with("model:"))
+        {
+            const auto changed =
+                ChangedMaterialFields(GetMaterialCreateInfo(materialId), createInfo);
+            if(changed != 0)
+            {
+                auto &edit = mMaterialEdits[guid];
+                edit.fields |= changed;
+                CopyMaterialFields(createInfo, changed, edit.values);
+                applyMaterialEdit(materialId, edit);
+            }
+            return;
+        }
+
         CatalogRegisterMaterial(materialId, createInfo);
         if(mMaterialPool == nullptr)
         {
@@ -1763,6 +1780,48 @@ namespace FRIGGA_NAMESPACE
         auto builder = fra::MaterialBuilder::Edit(mMaterialPool, AsMaterialHandle(materialId));
         ApplyMaterialCreateInfo(builder, createInfo);
         (void)builder.Apply();
+    }
+
+    void AssetRegistry::applyMaterialEdit(std::uint32_t materialId, const MaterialEdit &edit)
+    {
+        auto info = GetMaterialCreateInfo(materialId);
+        CopyMaterialFields(edit.values, edit.fields, info);
+        CatalogRegisterMaterial(materialId, info);
+        if(mMaterialPool == nullptr)
+        {
+            return;
+        }
+        auto builder = fra::MaterialBuilder::Edit(mMaterialPool, AsMaterialHandle(materialId));
+        ApplyMaterialFields(builder, edit.values, edit.fields);
+        (void)builder.Apply();
+    }
+
+    const std::map<std::string, MaterialEdit> &AssetRegistry::GetMaterialEdits() const
+    {
+        return mMaterialEdits;
+    }
+
+    void AssetRegistry::SetMaterialEdit(const std::string &guid, const MaterialEdit &edit)
+    {
+        mMaterialEdits[guid] = edit;
+        if(const auto materialId = FindMaterialByGuid(guid); materialId != 0)
+        {
+            applyMaterialEdit(materialId, edit);
+        }
+    }
+
+    bool AssetRegistry::RemoveMaterial(std::uint32_t materialId)
+    {
+        if(GetMaterialGuid(materialId).starts_with("model:") ||
+           std::erase_if(mMaterials, [materialId](const MaterialAsset &material) {
+               return material.materialId == materialId;
+           }) == 0)
+        {
+            return false;
+        }
+        mMaterialIds.erase(materialId);
+        SetMaterialGuid(materialId, {});
+        return true;
     }
 
     std::string AssetRegistry::GetMaterialGuid(std::uint32_t materialId) const
@@ -1793,7 +1852,12 @@ namespace FRIGGA_NAMESPACE
             mMaterialGuidById.erase(other->second);
         }
         mMaterialIdByGuid[guid]     = materialId;
-        mMaterialGuidById[materialId] = std::move(guid);
+        mMaterialGuidById[materialId] = guid;
+        // A model that loads after the material library picks up the saved changes here.
+        if(const auto it = mMaterialEdits.find(guid); it != mMaterialEdits.end())
+        {
+            applyMaterialEdit(materialId, it->second);
+        }
     }
 
     fg::MaterialCreateInfo AssetRegistry::GetMaterialCreateInfo(std::uint32_t materialId) const

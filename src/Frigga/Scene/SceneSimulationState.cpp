@@ -4,6 +4,8 @@
 #include <Frigga/Scene/SceneSimulationState.hpp>
 #include <Frigga/Terrain/Terrain.hpp>
 
+#include "../Terrain/TerrainPrefabCache.hpp"
+
 #include "Frigga/Audio/AudioController.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
@@ -24,10 +26,12 @@ namespace FRIGGA_NAMESPACE
         const skr::Arc<UserComponentRegistry> &userComponents,
         const skr::Arc<skr::Logger<SceneSimulationState>> &logger,
         const skr::Arc<AudioController> &audioController,
-        const skr::Arc<NavigationWorld> &navigation)
+        const skr::Arc<NavigationWorld> &navigation,
+        const skr::Arc<TerrainPrefabCache> &terrainPrefabs)
         : mRegistry(registry), mPhysicsWorld(physicsWorld), mScene(scene),
           mPrimitives(primitives), mUserComponents(userComponents), mLogger(logger),
-          mAudioController(audioController), mNavigation(navigation)
+          mAudioController(audioController), mNavigation(navigation),
+          mTerrainPrefabs(terrainPrefabs)
     {
     }
 
@@ -113,6 +117,7 @@ namespace FRIGGA_NAMESPACE
 
         mRegistry->ExecuteTasks();
         snapshotScene();
+        spawnTerrainPrefabs();
         buildPhysicsWorld();
         mMode                   = SimulationMode::Play;
         ++mPlaySession;
@@ -157,6 +162,8 @@ namespace FRIGGA_NAMESPACE
         const auto before = std::filesystem::last_write_time(file, error);
         const bool had    = !error;
 
+        // Their colliders belong to the bake, the entities not to the edited scene.
+        const auto spawned = spawnTerrainPrefabs();
         buildPhysicsWorld();
         UseSceneNavigationCache();
         std::vector<fra::Vec3> vertices;
@@ -164,6 +171,11 @@ namespace FRIGGA_NAMESPACE
         CollectNavigationGeometry(*mRegistry, *mPhysicsWorld, surface, vertices, indices);
         const bool built = mNavigation->BuildOrLoad(vertices, indices, surface.settings);
         teardownPhysicsWorld();
+        for(const auto entity: spawned)
+        {
+            mRegistry->DestroyEntity(entity);
+        }
+        mRegistry->ExecuteTasks();
 
         if(!built || !std::filesystem::exists(file, error))
         {
@@ -276,6 +288,7 @@ namespace FRIGGA_NAMESPACE
         }
         teardownPhysicsWorld();
         replace();
+        spawnTerrainPrefabs();
         buildPhysicsWorld();
         mStepRequested = false;
 
@@ -359,6 +372,12 @@ namespace FRIGGA_NAMESPACE
         }
 
         return desc;
+    }
+
+    std::vector<fr::Entity> SceneSimulationState::spawnTerrainPrefabs()
+    {
+        return mTerrainPrefabs ? mTerrainPrefabs->Spawn(*mScene, *mRegistry)
+                               : std::vector<fr::Entity>{};
     }
 
     void SceneSimulationState::buildPhysicsWorld()

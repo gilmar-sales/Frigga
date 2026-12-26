@@ -28,6 +28,7 @@ namespace EditorViewport
         Paint,
         Holes,
         Foliage,
+        Spline, ///< Edits the points of a curve; no brush stroke
     };
 
     struct TerrainStampImage
@@ -50,6 +51,7 @@ namespace EditorViewport
         bool noiseRidged            = false;
         std::uint32_t layer         = 1;
         std::uint32_t foliageType   = 0;
+        std::uint32_t spline        = 0;
         float stampHeight           = 12.0f;
         float stampRotation         = 0.0f; ///< Degrees
     };
@@ -94,6 +96,9 @@ namespace EditorViewport
             /// Set when the size or sampling changed.
             std::optional<fra::TerrainData> dataBefore, dataAfter;
             std::optional<std::vector<fg::TerrainFoliageInstance>> foliageBefore, foliageAfter;
+            /// Points of one curve; its parameters are not part of the history.
+            std::optional<std::uint32_t> spline;
+            std::vector<fra::Vec2> pointsBefore, pointsAfter;
 
             [[nodiscard]] std::size_t Bytes() const
             {
@@ -156,6 +161,7 @@ namespace EditorViewport
             auto entry = std::move(mUndo.back());
             mUndo.pop_back();
             Restore(terrain, entry.before, entry.dataBefore, entry.foliageBefore);
+            RestorePoints(terrain, entry.spline, entry.pointsBefore);
             mRedo.push_back(std::move(entry));
             return true;
         }
@@ -169,12 +175,24 @@ namespace EditorViewport
             auto entry = std::move(mRedo.back());
             mRedo.pop_back();
             Restore(terrain, entry.after, entry.dataAfter, entry.foliageAfter);
+            RestorePoints(terrain, entry.spline, entry.pointsAfter);
             mUndo.push_back(std::move(entry));
             return true;
         }
 
       private:
         static constexpr std::size_t kBudget = 256u << 20;
+
+        static void RestorePoints(fg::TerrainComponent &terrain,
+                                  std::optional<std::uint32_t> spline,
+                                  const std::vector<fra::Vec2> &points)
+        {
+            if(spline && *spline < terrain.splines.size())
+            {
+                terrain.splines[*spline].points = points;
+                ++terrain.foliageRevision;
+            }
+        }
 
         static void Restore(fg::TerrainComponent &terrain, const fra::TerrainPatch &patch,
                             const std::optional<fra::TerrainData> &data,

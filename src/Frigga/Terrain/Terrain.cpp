@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cfloat>
 #include <cmath>
 #include <random>
@@ -107,6 +108,21 @@ namespace FRIGGA_NAMESPACE
             }
         }
         ++terrain.foliageRevision;
+    }
+
+    std::uint32_t TerrainGrassTile(const TerrainGrass &grass,
+                                   const TerrainFoliageInstance &instance)
+    {
+        const auto count = std::clamp(grass.columns, 1u, 8u) * std::clamp(grass.rows, 1u, 8u);
+        if(grass.tile > 0)
+        {
+            return std::min(grass.tile, count) - 1;
+        }
+        auto hash = std::bit_cast<std::uint32_t>(instance.x) * 0x9E3779B1u ^
+                    std::bit_cast<std::uint32_t>(instance.z) * 0x85EBCA77u;
+        hash ^= hash >> 15;
+        hash *= 0x2C1B3C6Du;
+        return (hash >> 16) % count;
     }
 
     fra::Mat4 TerrainFoliageMatrix(const TerrainComponent &terrain,

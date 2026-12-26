@@ -24,6 +24,13 @@ namespace editorassets
     [[nodiscard]] std::vector<std::filesystem::path> ModelDependencies(
         const std::filesystem::path &model);
 
+    /// Animation event and mask files of a model, relative like the model path itself.
+    [[nodiscard]] std::vector<std::filesystem::path> ModelSidecars(
+        const std::filesystem::path &model);
+
+    /// Sidecars are named after the stem, so "a.glb" and "a.fbx" share them.
+    [[nodiscard]] bool HasSiblingModel(const std::filesystem::path &model);
+
     /// Why @p from cannot become @p to (both relative to Resources/), or an empty string.
     [[nodiscard]] std::string CheckMove(const std::filesystem::path &projectRoot,
                                         std::string_view from, std::string_view to);

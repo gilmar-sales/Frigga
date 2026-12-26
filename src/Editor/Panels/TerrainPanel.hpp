@@ -25,6 +25,11 @@ class TerrainPanel
     {
         return mEnabled && mSettings.tool != EditorViewport::TerrainTool::None;
     }
+    /// The curve tool owns Delete, which would otherwise delete the terrain entity.
+    [[nodiscard]] bool EditingCurve() const
+    {
+        return mEnabled && mSettings.tool == EditorViewport::TerrainTool::Spline;
+    }
     /// Brush input over the viewport image. Returns true when the pointer is on the terrain and
     /// the click belongs to the brush. `canPaint` is false while another control owns the mouse.
     bool Viewport(fg::TerrainComponent &terrain, const fra::Mat4 &world,
@@ -56,6 +61,11 @@ class TerrainPanel
     void sculptTab(fra::Window *window, std::uint64_t generation);
     void paintTab(fg::TerrainComponent &terrain, AssetLibrary &library);
     void foliageTab(fg::TerrainComponent &terrain, AssetLibrary &library);
+    void curvesTab(fg::TerrainComponent &terrain, AssetLibrary &library);
+    /// Point editing of the selected curve in the viewport.
+    bool splineViewport(fg::TerrainComponent &terrain, const fra::Mat4 &clip, ImVec2 start,
+                        ImVec2 size, bool canPaint);
+    void commitPoints(const fg::TerrainComponent &terrain, std::vector<fra::Vec2> before);
     void generateTab(fg::TerrainComponent &terrain);
     void settingsTab(fg::TerrainComponent &terrain, fra::Window *window, std::uint64_t generation);
     void showDialog(Transfer transfer, fra::Window *window, std::uint64_t generation);
@@ -69,6 +79,10 @@ class TerrainPanel
     int mStampShape                          = 0;
     bool mEnabled                            = false; ///< Brush owns viewport clicks
     std::uint64_t mRevision                  = 0;
+
+    std::optional<std::size_t> mPoint; ///< Selected point of the curve
+    std::vector<fra::Vec2> mDragBefore;
+    bool mDragging = false;
 
     EditorFileDialog mDialog;
     std::filesystem::path mPath;

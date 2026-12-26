@@ -65,6 +65,23 @@ namespace
         return true;
     }
 
+    /// A prefab reference; empty is allowed.
+    bool PrefabField(const char *label, std::string &path, AssetLibrary &library)
+    {
+        const auto current =
+            path.ends_with(".prefab")
+                ? AssetItem::File(editorassets::AssetType::Prefab, path)
+                : AssetItem {};
+        AssetItem picked;
+        if(!library.Field(label, editorassets::MaskOf(editorassets::AssetType::Prefab), current,
+                          picked))
+        {
+            return false;
+        }
+        path = picked.path;
+        return true;
+    }
+
     void TextureField(const char *label, std::string &path, AssetLibrary &library)
     {
         const auto current =
@@ -83,7 +100,9 @@ void TerrainPanel::Reset()
 {
     mHistory.Clear();
     mStroke.Drop();
-    mStatus = "";
+    mPoint.reset();
+    mDragging = false;
+    mStatus   = "";
     mPath.clear();
     mTransfer   = Transfer::None;
     mDescLoaded = false;
@@ -261,13 +280,24 @@ void TerrainPanel::paintTab(fg::TerrainComponent &terrain, AssetLibrary &library
 void TerrainPanel::foliageTab(fg::TerrainComponent &terrain, AssetLibrary &library)
 {
     ImGui::Text("%zu instances", terrain.foliage.size());
-    if(Carbon::Button("Add type", Carbon::ButtonKind::Tertiary, 0.0f, Carbon::kSizeSm))
-    {
-        terrain.foliageTypes.push_back(
-            {.name = "Foliage " + std::to_string(terrain.foliageTypes.size() + 1)});
+    const auto add = [&](fg::TerrainFoliageType type) {
+        terrain.foliageTypes.push_back(std::move(type));
         mSettings.foliageType = std::uint32_t(terrain.foliageTypes.size() - 1);
         ++terrain.foliageRevision;
         mEnabled = true;
+    };
+    const auto number = std::to_string(terrain.foliageTypes.size() + 1);
+    if(Carbon::Button("Add prefab", Carbon::ButtonKind::Tertiary, 0.0f, Carbon::kSizeSm))
+    {
+        add({.name = "Foliage " + number});
+    }
+    ImGui::SameLine();
+    if(Carbon::Button("Add grass", Carbon::ButtonKind::Tertiary, 0.0f, Carbon::kSizeSm))
+    {
+        add({.name        = "Grass " + number,
+             .kind        = fg::TerrainFoliageKind::Grass,
+             .spacing     = 0.6f,
+             .castShadows = false});
     }
     for(std::uint32_t i = 0; i < terrain.foliageTypes.size(); ++i)
     {
@@ -282,7 +312,7 @@ void TerrainPanel::foliageTab(fg::TerrainComponent &terrain, AssetLibrary &libra
     if(mSettings.foliageType >= terrain.foliageTypes.size())
     {
         mSettings.tool = TerrainTool::None;
-        ImGui::TextWrapped("Add a type to scatter trees, rocks or grass.");
+        ImGui::TextWrapped("Add a prefab for trees and rocks, or grass from a texture.");
         return;
     }
     mSettings.tool = TerrainTool::Foliage;
@@ -291,30 +321,65 @@ void TerrainPanel::foliageTab(fg::TerrainComponent &terrain, AssetLibrary &libra
     ImGui::SeparatorText("Type");
     auto &type  = terrain.foliageTypes[mSettings.foliageType];
     auto edited = type;
-    InputString("Name", edited.name);
-    fg::PrimitiveType primitive {};
-    const auto mesh = fg::PrimitiveMeshFactory::TryParsePrimitive(edited.mesh, primitive)
-                          ? AssetItem::Primitive(primitive)
-                      : edited.mesh.empty()
-                          ? AssetItem {}
-                          : AssetItem::File(editorassets::AssetType::Model, edited.mesh);
-    AssetItem picked;
     ImGui::PushID(static_cast<int>(mSettings.foliageType));
-    if(library.Field("Mesh",
-                     editorassets::MaskOf(editorassets::AssetType::Primitive) |
-                         editorassets::MaskOf(editorassets::AssetType::Model),
-                     mesh, picked, {.allowNone = false, .onlyStatic = true}))
+    InputString("Name", edited.name);
+    const bool grass = edited.kind == fg::TerrainFoliageKind::Grass;
+    if(grass)
     {
-        edited.mesh =
-            picked.type == editorassets::AssetType::Primitive ? picked.name : picked.path;
+        TextureField("Texture", edited.grass.texture, library);
+        if(edited.grass.texture.empty())
+        {
+            ImGui::TextWrapped("Pick a texture with transparency to see the grass.");
+        }
+        int atlas[2] = {int(edited.grass.columns), int(edited.grass.rows)};
+        if(ImGui::SliderInt2("Atlas columns, rows", atlas, 1, 8))
+        {
+            edited.grass.columns = std::uint32_t(std::clamp(atlas[0], 1, 8));
+            edited.grass.rows    = std::uint32_t(std::clamp(atlas[1], 1, 8));
+        }
+        const int tiles = int(edited.grass.columns * edited.grass.rows);
+        if(tiles > 1)
+        {
+            int tile = std::min(int(edited.grass.tile), tiles);
+            if(ImGui::SliderInt("Tile", &tile, 0, tiles, tile == 0 ? "Random" : "%d"))
+            {
+                edited.grass.tile = std::uint32_t(tile);
+            }
+        }
+        Carbon::Checkbox("Flip horizontally", &edited.grass.flipX);
+        ImGui::SameLine();
+        Carbon::Checkbox("Flip vertically", &edited.grass.flipY);
+        ImGui::DragFloat("Width", &edited.grass.width, 0.02f, 0.05f, 20.0f, "%.2f m");
+        ImGui::DragFloat("Height", &edited.grass.height, 0.02f, 0.05f, 20.0f, "%.2f m");
+        int planes = int(edited.grass.planes);
+        if(ImGui::SliderInt("Crossed planes", &planes, 1, 4))
+        {
+            edited.grass.planes = std::uint32_t(planes);
+        }
+        ImGui::ColorEdit3("Tint", &edited.grass.tint.x, ImGuiColorEditFlags_Float);
+        ImGui::SliderFloat("Alpha cutoff", &edited.grass.alphaCutoff, 0.01f, 1.0f, "%.2f");
     }
-    ImGui::PopID();
+    else
+    {
+        PrefabField("Prefab", edited.asset, library);
+        if(!edited.asset.empty() && !edited.asset.ends_with(".prefab"))
+        {
+            ImGui::TextWrapped("Using the mesh \"%s\". Pick a prefab to replace it.",
+                               edited.asset.c_str());
+            Carbon::Checkbox("Cast shadows", &edited.castShadows);
+        }
+        else
+        {
+            ImGui::TextWrapped("Prefabs with colliders, scripts or lights become entities in "
+                               "Play; mesh-only ones stay instanced.");
+        }
+    }
     ImGui::DragFloatRange2("Scale", &edited.minScale, &edited.maxScale, 0.01f, 0.01f, 50.0f);
-    ImGui::DragFloat("Spacing", &edited.spacing, 0.1f, 0.2f, 100.0f, "%.1f m");
+    ImGui::DragFloat("Spacing", &edited.spacing, 0.05f, 0.1f, 100.0f, "%.2f m");
     ImGui::DragFloat("Sink", &edited.sink, 0.02f, -10.0f, 10.0f, "%.2f m");
     ImGui::DragFloatRange2("Slope", &edited.minSlope, &edited.maxSlope, 0.5f, 0.0f, 90.0f);
     Carbon::Checkbox("Align to ground", &edited.alignToNormal);
-    Carbon::Checkbox("Cast shadows", &edited.castShadows);
+    ImGui::PopID();
     if(edited != type)
     {
         type = edited;
@@ -328,6 +393,310 @@ void TerrainPanel::foliageTab(fg::TerrainComponent &terrain, AssetLibrary &libra
         mHistory.Clear();
         mSettings.foliageType = 0;
     }
+}
+
+void TerrainPanel::curvesTab(fg::TerrainComponent &terrain, AssetLibrary &library)
+{
+    if(Carbon::Button("Add curve", Carbon::ButtonKind::Tertiary, 0.0f, Carbon::kSizeSm))
+    {
+        terrain.splines.push_back({.name   = "Curve " + std::to_string(terrain.splines.size() + 1),
+                                   .pieces = {{}}});
+        mSettings.spline = std::uint32_t(terrain.splines.size() - 1);
+        mPoint.reset();
+        ++terrain.foliageRevision;
+        mEnabled = true;
+    }
+    for(std::uint32_t i = 0; i < terrain.splines.size(); ++i)
+    {
+        ImGui::PushID(int(i));
+        if(ImGui::Selectable(terrain.splines[i].name.c_str(), mSettings.spline == i))
+        {
+            mSettings.spline = i;
+            mPoint.reset();
+            mEnabled = true;
+        }
+        ImGui::PopID();
+    }
+    if(mSettings.spline >= terrain.splines.size())
+    {
+        mSettings.tool = TerrainTool::None;
+        ImGui::TextWrapped("Add a curve to build fences, walls or hedges from prefabs.");
+        return;
+    }
+    mSettings.tool = TerrainTool::Spline;
+    ImGui::TextWrapped("Click to add a point (on the line to insert one), drag to move, "
+                       "Shift + click or Delete to remove.");
+
+    auto &spline = terrain.splines[mSettings.spline];
+    auto edited  = spline;
+    ImGui::PushID(static_cast<int>(mSettings.spline));
+    InputString("Name", edited.name);
+    ImGui::Text("%zu points", edited.points.size());
+    ImGui::BeginDisabled(edited.points.empty());
+    if(Carbon::Button("Clear points", Carbon::ButtonKind::Ghost, 0.0f, Carbon::kSizeSm))
+    {
+        auto before = spline.points;
+        spline.points.clear();
+        edited.points.clear();
+        mPoint.reset();
+        ++terrain.foliageRevision;
+        commitPoints(terrain, std::move(before));
+    }
+    ImGui::EndDisabled();
+    Carbon::Checkbox("Closed", &edited.closed);
+    ImGui::SameLine();
+    Carbon::Checkbox("Smooth", &edited.smooth);
+
+    ImGui::SeparatorText("Pieces, in order");
+    for(std::size_t i = 0; i < edited.pieces.size(); ++i)
+    {
+        auto &piece = edited.pieces[i];
+        ImGui::PushID(int(i));
+        PrefabField("Prefab", piece.prefab, library);
+        int repeat = int(piece.repeat);
+        if(ImGui::DragInt("Repeat", &repeat, 0.1f, 1, 1000))
+        {
+            piece.repeat = std::uint32_t(std::max(repeat, 1));
+        }
+        if(Carbon::Button("Remove piece", Carbon::ButtonKind::DangerGhost, 0.0f,
+                          Carbon::kSizeSm))
+        {
+            edited.pieces.erase(edited.pieces.begin() + std::ptrdiff_t(i--));
+        }
+        ImGui::PopID();
+    }
+    if(Carbon::Button("Add piece", Carbon::ButtonKind::Ghost, 0.0f, Carbon::kSizeSm))
+    {
+        edited.pieces.emplace_back();
+    }
+    Carbon::Checkbox("Random order", &edited.shuffle);
+
+    ImGui::SeparatorText("Repetition");
+    int mode = int(edited.mode);
+    if(ImGui::Combo("Mode", &mode, "End to end (fences)\0Fixed spacing (bushes)\0"))
+    {
+        edited.mode = static_cast<fg::TerrainSplineMode>(mode);
+    }
+    if(edited.mode == fg::TerrainSplineMode::Chain)
+    {
+        ImGui::DragFloat("Gap", &edited.gap, 0.01f, 0.0f, 100.0f, "%.2f m");
+        Carbon::Checkbox("Stretch to fill", &edited.stretch);
+        Carbon::Checkbox("Pitch with slope", &edited.followSlope);
+        ImGui::PushID("post");
+        PrefabField("Post", edited.post, library);
+        ImGui::PopID();
+        ImGui::PushID("start");
+        PrefabField("Start cap", edited.startCap, library);
+        ImGui::PopID();
+        ImGui::PushID("end");
+        PrefabField("End cap", edited.endCap, library);
+        ImGui::PopID();
+    }
+    else
+    {
+        ImGui::DragFloat("Spacing", &edited.spacing, 0.05f, 0.05f, 500.0f, "%.2f m");
+        Carbon::Checkbox("Space evenly", &edited.stretch);
+        ImGui::DragFloat("Position jitter", &edited.jitter, 0.01f, 0.0f, 50.0f, "%.2f m");
+        ImGui::DragFloat("Rotation jitter", &edited.yawJitter, 0.5f, 0.0f, 180.0f, "%.0f deg");
+    }
+    ImGui::DragFloat("Start margin", &edited.startMargin, 0.05f, 0.0f, 1000.0f, "%.2f m");
+    ImGui::DragFloat("End margin", &edited.endMargin, 0.05f, 0.0f, 1000.0f, "%.2f m");
+
+    ImGui::SeparatorText("Placement");
+    int rows = int(edited.rows);
+    if(ImGui::SliderInt("Rows", &rows, 1, 8)) edited.rows = std::uint32_t(rows);
+    if(edited.rows > 1)
+    {
+        ImGui::DragFloat("Row spacing", &edited.rowSpacing, 0.05f, 0.05f, 100.0f, "%.2f m");
+    }
+    ImGui::DragFloat("Side offset", &edited.offset, 0.05f, -100.0f, 100.0f, "%.2f m");
+    ImGui::DragFloat("Sink", &edited.sink, 0.02f, -10.0f, 10.0f, "%.2f m");
+    ImGui::DragFloat("Piece rotation", &edited.yaw, 1.0f, -180.0f, 180.0f, "%.0f deg");
+    ImGui::DragFloatRange2("Scale", &edited.minScale, &edited.maxScale, 0.01f, 0.01f, 50.0f);
+    int seed = int(edited.seed);
+    if(ImGui::InputInt("Seed", &seed)) edited.seed = std::uint32_t(seed);
+    ImGui::PopID();
+
+    if(edited != spline)
+    {
+        spline = edited;
+        ++terrain.foliageRevision;
+    }
+    if(Carbon::Button("Remove curve", Carbon::ButtonKind::DangerGhost, 0.0f, Carbon::kSizeSm))
+    {
+        terrain.splines.erase(terrain.splines.begin() + mSettings.spline);
+        // History entries refer to curves by index.
+        mHistory.Clear();
+        mSettings.spline = 0;
+        mPoint.reset();
+        ++terrain.foliageRevision;
+    }
+}
+
+void TerrainPanel::commitPoints(const fg::TerrainComponent &terrain, std::vector<fra::Vec2> before)
+{
+    if(mSettings.spline >= terrain.splines.size()) return;
+    const auto &points = terrain.splines[mSettings.spline].points;
+    if(points == before) return;
+    EditorViewport::TerrainHistory::Entry entry;
+    entry.spline       = mSettings.spline;
+    entry.pointsBefore = std::move(before);
+    entry.pointsAfter  = points;
+    mHistory.Push(std::move(entry));
+}
+
+bool TerrainPanel::splineViewport(fg::TerrainComponent &terrain, const fra::Mat4 &clip,
+                                  ImVec2 start, ImVec2 size, bool canPaint)
+{
+    const auto &io = ImGui::GetIO();
+    if(mSettings.spline >= terrain.splines.size())
+    {
+        mDragging = false;
+        return false;
+    }
+    auto &spline      = terrain.splines[mSettings.spline];
+    const auto screen = [&](fra::Vec2 p) -> std::optional<ImVec2> {
+        const auto v = clip * fra::Vec4(p.x, terrain.data.SampleHeight(p), p.y, 1.0f);
+        if(v.w <= 0) return std::nullopt;
+        return ImVec2(start.x + size.x * (1 + v.x / v.w) * 0.5f,
+                      start.y + size.y * (1 + v.y / v.w) * 0.5f);
+    };
+    const auto mouse = io.MousePos;
+    const auto hit   = EditorViewport::PickTerrain(
+        terrain.data, clip,
+        {2 * (mouse.x - start.x) / size.x - 1, 2 * (mouse.y - start.y) / size.y - 1});
+
+    std::optional<std::size_t> hovered;
+    float nearest = EditorUiScale::S(10);
+    for(std::size_t i = 0; i < spline.points.size(); ++i)
+    {
+        if(const auto p = screen(spline.points[i]))
+        {
+            const float distance = std::hypot(p->x - mouse.x, p->y - mouse.y);
+            if(distance < nearest)
+            {
+                nearest = distance;
+                hovered = i;
+            }
+        }
+    }
+
+    const auto remove = [&](std::size_t index) {
+        auto before = spline.points;
+        spline.points.erase(spline.points.begin() + std::ptrdiff_t(index));
+        mPoint.reset();
+        ++terrain.foliageRevision;
+        commitPoints(terrain, std::move(before));
+    };
+
+    if(mDragging)
+    {
+        const bool cancel = ImGui::IsKeyPressed(ImGuiKey_Escape);
+        if(cancel)
+        {
+            spline.points = mDragBefore;
+            ++terrain.foliageRevision;
+            mDragging = false;
+        }
+        else if(!io.MouseDown[0] || !mPoint || *mPoint >= spline.points.size())
+        {
+            mDragging = false;
+            commitPoints(terrain, std::move(mDragBefore));
+        }
+        else if(hit && spline.points[*mPoint] != fra::Vec2(hit->x, hit->z))
+        {
+            spline.points[*mPoint] = {hit->x, hit->z};
+            ++terrain.foliageRevision;
+        }
+    }
+    else if(canPaint && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    {
+        if(hovered && io.KeyShift)
+        {
+            remove(*hovered);
+            hovered.reset();
+        }
+        else if(hovered)
+        {
+            mPoint      = hovered;
+            mDragBefore = spline.points;
+            mDragging   = true;
+        }
+        else if(hit)
+        {
+            // On the line, the point goes between its neighbours; elsewhere, at the end.
+            std::size_t index    = spline.points.size();
+            const auto line      = fg::SampleTerrainSpline(spline);
+            float best           = EditorUiScale::S(8);
+            std::size_t passed   = 0;
+            const auto &controls = spline.points;
+            for(std::size_t i = 0; i + 1 < line.size(); ++i)
+            {
+                if(passed + 1 < controls.size() &&
+                   fra::Distance(line[i], controls[passed + 1]) < 1e-3f)
+                {
+                    ++passed;
+                }
+                const auto a = screen(line[i]);
+                const auto b = screen(line[i + 1]);
+                if(!a || !b) continue;
+                const float dx = b->x - a->x, dy = b->y - a->y;
+                const float length = dx * dx + dy * dy;
+                const float t =
+                    length > 0.0f
+                        ? std::clamp(((mouse.x - a->x) * dx + (mouse.y - a->y) * dy) / length,
+                                     0.0f, 1.0f)
+                        : 0.0f;
+                const float distance =
+                    std::hypot(a->x + dx * t - mouse.x, a->y + dy * t - mouse.y);
+                if(distance < best)
+                {
+                    best  = distance;
+                    index = passed + 1;
+                }
+            }
+            auto before = spline.points;
+            spline.points.insert(spline.points.begin() + std::ptrdiff_t(index), {hit->x, hit->z});
+            mPoint = index;
+            ++terrain.foliageRevision;
+            commitPoints(terrain, std::move(before));
+        }
+    }
+    if(!mDragging && mPoint && *mPoint < spline.points.size() && !io.WantTextInput &&
+       (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)))
+    {
+        remove(*mPoint);
+        hovered.reset();
+    }
+
+    auto *draw       = ImGui::GetWindowDrawList();
+    const auto color = Carbon::U32(Carbon::Color().interactive);
+    draw->PushClipRect(start, {start.x + size.x, start.y + size.y}, true);
+    const auto line = fg::SampleTerrainSpline(spline);
+    for(std::size_t i = 0; i + 1 < line.size(); ++i)
+    {
+        // Subdivided so straight runs follow the ground.
+        const int steps =
+            std::clamp(static_cast<int>(fra::Distance(line[i], line[i + 1])), 1, 64);
+        for(int step = 0; step < steps; ++step)
+        {
+            const auto a = screen(fra::Mix(line[i], line[i + 1], float(step) / float(steps)));
+            const auto b = screen(fra::Mix(line[i], line[i + 1], float(step + 1) / float(steps)));
+            if(a && b) draw->AddLine(*a, *b, color, EditorUiScale::S(2));
+        }
+    }
+    for(std::size_t i = 0; i < spline.points.size(); ++i)
+    {
+        if(const auto p = screen(spline.points[i]))
+        {
+            const bool active = mPoint == i || hovered == i;
+            draw->AddCircleFilled(*p, EditorUiScale::S(active ? 7.0f : 5.0f), color);
+            draw->AddCircle(*p, EditorUiScale::S(active ? 7.0f : 5.0f),
+                            IM_COL32(255, 255, 255, 255), 0, EditorUiScale::S(1.5f));
+        }
+    }
+    draw->PopClipRect();
+    return mDragging || (canPaint && (hit.has_value() || hovered.has_value()));
 }
 
 void TerrainPanel::generateTab(fg::TerrainComponent &terrain)
@@ -514,7 +883,8 @@ void TerrainPanel::Draw(fg::TerrainComponent &terrain, fra::Window *window,
     {
         if(ImGui::BeginTabItem("Sculpt"))
         {
-            if(mSettings.tool == TerrainTool::Paint || mSettings.tool == TerrainTool::Foliage)
+            if(mSettings.tool == TerrainTool::Paint || mSettings.tool == TerrainTool::Foliage ||
+               mSettings.tool == TerrainTool::Spline)
             {
                 mSettings.tool = TerrainTool::Raise;
             }
@@ -529,6 +899,11 @@ void TerrainPanel::Draw(fg::TerrainComponent &terrain, fra::Window *window,
         if(ImGui::BeginTabItem("Foliage"))
         {
             foliageTab(terrain, library);
+            ImGui::EndTabItem();
+        }
+        if(ImGui::BeginTabItem("Curves"))
+        {
+            curvesTab(terrain, library);
             ImGui::EndTabItem();
         }
         if(ImGui::BeginTabItem("Generate"))
@@ -607,6 +982,10 @@ bool TerrainPanel::Viewport(fg::TerrainComponent &terrain, const fra::Mat4 &worl
     }
 
     const fra::Mat4 clip = viewProjection * world;
+    if(mSettings.tool == TerrainTool::Spline)
+    {
+        return splineViewport(terrain, clip, start, size, canPaint);
+    }
     const auto mouse     = io.MousePos;
     const auto hit       = EditorViewport::PickTerrain(
         terrain.data, clip,

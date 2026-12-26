@@ -706,7 +706,7 @@ TEST_F(CommandHistorySpec, Terrain_HeightsWeightsHolesLayersAndFoliageComeBackEx
         t.macroVariation     = 0.21f;
         t.castShadows        = false;
         t.collision          = false;
-        t.foliageTypes.push_back({.name = "Tree", .mesh = "Cone", .minScale = 0.31f});
+        t.foliageTypes.push_back({.name = "Tree", .asset = "Cone", .minScale = 0.31f});
         t.foliage.push_back({.type = 0, .x = 12.345f, .z = 6.789f, .yaw = 0.1234567f,
                              .scale = 1.0123f});
         t.foliageRevision = 9;

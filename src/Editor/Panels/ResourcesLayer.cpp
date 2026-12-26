@@ -1,4 +1,5 @@
 #include "ResourcesLayer.hpp"
+#include "Editor/Assets/AssetFileOps.hpp"
 #include "Editor/Viewport/SceneGeometry.hpp"
 #include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
@@ -421,6 +422,7 @@ bool ResourcesLayer::drawFolderRow(const AssetFolder &folder, ViewMode mode)
         enterFolder(folder.name);
         return true;
     }
+    drawFolderMenu(folder);
     acceptHierarchyPrefabDrop(currentRelativePath() / folder.name);
     return false;
 }
@@ -460,9 +462,45 @@ void ResourcesLayer::handleEntryInteraction(const AssetEntry &entry)
         {
             assignMaterialToSelection(entry.materialId);
         }
+        const bool editable = canEditFiles();
+        if(isLibraryMaterial(entry))
+        {
+            ImGui::Separator();
+            if(ImGui::MenuItem("Copy", "Ctrl+C", false, editable))
+            {
+                copyMaterial(entry.materialId);
+            }
+            if(ImGui::MenuItem("Paste", "Ctrl+V", false, canPaste(currentRelativePath())))
+            {
+                paste(currentRelativePath());
+            }
+            if(ImGui::MenuItem("Delete...", "Del", false, editable))
+            {
+                requestDelete({.name = entry.name, .materialId = entry.materialId});
+            }
+        }
         if(!entry.path.empty())
         {
             const auto &path = entry.path;
+            const auto parent = std::filesystem::path(path).parent_path();
+            ImGui::Separator();
+            if(ImGui::MenuItem("Copy", "Ctrl+C", false, editable))
+            {
+                copyFile(path);
+            }
+            if(ImGui::MenuItem("Paste", "Ctrl+V", false, canPaste(parent)))
+            {
+                paste(parent);
+            }
+            if(ImGui::MenuItem("Delete...", "Del", false, editable))
+            {
+                requestDelete({.path = path, .name = entry.name});
+            }
+            if(ImGui::MenuItem("Open in File Manager"))
+            {
+                openInFileManager(parent);
+            }
+            ImGui::Separator();
             if(ImGui::MenuItem("Rename / Move...", "F2", false, !mSimulation->IsPlaying()))
             {
                 requestMove(path);
@@ -596,6 +634,7 @@ void ResourcesLayer::drawGridView(const AssetFolder &folder)
                 {
                     mPendingFolder = child.name;
                 }
+                drawFolderMenu(child);
                 acceptHierarchyPrefabDrop(drop);
             });
     }
@@ -1259,6 +1298,13 @@ void ResourcesLayer::drawToolbar()
     {
         createMaterialAsset();
     }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!canEditFiles() || isVirtualPath(currentRelativePath()));
+    if(ImGui::Button(ICON_FG_FOLDER_ADD " New Folder"))
+    {
+        requestNewFolder(currentRelativePath());
+    }
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::SameLine();
     if(ImGui::Button(ICON_FG_RENEW " Refresh"))
@@ -1628,6 +1674,10 @@ void ResourcesLayer::onUpdate()
     mFileDialog.Poll(mAssets->CatalogGeneration());
     processPendingImports();
     processPendingMove();
+    if(auto operation = std::exchange(mPendingFileOp, nullptr))
+    {
+        operation();
+    }
 }
 
 void ResourcesLayer::onGui()
@@ -1637,6 +1687,7 @@ void ResourcesLayer::onGui()
         mCatalogGeneration = mAssets->CatalogGeneration();
         mSelected          = {};
         mReferencesOf.clear();
+        mDelete.reset();
         mNeedsRefresh = true;
     }
     if(mNeedsRefresh || mDatabaseRevision != mLibrary->Database().Revision() ||
@@ -1716,6 +1767,7 @@ void ResourcesLayer::onGui()
         if(ImGui::BeginChild("##resource_browser", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
         {
             drawBrowser();
+            drawBackgroundMenu();
         }
         ImGui::EndChild();
         acceptHierarchyPrefabDrop(currentRelativePath());
@@ -1737,7 +1789,421 @@ void ResourcesLayer::onGui()
     {
         requestMove(selected->path);
     }
+    handleFileShortcuts();
     drawMovePopup();
+    drawFilePopups();
 
     ImGui::End();
+}
+
+std::filesystem::path ResourcesLayer::resourcesDirectory() const
+{
+    return mLibrary->ProjectRoot() / "Resources";
+}
+
+bool ResourcesLayer::canEditFiles() const
+{
+    return !mSimulation->IsPlaying() && !mLibrary->ProjectRoot().empty();
+}
+
+bool ResourcesLayer::isVirtualPath(const std::filesystem::path &relative)
+{
+    if(relative.empty())
+    {
+        return false;
+    }
+    const auto first = relative.begin()->string();
+    return first == "Primitives" || first == "Materials";
+}
+
+bool ResourcesLayer::isLibraryMaterial(const AssetEntry &entry) const
+{
+    return entry.type == EntryKind::Material &&
+           entry.materialId != mPrimitives->GetDefaultMaterial() &&
+           !mAssets->GetMaterialGuid(entry.materialId).starts_with("model:");
+}
+
+bool ResourcesLayer::canPaste(const std::filesystem::path &folder) const
+{
+    if(!canEditFiles() || !mClipboard ||
+       mClipboard->projectGeneration != mSession->ProjectGeneration())
+    {
+        return false;
+    }
+    return mClipboard->materialId != 0 || !isVirtualPath(folder);
+}
+
+void ResourcesLayer::copyFile(const std::string &path)
+{
+    mClipboard = Clipboard{.path = path, .projectGeneration = mSession->ProjectGeneration()};
+    mStatus    = std::format("Copied '{}'", path);
+}
+
+void ResourcesLayer::copyMaterial(std::uint32_t materialId)
+{
+    mClipboard =
+        Clipboard{.materialId = materialId, .projectGeneration = mSession->ProjectGeneration()};
+    mStatus = "Copied material";
+}
+
+void ResourcesLayer::copySelection()
+{
+    if(mSelectedFolder)
+    {
+        const auto path = currentRelativePath() / *mSelectedFolder;
+        if(!isVirtualPath(path))
+        {
+            copyFile(path.generic_string());
+        }
+        return;
+    }
+    const auto *entry = mLibrary->Database().Resolve(mSelected);
+    if(!entry)
+    {
+        return;
+    }
+    if(isLibraryMaterial(*entry))
+    {
+        copyMaterial(entry->materialId);
+    }
+    else if(!entry->path.empty())
+    {
+        copyFile(entry->path);
+    }
+}
+
+void ResourcesLayer::paste(const std::filesystem::path &folder)
+{
+    if(!canPaste(folder))
+    {
+        return;
+    }
+    mPendingFileOp = [this, clipboard = *mClipboard, folder = folder.generic_string()] {
+        if(clipboard.materialId != 0)
+        {
+            std::string name = "Material";
+            for(const auto &material: mAssets->GetMaterials())
+            {
+                if(material.materialId == clipboard.materialId)
+                {
+                    name = material.name + " Copy";
+                }
+            }
+            const auto id  = mAssets->DuplicateMaterial(clipboard.materialId, name);
+            mPendingReveal = AssetItem::Material(id, name);
+            mStatus        = std::format("Pasted material '{}'", name);
+            MarkDirty();
+            return;
+        }
+        std::string error;
+        const auto pasted =
+            editorassets::CopyAsset(resourcesDirectory(), clipboard.path, folder, error);
+        if(!pasted)
+        {
+            mStatus = error;
+            return;
+        }
+        mStatus = std::format("Pasted '{}'", *pasted);
+        if(!std::filesystem::is_directory(resourcesDirectory() / *pasted))
+        {
+            mPendingReveal =
+                AssetItem::File(editorassets::ClassifyFile(std::filesystem::path(*pasted)), *pasted);
+        }
+        MarkDirty();
+    };
+}
+
+void ResourcesLayer::requestNewFolder(const std::filesystem::path &parent)
+{
+    mNewFolderParent = parent.generic_string();
+    mNewFolderError.clear();
+    std::snprintf(mNewFolderName, sizeof(mNewFolderName), "%s", "New Folder");
+    mOpenNewFolderPopup = true;
+}
+
+void ResourcesLayer::requestDelete(PendingDelete target)
+{
+    if(!canEditFiles())
+    {
+        return;
+    }
+    const auto root = mLibrary->ProjectRoot();
+    if(target.folder)
+    {
+        target.references = editorassets::FindFolderReferences(root, target.path);
+    }
+    else if(!target.path.empty())
+    {
+        target.references = editorassets::FindReferences(root, target.path);
+    }
+    mDelete          = std::move(target);
+    mOpenDeletePopup = true;
+}
+
+void ResourcesLayer::requestDeleteSelection()
+{
+    if(mSelectedFolder)
+    {
+        const auto path = currentRelativePath() / *mSelectedFolder;
+        if(!isVirtualPath(path))
+        {
+            requestDelete(
+                {.path = path.generic_string(), .name = *mSelectedFolder, .folder = true});
+        }
+        return;
+    }
+    const auto *entry = mLibrary->Database().Resolve(mSelected);
+    if(!entry)
+    {
+        return;
+    }
+    if(isLibraryMaterial(*entry))
+    {
+        requestDelete({.name = entry->name, .materialId = entry->materialId});
+    }
+    else if(!entry->path.empty())
+    {
+        requestDelete({.path = entry->path, .name = entry->name});
+    }
+}
+
+void ResourcesLayer::performDelete(const PendingDelete &target)
+{
+    if(target.materialId != 0)
+    {
+        if(!mAssets->RemoveMaterial(target.materialId))
+        {
+            mStatus = std::format("Could not delete '{}'", target.name);
+            return;
+        }
+    }
+    else
+    {
+        std::string error;
+        if(!editorassets::DeleteAsset(resourcesDirectory(), target.path, error))
+        {
+            mStatus = error;
+            return;
+        }
+    }
+    mSelected = {};
+    mSelectedFolder.reset();
+    mLibrary->SetBrowserSelection({});
+    mReferencesOf.clear();
+    mStatus = std::format("Deleted '{}'", target.name);
+    MarkDirty();
+}
+
+void ResourcesLayer::openInFileManager(const std::filesystem::path &relative)
+{
+    // Folders that only exist in the browser open the closest one on disk.
+    std::error_code ec;
+    auto directory = std::filesystem::absolute(resourcesDirectory() / relative, ec);
+    while(!std::filesystem::is_directory(directory, ec) && directory.has_relative_path())
+    {
+        directory = directory.parent_path();
+    }
+    if(const auto open = ImGui::GetPlatformIO().Platform_OpenInShellFn)
+    {
+        const auto uri = editorassets::FileUri(directory);
+        // The SDL backend's return value is not a reliable success flag.
+        (void)open(ImGui::GetCurrentContext(), uri.c_str());
+    }
+}
+
+void ResourcesLayer::drawFolderMenu(const AssetFolder &folder)
+{
+    if(!ImGui::BeginPopupContextItem())
+    {
+        return;
+    }
+    selectFolder(folder);
+    const auto path     = currentRelativePath() / folder.name;
+    const bool editable = canEditFiles() && !isVirtualPath(path);
+    if(ImGui::MenuItem("Open"))
+    {
+        mPendingFolder = folder.name;
+    }
+    if(ImGui::MenuItem("New Folder...", nullptr, false, editable))
+    {
+        requestNewFolder(path);
+    }
+    ImGui::Separator();
+    if(ImGui::MenuItem("Copy", "Ctrl+C", false, editable))
+    {
+        copyFile(path.generic_string());
+    }
+    if(ImGui::MenuItem("Paste Into", nullptr, false, canPaste(path)))
+    {
+        paste(path);
+    }
+    if(ImGui::MenuItem("Delete...", "Del", false, editable))
+    {
+        requestDelete({.path = path.generic_string(), .name = folder.name, .folder = true});
+    }
+    ImGui::Separator();
+    if(ImGui::MenuItem("Copy Path"))
+    {
+        ImGui::SetClipboardText(path.generic_string().c_str());
+    }
+    if(ImGui::MenuItem("Open in File Manager", nullptr, false, !mLibrary->ProjectRoot().empty()))
+    {
+        openInFileManager(path);
+    }
+    ImGui::EndPopup();
+}
+
+void ResourcesLayer::drawBackgroundMenu()
+{
+    constexpr const char *kPopup = "##resource_background";
+    // Child windows too: the details view scrolls inside its table.
+    if(ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && !ImGui::IsAnyItemHovered() &&
+       ImGui::IsMouseReleased(ImGuiMouseButton_Right))
+    {
+        ImGui::OpenPopup(kPopup);
+    }
+    if(!ImGui::BeginPopup(kPopup))
+    {
+        return;
+    }
+    const auto folder = currentRelativePath();
+    if(ImGui::MenuItem("New Folder...", nullptr, false,
+                       canEditFiles() && !isVirtualPath(folder)))
+    {
+        requestNewFolder(folder);
+    }
+    if(ImGui::MenuItem("Paste", "Ctrl+V", false, canPaste(folder)))
+    {
+        paste(folder);
+    }
+    ImGui::Separator();
+    if(ImGui::MenuItem("Open in File Manager", nullptr, false, !mLibrary->ProjectRoot().empty()))
+    {
+        openInFileManager(folder);
+    }
+    ImGui::EndPopup();
+}
+
+void ResourcesLayer::drawFilePopups()
+{
+    // Opened here: the requests come from inside other popups, with their own id stacks.
+    constexpr const char *kNewFolder = "New folder";
+    constexpr const char *kDelete    = "Delete asset";
+    const float width                = EditorUiScale::S(400.0f);
+
+    if(std::exchange(mOpenNewFolderPopup, false))
+    {
+        ImGui::OpenPopup(kNewFolder);
+    }
+    if(ImGui::BeginPopupModal(kNewFolder, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::TextDisabled("In Resources/%s", mNewFolderParent.c_str());
+        if(ImGui::IsWindowAppearing())
+        {
+            ImGui::SetKeyboardFocusHere();
+        }
+        (void)Carbon::TextInput("Name", "##folder_name", mNewFolderName, sizeof(mNewFolderName),
+                                width);
+        const bool submitted = ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+                               ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+        if(!mNewFolderError.empty())
+        {
+            Carbon::ErrorNotification(mNewFolderError.c_str());
+        }
+        if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary) ||
+           ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if(Carbon::Button("Create", Carbon::ButtonKind::Primary) || submitted)
+        {
+            if(canEditFiles() &&
+               editorassets::CreateFolder(resourcesDirectory(), mNewFolderParent, mNewFolderName,
+                                          mNewFolderError))
+            {
+                mStatus = std::format("Created folder '{}'", mNewFolderName);
+                // The tree is rebuilt on the next frame, outside this draw.
+                MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndPopup();
+    }
+
+    if(std::exchange(mOpenDeletePopup, false))
+    {
+        ImGui::OpenPopup(kDelete);
+    }
+    if(!ImGui::BeginPopupModal(kDelete, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        return;
+    }
+    if(!mDelete)
+    {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+    if(mDelete->materialId != 0)
+    {
+        ImGui::TextWrapped("Remove the material '%s' from the library? Entities that use it keep "
+                           "their values.",
+                           mDelete->name.c_str());
+    }
+    else
+    {
+        ImGui::TextWrapped("Permanently delete %s '%s'%s? This cannot be undone.",
+                           mDelete->folder ? "the folder" : "the file", mDelete->name.c_str(),
+                           mDelete->folder ? " and everything in it" : "");
+    }
+    if(!mDelete->references.empty())
+    {
+        ImGui::TextWrapped("It is still used by:");
+        for(const auto &reference: mDelete->references)
+        {
+            ImGui::Bullet();
+            ImGui::TextWrapped("%s", reference.c_str());
+        }
+    }
+    ImGui::PopTextWrapPos();
+    if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary) ||
+       ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    {
+        mDelete.reset();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!canEditFiles());
+    if(Carbon::Button("Delete", Carbon::ButtonKind::Danger) && mDelete)
+    {
+        mPendingFileOp = [this, target = *mDelete] { performDelete(target); };
+        mDelete.reset();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::EndPopup();
+}
+
+void ResourcesLayer::handleFileShortcuts()
+{
+    const ImGuiIO &io = ImGui::GetIO();
+    if(!ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) || io.WantTextInput ||
+       !canEditFiles())
+    {
+        return;
+    }
+    if(io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_C, false))
+    {
+        copySelection();
+    }
+    else if(io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_V, false))
+    {
+        paste(currentRelativePath());
+    }
+    else if(ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+    {
+        requestDeleteSelection();
+    }
 }

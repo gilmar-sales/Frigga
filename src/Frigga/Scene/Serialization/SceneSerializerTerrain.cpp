@@ -63,8 +63,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         }
         for(const auto &type: terrain.foliageTypes)
         {
-            dto.foliageTypes.push_back({.name          = type.name,
-                                        .mesh          = type.mesh,
+            SceneTerrainFoliageDto item{.name          = type.name,
+                                        .asset         = type.asset,
                                         .minScale      = type.minScale,
                                         .maxScale      = type.maxScale,
                                         .spacing       = type.spacing,
@@ -72,7 +72,61 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                                         .minSlope      = type.minSlope,
                                         .maxSlope      = type.maxSlope,
                                         .alignToNormal = type.alignToNormal,
-                                        .castShadows   = type.castShadows});
+                                        .castShadows   = type.castShadows};
+            if(type.kind == TerrainFoliageKind::Grass)
+            {
+                const auto &grass = type.grass;
+                item.grass        = SceneTerrainGrassDto{
+                    .texture     = grass.texture,
+                    .width       = grass.width,
+                    .height      = grass.height,
+                    .planes      = grass.planes,
+                    .tint        = {grass.tint.x, grass.tint.y, grass.tint.z},
+                    .alphaCutoff = grass.alphaCutoff,
+                    .columns     = grass.columns,
+                    .rows        = grass.rows,
+                    .tile        = grass.tile,
+                    .flipX       = grass.flipX,
+                    .flipY       = grass.flipY};
+            }
+            dto.foliageTypes.push_back(std::move(item));
+        }
+        for(const auto &spline: terrain.splines)
+        {
+            if(!dto.splines) dto.splines.emplace();
+            auto &item = dto.splines->emplace_back(SceneTerrainSplineDto{
+                .name        = spline.name,
+                .post        = spline.post,
+                .startCap    = spline.startCap,
+                .endCap      = spline.endCap,
+                .mode        = spline.mode == TerrainSplineMode::Spacing ? "spacing" : "chain",
+                .closed      = spline.closed,
+                .smooth      = spline.smooth,
+                .stretch     = spline.stretch,
+                .followSlope = spline.followSlope,
+                .shuffle     = spline.shuffle,
+                .gap         = spline.gap,
+                .spacing     = spline.spacing,
+                .startMargin = spline.startMargin,
+                .endMargin   = spline.endMargin,
+                .offset      = spline.offset,
+                .rowSpacing  = spline.rowSpacing,
+                .rows        = spline.rows,
+                .sink        = spline.sink,
+                .yaw         = spline.yaw,
+                .jitter      = spline.jitter,
+                .yawJitter   = spline.yawJitter,
+                .minScale    = spline.minScale,
+                .maxScale    = spline.maxScale,
+                .seed        = spline.seed});
+            for(const auto &point: spline.points)
+            {
+                item.points.insert(item.points.end(), {point.x, point.y});
+            }
+            for(const auto &piece: spline.pieces)
+            {
+                item.pieces.push_back({.prefab = piece.prefab, .repeat = piece.repeat});
+            }
         }
         dto.foliage.reserve(terrain.foliage.size() * 5);
         for(const auto &i: terrain.foliage)
@@ -139,16 +193,84 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             {
                 return false;
             }
-            terrain.foliageTypes.push_back({.name          = type.name,
-                                            .mesh          = type.mesh,
-                                            .minScale      = type.minScale,
-                                            .maxScale      = type.maxScale,
-                                            .spacing       = type.spacing,
-                                            .sink          = type.sink,
-                                            .minSlope      = type.minSlope,
-                                            .maxSlope      = type.maxSlope,
-                                            .alignToNormal = type.alignToNormal,
-                                            .castShadows   = type.castShadows});
+            auto &item = terrain.foliageTypes.emplace_back(TerrainFoliageType{
+                .name          = type.name,
+                .asset         = type.asset ? *type.asset : type.mesh.value_or(std::string{}),
+                .minScale      = type.minScale,
+                .maxScale      = type.maxScale,
+                .spacing       = type.spacing,
+                .sink          = type.sink,
+                .minSlope      = type.minSlope,
+                .maxSlope      = type.maxSlope,
+                .alignToNormal = type.alignToNormal,
+                .castShadows   = type.castShadows});
+            if(const auto &grass = type.grass)
+            {
+                if(grass->tint.size() != 3 ||
+                   !Finite({grass->tint[0], grass->tint[1], grass->tint[2], grass->width,
+                            grass->height, grass->alphaCutoff}))
+                {
+                    return false;
+                }
+                item.kind  = TerrainFoliageKind::Grass;
+                item.grass = {.texture     = grass->texture,
+                              .width       = grass->width,
+                              .height      = grass->height,
+                              .planes      = std::clamp(grass->planes, 1u, 4u),
+                              .tint        = {grass->tint[0], grass->tint[1], grass->tint[2]},
+                              .alphaCutoff = grass->alphaCutoff,
+                              .columns = std::clamp(grass->columns.value_or(1u), 1u, 8u),
+                              .rows    = std::clamp(grass->rows.value_or(1u), 1u, 8u),
+                              .tile    = grass->tile.value_or(0u),
+                              .flipX   = grass->flipX.value_or(false),
+                              .flipY   = grass->flipY.value_or(false)};
+            }
+        }
+        for(const auto &spline: dto.splines.value_or(std::vector<SceneTerrainSplineDto>{}))
+        {
+            if(spline.points.size() % 2 != 0 ||
+               !std::ranges::all_of(spline.points, [](float v) { return std::isfinite(v); }) ||
+               (spline.mode != "chain" && spline.mode != "spacing") ||
+               !Finite({spline.gap, spline.spacing, spline.startMargin, spline.endMargin,
+                        spline.offset, spline.rowSpacing, spline.sink, spline.yaw, spline.jitter,
+                        spline.yawJitter, spline.minScale, spline.maxScale}))
+            {
+                return false;
+            }
+            auto &item = terrain.splines.emplace_back(TerrainSpline{
+                .name        = spline.name,
+                .post        = spline.post,
+                .startCap    = spline.startCap,
+                .endCap      = spline.endCap,
+                .mode        = spline.mode == "spacing" ? TerrainSplineMode::Spacing
+                                                        : TerrainSplineMode::Chain,
+                .closed      = spline.closed,
+                .smooth      = spline.smooth,
+                .stretch     = spline.stretch,
+                .followSlope = spline.followSlope,
+                .shuffle     = spline.shuffle,
+                .gap         = spline.gap,
+                .spacing     = spline.spacing,
+                .startMargin = spline.startMargin,
+                .endMargin   = spline.endMargin,
+                .offset      = spline.offset,
+                .rowSpacing  = spline.rowSpacing,
+                .rows        = std::clamp(spline.rows, 1u, 16u),
+                .sink        = spline.sink,
+                .yaw         = spline.yaw,
+                .jitter      = spline.jitter,
+                .yawJitter   = spline.yawJitter,
+                .minScale    = spline.minScale,
+                .maxScale    = spline.maxScale,
+                .seed        = spline.seed});
+            for(std::size_t i = 0; i < spline.points.size(); i += 2)
+            {
+                item.points.emplace_back(spline.points[i], spline.points[i + 1]);
+            }
+            for(const auto &piece: spline.pieces)
+            {
+                item.pieces.push_back({.prefab = piece.prefab, .repeat = piece.repeat});
+            }
         }
         for(std::size_t i = 0; i < dto.foliage.size(); i += 5)
         {

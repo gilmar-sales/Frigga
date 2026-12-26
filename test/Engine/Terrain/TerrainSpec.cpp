@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cfloat>
 #include <thread>
 #include <filesystem>
@@ -165,4 +166,123 @@ TEST(TerrainSpec, NavigationBakesInTheBackgroundAndCancels)
     world.Reset();
     EXPECT_FALSE(world.Baking());
     EXPECT_FALSE(world.Mesh().IsBuilt());
+}
+
+namespace
+{
+    fg::TerrainSpline Fence()
+    {
+        return {.name     = "Fence",
+                .points   = {{0.0f, 0.0f}, {10.0f, 0.0f}, {10.0f, 6.0f}},
+                .pieces   = {{.prefab = "panel.prefab"}},
+                .post     = "post.prefab"};
+    }
+
+    fg::TerrainPieceBounds TwoMetres(const std::string &)
+    {
+        // Pivot at one end, to check that pieces are centred on their slot.
+        return {{0.0f, 0.0f, -0.1f}, {2.0f, 1.0f, 0.1f}};
+    }
+
+    fra::Vec3 Apply(const fra::Mat4 &matrix, float x)
+    {
+        const auto p = matrix * fra::Vec4(x, 0.0f, 0.0f, 1.0f);
+        return {p.x, p.y, p.z};
+    }
+} // namespace
+
+TEST(TerrainSpec, ChainFillsEachRunEndToEndWithPostsAtTheJoints)
+{
+    const fg::TerrainComponent terrain;
+    const auto placed = fg::LayoutTerrainSpline(terrain, Fence(), TwoMetres);
+
+    std::vector<fra::Mat4> panels;
+    std::size_t posts = 0;
+    for(const auto &item: placed)
+    {
+        if(item.prefab == "post.prefab") ++posts;
+        else panels.push_back(item.matrix);
+    }
+    // 10 m and 6 m runs of 2 m panels.
+    ASSERT_EQ(panels.size(), 8u);
+    EXPECT_EQ(posts, 9u);
+    EXPECT_NEAR(Apply(panels.front(), 0.0f).x, 0.0f, 1e-3f);
+    for(std::size_t i = 0; i + 1 < panels.size(); ++i)
+    {
+        EXPECT_NEAR(fra::Distance(Apply(panels[i], 2.0f), Apply(panels[i + 1], 0.0f)), 0.0f,
+                    1e-3f);
+    }
+    EXPECT_NEAR(Apply(panels.back(), 2.0f).z, 6.0f, 1e-3f);
+}
+
+TEST(TerrainSpec, ChainStretchesToTheEndOrStopsShort)
+{
+    const fg::TerrainComponent terrain;
+    auto fence   = Fence();
+    fence.points = {{0.0f, 0.0f}, {5.0f, 0.0f}};
+    fence.post.clear();
+
+    auto placed = fg::LayoutTerrainSpline(terrain, fence, TwoMetres);
+    ASSERT_FALSE(placed.empty());
+    EXPECT_NEAR(Apply(placed.back().matrix, 2.0f).x, 5.0f, 1e-3f);
+
+    fence.stretch = false;
+    placed        = fg::LayoutTerrainSpline(terrain, fence, TwoMetres);
+    ASSERT_EQ(placed.size(), 2u);
+    EXPECT_NEAR(Apply(placed.back().matrix, 2.0f).x, 4.0f, 1e-3f);
+}
+
+TEST(TerrainSpec, SpacingRepeatsThePiecesAndIsDeterministic)
+{
+    const fg::TerrainComponent terrain;
+    const fg::TerrainSpline hedge{.points   = {{0.0f, 0.0f}, {10.0f, 0.0f}},
+                                  .pieces   = {{.prefab = "a.prefab", .repeat = 2},
+                                               {.prefab = "b.prefab"}},
+                                  .mode     = fg::TerrainSplineMode::Spacing,
+                                  .spacing  = 2.0f,
+                                  .rows     = 2,
+                                  .jitter   = 0.2f,
+                                  .minScale = 0.8f,
+                                  .maxScale = 1.2f};
+    const auto first  = fg::LayoutTerrainSpline(terrain, hedge, {});
+    const auto second = fg::LayoutTerrainSpline(terrain, hedge, {});
+    ASSERT_EQ(first.size(), 12u);
+    ASSERT_EQ(second.size(), first.size());
+    EXPECT_EQ(first[0].prefab, "a.prefab");
+    EXPECT_EQ(first[1].prefab, "a.prefab");
+    EXPECT_EQ(first[2].prefab, "b.prefab");
+    for(std::size_t i = 0; i < first.size(); ++i)
+    {
+        EXPECT_EQ(Apply(first[i].matrix, 1.0f).x, Apply(second[i].matrix, 1.0f).x);
+    }
+}
+
+TEST(TerrainSpec, SplinesWithoutARunPlaceNothing)
+{
+    const fg::TerrainComponent terrain;
+    auto fence   = Fence();
+    fence.points = {{1.0f, 1.0f}, {1.0f, 1.0f}};
+    EXPECT_TRUE(fg::LayoutTerrainSpline(terrain, fence, TwoMetres).empty());
+    fence.points.clear();
+    EXPECT_TRUE(fg::LayoutTerrainSpline(terrain, fence, TwoMetres).empty());
+}
+
+TEST(TerrainSpec, GrassAtlasTilesAreStableAndCanBePinned)
+{
+    fg::TerrainGrass grass{.columns = 2, .rows = 2};
+    std::array<int, 4> used{};
+    for(int i = 0; i < 400; ++i)
+    {
+        const fg::TerrainFoliageInstance instance{.x = float(i) * 0.37f, .z = float(i % 17)};
+        const auto tile = fg::TerrainGrassTile(grass, instance);
+        ASSERT_LT(tile, 4u);
+        EXPECT_EQ(tile, fg::TerrainGrassTile(grass, instance));
+        ++used[tile];
+    }
+    for(const int count: used) EXPECT_GT(count, 50);
+
+    grass.tile = 3;
+    EXPECT_EQ(fg::TerrainGrassTile(grass, {.x = 1.0f}), 2u);
+    grass.tile = 9;
+    EXPECT_EQ(fg::TerrainGrassTile(grass, {.x = 1.0f}), 3u);
 }

@@ -6,27 +6,145 @@
 
 namespace FRIGGA_NAMESPACE
 {
+    std::uint32_t ChangedMaterialFields(const MaterialCreateInfo &a, const MaterialCreateInfo &b)
+    {
+        std::uint32_t fields = 0;
+        const auto compare   = [&fields](bool same, std::uint32_t field) {
+            if(!same)
+            {
+                fields |= field;
+            }
+        };
+        compare(a.albedo == b.albedo,
+                MaterialField::Albedo);
+        compare(a.normal == b.normal,
+                MaterialField::Normal);
+        compare(a.roughness == b.roughness,
+                MaterialField::Roughness);
+        compare(a.emissive == b.emissive,
+                MaterialField::Emissive);
+        compare(a.metalness == b.metalness,
+                MaterialField::Metalness);
+        compare(a.occlusion == b.occlusion,
+                MaterialField::Occlusion);
+        compare(a.albedoFactor.x == b.albedoFactor.x && a.albedoFactor.y == b.albedoFactor.y && a.albedoFactor.z == b.albedoFactor.z && a.albedoFactor.w == b.albedoFactor.w,
+                MaterialField::AlbedoFactor);
+        compare(a.roughnessFactor == b.roughnessFactor,
+                MaterialField::RoughnessFactor);
+        compare(a.metalnessFactor == b.metalnessFactor,
+                MaterialField::MetalnessFactor);
+        compare(a.emissiveFactor.x == b.emissiveFactor.x && a.emissiveFactor.y == b.emissiveFactor.y && a.emissiveFactor.z == b.emissiveFactor.z,
+                MaterialField::EmissiveFactor);
+        compare(a.aoFactor == b.aoFactor,
+                MaterialField::AoFactor);
+        compare(a.alphaCutoff == b.alphaCutoff,
+                MaterialField::AlphaCutoff);
+        compare(a.alphaMode == b.alphaMode,
+                MaterialField::AlphaMode);
+        compare(a.clearcoat == b.clearcoat,
+                MaterialField::Clearcoat);
+        compare(a.clearcoatRoughness == b.clearcoatRoughness,
+                MaterialField::ClearcoatRoughness);
+        compare(a.transmission == b.transmission,
+                MaterialField::Transmission);
+        compare(a.ior == b.ior,
+                MaterialField::Ior);
+        compare(a.flags == b.flags,
+                MaterialField::Flags);
+        compare(a.techniqueId == b.techniqueId,
+                MaterialField::TechniqueId);
+        return fields;
+    }
+
+    void CopyMaterialFields(const MaterialCreateInfo &from, std::uint32_t fields,
+                            MaterialCreateInfo &to)
+    {
+        if(fields & MaterialField::Albedo)
+            to.albedo = from.albedo;
+        if(fields & MaterialField::Normal)
+            to.normal = from.normal;
+        if(fields & MaterialField::Roughness)
+            to.roughness = from.roughness;
+        if(fields & MaterialField::Emissive)
+            to.emissive = from.emissive;
+        if(fields & MaterialField::Metalness)
+            to.metalness = from.metalness;
+        if(fields & MaterialField::Occlusion)
+            to.occlusion = from.occlusion;
+        if(fields & MaterialField::AlbedoFactor)
+            to.albedoFactor = from.albedoFactor;
+        if(fields & MaterialField::RoughnessFactor)
+            to.roughnessFactor = from.roughnessFactor;
+        if(fields & MaterialField::MetalnessFactor)
+            to.metalnessFactor = from.metalnessFactor;
+        if(fields & MaterialField::EmissiveFactor)
+            to.emissiveFactor = from.emissiveFactor;
+        if(fields & MaterialField::AoFactor)
+            to.aoFactor = from.aoFactor;
+        if(fields & MaterialField::AlphaCutoff)
+            to.alphaCutoff = from.alphaCutoff;
+        if(fields & MaterialField::AlphaMode)
+            to.alphaMode = from.alphaMode;
+        if(fields & MaterialField::Clearcoat)
+            to.clearcoat = from.clearcoat;
+        if(fields & MaterialField::ClearcoatRoughness)
+            to.clearcoatRoughness = from.clearcoatRoughness;
+        if(fields & MaterialField::Transmission)
+            to.transmission = from.transmission;
+        if(fields & MaterialField::Ior)
+            to.ior = from.ior;
+        if(fields & MaterialField::Flags)
+            to.flags = from.flags;
+        if(fields & MaterialField::TechniqueId)
+            to.techniqueId = from.techniqueId;
+    }
+
+    void ApplyMaterialFields(fra::MaterialBuilder &builder, const MaterialCreateInfo &info,
+                             std::uint32_t fields)
+    {
+        if(fields & MaterialField::Albedo)
+            builder.SetAlbedo(info.albedo);
+        if(fields & MaterialField::Normal)
+            builder.SetNormal(info.normal);
+        if(fields & MaterialField::Roughness)
+            builder.SetRoughness(info.roughness);
+        if(fields & MaterialField::Emissive)
+            builder.SetEmissive(info.emissive);
+        if(fields & MaterialField::Metalness)
+            builder.SetMetalness(info.metalness);
+        if(fields & MaterialField::Occlusion)
+            builder.SetOcclusion(info.occlusion);
+        if(fields & MaterialField::AlbedoFactor)
+            builder.SetAlbedoFactor(info.albedoFactor);
+        if(fields & MaterialField::RoughnessFactor)
+            builder.SetRoughnessFactor(info.roughnessFactor);
+        if(fields & MaterialField::MetalnessFactor)
+            builder.SetMetalnessFactor(info.metalnessFactor);
+        if(fields & MaterialField::EmissiveFactor)
+            builder.SetEmissiveFactor(info.emissiveFactor);
+        if(fields & MaterialField::AoFactor)
+            builder.SetAoFactor(info.aoFactor);
+        if(fields & MaterialField::AlphaCutoff)
+            builder.SetAlphaCutoff(info.alphaCutoff);
+        if(fields & MaterialField::AlphaMode)
+            builder.SetAlphaMode(info.alphaMode);
+        if(fields & MaterialField::Clearcoat)
+            builder.SetClearcoat(info.clearcoat);
+        if(fields & MaterialField::ClearcoatRoughness)
+            builder.SetClearcoatRoughness(info.clearcoatRoughness);
+        if(fields & MaterialField::Transmission)
+            builder.SetTransmission(info.transmission);
+        if(fields & MaterialField::Ior)
+            builder.SetIor(info.ior);
+        if(fields & MaterialField::Flags)
+            builder.SetFlags(info.flags);
+        if(fields & MaterialField::TechniqueId)
+            builder.SetTechniqueId(info.techniqueId);
+    }
+
     void ApplyMaterialCreateInfo(fra::MaterialBuilder &builder, const MaterialCreateInfo &info)
     {
-        builder.SetAlbedo(info.albedo)
-            .SetNormal(info.normal)
-            .SetRoughness(info.roughness)
-            .SetEmissive(info.emissive)
-            .SetMetalness(info.metalness)
-            .SetOcclusion(info.occlusion)
-            .SetAlbedoFactor(info.albedoFactor)
-            .SetRoughnessFactor(info.roughnessFactor)
-            .SetMetalnessFactor(info.metalnessFactor)
-            .SetEmissiveFactor(info.emissiveFactor)
-            .SetAoFactor(info.aoFactor)
-            .SetAlphaCutoff(info.alphaCutoff)
-            .SetAlphaMode(info.alphaMode)
-            .SetClearcoat(info.clearcoat)
-            .SetClearcoatRoughness(info.clearcoatRoughness)
-            .SetTransmission(info.transmission)
-            .SetIor(info.ior)
-            .SetFlags(info.flags)
-            .SetTechniqueId(info.techniqueId);
+        ApplyMaterialFields(builder, info, MaterialField::All);
     }
 
     namespace

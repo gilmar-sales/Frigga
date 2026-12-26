@@ -16,12 +16,14 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace FRIGGA_NAMESPACE
 {
 
     class AudioController;
     class NavigationWorld;
+    class TerrainPrefabCache;
 
     enum class SimulationMode : std::uint8_t
     {
@@ -39,7 +41,8 @@ namespace FRIGGA_NAMESPACE
                              const skr::Arc<UserComponentRegistry> &userComponents,
                              const skr::Arc<skr::Logger<SceneSimulationState>> &logger,
                              const skr::Arc<AudioController> &audioController = {},
-                             const skr::Arc<NavigationWorld> &navigation = {});
+                             const skr::Arc<NavigationWorld> &navigation = {},
+                             const skr::Arc<TerrainPrefabCache> &terrainPrefabs = {});
 
         /// True while the play session is active (running or paused).
         [[nodiscard]] bool IsPlaying() const
@@ -183,6 +186,7 @@ namespace FRIGGA_NAMESPACE
         void applyStep();
         void snapshotScene();
         void restoreScene();
+        std::vector<fr::Entity> spawnTerrainPrefabs();
         void buildPhysicsWorld();
         void teardownPhysicsWorld();
         PhysicsBodyDesc makeBodyDesc(const TransformComponent &transform,
@@ -197,6 +201,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<skr::Logger<SceneSimulationState>> mLogger;
         skr::Arc<AudioController> mAudioController;
         skr::Arc<NavigationWorld> mNavigation;
+        skr::Arc<TerrainPrefabCache> mTerrainPrefabs;
         SimulationMode mMode = SimulationMode::Edit;
         bool mPaused                 = false;
         bool mStepRequested          = false;
