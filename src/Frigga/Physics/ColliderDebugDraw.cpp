@@ -320,7 +320,8 @@ namespace FRIGGA_NAMESPACE
                                  fr::Entity selectedEntity,
                                  const skr::Arc<IPhysicsWorld> &physicsWorld,
                                  bool dimInactiveBodies,
-                                 const skr::Arc<UserComponentRegistry> &userComponents)
+                                 const skr::Arc<UserComponentRegistry> &userComponents,
+                                 bool selectedOnly)
     {
         if(drawList == nullptr || imageSize.x < 1.0f || imageSize.y < 1.0f)
         {
@@ -332,7 +333,8 @@ namespace FRIGGA_NAMESPACE
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, RigidBodyComponent &rigidBody) {
-                if(SceneLayers::IsHidden(*registry, entity))
+                if((selectedOnly && entity != selectedEntity) ||
+                   SceneLayers::IsHidden(*registry, entity))
                 {
                     return;
                 }
@@ -395,7 +397,8 @@ namespace FRIGGA_NAMESPACE
             if(ops && ops->forEachEntity && ops->toInstance)
             {
                 ops->forEachEntity(*registry, [&](fr::Entity entity) {
-                    if(!registry->HasComponent<TransformComponent>(entity))
+                    if((selectedOnly && entity != selectedEntity) ||
+                       !registry->HasComponent<TransformComponent>(entity))
                     {
                         return;
                     }

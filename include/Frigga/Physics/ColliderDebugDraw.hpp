@@ -20,6 +20,7 @@ namespace FRIGGA_NAMESPACE
                                 const fra::Mat4 &view, const fra::Mat4 &projection,
                                 const ImVec2 &imageMin, const ImVec2 &imageSize);
 
+        /// @p selectedOnly outlines just the collider of @p selectedEntity.
         static void Draw(ImDrawList *drawList, const skr::Arc<fr::Registry> &registry,
                          const skr::Arc<PrimitiveMeshFactory> &primitives, const fra::Mat4 &view,
                          const fra::Mat4 &vulkanProjection, const ImVec2 &imageMin,
@@ -27,7 +28,8 @@ namespace FRIGGA_NAMESPACE
                          fr::Entity selectedEntity = static_cast<fr::Entity>(-1),
                          const skr::Arc<IPhysicsWorld> &physicsWorld = {},
                          bool dimInactiveBodies = false,
-                         const skr::Arc<UserComponentRegistry> &userComponents = {});
+                         const skr::Arc<UserComponentRegistry> &userComponents = {},
+                         bool selectedOnly = false);
     };
 
 } // namespace FRIGGA_NAMESPACE

@@ -261,13 +261,15 @@ void EditorLayer::onGuiEnd()
                                 mViewportHovered && !navigating && !hovered && !toolClick);
                         });
                 }
-                if(mSimulation->GetShowColliders())
+                // The selected collider is always outlined; "Show colliders" adds the others.
+                const bool allColliders = mSimulation->GetShowColliders();
+                if(allColliders || mSelection->HasSelection())
                 {
-                    fg::ColliderDebugDraw::Draw(ImGui::GetWindowDrawList(), mRegistry, mPrimitives,
-                                                view, projection, mLayoutImageMin, mLayoutAvail,
-                                                mHighlightCollider ? selected
-                                                                   : SelectionContext::Invalid,
-                                                {}, false, mUserComponents);
+                    fg::ColliderDebugDraw::Draw(
+                        ImGui::GetWindowDrawList(), mRegistry, mPrimitives, view, projection,
+                        mLayoutImageMin, mLayoutAvail,
+                        !allColliders || mHighlightCollider ? selected : SelectionContext::Invalid,
+                        {}, false, mUserComponents, !allColliders);
                 }
                 if(mDrawLightGizmos)
                 {
@@ -455,8 +457,8 @@ void EditorLayer::drawOverlaySettings()
 
         ImGui::SeparatorText(ICON_FG_BOUNDING_BOX " Colliders");
         bool colliders = mSimulation->GetShowColliders();
-        if(Carbon::Checkbox("Show colliders", &colliders)) mSimulation->SetShowColliders(colliders);
-        ImGui::SetItemTooltip("Toggle collider outlines (Ctrl+Shift+C)");
+        if(Carbon::Checkbox("Show all colliders", &colliders)) mSimulation->SetShowColliders(colliders);
+        ImGui::SetItemTooltip("The selected collider is always outlined (Ctrl+Shift+C)");
         ImGui::BeginDisabled(!colliders);
         Carbon::Checkbox("Highlight selected collider", &mHighlightCollider);
         ImGui::EndDisabled();
