@@ -109,6 +109,7 @@ class HierarchyLayer: public fg::Layer
   private:
     void drawEntityMenuItems();
     void drawComponentMenu();
+    void drawComponentMenuItems();
     void addPostProcess(fr::Entity entity);
     enum class PendingTextureSlot
     {

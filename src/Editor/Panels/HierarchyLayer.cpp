@@ -1131,25 +1131,33 @@ void HierarchyLayer::drawComponentMenu()
 {
     if(ImGui::BeginMenu("Component"))
     {
-        ImGui::BeginDisabled(mActiveComponentKind.empty() || !mSelection->HasSelection() ||
-                             mSimulation->IsPlaying());
-        if(ImGui::MenuItem("Copy Component", "Ctrl+C"))
+        drawComponentMenuItems();
+        ImGui::EndMenu();
+    }
+}
+
+void HierarchyLayer::drawComponentMenuItems()
+{
+    ImGui::BeginDisabled(mActiveComponentKind.empty() || !mSelection->HasSelection() ||
+                         mSimulation->IsPlaying());
+    if(ImGui::MenuItem("Copy Component", "Ctrl+C"))
+    {
+        copyActiveComponent();
+    }
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(!canPasteComponent());
+    if(ImGui::MenuItem("Paste Component", "Ctrl+V"))
+    {
+        pasteComponent();
+    }
+    ImGui::EndDisabled();
+    ImGui::Separator();
+    if(ImGui::BeginMenu("Add Component",
+                        mSelection->HasSelection() && !mSimulation->IsPlaying()))
+    {
+        const auto entity = mSelection->Get();
+        if(ImGui::BeginMenu("General"))
         {
-            copyActiveComponent();
-        }
-        ImGui::EndDisabled();
-        ImGui::BeginDisabled(!canPasteComponent());
-        if(ImGui::MenuItem("Paste Component", "Ctrl+V"))
-        {
-            pasteComponent();
-        }
-        ImGui::EndDisabled();
-        ImGui::Separator();
-        if(ImGui::BeginMenu("Add Component",
-                            mSelection->HasSelection() && !mSimulation->IsPlaying()))
-        {
-            ImGui::SeparatorText("General");
-            const auto entity = mSelection->Get();
             if(ImGui::MenuItem("Transform"))
             {
                 if(!mRegistry->HasComponent<fg::TransformComponent>(entity))
@@ -1167,14 +1175,33 @@ void HierarchyLayer::drawComponentMenu()
                     mRegistry->AddComponents(entity, std::move(animator));
                 }
             }
-
-            ImGui::SeparatorText("Physics");
+            ImGui::EndMenu();
+        }
+        if(ImGui::BeginMenu("Physics"))
+        {
             if(ImGui::MenuItem("Rigid Body"))
             {
                 addRigidBodyToSelection();
             }
+
+            if(ImGui::MenuItem("Physics Joint", nullptr, false,
+                               !mRegistry->HasComponent<fg::PhysicsJointComponent>(entity)))
+            {
+                if(!mRegistry->HasComponent<fg::RigidBodyComponent>(entity))
+                {
+                    addRigidBodyToSelection();
+                }
+                mRegistry->AddComponents(entity, fg::PhysicsJointComponent{});
+            }
+            ImGui::EndMenu();
+        }
+        if(ImGui::BeginMenu("Navigation"))
+        {
             drawNavigationMenu(entity);
-            ImGui::SeparatorText("Rendering");
+            ImGui::EndMenu();
+        }
+        if(ImGui::BeginMenu("Rendering"))
+        {
             if(ImGui::MenuItem("Mesh"))
             {
                 if(!mRegistry->HasComponent<fg::MeshComponent>(entity))
@@ -1253,7 +1280,10 @@ void HierarchyLayer::drawComponentMenu()
                 }
                 ImGui::EndMenu();
             }
-            ImGui::SeparatorText("Audio");
+            ImGui::EndMenu();
+        }
+        if(ImGui::BeginMenu("Audio"))
+        {
             if(ImGui::MenuItem(ICON_FG_VOLUME_UP " Audio Source"))
             {
                 addAudioSourceToSelection();
@@ -1262,9 +1292,9 @@ void HierarchyLayer::drawComponentMenu()
             {
                 addAudioListenerToSelection();
             }
-            drawModuleAddComponentMenus(entity);
             ImGui::EndMenu();
         }
+        drawModuleAddComponentMenus(entity);
         ImGui::EndMenu();
     }
 }
@@ -1877,12 +1907,7 @@ void HierarchyLayer::onGui()
 
         if(ImGui::BeginPopupContextWindow("##ComponentsPanelCtx", ImGuiPopupFlags_NoOpenOverItems))
         {
-            ImGui::BeginDisabled(!canPasteComponent());
-            if(ImGui::MenuItem("Paste Component", "Ctrl+V"))
-            {
-                pasteComponent();
-            }
-            ImGui::EndDisabled();
+            drawComponentMenuItems();
             ImGui::EndPopup();
         }
     }
@@ -1935,17 +1960,7 @@ void HierarchyLayer::drawComponentContextMenu(std::string_view kind)
     {
         mActiveComponentKind = std::string{kind};
 
-        if(ImGui::MenuItem("Copy Component", "Ctrl+C"))
-        {
-            copyComponent(kind);
-        }
-
-        ImGui::BeginDisabled(!canPasteComponent());
-        if(ImGui::MenuItem("Paste Component", "Ctrl+V"))
-        {
-            pasteComponent();
-        }
-        ImGui::EndDisabled();
+        drawComponentMenuItems();
 
         ImGui::EndPopup();
     }
@@ -2010,7 +2025,7 @@ void HierarchyLayer::drawComponentsPanelActions()
     }
 
     ImGui::TextDisabled("No components on this entity.");
-    ImGui::TextDisabled("Right-click to paste or use Component → Add Component.");
+    ImGui::TextDisabled("Right-click to add or paste a component.");
 }
 
 void HierarchyLayer::handleComponentClipboardInput()

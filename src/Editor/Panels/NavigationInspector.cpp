@@ -27,13 +27,6 @@ void HierarchyLayer::drawNavigationMenu(fr::Entity entity)
     auto ensure = [&]<class T>(T component) {
         if(!mRegistry->HasComponent<T>(entity)) mRegistry->AddComponents(entity, component);
     };
-    if(ImGui::MenuItem("Physics Joint", nullptr, false,
-                       !mRegistry->HasComponent<fg::PhysicsJointComponent>(entity)))
-    {
-        if(!mRegistry->HasComponent<fg::RigidBodyComponent>(entity)) addRigidBodyToSelection();
-        ensure(fg::PhysicsJointComponent{});
-    }
-    ImGui::SeparatorText("Navigation");
     if(ImGui::MenuItem("Nav Mesh Surface", nullptr, false,
                        !mRegistry->HasComponent<fg::NavMeshSurfaceComponent>(entity)))
         ensure(fg::NavMeshSurfaceComponent{});
