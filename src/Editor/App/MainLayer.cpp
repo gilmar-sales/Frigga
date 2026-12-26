@@ -339,7 +339,7 @@ void MainLayer::processPendingSceneActions()
     case PendingSceneAction::Publish:
         if(path)
         {
-            mSession->PublishGame(*path);
+            publishTo(*path);
         }
         break;
     case PendingSceneAction::None:
@@ -381,6 +381,87 @@ void MainLayer::requestPublishGame()
         (mSession->GetProjectRoot().value_or(std::filesystem::current_path()) / "dist").string();
     mFileDialog.Show(fra::FileDialogKind::OpenFolder, mWindow.get(),
                      {}, location, mSession->ProjectGeneration(), onPublishGameDialog, this);
+}
+
+void MainLayer::publishTo(const std::filesystem::path &destination)
+{
+    std::error_code ec;
+    if(std::filesystem::is_directory(destination, ec) &&
+       !std::filesystem::is_empty(destination, ec) && !ec)
+    {
+        mCleanDestination     = destination;
+        mOpenCleanDestination = true;
+        mCleanDestinationIsRelease = std::filesystem::is_regular_file(
+            destination / publish::Pipeline::ReleaseManifestName, ec);
+        return;
+    }
+    mSession->PublishGame(destination);
+}
+
+void MainLayer::drawCleanDestinationPopup()
+{
+    constexpr const char *kPopup = "##CleanPublishDestination";
+    if(std::exchange(mOpenCleanDestination, false))
+    {
+        ImGui::OpenPopup(kPopup);
+    }
+
+    const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(Carbon::Px(480.0f), 0.0f), ImGuiCond_Appearing);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    const bool visible = ImGui::BeginPopupModal(
+        kPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar);
+    ImGui::PopStyleVar();
+    if(!visible)
+    {
+        return;
+    }
+    if(!mCleanDestination)
+    {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                        ImVec2(Carbon::Px(16.0f), Carbon::Px(16.0f)));
+    ImGui::BeginChild("##Body", ImVec2(Carbon::Px(480.0f), 0.0f),
+                      ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::PopStyleVar();
+    Carbon::Heading("Clean destination folder?", 20.0f);
+    ImGui::Dummy(ImVec2(0.0f, Carbon::Px(8.0f)));
+    ImGui::TextWrapped("%s", mCleanDestinationIsRelease
+                                 ? "This folder has a previously published game."
+                                 : "This folder has files that were not published by Frigga.");
+    ImGui::TextWrapped("Everything in it will be deleted and replaced once the new build "
+                       "succeeds. This cannot be undone.");
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("%s", mCleanDestination->string().c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy(ImVec2(0.0f, Carbon::Px(24.0f)));
+    ImGui::EndChild();
+
+    const float buttonWidth = Carbon::Px(240.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+    if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary, buttonWidth, 64.0f) ||
+       ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    {
+        mCleanDestination.reset();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if(Carbon::Button("Clean and publish", Carbon::ButtonKind::Danger, buttonWidth, 64.0f,
+                      ICON_FG_TRASH) &&
+       mCleanDestination)
+    {
+        mSession->PublishGame(*mCleanDestination, publish::Profile::Shipping, true);
+        mCleanDestination.reset();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::PopStyleVar();
+
+    ImGui::EndPopup();
 }
 
 void MainLayer::onOpenSceneDialog(void *userdata, const std::filesystem::path &path)
@@ -511,6 +592,8 @@ void MainLayer::onGuiEnd()
         ImGui::End();
     }
     m_dockBegun = false;
+
+    drawCleanDestinationPopup();
 
     if(mStatusBar)
     {

@@ -54,6 +54,9 @@ class MainLayer: public fg::Layer
     void requestSaveScene();
     void requestSaveSceneAs();
     void requestPublishGame();
+    /// Publishes right away, or asks first when the folder already has files.
+    void publishTo(const std::filesystem::path &destination);
+    void drawCleanDestinationPopup();
     void openSceneDialog();
     void saveSceneDialog();
     void ensureEditMode();
@@ -85,4 +88,9 @@ class MainLayer: public fg::Layer
     EditorFileDialog mFileDialog;
     PendingSceneAction mPendingAction = PendingSceneAction::None;
     std::optional<std::filesystem::path> mPendingPath;
+
+    /// Non-empty publish destination waiting for the user to confirm that it can be replaced.
+    std::optional<std::filesystem::path> mCleanDestination;
+    bool mOpenCleanDestination = false;
+    bool mCleanDestinationIsRelease = false;
 };

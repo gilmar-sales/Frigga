@@ -67,7 +67,7 @@ target_include_directories(Editor PRIVATE
         "${freya_SOURCE_DIR}/src"
 )
 
-add_dependencies(Editor FriggaSdkLibraries)
+add_dependencies(Editor FriggaSdkLibraries FriggaSdkSync)
 
 if (WIN32)
     # EditorMcpService talks to the MCP bridge over Winsock.
