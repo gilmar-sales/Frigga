@@ -104,9 +104,10 @@ namespace FRIGGA_NAMESPACE
 
         const float dt = std::max(deltaTime, 0.0f);
         const bool playing = mSimulation && mSimulation->IsPlaying();
-        const bool running = mSimulation && mSimulation->IsRunning();
+        // The game's own pause keeps input alive, so its menu can read it.
+        const bool editorPaused = mSimulation && mSimulation->IsPaused();
 
-        if(!playing || !running)
+        if(!playing || editorPaused)
         {
             mCursorLocked = false;
             if(!playing)

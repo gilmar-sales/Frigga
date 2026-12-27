@@ -57,6 +57,8 @@ No Windows, o mesmo protocolo usa loopback TCP; o caminho do endpoint segue a
 - `assets.list`
 - `assets.validate`
 - `assets.cook`
+- A resposta de `runtime.*` separa `paused` (pause do Editor) de `gamePaused` (pause do
+  próprio jogo, `SceneSimulationState::SetGamePaused`); `input.simulate` funciona com o segundo.
 - `runtime.start` (`profile` grava uma trace da sessão até o `runtime.stop`), `runtime.stop`,
   `runtime.status`
 - `modules.list`

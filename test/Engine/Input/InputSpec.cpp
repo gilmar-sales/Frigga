@@ -164,6 +164,45 @@ TEST(Input, EdgesAndAxes)
     EXPECT_FLOAT_EQ(input.GetAxis("Horizontal"), 0.0f);
 }
 
+TEST(Input, GamePauseStopsTheWorldButKeepsInput)
+{
+    auto harness     = InputHarness::Create();
+    auto &input      = *harness.input;
+    auto &simulation = *harness.simulation;
+    input.SetGameplayViewportHovered(true);
+
+    simulation.SetGamePaused(true);
+    EXPECT_FALSE(simulation.IsGamePaused()) << "ignored outside Play";
+
+    simulation.Play();
+    // Immediate even while the Editor defers its own mode changes.
+    simulation.SetDeferModeChanges(true);
+    simulation.SetGamePaused(true);
+    EXPECT_TRUE(simulation.IsGamePaused());
+    EXPECT_FALSE(simulation.IsRunning());
+    EXPECT_TRUE(simulation.IsPlaying());
+    EXPECT_FALSE(simulation.IsPaused());
+    simulation.SetDeferModeChanges(false);
+
+    input.InjectKey(fra::KeyCode::Space, true);
+    input.BeginFrame();
+    EXPECT_TRUE(input.WasPressed("Jump"));
+
+    // The Editor's pause is separate: resuming it leaves the game paused.
+    simulation.Pause();
+    simulation.Resume();
+    EXPECT_TRUE(simulation.IsGamePaused());
+
+    simulation.SetGamePaused(false);
+    EXPECT_TRUE(simulation.IsRunning());
+
+    simulation.SetGamePaused(true);
+    simulation.Stop();
+    EXPECT_FALSE(simulation.IsGamePaused());
+    simulation.Play();
+    EXPECT_TRUE(simulation.IsRunning());
+}
+
 TEST(Input, SimulateOverridesAxesAndActionsForSomeFrames)
 {
     auto harness = InputHarness::Create();

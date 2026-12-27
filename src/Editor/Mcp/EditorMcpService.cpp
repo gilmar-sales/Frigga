@@ -1092,7 +1092,8 @@ std::string EditorMcpService::HandleRenderDebugView(std::string_view request)
 
 std::string EditorMcpService::HandleInputSimulate(std::string_view request)
 {
-    if(!mSimulation->IsRunning())
+    // A game-paused session still reads input, which is how its pause menu is closed.
+    if(!mSimulation->IsPlaying() || mSimulation->IsPaused())
     {
         return ErrorResult("input.simulate needs Play mode, not paused", "not_playing");
     }
@@ -1319,6 +1320,8 @@ std::string EditorMcpService::HandleRuntime(std::string_view method)
         mSimulation->Stop();
     return OkResult("{\"playing\":" + std::string(mSimulation->IsPlaying() ? "true" : "false") +
                     ",\"paused\":" + std::string(mSimulation->IsPaused() ? "true" : "false") +
+                    ",\"gamePaused\":" +
+                    std::string(mSimulation->IsGamePaused() ? "true" : "false") +
                     ",\"profiling\":" + std::string(mSimulation->IsProfiling() ? "true" : "false") +
                     "}");
 }

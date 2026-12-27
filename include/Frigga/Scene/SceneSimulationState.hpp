@@ -55,10 +55,25 @@ namespace FRIGGA_NAMESPACE
             return IsPlaying() && mPaused;
         }
 
-        /// True when the physics world should advance with wall-clock delta time.
+        /// True when the world should advance with wall-clock delta time: neither the Editor
+        /// nor the game has paused it.
         [[nodiscard]] bool IsRunning() const
         {
-            return IsPlaying() && !mPaused;
+            return IsPlaying() && !mPaused && !mGamePaused;
+        }
+
+        /// The game's own pause (a pause menu), independent of Pause/Resume. Physics,
+        /// animation, audio and navigation stop, while the session keeps playing and Input
+        /// keeps reporting. Applies immediately; ignored outside Play; Play and Stop clear it.
+        /// Gameplay systems are not skipped: they check IsRunning themselves.
+        void SetGamePaused(bool paused)
+        {
+            mGamePaused = paused && IsPlaying();
+        }
+
+        [[nodiscard]] bool IsGamePaused() const
+        {
+            return mGamePaused;
         }
 
         [[nodiscard]] SimulationMode GetMode() const
@@ -205,6 +220,7 @@ namespace FRIGGA_NAMESPACE
         SimulationMode mMode = SimulationMode::Edit;
         bool mPaused                 = false;
         bool mStepRequested          = false;
+        bool mGamePaused             = false;
         bool mShowColliders          = false;
         bool mProfileOnPlay          = false;
         bool mProfilingActive        = false;

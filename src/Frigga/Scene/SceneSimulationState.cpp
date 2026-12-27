@@ -122,6 +122,7 @@ namespace FRIGGA_NAMESPACE
         mMode                   = SimulationMode::Play;
         ++mPlaySession;
         mPaused                 = false;
+        mGamePaused             = false;
         mStepRequested          = false;
         mProfilingActive        = mProfileOnPlay;
         if(mProfilingActive)
@@ -251,6 +252,7 @@ namespace FRIGGA_NAMESPACE
         mMode                 = SimulationMode::Edit;
         restoreScene();
         mPaused               = false;
+        mGamePaused           = false;
         mStepRequested        = false;
         mEditSceneSnapshot.clear();
         mFocusEditorRequested = true;
