@@ -52,6 +52,11 @@ namespace FRIGGA_NAMESPACE
         /// Apply a component JSON blob produced by CopyComponent onto @p entity.
         static bool PasteComponent(Scene &scene, fr::Entity entity, std::string_view json);
 
+        /// Remove the component named by @p kind (the same names as CopyComponent) from @p entity,
+        /// and flush. Returns false for an unknown kind; true when the kind is known, whether or
+        /// not the entity had the component.
+        static bool RemoveComponent(Scene &scene, fr::Entity entity, std::string_view kind);
+
         /// Serialize `root` and descendants as a prefab document (entities only).
         static bool SerializePrefab(Scene &scene, fr::Entity root, std::string &outJson);
 

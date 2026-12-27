@@ -2,6 +2,7 @@
 
 #include "Editor/App/EditorFileDialog.hpp"
 #include "Editor/History/CommandHistory.hpp"
+#include "Editor/History/ComponentTracker.hpp"
 #include "Editor/History/DeleteEntitiesCommand.hpp"
 #include "Editor/History/ReparentCommand.hpp"
 
@@ -177,6 +178,9 @@ class HierarchyLayer: public fg::Layer
     void processPendingLayers();
     /// Pushes the drag-and-drop moves of this update as one entry, once their layers are assigned.
     void processPendingReparents();
+    void recordComponentEdits();
+    /// Pushes the LayerComponent changes since @p before (a capture of every layer) as one entry.
+    void recordLayerChanges(const std::vector<std::pair<fr::EntityHandle, std::string>> &before);
     void drawDeleteDialog();
     /// Queues moving the entities (through their top-level ancestors) to a layer; "" is none.
     void assignLayer(const std::vector<fr::Entity> &entities, std::string_view layer);
@@ -283,6 +287,8 @@ class HierarchyLayer: public fg::Layer
     /// scene replacement.
     skr::Arc<CommandHistory> mHistory;
     skr::Arc<skr::Logger<DeleteEntitiesCommand>> mHistoryLogger;
+    /// Component edits (inspectors, add/remove, paste) of the selection, recorded when settled.
+    ComponentTracker mComponentTracker;
     /// Waiting for the answer of the delete dialog.
     std::vector<fr::EntityHandle> mConfirmDelete;
     /// Part of the selection is locked and stays.

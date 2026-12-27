@@ -62,7 +62,7 @@ enum class HistoryStep : std::uint8_t
 class CommandHistory
 {
   public:
-    static constexpr std::size_t kCapacity = 64;
+    static constexpr std::size_t kCapacity = 256;
 
     /// A shortcut asks for a step. The request waits for its owner to take it (outside the UI
     /// pass), so several panels seeing the same key press still run one step. The newest wins.
@@ -114,6 +114,13 @@ class CommandHistory
         return !mRedo.empty();
     }
 
+    /// Changes on every Push, successful Undo or Redo, and Clear. Lets a tracker see that the
+    /// stacks moved without reading them.
+    [[nodiscard]] std::uint64_t Revision() const
+    {
+        return mRevision;
+    }
+
     /// Shared with the commands pushed into this history.
     [[nodiscard]] const skr::Arc<EntityRemap> &Remap() const
     {
@@ -126,4 +133,5 @@ class CommandHistory
     skr::Arc<EntityRemap> mRemap = skr::MakeArc<EntityRemap>();
     HistoryStep mRequest         = HistoryStep::None;
     std::vector<fr::EntityHandle> mCreated;
+    std::uint64_t mRevision = 0;
 };

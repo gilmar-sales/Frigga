@@ -1,7 +1,10 @@
 #include "EmptyApp.hpp"
 
 #include <Editor/History/ApplyHistory.hpp>
+#include <Editor/History/AssignCommands.hpp>
 #include <Editor/History/CommandHistory.hpp>
+#include <Editor/History/ComponentStateCommand.hpp>
+#include <Editor/History/ComponentTracker.hpp>
 #include <Editor/History/CreateEntitiesCommand.hpp>
 #include <Editor/History/DeleteEntitiesCommand.hpp>
 #include <Editor/History/RenameCommand.hpp>
@@ -205,6 +208,49 @@ class CommandHistorySpec: public ::testing::Test
                                                       mHistory->Remap(), handles);
         ASSERT_NE(command.get(), nullptr);
         mHistory->Push(std::move(command));
+    }
+
+    /// Runs the tracker the way HierarchyLayer does, over the current history revision.
+    std::unique_ptr<ComponentStateCommand> TrackSelection(ComponentTracker &tracker,
+                                                          std::vector<fr::EntityHandle> selection,
+                                                          bool playing     = false,
+                                                          bool interacting = false)
+    {
+        return tracker.Update(mScene, mRegistry, mUserComponents, mHistory->Remap(), selection,
+                              mHistory->Revision(), playing, interacting);
+    }
+
+    /// The component's JSON as CopyComponent writes it; empty when absent.
+    std::string ComponentJson(fr::Entity entity, std::string_view kind)
+    {
+        std::string json;
+        if(!fg::SceneSerializer::CopyComponent(*mScene, entity, kind, json))
+        {
+            return {};
+        }
+        return json;
+    }
+
+    /// Adds @p value to a fresh entity and checks the tracker records it as one entry, which undo
+    /// removes and redo restores.
+    template <typename Component>
+    void ExpectAddRoundTrip(std::string_view kind, Component value)
+    {
+        ComponentTracker tracker;
+        const auto entity = Spawn("Adder");
+        const auto handle = mRegistry->HandleOf(entity);
+        ASSERT_EQ(TrackSelection(tracker, {handle}), nullptr);
+
+        mRegistry->AddComponents(entity, value);
+        mRegistry->ExecuteTasks();
+        auto command = TrackSelection(tracker, {handle});
+        ASSERT_NE(command.get(), nullptr) << kind;
+        mHistory->Push(std::move(command));
+
+        ASSERT_TRUE(mHistory->Undo()) << kind;
+        EXPECT_FALSE(mRegistry->HasComponent<Component>(entity)) << kind;
+        ASSERT_TRUE(mHistory->Redo()) << kind;
+        EXPECT_TRUE(mRegistry->HasComponent<Component>(entity)) << kind;
     }
 
     skr::Arc<EmptyApp> mApp;
@@ -437,11 +483,11 @@ TEST_F(CommandHistorySpec, Push_ClearsRedo)
     EXPECT_EQ(redos, 0);
 }
 
-TEST_F(CommandHistorySpec, Capacity_KeepsTheNewest64)
+TEST_F(CommandHistorySpec, Capacity_KeepsTheNewest256)
 {
     int undos = 0;
     int redos = 0;
-    for(int i = 0; i < 70; ++i)
+    for(int i = 0; i < 270; ++i)
     {
         auto command = std::make_unique<FakeCommand>();
         command->undos = &undos;
@@ -453,8 +499,8 @@ TEST_F(CommandHistorySpec, Capacity_KeepsTheNewest64)
     {
         ++undone;
     }
-    EXPECT_EQ(undone, 64);
-    EXPECT_EQ(CommandHistory::kCapacity, 64u);
+    EXPECT_EQ(undone, 256);
+    EXPECT_EQ(CommandHistory::kCapacity, 256u);
 }
 
 TEST_F(CommandHistorySpec, FailedUndo_DropsTheWholeHistory)
@@ -1319,4 +1365,266 @@ TEST_F(CommandHistorySpec, Rename_EntityGone_UndoFails)
     mRegistry->DestroyEntity(crate);
     fg::TransformUtil::Flush(*mRegistry);
     EXPECT_FALSE(command->Undo());
+}
+
+// --- Component edits (ComponentTracker, ComponentStateCommand) -----------------------------------
+
+TEST_F(CommandHistorySpec, Component_AddedKinds_UndoRemovesAndRedoRestores)
+{
+    ExpectAddRoundTrip("light", fg::LightComponent {});
+    ExpectAddRoundTrip("healthBar", fg::HealthBarComponent {});
+    ExpectAddRoundTrip("billboard", fg::BillboardComponent {});
+    ExpectAddRoundTrip("billboardText", fg::BillboardTextComponent {.text = "Label"});
+    ExpectAddRoundTrip("particles", fg::ParticleEmitterComponent {});
+    ExpectAddRoundTrip("postProcess", fg::PostProcessComponent {});
+    ExpectAddRoundTrip("audioSource", fg::AudioSourceComponent {});
+}
+
+TEST_F(CommandHistorySpec, Component_RemovedKind_UndoRestoresTheExactJson)
+{
+    ComponentTracker tracker;
+    const auto entity = Spawn("Remover");
+    const auto handle = mRegistry->HandleOf(entity);
+    mRegistry->AddComponents(entity, fg::LightComponent {.intensity = 3.0f});
+    mRegistry->ExecuteTasks();
+    ASSERT_EQ(TrackSelection(tracker, {handle}), nullptr);
+    const auto before = ComponentJson(entity, "light");
+    ASSERT_FALSE(before.empty());
+
+    ASSERT_TRUE(fg::SceneSerializer::RemoveComponent(*mScene, entity, "light"));
+    auto command = TrackSelection(tracker, {handle});
+    ASSERT_NE(command.get(), nullptr);
+    mHistory->Push(std::move(command));
+    EXPECT_FALSE(mRegistry->HasComponent<fg::LightComponent>(entity));
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_EQ(ComponentJson(entity, "light"), before);
+}
+
+TEST_F(CommandHistorySpec, Component_FieldEdit_IsOneEntryAndRoundTripsExactly)
+{
+    ComponentTracker tracker;
+    const auto entity = Spawn("Editable", fr::NullEntity, {.position = {1.0f, 0.0f, 0.0f}});
+    const auto handle = mRegistry->HandleOf(entity);
+    mRegistry->AddComponents(entity, fg::HealthBarComponent {});
+    mRegistry->ExecuteTasks();
+    ASSERT_EQ(TrackSelection(tracker, {handle}), nullptr);
+    const auto beforeHealth = ComponentJson(entity, "healthBar");
+    const auto beforeTransform = ComponentJson(entity, "transform");
+
+    mRegistry->TryGetComponents<fg::HealthBarComponent>(
+        entity, [](fg::HealthBarComponent &bar) { bar.offset = {0.0f, 2.0f, 0.0f}; });
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        entity, [](fg::TransformComponent &local) { local.position = {5.0f, 0.0f, 0.0f}; });
+    auto command = TrackSelection(tracker, {handle});
+    ASSERT_NE(command.get(), nullptr);
+    mHistory->Push(std::move(command));
+    const auto afterHealth = ComponentJson(entity, "healthBar");
+    const auto afterTransform = ComponentJson(entity, "transform");
+    ASSERT_NE(afterHealth, beforeHealth);
+
+    // Both components in one entry: one undo puts both back.
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_EQ(ComponentJson(entity, "healthBar"), beforeHealth);
+    EXPECT_EQ(ComponentJson(entity, "transform"), beforeTransform);
+    EXPECT_FALSE(mHistory->CanUndo());
+    ASSERT_TRUE(mHistory->Redo());
+    EXPECT_EQ(ComponentJson(entity, "healthBar"), afterHealth);
+    EXPECT_EQ(ComponentJson(entity, "transform"), afterTransform);
+}
+
+TEST_F(CommandHistorySpec, Component_WhileInteracting_NothingIsRecordedUntilItSettles)
+{
+    ComponentTracker tracker;
+    const auto entity = Spawn("Dragged");
+    const auto handle = mRegistry->HandleOf(entity);
+    ASSERT_EQ(TrackSelection(tracker, {handle}), nullptr);
+
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        entity, [](fg::TransformComponent &local) { local.position.x = 1.0f; });
+    EXPECT_EQ(TrackSelection(tracker, {handle}, false, true), nullptr);
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        entity, [](fg::TransformComponent &local) { local.position.x = 2.0f; });
+    EXPECT_EQ(TrackSelection(tracker, {handle}, false, true), nullptr);
+
+    // Settled: one entry for the whole drag, not one per frame.
+    auto command = TrackSelection(tracker, {handle});
+    ASSERT_NE(command.get(), nullptr);
+    mHistory->Push(std::move(command));
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_FALSE(mHistory->CanUndo());
+    fg::TransformComponent local {};
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        entity, [&](fg::TransformComponent &value) { local = value; });
+    EXPECT_FLOAT_EQ(local.position.x, 0.0f);
+}
+
+TEST_F(CommandHistorySpec, Component_GizmoTransformAlreadyPushed_IsNotRecordedAgain)
+{
+    ComponentTracker tracker;
+    const auto entity = Spawn("Gizmo");
+    const auto handle = mRegistry->HandleOf(entity);
+    ASSERT_EQ(TrackSelection(tracker, {handle}), nullptr);
+
+    // What EditorLayer does when a gizmo drag ends: the pose changes and TransformCommand records
+    // it. The tracker must not record the same pose a second time.
+    fg::TransformComponent start {};
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        entity, [&](fg::TransformComponent &local) { start = local; });
+    fg::TransformComponent end = start;
+    end.position               = {4.0f, 0.0f, 0.0f};
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        entity, [&](fg::TransformComponent &local) { local.position = end.position; });
+    fg::TransformUtil::MarkDirty(*mRegistry, entity);
+    fg::TransformUtil::Flush(*mRegistry);
+
+    auto transform = TransformCommand::Make(
+        mRegistry, mHistory->Remap(), {TransformCommand::Entry {.handle = handle, .before = start,
+                                                                .after  = end}});
+    ASSERT_NE(transform.get(), nullptr);
+    mHistory->Push(std::move(transform));
+
+    EXPECT_EQ(TrackSelection(tracker, {handle}), nullptr);
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_FALSE(mHistory->CanUndo());
+}
+
+TEST_F(CommandHistorySpec, Component_SelectionChangeKeepsTheEditOfTheOldEntity)
+{
+    ComponentTracker tracker;
+    const auto first  = Spawn("First");
+    const auto second = Spawn("Second");
+    const auto a      = mRegistry->HandleOf(first);
+    const auto b      = mRegistry->HandleOf(second);
+    ASSERT_EQ(TrackSelection(tracker, {a}), nullptr);
+
+    mRegistry->AddComponents(first, fg::LightComponent {});
+    mRegistry->ExecuteTasks();
+    // The click that edits and moves the selection lands in the same update.
+    auto command = TrackSelection(tracker, {b});
+    ASSERT_NE(command.get(), nullptr);
+    mHistory->Push(std::move(command));
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_FALSE(mRegistry->HasComponent<fg::LightComponent>(first));
+}
+
+TEST_F(CommandHistorySpec, Component_WhilePlaying_NothingIsRecorded)
+{
+    ComponentTracker tracker;
+    const auto entity = Spawn("Playing");
+    const auto handle = mRegistry->HandleOf(entity);
+    ASSERT_EQ(TrackSelection(tracker, {handle}), nullptr);
+    mRegistry->AddComponents(entity, fg::LightComponent {});
+    mRegistry->ExecuteTasks();
+    EXPECT_EQ(TrackSelection(tracker, {handle}, true), nullptr);
+    EXPECT_EQ(TrackSelection(tracker, {handle}), nullptr);
+    EXPECT_FALSE(mHistory->CanUndo());
+}
+
+TEST_F(CommandHistorySpec, Component_EditOfADeletedThenRecreatedEntity_UndoesThroughTheRemap)
+{
+    ComponentTracker tracker;
+    const auto entity = Spawn("Recreated", fr::NullEntity, {.position = {1.0f, 0.0f, 0.0f}});
+    const auto handle = mRegistry->HandleOf(entity);
+    ASSERT_EQ(TrackSelection(tracker, {handle}), nullptr);
+
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        entity, [](fg::TransformComponent &local) { local.position = {5.0f, 0.0f, 0.0f}; });
+    auto edit = TrackSelection(tracker, {handle});
+    ASSERT_NE(edit.get(), nullptr);
+    mHistory->Push(std::move(edit));
+
+    DeleteAndPush(entity);
+    ASSERT_TRUE(mHistory->Undo());   // re-creates the entity under a new handle
+    ASSERT_TRUE(mHistory->Undo());   // the edit, through the remap
+    const auto restored = One("Recreated");
+    ASSERT_NE(restored, fr::NullEntity);
+    fg::TransformComponent local {};
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        restored, [&](fg::TransformComponent &value) { local = value; });
+    EXPECT_FLOAT_EQ(local.position.x, 1.0f);
+}
+
+// --- Material and layer assignment (AssignCommands) ---------------------------------------------
+
+TEST_F(CommandHistorySpec, Material_AssignUndoRestoresTheOldIdAndRedoAppliesIt)
+{
+    const auto entity = Spawn("Painted");
+    const auto handle = mRegistry->HandleOf(entity);
+    const auto original = mPrimitives->GetDefaultMaterial();
+    // Any other id: the command only swaps it, it does not look the material up.
+    constexpr std::uint32_t kOther = 42;
+
+    auto command = MaterialAssignCommand::Make(mRegistry, mHistory->Remap(), handle, original,
+                                               kOther);
+    ASSERT_NE(command.get(), nullptr);
+    mRegistry->TryGetComponents<fg::MaterialComponent>(
+        entity, [&](fg::MaterialComponent &material) { material.materialId = kOther; });
+    mHistory->Push(std::move(command));
+
+    ASSERT_TRUE(mHistory->Undo());
+    mRegistry->TryGetComponents<fg::MaterialComponent>(
+        entity, [&](fg::MaterialComponent &material) { EXPECT_EQ(material.materialId, original); });
+    ASSERT_TRUE(mHistory->Redo());
+    mRegistry->TryGetComponents<fg::MaterialComponent>(
+        entity, [&](fg::MaterialComponent &material) { EXPECT_EQ(material.materialId, kOther); });
+}
+
+TEST_F(CommandHistorySpec, Material_SameId_PushesNothing)
+{
+    const auto entity = Spawn("Same");
+    const auto id     = mPrimitives->GetDefaultMaterial();
+    EXPECT_EQ(MaterialAssignCommand::Make(mRegistry, mHistory->Remap(),
+                                          mRegistry->HandleOf(entity), id, id),
+              nullptr);
+}
+
+TEST_F(CommandHistorySpec, Material_AddedByTheAssignment_UndoRemovesIt)
+{
+    const auto entity = Spawn("Bare");
+    mRegistry->RemoveComponent<fg::MaterialComponent>(entity);
+    mRegistry->ExecuteTasks();
+    ASSERT_FALSE(mRegistry->HasComponent<fg::MaterialComponent>(entity));
+
+    auto command = MaterialAssignCommand::Make(mRegistry, mHistory->Remap(),
+                                               mRegistry->HandleOf(entity), std::nullopt, 42u);
+    ASSERT_NE(command.get(), nullptr);
+    mRegistry->AddComponents(entity, fg::MaterialComponent {.materialId = 42u});
+    mRegistry->ExecuteTasks();
+    mHistory->Push(std::move(command));
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_FALSE(mRegistry->HasComponent<fg::MaterialComponent>(entity));
+    ASSERT_TRUE(mHistory->Redo());
+    EXPECT_TRUE(mRegistry->HasComponent<fg::MaterialComponent>(entity));
+}
+
+TEST_F(CommandHistorySpec, Layer_AssignUndoRemovesAndRedoRestores)
+{
+    const auto entity = Spawn("Layered");
+    const auto handle = mRegistry->HandleOf(entity);
+    auto command      = LayerAssignCommand::Make(
+        mRegistry, mHistory->Remap(),
+        {LayerChange {.entity = handle, .before = std::nullopt, .after = std::string {"Props"}}});
+    ASSERT_NE(command.get(), nullptr);
+    mRegistry->AddComponents(entity, fg::LayerComponent {.layer = "Props"});
+    mRegistry->ExecuteTasks();
+    mHistory->Push(std::move(command));
+
+    ASSERT_TRUE(mHistory->Undo());
+    EXPECT_FALSE(mRegistry->HasComponent<fg::LayerComponent>(entity));
+    ASSERT_TRUE(mHistory->Redo());
+    mRegistry->TryGetComponents<fg::LayerComponent>(
+        entity, [&](fg::LayerComponent &layer) { EXPECT_EQ(layer.layer, "Props"); });
+}
+
+TEST_F(CommandHistorySpec, Layer_NoChange_PushesNothing)
+{
+    const auto entity = Spawn("Still");
+    const auto handle = mRegistry->HandleOf(entity);
+    EXPECT_EQ(LayerAssignCommand::Make(
+                  mRegistry, mHistory->Remap(),
+                  {LayerChange {.entity = handle, .before = std::string {"A"},
+                                .after  = std::string {"A"}}}),
+              nullptr);
 }

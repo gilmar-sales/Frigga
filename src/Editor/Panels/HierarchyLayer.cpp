@@ -7,6 +7,7 @@
 
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/History/ApplyHistory.hpp"
+#include "Editor/History/AssignCommands.hpp"
 #include "Editor/History/RenameCommand.hpp"
 #include "Editor/Panels/ResourcesLayer.hpp"
 #include "Editor/Preferences/PreferencesStore.hpp"
@@ -49,6 +50,7 @@
 #include <cstdio>
 #include <cstring>
 #include <format>
+#include <ImGuizmo.h>
 #include <imgui.h>
 #include <map>
 #include <sstream>
@@ -492,13 +494,42 @@ void HierarchyLayer::assignLayer(const std::vector<fr::Entity> &entities, std::s
     mPendingLayers.push_back(std::move(pending));
 }
 
+namespace
+{
+    using LayerList = std::vector<std::pair<fr::EntityHandle, std::string>>;
+
+    /// Every LayerComponent in the scene, by handle.
+    LayerList CaptureLayers(fr::Registry &registry)
+    {
+        LayerList layers;
+        registry.CreateMutation()->Each([&](fr::Entity entity, fg::LayerComponent &component) {
+            layers.emplace_back(registry.HandleOf(entity), component.layer);
+        });
+        return layers;
+    }
+
+    std::optional<std::string> FindLayer(const LayerList &layers, fr::EntityHandle handle)
+    {
+        for(const auto &[entry, name]: layers)
+        {
+            if(entry == handle)
+            {
+                return name;
+            }
+        }
+        return std::nullopt;
+    }
+} // namespace
+
 void HierarchyLayer::processPendingLayers()
 {
     const auto pending = std::exchange(mPendingLayers, {});
     const auto removal = std::exchange(mPendingLayerRemoval, {});
     const bool playing = mSimulation->IsPlaying();
-    if(!playing)
+    if(!playing && (!pending.empty() || !removal.empty()))
     {
+        // Assignments and removals change the LayerComponent of any entity they reach.
+        const auto before = CaptureLayers(*mRegistry);
         for(const auto &assignment: pending)
         {
             std::vector<fr::Entity> entities;
@@ -516,9 +547,33 @@ void HierarchyLayer::processPendingLayers()
             fg::SceneLayers::Remove(*mScene, *mRegistry, removal);
             mCollapsedLayers.erase(removal);
         }
+        recordLayerChanges(before);
     }
     // Play shows the whole scene, as the published game does.
     fg::SceneLayers::Refresh(*mScene, *mRegistry, !playing);
+}
+
+void HierarchyLayer::recordLayerChanges(const LayerList &before)
+{
+    const auto after = CaptureLayers(*mRegistry);
+    std::vector<LayerChange> changes;
+    for(const auto &[handle, name]: before)
+    {
+        changes.push_back(LayerChange {.entity = handle, .before = name,
+                                       .after  = FindLayer(after, handle)});
+    }
+    for(const auto &[handle, name]: after)
+    {
+        if(!FindLayer(before, handle))
+        {
+            changes.push_back(LayerChange {.entity = handle, .before = std::nullopt,
+                                           .after  = name});
+        }
+    }
+    if(auto command = LayerAssignCommand::Make(mRegistry, mHistory->Remap(), std::move(changes)))
+    {
+        mHistory->Push(std::move(command));
+    }
 }
 
 void HierarchyLayer::requestNewLayer(const std::vector<fr::Entity> &entities)
@@ -1027,6 +1082,28 @@ void HierarchyLayer::onUpdate()
     ApplyPendingHistory(*mHistory, *mSelection, *mRegistry, mSimulation->IsPlaying());
     processPendingLayers();
     processPendingReparents();
+    recordComponentEdits();
+}
+
+void HierarchyLayer::recordComponentEdits()
+{
+    std::vector<fr::EntityHandle> selected;
+    selected.reserve(mSelection->Count());
+    for(const auto entity: mSelection->Items())
+    {
+        if(mRegistry->IsAlive(entity))
+        {
+            selected.push_back(mRegistry->HandleOf(entity));
+        }
+    }
+    // A drag or an open field is one edit: it is recorded once it settles.
+    const bool interacting = ImGui::IsAnyItemActive() || ImGuizmo::IsUsing();
+    if(auto command = mComponentTracker.Update(mScene, mRegistry, mUserComponents,
+                                               mHistory->Remap(), selected, mHistory->Revision(),
+                                               mSimulation->IsPlaying(), interacting))
+    {
+        mHistory->Push(std::move(command));
+    }
 }
 
 void HierarchyLayer::drawEntityAndComponentMenus()

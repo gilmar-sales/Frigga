@@ -525,6 +525,34 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         return handled;
     }
 
+    /// Component removal: if @p kind names a codec component, queues its removal. Returns nullopt
+    /// when @p kind is not a codec kind, otherwise whether the entity had the component.
+    template <typename Component>
+    std::optional<bool> RemoveCodecIfKind(std::string_view kind, fr::Registry &registry,
+                                          fr::Entity entity)
+    {
+        using Codec = ComponentCodec<Component>;
+        if(kind != Codec::kKey)
+        {
+            return std::nullopt;
+        }
+        const bool had = registry.HasComponent<Component>(entity);
+        if(had)
+        {
+            registry.RemoveComponent<Component>(entity);
+        }
+        return had;
+    }
+
+    template <typename... Components>
+    std::optional<bool> RemoveCodecKind(ComponentTypeList<Components...>, std::string_view kind,
+                                        fr::Registry &registry, fr::Entity entity)
+    {
+        std::optional<bool> handled;
+        ((handled = RemoveCodecIfKind<Components>(kind, registry, entity)).has_value() || ...);
+        return handled;
+    }
+
     /// Component paste: writes one decoded component. Returns false when the DTO is invalid.
     template <typename Component, typename Flush>
     bool PasteCodecComponent(const ComponentPasteTarget &target,

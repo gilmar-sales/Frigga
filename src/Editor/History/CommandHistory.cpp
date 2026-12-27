@@ -34,6 +34,7 @@ void CommandHistory::Push(std::unique_ptr<ICommand> command)
         return;
     }
     mRedo.clear();
+    ++mRevision;
     mUndo.push_back(std::move(command));
     while(mUndo.size() > kCapacity)
     {
@@ -52,6 +53,7 @@ bool CommandHistory::Undo()
         Clear();
         return false;
     }
+    ++mRevision;
     mRedo.push_back(std::move(mUndo.back()));
     mUndo.pop_back();
     return true;
@@ -68,6 +70,7 @@ bool CommandHistory::Redo()
         Clear();
         return false;
     }
+    ++mRevision;
     mUndo.push_back(std::move(mRedo.back()));
     mRedo.pop_back();
     return true;
@@ -75,6 +78,7 @@ bool CommandHistory::Redo()
 
 void CommandHistory::Clear()
 {
+    ++mRevision;
     mUndo.clear();
     mRedo.clear();
     mCreated.clear();

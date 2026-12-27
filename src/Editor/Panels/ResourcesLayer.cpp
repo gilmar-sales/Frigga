@@ -5,6 +5,7 @@
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/History/AssignCommands.hpp"
 #include "Editor/Panels/HierarchyLayer.hpp"
 #include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
@@ -1232,14 +1233,24 @@ void ResourcesLayer::assignMaterialToSelection(std::uint32_t materialId)
         return;
     }
 
+    std::optional<std::uint32_t> previous;
     if(mRegistry->HasComponent<fg::MaterialComponent>(entity))
     {
         mRegistry->TryGetComponents<fg::MaterialComponent>(
-            entity, [&](fg::MaterialComponent &material) { material.materialId = materialId; });
+            entity, [&](fg::MaterialComponent &material) {
+                previous = material.materialId;
+                material.materialId = materialId;
+            });
     }
     else
     {
         mRegistry->AddComponents(entity, fg::MaterialComponent{.materialId = materialId});
+    }
+    if(auto command = MaterialAssignCommand::Make(mRegistry, mHistory->Remap(),
+                                                  mRegistry->HandleOf(entity), previous,
+                                                  materialId))
+    {
+        mHistory->Push(std::move(command));
     }
     mStatus = "Assigned material to selection";
 }
