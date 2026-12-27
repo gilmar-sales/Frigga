@@ -289,7 +289,7 @@ tools/             MCP bridges (frigga-mcp, docs-mcp), VS Code extension
 
 Gameplay assets (models, textures, prefabs, fonts) live in each project's `Resources/`, not in the engine tree.
 
-Pinned FetchContent tags (see `cmake/FriggaDependencies.cmake`): Skirnir `v0.26.0`, Freyr `v0.47.0`, Freya `v0.96.2`, Jolt `v5.7.0`, ImGui `docking` fork.
+Pinned FetchContent tags (see `cmake/FriggaDependencies.cmake`): Skirnir `v0.26.0`, Freyr `v0.47.0`, Freya `v0.97.0-rc.1`, Jolt `v5.7.0`, ImGui `docking` fork.
 
 ## License
 

@@ -68,7 +68,7 @@ No Windows, o mesmo protocolo usa loopback TCP; o caminho do endpoint segue a
 - `modules.set_enabled`
 - `logs.recent` (últimas entradas do log do Editor; filtros `lines`, `level` e `contains`)
 - `render.stats` (contadores das sombras virtuais nos últimos `frames`, tempos de GPU por
-  estágio; `samples` inclui uma linha por frame)
+  estágio e o resultado do CPU culling em `cpu_culling`; `samples` inclui uma linha por frame)
 - `profiler.summary` (visão geral de uma trace: percentis do tempo de quadro, quadros mais lentos,
   carga das threads e escopos com mais tempo próprio; lista as traces disponíveis)
 - `profiler.frame` (um quadro, por `frame` ou por `rank` entre os mais lentos: árvore de escopos

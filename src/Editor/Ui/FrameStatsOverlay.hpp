@@ -38,6 +38,7 @@ class FrameStatsOverlay
     void drawTimings();
     void drawGpuPasses();
     void drawScene(std::uint32_t renderWidth, std::uint32_t renderHeight);
+    void drawCpuCulling();
 
     skr::Arc<diagnostics::FrameStatsHistory> mHistory;
     skr::Arc<fra::Renderer>                  mRenderer;

@@ -1,5 +1,6 @@
 #include "FrameStatsOverlay.hpp"
 
+#include "Editor/Theme/Carbon.hpp"
 #include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Theme/UiScale.hpp"
 
@@ -256,5 +257,33 @@ void FrameStatsOverlay::drawScene(std::uint32_t renderWidth, std::uint32_t rende
                               : "Device-local memory used by this process / budget");
         ImGui::EndTable();
     }
+    drawCpuCulling();
     ImGui::TreePop();
+}
+
+void FrameStatsOverlay::drawCpuCulling()
+{
+    bool enabled = mRenderer->IsCpuCullingEnabled();
+    if(Carbon::Checkbox("CPU culling", &enabled))
+    {
+        mRenderer->SetCpuCulling(enabled);
+    }
+    if(ImGui::IsItemHovered())
+    {
+        ImGui::SetTooltip("Drops out-of-view blocks of static instances (terrain) before the GPU "
+                          "cull. Not saved: off when the Editor starts");
+    }
+    if(!enabled || !BeginRows("##CpuCulling"))
+    {
+        return;
+    }
+    // Zero until the first frame that culls, and in scenes without static instances.
+    const auto stats = mRenderer->GetCpuCullStats();
+    Row("Static instances",
+        std::format("{} / {}", stats.visibleInstances, stats.staticInstances),
+        "Sent to the GPU cull / not hidden, for the last camera view");
+    Row("Blocks", std::format("{} / {}", stats.visibleBlocks, stats.blocks));
+    Row("Cull", Ms(stats.cullMs), "Block test and ID upload, on the main thread");
+    Row("Last rebuild", Ms(stats.buildMs), "Paid again whenever a static batch changes");
+    ImGui::EndTable();
 }

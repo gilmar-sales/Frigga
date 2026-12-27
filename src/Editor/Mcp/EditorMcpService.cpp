@@ -1058,14 +1058,20 @@ std::string EditorMcpService::HandleRenderStats(std::string_view request)
     }
     stages += ']';
 
-    const auto vsm = mRenderer->GetVsmSettings();
+    const auto vsm  = mRenderer->GetVsmSettings();
+    const auto cull = mRenderer->GetCpuCullStats();
     return OkResult(std::format(
         "{{\"playing\":{},\"debug_view\":\"{}\",\"shadow_quality\":{},"
         "\"vsm_settings\":{{\"physical_pages\":{},\"resolution_scale\":{:.3f}}},"
-        "\"gpu\":{{\"total_ms\":{:.3f},\"stages\":{}}},\"vsm\":{}}}",
+        "\"gpu\":{{\"total_ms\":{:.3f},\"stages\":{}}},"
+        "\"cpu_culling\":{{\"enabled\":{},\"static_instances\":{},\"visible_instances\":{},"
+        "\"blocks\":{},\"visible_blocks\":{},\"cull_ms\":{:.3f},\"build_ms\":{:.3f}}},"
+        "\"vsm\":{}}}",
         mSimulation->IsPlaying(), diagnostics::DebugViewName(mRenderer->GetDeferredDebugView()),
         static_cast<int>(mRenderer->GetShadowQuality()), vsm.physicalPages, vsm.resolutionScale,
-        totalGpuMs, stages, mRenderStats.ToJson(frames, params.Bool("samples"))));
+        totalGpuMs, stages, mRenderer->IsCpuCullingEnabled(), cull.staticInstances,
+        cull.visibleInstances, cull.blocks, cull.visibleBlocks, cull.cullMs, cull.buildMs,
+        mRenderStats.ToJson(frames, params.Bool("samples"))));
 }
 
 std::string EditorMcpService::HandleRenderDebugView(std::string_view request)
