@@ -2090,7 +2090,7 @@ bool HierarchyLayer::entityHasVisibleComponents(fr::Entity entity) const
         return false;
     }
 
-    for(const auto &ops: mUserComponents->GetTypes())
+    for(const auto &ops: mUserComponents->GetTypesRef())
     {
         if(ops.has && ops.has(*mRegistry, entity))
         {
@@ -2230,19 +2230,40 @@ void HierarchyLayer::revealSelectionInHierarchy(const std::vector<fr::Entity> &r
 void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
                                     const std::string &path)
 {
-    // Copy: drag-drop below may reparent while the tree is drawn. Freyr keeps insertion order.
+    const bool filtering  = !mFilter.Empty();
+    const bool renaming   = nodeToRename == entity;
     const auto childRange = mRegistry->Children(entity);
-    const auto children =
-        hierarchyRows(std::vector<fr::Entity>(childRange.begin(), childRange.end()), path);
+    const bool hasChildren =
+        filtering ? std::ranges::any_of(
+                        childRange,
+                        [&](fr::Entity child) { return mFilterVisible.contains(child); })
+                  : childRange.begin() != childRange.end();
+    // Search results are always shown; the user's own expanded state comes back afterwards.
+    const bool expanded = filtering || mExpandedPaths.contains(path);
 
-    const bool filtering = !mFilter.Empty();
-    const bool renaming  = nodeToRename == entity;
+    // A closed row outside the panel only has to take its space. It is still submitted when
+    // something depends on it: a drag or a popup it may own, or the keyboard walking the tree.
+    const bool needed = (hasChildren && expanded) || renaming ||
+                        (mScrollToRevealed && mSelection->Get() == entity) ||
+                        mHierarchyEntityDragActive ||
+                        ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) ||
+                        ImGui::IsKeyDown(ImGuiKey_UpArrow) || ImGui::IsKeyDown(ImGuiKey_DownArrow) ||
+                        ImGui::IsKeyDown(ImGuiKey_LeftArrow) ||
+                        ImGui::IsKeyDown(ImGuiKey_RightArrow);
+    const ImVec2 rowSize{ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight()};
+    if(!needed && !ImGui::IsRectVisible(rowSize))
+    {
+        ImGui::Dummy(rowSize);
+        if(!filtering || mFilterMatches.contains(entity))
+        {
+            mDrawnRows.push_back(entity);
+        }
+        return;
+    }
 
     ImGuiTreeNodeFlags flags = (mSelection->Contains(entity) ? ImGuiTreeNodeFlags_Selected : 0) |
                                ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow;
-    // Search results are always shown; the user's own expanded state comes back afterwards.
-    const bool expanded      = filtering || mExpandedPaths.contains(path);
-    if(children.empty())
+    if(!hasChildren)
     {
         flags |= ImGuiTreeNodeFlags_Leaf;
     }
@@ -2307,7 +2328,7 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
         mScrollToRevealed = false;
     }
 
-    if(!children.empty() && !filtering && opened != expanded)
+    if(hasChildren && !filtering && opened != expanded)
     {
         mAutoExpandedPaths.erase(path);
         if(opened)
@@ -2522,6 +2543,10 @@ void HierarchyLayer::drawEntityNode(fr::Entity entity, fg::NameComponent &name,
 
     if(opened)
     {
+        // Copy: a drop may reparent while the tree is drawn. Freyr keeps insertion order.
+        const auto range = mRegistry->Children(entity);
+        const auto children =
+            hierarchyRows(std::vector<fr::Entity>(range.begin(), range.end()), path);
         for(const auto &child: children)
         {
             mRegistry->TryGetComponents<fg::NameComponent>(

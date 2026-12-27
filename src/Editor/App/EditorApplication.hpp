@@ -57,6 +57,12 @@ class EditorApplication final: public fg::AbstractApplication
     skr::Arc<StartupSplash> mStartupSplash;
     int mStartupFrames = 0;
     std::optional<std::filesystem::path> mStartupProject;
+    /// `--profile-seconds` without `--play-window`: play and profile the opened project.
+    float mProfileSecondsLeft = 0.0f;
+    /// Play starts once the opened project had a few frames to settle.
+    int mFramesBeforeProfile = 30;
+    /// Runs the `--profile-seconds` session: Play, record, stop (writes the trace) and close.
+    void updateProfileRun();
     /// Throttle MCP polling to ~30 Hz (Poll every frame wastes a mutex + queue
     /// swap at display rate; MCP clients tolerate 33 ms latency).
     float mMcpPollAccum = 0.0f;

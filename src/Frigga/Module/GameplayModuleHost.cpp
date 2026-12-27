@@ -241,6 +241,11 @@ namespace FRIGGA_NAMESPACE
         return ids;
     }
 
+    std::size_t GameplayModuleHost::RegisteredTypeCount() const
+    {
+        return mUserComponents ? mUserComponents->GetTypesRef().size() : 0;
+    }
+
     bool GameplayModuleHost::LoadAll(const std::vector<ModuleLoadRequest> &modules,
                                      bool stageForReload)
     {

@@ -110,3 +110,17 @@ add_custom_command(TARGET Frigga POST_BUILD
         "${PROJECT_SOURCE_DIR}/include/Frigga"
         "${FRIGGA_SDK_DIR}/include/Frigga"
         COMMENT "Sync Frigga public headers into Sdk")
+
+# Per-frame sources that dominate a Debug frame at -O0 (draw submission, physics write-back and
+# transform propagation, instantiated in Frigga.cpp's TUs) are optimized there too. Turn the option
+# off to step through them.
+if (FRIGGA_OPTIMIZE_RENDER_IN_DEBUG AND CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT MSVC)
+    set_source_files_properties(
+            Render/SceneRenderer.cpp
+            Render/TerrainDrawCache.cpp
+            ECS/Systems/PhysicsSystem.cpp
+            ECS/TransformPolicy.cpp
+            ECS/TransformUtil.cpp
+            Frigga.cpp
+            PROPERTIES COMPILE_OPTIONS "-O2")
+endif ()

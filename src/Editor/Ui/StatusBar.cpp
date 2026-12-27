@@ -186,7 +186,7 @@ void StatusBar::drawStrip(const ImGuiViewport *viewport, float barHeight)
     const std::size_t textures  = mAssets->GetTextures().size();
     const std::size_t materials = mAssets->GetMaterials().size();
     const bool moduleLoaded     = mModuleHost->IsLoaded();
-    const std::size_t typeCount = moduleLoaded ? mModuleHost->GetRegisteredTypeIds().size() : 0;
+    const std::size_t typeCount = moduleLoaded ? mModuleHost->RegisteredTypeCount() : 0;
 
     const std::string stats = std::format(
         "{}  ·  {}  ·  {} models  ·  {} textures  ·  {} mats  ·  module {}  ·  ",

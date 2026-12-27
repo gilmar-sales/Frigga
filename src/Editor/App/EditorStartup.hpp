@@ -15,8 +15,8 @@ struct EditorStartup
     bool playWindow = false;
     /// `--profile`: with `--play-window`, record a Freyr Perfetto trace of the play session.
     bool profile = false;
-    /// `--profile-seconds <n>`: with `--play-window`, profile for n seconds of play, then write the
-    /// trace and close. Zero leaves the window open.
+    /// `--profile-seconds <n>`: play the `--project` profiling for n seconds, then write the trace
+    /// and close. With `--play-window` in the game window, otherwise in the Editor.
     float profileSeconds = 0.0f;
 
     static EditorStartup Parse(int argc, char *argv[])

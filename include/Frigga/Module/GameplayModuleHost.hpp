@@ -55,6 +55,8 @@ namespace FRIGGA_NAMESPACE
         }
         /// TypeIds registered by the last successful attach (e.g. "Health, Player").
         [[nodiscard]] std::vector<std::string> GetRegisteredTypeIds() const;
+        /// GetRegisteredTypeIds().size() without the copies, for per-frame readouts.
+        [[nodiscard]] std::size_t RegisteredTypeCount() const;
 
         /// Unload every module, then load @p modules in order (callers should put gameplay last).
         /// @p stageForReload copies libraries for safe editor hot reload; standalone runtimes

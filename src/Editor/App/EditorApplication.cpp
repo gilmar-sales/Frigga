@@ -44,6 +44,10 @@ EditorApplication::EditorApplication(const skr::Arc<skr::ServiceProvider> &servi
       mPlayWindow(serviceProvider->GetService<fg::PlayWindowOutput>())
 {
     mStartupProject = serviceProvider->GetService<EditorStartup>()->project;
+    if(mStartupProject)
+    {
+        mProfileSecondsLeft = serviceProvider->GetService<EditorStartup>()->profileSeconds;
+    }
     mStartupSplash  = serviceProvider->GetService<StartupSplash>();
     GetMainServiceProvider()->GetService<ProjectSession>()->SetPlayWindowOpener(
         [this] { return OpenPlayWindow(); });
@@ -141,9 +145,37 @@ void EditorApplication::recordFrameStats()
     mStatsPlaying = playing;
 }
 
+void EditorApplication::updateProfileRun()
+{
+    if(mProfileSecondsLeft <= 0.0f || mStartupProject || !mSimulation || !mWindow)
+    {
+        return;
+    }
+    if(mFramesBeforeProfile > 0)
+    {
+        if(--mFramesBeforeProfile == 0)
+        {
+            // The layout is loaded by now. A measuring run never writes it back: closing from
+            // here saves the panels collapsed.
+            ImGui::GetIO().IniFilename = nullptr;
+            mSimulation->SetProfileOnPlay(true);
+            mSimulation->Play();
+        }
+        return;
+    }
+    mProfileSecondsLeft -= mWindow->GetDeltaTime();
+    if(mProfileSecondsLeft <= 0.0f)
+    {
+        mSimulation->Stop();
+        mSimulation->FlushPending();
+        mWindow->Close();
+    }
+}
+
 void EditorApplication::Update()
 {
     recordFrameStats();
+    updateProfileRun();
     // By the second frame the first one is on screen, so the window no longer opens black.
     if(mStartupSplash && mWindow && ++mStartupFrames == 2)
     {
