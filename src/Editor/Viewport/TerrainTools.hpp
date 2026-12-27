@@ -56,10 +56,9 @@ namespace EditorViewport
         float stampRotation         = 0.0f; ///< Degrees
     };
 
-    /// Point under NDC (Vulkan, top is -1) in terrain local space. `clip` is
+    /// Ray under NDC (Vulkan, top is -1) in terrain local space. `clip` is
     /// projection * view * terrain world.
-    inline std::optional<fra::Vec3> PickTerrain(const fra::TerrainData &data, const fra::Mat4 &clip,
-                                                fra::Vec2 ndc)
+    inline std::optional<fra::Ray> PickRay(const fra::Mat4 &clip, fra::Vec2 ndc)
     {
         // Freya has no determinant; a singular clip matrix inverts to non-finite values.
         const fra::Mat4 inverse = fra::Inverse(clip);
@@ -82,9 +81,38 @@ namespace EditorViewport
         }
         const auto origin    = fra::Vec3(nearPoint) / nearPoint.w;
         const auto direction = fra::Normalize(fra::Vec3(a + b) / (a.w + b.w) - origin);
-        const fra::Ray ray{origin, direction};
-        const auto distance = data.Raycast(ray);
-        return distance ? std::optional(ray.At(*distance)) : std::nullopt;
+        return fra::Ray{origin, direction};
+    }
+
+    /// Point of the terrain under NDC, in terrain local space.
+    inline std::optional<fra::Vec3> PickTerrain(const fra::TerrainData &data, const fra::Mat4 &clip,
+                                                fra::Vec2 ndc)
+    {
+        const auto ray = PickRay(clip, ndc);
+        if(!ray)
+        {
+            return std::nullopt;
+        }
+        const auto distance = data.Raycast(*ray);
+        return distance ? std::optional(ray->At(*distance)) : std::nullopt;
+    }
+
+    /// Point under NDC on the horizontal plane at `height`, for what hangs above the terrain.
+    inline std::optional<fra::Vec3> PickHeight(const fra::Mat4 &clip, fra::Vec2 ndc, float height)
+    {
+        const auto ray = PickRay(clip, ndc);
+        if(!ray)
+        {
+            return std::nullopt;
+        }
+        const auto origin    = ray->At(0.0f);
+        const auto direction = ray->At(1.0f) - origin;
+        const float distance = (height - origin.y) / direction.y;
+        if(!std::isfinite(distance) || distance < 0.0f)
+        {
+            return std::nullopt;
+        }
+        return ray->At(distance);
     }
 
     class TerrainHistory

@@ -420,7 +420,7 @@ void TerrainPanel::curvesTab(fg::TerrainComponent &terrain, AssetLibrary &librar
     if(mSettings.spline >= terrain.splines.size())
     {
         mSettings.tool = TerrainTool::None;
-        ImGui::TextWrapped("Add a curve to build fences, walls or hedges from prefabs.");
+        ImGui::TextWrapped("Add a curve to build fences, walls, hedges or bridges from prefabs.");
         return;
     }
     mSettings.tool = TerrainTool::Spline;
@@ -446,6 +446,17 @@ void TerrainPanel::curvesTab(fg::TerrainComponent &terrain, AssetLibrary &librar
     Carbon::Checkbox("Closed", &edited.closed);
     ImGui::SameLine();
     Carbon::Checkbox("Smooth", &edited.smooth);
+    int height = edited.suspended ? 1 : 0;
+    if(ImGui::Combo("Height", &height, "On the ground\0Suspended (bridges)\0"))
+    {
+        edited.suspended = height == 1;
+    }
+    if(edited.suspended)
+    {
+        ImGui::DragFloat("Sag", &edited.sag, 0.05f, -100.0f, 100.0f, "%.2f m");
+        ImGui::TextWrapped("Hangs between the ground under the first and last points. "
+                           "A negative sag arches upwards.");
+    }
 
     ImGui::SeparatorText("Pieces, in order");
     for(std::size_t i = 0; i < edited.pieces.size(); ++i)
@@ -555,16 +566,33 @@ bool TerrainPanel::splineViewport(fg::TerrainComponent &terrain, const fra::Mat4
         return false;
     }
     auto &spline      = terrain.splines[mSettings.spline];
-    const auto screen = [&](fra::Vec2 p) -> std::optional<ImVec2> {
-        const auto v = clip * fra::Vec4(p.x, terrain.data.SampleHeight(p), p.y, 1.0f);
+    const auto project = [&](const fra::Vec3 &p) -> std::optional<ImVec2> {
+        const auto v = clip * fra::Vec4(p, 1.0f);
         if(v.w <= 0) return std::nullopt;
         return ImVec2(start.x + size.x * (1 + v.x / v.w) * 0.5f,
                       start.y + size.y * (1 + v.y / v.w) * 0.5f);
     };
-    const auto mouse = io.MousePos;
-    const auto hit   = EditorViewport::PickTerrain(
-        terrain.data, clip,
-        {2 * (mouse.x - start.x) / size.x - 1, 2 * (mouse.y - start.y) / size.y - 1});
+    auto path = fg::SampleTerrainSplinePath(terrain, spline);
+    // Height of the curve over a control point; a suspended one is not on the ground.
+    const auto heightAt = [&](fra::Vec2 p) {
+        float height  = terrain.data.SampleHeight(p);
+        float closest = FLT_MAX;
+        for(const auto &v: path)
+        {
+            const float distance = fra::Distance(p, {v.x, v.z});
+            if(spline.suspended && distance < closest)
+            {
+                closest = distance;
+                height  = v.y;
+            }
+        }
+        return height;
+    };
+    const auto screen = [&](fra::Vec2 p) { return project({p.x, heightAt(p), p.y}); };
+    const auto mouse  = io.MousePos;
+    const fra::Vec2 ndc(2 * (mouse.x - start.x) / size.x - 1,
+                        2 * (mouse.y - start.y) / size.y - 1);
+    const auto hit = EditorViewport::PickTerrain(terrain.data, clip, ndc);
 
     std::optional<std::size_t> hovered;
     float nearest = EditorUiScale::S(10);
@@ -589,8 +617,14 @@ bool TerrainPanel::splineViewport(fg::TerrainComponent &terrain, const fra::Mat4
         commitPoints(terrain, std::move(before));
     };
 
+    bool onLine = false;
     if(mDragging)
     {
+        // The ends of a suspended curve stand on the ground; the points between them move at
+        // the height they were grabbed at, as there may be nothing below.
+        const bool hanging = spline.suspended && mPoint && *mPoint > 0 &&
+                             (spline.closed || *mPoint + 1 < spline.points.size());
+        const auto target = hanging ? EditorViewport::PickHeight(clip, ndc, mDragHeight) : hit;
         const bool cancel = ImGui::IsKeyPressed(ImGuiKey_Escape);
         if(cancel)
         {
@@ -603,63 +637,73 @@ bool TerrainPanel::splineViewport(fg::TerrainComponent &terrain, const fra::Mat4
             mDragging = false;
             commitPoints(terrain, std::move(mDragBefore));
         }
-        else if(hit && spline.points[*mPoint] != fra::Vec2(hit->x, hit->z))
+        else if(target && spline.points[*mPoint] != fra::Vec2(target->x, target->z))
         {
-            spline.points[*mPoint] = {hit->x, hit->z};
+            spline.points[*mPoint] = {target->x, target->z};
             ++terrain.foliageRevision;
         }
     }
-    else if(canPaint && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    else
     {
-        if(hovered && io.KeyShift)
+        // On the line, a new point goes between its neighbours; elsewhere, at the end.
+        std::size_t index  = spline.points.size();
+        fra::Vec2 under    = {};
+        float best         = EditorUiScale::S(8);
+        std::size_t passed = 0;
+        for(std::size_t i = 0; i + 1 < path.size(); ++i)
         {
-            remove(*hovered);
-            hovered.reset();
-        }
-        else if(hovered)
-        {
-            mPoint      = hovered;
-            mDragBefore = spline.points;
-            mDragging   = true;
-        }
-        else if(hit)
-        {
-            // On the line, the point goes between its neighbours; elsewhere, at the end.
-            std::size_t index    = spline.points.size();
-            const auto line      = fg::SampleTerrainSpline(spline);
-            float best           = EditorUiScale::S(8);
-            std::size_t passed   = 0;
-            const auto &controls = spline.points;
-            for(std::size_t i = 0; i + 1 < line.size(); ++i)
+            const fra::Vec2 from(path[i].x, path[i].z), to(path[i + 1].x, path[i + 1].z);
+            if(passed + 1 < spline.points.size() &&
+               fra::Distance(from, spline.points[passed + 1]) < 1e-3f)
             {
-                if(passed + 1 < controls.size() &&
-                   fra::Distance(line[i], controls[passed + 1]) < 1e-3f)
-                {
-                    ++passed;
-                }
-                const auto a = screen(line[i]);
-                const auto b = screen(line[i + 1]);
-                if(!a || !b) continue;
-                const float dx = b->x - a->x, dy = b->y - a->y;
-                const float length = dx * dx + dy * dy;
-                const float t =
-                    length > 0.0f
-                        ? std::clamp(((mouse.x - a->x) * dx + (mouse.y - a->y) * dy) / length,
-                                     0.0f, 1.0f)
-                        : 0.0f;
-                const float distance =
-                    std::hypot(a->x + dx * t - mouse.x, a->y + dy * t - mouse.y);
-                if(distance < best)
-                {
-                    best  = distance;
-                    index = passed + 1;
-                }
+                ++passed;
             }
-            auto before = spline.points;
-            spline.points.insert(spline.points.begin() + std::ptrdiff_t(index), {hit->x, hit->z});
-            mPoint = index;
-            ++terrain.foliageRevision;
-            commitPoints(terrain, std::move(before));
+            const auto a = project(path[i]);
+            const auto b = project(path[i + 1]);
+            if(!a || !b) continue;
+            const float dx = b->x - a->x, dy = b->y - a->y;
+            const float length = dx * dx + dy * dy;
+            const float t =
+                length > 0.0f
+                    ? std::clamp(((mouse.x - a->x) * dx + (mouse.y - a->y) * dy) / length, 0.0f,
+                                 1.0f)
+                    : 0.0f;
+            const float distance = std::hypot(a->x + dx * t - mouse.x, a->y + dy * t - mouse.y);
+            if(distance < best)
+            {
+                best   = distance;
+                index  = passed + 1;
+                under  = fra::Mix(from, to, t);
+                onLine = true;
+            }
+        }
+        // The terrain under a suspended line is far from it, or missing.
+        std::optional<fra::Vec2> added;
+        if(onLine && spline.suspended) added = under;
+        else if(hit) added = fra::Vec2(hit->x, hit->z);
+
+        if(canPaint && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        {
+            if(hovered && io.KeyShift)
+            {
+                remove(*hovered);
+                hovered.reset();
+            }
+            else if(hovered)
+            {
+                mPoint      = hovered;
+                mDragBefore = spline.points;
+                mDragHeight = heightAt(spline.points[*hovered]);
+                mDragging   = true;
+            }
+            else if(added)
+            {
+                auto before = spline.points;
+                spline.points.insert(spline.points.begin() + std::ptrdiff_t(index), *added);
+                mPoint = index;
+                ++terrain.foliageRevision;
+                commitPoints(terrain, std::move(before));
+            }
         }
     }
     if(!mDragging && mPoint && *mPoint < spline.points.size() && !io.WantTextInput &&
@@ -672,18 +716,13 @@ bool TerrainPanel::splineViewport(fg::TerrainComponent &terrain, const fra::Mat4
     auto *draw       = ImGui::GetWindowDrawList();
     const auto color = Carbon::U32(Carbon::Color().interactive);
     draw->PushClipRect(start, {start.x + size.x, start.y + size.y}, true);
-    const auto line = fg::SampleTerrainSpline(spline);
-    for(std::size_t i = 0; i + 1 < line.size(); ++i)
+    // Resampled, as the points may have changed above.
+    path = fg::SampleTerrainSplinePath(terrain, spline);
+    for(std::size_t i = 0; i + 1 < path.size(); ++i)
     {
-        // Subdivided so straight runs follow the ground.
-        const int steps =
-            std::clamp(static_cast<int>(fra::Distance(line[i], line[i + 1])), 1, 64);
-        for(int step = 0; step < steps; ++step)
-        {
-            const auto a = screen(fra::Mix(line[i], line[i + 1], float(step) / float(steps)));
-            const auto b = screen(fra::Mix(line[i], line[i + 1], float(step + 1) / float(steps)));
-            if(a && b) draw->AddLine(*a, *b, color, EditorUiScale::S(2));
-        }
+        const auto a = project(path[i]);
+        const auto b = project(path[i + 1]);
+        if(a && b) draw->AddLine(*a, *b, color, EditorUiScale::S(2));
     }
     for(std::size_t i = 0; i < spline.points.size(); ++i)
     {
@@ -696,7 +735,7 @@ bool TerrainPanel::splineViewport(fg::TerrainComponent &terrain, const fra::Mat4
         }
     }
     draw->PopClipRect();
-    return mDragging || (canPaint && (hit.has_value() || hovered.has_value()));
+    return mDragging || (canPaint && (hit.has_value() || hovered.has_value() || onLine));
 }
 
 void TerrainPanel::generateTab(fg::TerrainComponent &terrain)

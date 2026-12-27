@@ -29,7 +29,7 @@ e assim aproveitam o culling por GPU, as sombras virtuais e o picking que a Frey
 | Sculpt | Raise, Smooth, Flatten, Set height, Ramp, Stamp, Noise, Terrace, Erosion, Thermal, Holes |
 | Paint | Até 8 camadas (texturas albedo/normal/ORM, triplanar, height blend) e auto paint |
 | Foliage | Tipos de prefab ou de grama (textura), espalhar e apagar |
-| Curves | Prefabs ao longo de curvas: cercas, muros, sebes |
+| Curves | Prefabs ao longo de curvas: cercas, muros, sebes, pontes |
 | Generate | Ruído fractal, ilha, terraços, erosão do terreno todo |
 | Settings | Resolução, tamanho, faixa de altura, sombras, colisão, RAW16 |
 
@@ -64,9 +64,19 @@ use `Shift`+clique ou `Delete` para remover. `Ctrl+Z` desfaz as edições de pon
 | Mode: End to end | Peças encostadas, para cercas e muros. Gap, Post em cada junta, Start/End cap |
 | Mode: Fixed spacing | Pivôs a cada N metros, para arbustos. Jitter de posição e rotação |
 | Stretch to fill / Space evenly | Ajusta para terminar exatamente no fim de cada trecho |
+| Height: On the ground / Suspended | Segue o chão, ou fica suspensa entre o chão do primeiro e do último ponto |
+| Sag | Suspensa: quanto o meio desce; negativo forma um arco |
 | Smooth / Closed | Curva pelos pontos (senão trechos retos) / fecha o contorno |
 | Rows, Side offset | Fileiras paralelas e deslocamento lateral |
 | Margins, Sink, Scale, Seed | Folgas nas pontas, afundar, variação de escala, semente |
+
+### Pontes
+
+Clique em uma margem e na outra e escolha **Height: Suspended**. As peças ignoram o chão entre
+as pontas, inclusive buracos; os pontos intermediários só mudam o traçado visto de cima. Use
+**End to end** com um prefab de tábua em Pieces e, para corrimãos, outra curva igual com
+**Rows** 2 e **Row spacing** igual à largura da ponte. **Sink** negativo levanta a ponte.
+Para andar sobre ela, o prefab precisa de colisor (só existe em Play).
 
 Uma peça corre ao longo do eixo **X** local. Para modelos feitos ao longo de Z, use
 **Piece rotation** = 90. No modo End to end o comprimento vem dos limites das malhas, e o
@@ -110,9 +120,9 @@ carregar. Corpos estáticos criados pelos módulos em runtime não entram nesse 
 
 ## Formato
 
-Cenas e prefabs usam a versão 16, com o campo `terrain`; a 16 acrescenta prefabs, grama e
+Cenas e prefabs usam a versão 17, com o campo `terrain`; a 17 acrescenta curvas suspensas, a 16 acrescenta prefabs, grama e
 curvas, e o antigo `mesh` de cada tipo de vegetação é lido como `asset`. O antigo `terrainHeights` (65 × 65)
-é migrado ao carregar. Recompile os módulos de gameplay com a ABI 22.
+é migrado ao carregar. Recompile os módulos de gameplay com a ABI 23.
 
 ## Limites
 

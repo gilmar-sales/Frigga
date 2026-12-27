@@ -103,7 +103,7 @@ namespace FRIGGA_NAMESPACE
         bool closed            = false;
         bool smooth            = false; ///< Curve through the points instead of straight runs
         bool stretch           = true;  ///< Scale or respace so each run is filled exactly
-        bool followSlope       = true;  ///< Chain: pitch pieces with the ground
+        bool followSlope       = true;  ///< Chain: pitch pieces with the ground or deck
         bool shuffle           = false; ///< Random piece order, weighted by `repeat`
         float gap              = 0.0f;  ///< Chain: metres between pieces
         float spacing          = 2.0f;  ///< Spacing: metres between pivots
@@ -119,6 +119,10 @@ namespace FRIGGA_NAMESPACE
         float minScale         = 1.0f;
         float maxScale         = 1.0f;
         std::uint32_t seed     = 1;
+        /// Hangs from the ground at the first and last points instead of following it, over
+        /// water, gaps and holes (bridges). A closed curve hangs from its first point.
+        bool suspended = false;
+        float sag      = 1.0f; ///< Suspended: metres the middle hangs; negative arches up
 
         bool operator==(const TerrainSpline &) const = default;
     };

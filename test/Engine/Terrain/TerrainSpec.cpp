@@ -267,6 +267,40 @@ TEST(TerrainSpec, SplinesWithoutARunPlaceNothing)
     EXPECT_TRUE(fg::LayoutTerrainSpline(terrain, fence, TwoMetres).empty());
 }
 
+TEST(TerrainSpec, SuspendedSplineHangsBetweenItsEndsOverHoles)
+{
+    fg::TerrainComponent terrain;
+    // A bank 4 m above the other, with a gap between them.
+    terrain.data.Flatten({.center = {10.0f, 0.0f}, .radius = 4.0f, .hardness = 1.0f}, 4.0f, 1.0f);
+    terrain.data.SetHoles({.center = {5.0f, 0.0f}, .radius = 2.0f}, true);
+    const fg::TerrainSpline bridge{.points    = {{0.0f, 0.0f}, {10.0f, 0.0f}},
+                                   .pieces    = {{.prefab = "plank.prefab"}},
+                                   .suspended = true,
+                                   .sag       = 3.0f};
+
+    const auto planks = fg::LayoutTerrainSpline(terrain, bridge, TwoMetres);
+    ASSERT_EQ(planks.size(), 5u);
+    const float start = terrain.data.SampleHeight({0.0f, 0.0f});
+    const float end   = terrain.data.SampleHeight({10.0f, 0.0f});
+    EXPECT_NEAR(Apply(planks.front().matrix, 0.0f).y, start, 1e-3f);
+    EXPECT_NEAR(Apply(planks.back().matrix, 2.0f).y, end, 1e-3f);
+    for(std::size_t i = 0; i + 1 < planks.size(); ++i)
+    {
+        EXPECT_NEAR(fra::Distance(Apply(planks[i].matrix, 2.0f), Apply(planks[i + 1].matrix, 0.0f)),
+                    0.0f, 1e-3f);
+    }
+    // The middle plank is below the straight line between the banks.
+    EXPECT_LT(Apply(planks[2].matrix, 1.0f).y, (start + end) * 0.5f - 2.5f);
+
+    const auto path = fg::SampleTerrainSplinePath(terrain, bridge);
+    ASSERT_EQ(path.size(), 11u);
+    EXPECT_NEAR(path[5].y, (start + end) * 0.5f - 3.0f, 1e-3f);
+
+    auto grounded      = bridge;
+    grounded.suspended = false;
+    EXPECT_LT(fg::LayoutTerrainSpline(terrain, grounded, TwoMetres).size(), planks.size());
+}
+
 TEST(TerrainSpec, GrassAtlasTilesAreStableAndCanBePinned)
 {
     fg::TerrainGrass grass{.columns = 2, .rows = 2};

@@ -450,7 +450,9 @@ TEST_F(SceneSerializerSpec, TerrainRoundTripAndInvalidData)
                                .mode     = fg::TerrainSplineMode::Spacing,
                                .closed   = true,
                                .rows     = 2,
-                               .seed     = 9});
+                               .seed     = 9,
+                               .suspended = true,
+                               .sag       = 2.5f});
     terrain.foliage.push_back({.type = 0, .x = 2.0f, .z = -3.0f, .yaw = 1.0f, .scale = 1.25f});
     terrain.collision = false;
     const auto id     = mRegistry->CreateEntity(fg::NameComponent{.name = "Hill"},

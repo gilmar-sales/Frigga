@@ -118,7 +118,9 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                 .yawJitter   = spline.yawJitter,
                 .minScale    = spline.minScale,
                 .maxScale    = spline.maxScale,
-                .seed        = spline.seed});
+                .seed        = spline.seed,
+                .suspended   = spline.suspended,
+                .sag         = spline.sag});
             for(const auto &point: spline.points)
             {
                 item.points.insert(item.points.end(), {point.x, point.y});
@@ -233,7 +235,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                (spline.mode != "chain" && spline.mode != "spacing") ||
                !Finite({spline.gap, spline.spacing, spline.startMargin, spline.endMargin,
                         spline.offset, spline.rowSpacing, spline.sink, spline.yaw, spline.jitter,
-                        spline.yawJitter, spline.minScale, spline.maxScale}))
+                        spline.yawJitter, spline.minScale, spline.maxScale,
+                        spline.sag.value_or(0.0f)}))
             {
                 return false;
             }
@@ -262,7 +265,9 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                 .yawJitter   = spline.yawJitter,
                 .minScale    = spline.minScale,
                 .maxScale    = spline.maxScale,
-                .seed        = spline.seed});
+                .seed        = spline.seed,
+                .suspended   = spline.suspended.value_or(false),
+                .sag         = spline.sag.value_or(1.0f)});
             for(std::size_t i = 0; i < spline.points.size(); i += 2)
             {
                 item.points.emplace_back(spline.points[i], spline.points[i + 1]);

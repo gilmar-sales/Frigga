@@ -56,8 +56,13 @@ namespace FRIGGA_NAMESPACE
     /// The curve of a spline in terrain local XZ, as a polyline.
     [[nodiscard]] FRI_API std::vector<fra::Vec2> SampleTerrainSpline(const TerrainSpline &spline);
 
-    /// Where each piece of a spline goes. Deterministic. Pieces over holes or outside the
-    /// terrain are left out.
+    /// The curve at the height it is built at, subdivided about every metre: on the ground, or
+    /// for a suspended spline along its deck (sink included).
+    [[nodiscard]] FRI_API std::vector<fra::Vec3> SampleTerrainSplinePath(
+        const TerrainComponent &terrain, const TerrainSpline &spline);
+
+    /// Where each piece of a spline goes. Deterministic. Unless the spline is suspended, pieces
+    /// over holes or outside the terrain are left out.
     [[nodiscard]] FRI_API std::vector<TerrainSplinePlacement> LayoutTerrainSpline(
         const TerrainComponent &terrain, const TerrainSpline &spline,
         const TerrainPieceMeasure &measure);

@@ -81,6 +81,7 @@ class TerrainPanel
     std::uint64_t mRevision                  = 0;
 
     std::optional<std::size_t> mPoint; ///< Selected point of the curve
+    float mDragHeight = 0.0f;         ///< Of the grabbed point, for suspended curves
     std::vector<fra::Vec2> mDragBefore;
     bool mDragging = false;
 

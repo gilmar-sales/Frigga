@@ -176,12 +176,45 @@ namespace FRIGGA_NAMESPACE
             return {std::max(high - low, kMinLength), (low + high) * 0.5f};
         }
 
+        /// Height of a suspended deck, hung between the ground under the ends of the curve.
+        class Deck
+        {
+          public:
+            Deck(const TerrainComponent &terrain, const TerrainSpline &spline): mSag(spline.sag)
+            {
+                const auto controls = Controls(spline);
+                if(controls.empty()) return;
+                const bool closed = spline.closed && controls.size() > 2;
+                mStart            = terrain.data.SampleHeight(controls.front());
+                mEnd = terrain.data.SampleHeight(closed ? controls.front() : controls.back());
+            }
+
+            /// `t` is the fraction of the curve's length.
+            [[nodiscard]] float At(float t) const
+            {
+                t = std::clamp(t, 0.0f, 1.0f);
+                return mStart + (mEnd - mStart) * t - mSag * 4.0f * t * (1.0f - t);
+            }
+
+          private:
+            float mStart = 0.0f;
+            float mEnd   = 0.0f;
+            float mSag   = 0.0f;
+        };
+
+        float RunsLength(const std::vector<std::vector<fra::Vec2>> &runs)
+        {
+            float total = 0.0f;
+            for(const auto &run: runs) total += Path(run).Length();
+            return total;
+        }
+
         class Layout
         {
           public:
             Layout(const TerrainComponent &terrain, const TerrainSpline &spline,
                    const TerrainPieceMeasure &measure)
-                : mTerrain(terrain), mSpline(spline), mMeasure(measure),
+                : mTerrain(terrain), mSpline(spline), mMeasure(measure), mDeck(terrain, spline),
                   mRandom(spline.seed * 7919u + 1u)
             {
                 for(const auto &piece: spline.pieces)
@@ -205,6 +238,7 @@ namespace FRIGGA_NAMESPACE
                         mSpline.offset + (float(row) - float(rows - 1) * 0.5f) * mSpline.rowSpacing;
                     Offset(runs, offset, closed);
                     mCursor = 0;
+                    mLength = std::max(RunsLength(runs), kMinLength);
                     if(mSpline.mode == TerrainSplineMode::Chain)
                     {
                         chain(runs, closed);
@@ -218,6 +252,13 @@ namespace FRIGGA_NAMESPACE
             }
 
           private:
+            /// Height at `position`, `travelled` metres along the row.
+            [[nodiscard]] float height(fra::Vec2 position, float travelled) const
+            {
+                return mSpline.suspended ? mDeck.At(travelled / mLength)
+                                         : mTerrain.data.SampleHeight(position);
+            }
+
             float unit()
             {
                 return std::uniform_real_distribution<float>(0.0f, 1.0f)(mRandom);
@@ -258,8 +299,9 @@ namespace FRIGGA_NAMESPACE
                        fra::Vec2 direction, float pitch, float uniform, float along, float recentre,
                        float extraYaw = 0.0f)
             {
-                if(prefab.empty() || mOut.size() >= kMaxPieces ||
-                   !mTerrain.data.Contains(position) || mTerrain.data.IsHole(position))
+                const bool unsupported = !mSpline.suspended && (!mTerrain.data.Contains(position) ||
+                                                                mTerrain.data.IsHole(position));
+                if(prefab.empty() || mOut.size() >= kMaxPieces || unsupported)
                 {
                     return;
                 }
@@ -277,10 +319,11 @@ namespace FRIGGA_NAMESPACE
                 mOut.push_back({.prefab = prefab, .matrix = matrix});
             }
 
-            void post(const std::string &prefab, fra::Vec2 position, fra::Vec2 direction)
+            void post(const std::string &prefab, fra::Vec2 position, float travelled,
+                      fra::Vec2 direction)
             {
-                place(prefab, position, mTerrain.data.SampleHeight(position), direction, 0.0f, 1.0f,
-                      1.0f, 0.0f);
+                place(prefab, position, height(position, travelled), direction, 0.0f, 1.0f, 1.0f,
+                      0.0f);
             }
 
             struct Slot
@@ -292,9 +335,12 @@ namespace FRIGGA_NAMESPACE
 
             void chain(const std::vector<std::vector<fra::Vec2>> &runs, bool closed)
             {
+                float passed = 0.0f; ///< Length of the runs before this one
                 for(std::size_t r = 0; r < runs.size(); ++r)
                 {
                     const Path path(runs[r]);
+                    const float runStart = passed;
+                    passed += path.Length();
                     const float begin = !closed && r == 0 ? mSpline.startMargin : 0.0f;
                     const float end  = path.Length() -
                                        (!closed && r + 1 == runs.size() ? mSpline.endMargin : 0.0f);
@@ -338,11 +384,13 @@ namespace FRIGGA_NAMESPACE
                         const auto b        = path.At(s + nominal * factor);
                         const bool first    = r == 0 && i == 0 && !closed;
                         post(first && !mSpline.startCap.empty() ? mSpline.startCap : mSpline.post,
-                             a, path.Direction(s + 1e-3f));
+                             a, runStart + s, path.Direction(s + 1e-3f));
+                        const float from = runStart + s;
+                        const float to   = from + nominal * factor;
                         s += nominal * factor + gap;
 
-                        const float ha   = mTerrain.data.SampleHeight(a);
-                        const float hb   = mTerrain.data.SampleHeight(b);
+                        const float ha   = height(a, from);
+                        const float hb   = height(b, to);
                         const float flat = fra::Distance(a, b);
                         if(flat < 1e-4f) continue;
                         const float rise  = mSpline.followSlope ? hb - ha : 0.0f;
@@ -350,7 +398,7 @@ namespace FRIGGA_NAMESPACE
                         const auto middle = (a + b) * 0.5f;
                         place(*slot.prefab, middle,
                               mSpline.followSlope ? (ha + hb) * 0.5f
-                                                  : mTerrain.data.SampleHeight(middle),
+                                                  : height(middle, (from + to) * 0.5f),
                               (b - a) / flat, std::atan2(rise, flat), slot.uniform,
                               mSpline.stretch ? chord / nominal : 1.0f, slot.extent.centre);
                     }
@@ -360,12 +408,13 @@ namespace FRIGGA_NAMESPACE
                     {
                         const float last = slots.empty() || mSpline.stretch ? end : s - gap;
                         post(!mSpline.endCap.empty() ? mSpline.endCap : mSpline.post, path.At(last),
-                             path.Direction(last - 1e-3f));
+                             runStart + last, path.Direction(last - 1e-3f));
                     }
                     // A run that stops short of its corner still needs its last post.
                     else if(!mSpline.stretch && !slots.empty() && path.Length() - (s - gap) > 0.01f)
                     {
-                        post(mSpline.post, path.At(s - gap), path.Direction(s - gap - 1e-3f));
+                        post(mSpline.post, path.At(s - gap), runStart + s - gap,
+                             path.Direction(s - gap - 1e-3f));
                     }
                 }
             }
@@ -401,14 +450,16 @@ namespace FRIGGA_NAMESPACE
                     const float turn     = (unit() * 2.0f - 1.0f) * mSpline.yawJitter * kDegrees;
                     const float size     = scale();
                     const auto p         = path.At(s) + direction * along + Right(direction) * side;
-                    place(next(), p, mTerrain.data.SampleHeight(p), direction, 0.0f, size, 1.0f,
-                          0.0f, turn);
+                    place(next(), p, height(p, s + along), direction, 0.0f, size, 1.0f, 0.0f,
+                          turn);
                 }
             }
 
             const TerrainComponent &mTerrain;
             const TerrainSpline &mSpline;
             const TerrainPieceMeasure &mMeasure;
+            Deck mDeck;
+            float mLength = 1.0f; ///< Of the current row
             std::minstd_rand mRandom;
             std::vector<const std::string *> mSequence;
             std::map<std::string, Extent> mExtents;
@@ -425,6 +476,34 @@ namespace FRIGGA_NAMESPACE
             line.insert(line.end(), run.begin() + (line.empty() ? 0 : 1), run.end());
         }
         return line;
+    }
+
+    std::vector<fra::Vec3> SampleTerrainSplinePath(const TerrainComponent &terrain,
+                                                   const TerrainSpline &spline)
+    {
+        const auto line = SampleTerrainSpline(spline);
+        if(line.empty()) return {};
+        const Deck deck(terrain, spline);
+        const Path path(line);
+        const float length = std::max(path.Length(), kMinLength);
+        std::vector<fra::Vec3> out;
+        const auto add = [&](fra::Vec2 p, float travelled) {
+            const float y = spline.suspended ? deck.At(travelled / length) - spline.sink
+                                             : terrain.data.SampleHeight(p);
+            out.emplace_back(p.x, y, p.y);
+        };
+        add(line.front(), 0.0f);
+        for(std::size_t i = 0; i + 1 < line.size(); ++i)
+        {
+            const float span = path.distance[i + 1] - path.distance[i];
+            const int steps  = std::clamp(static_cast<int>(std::ceil(span)), 1, 64);
+            for(int step = 1; step <= steps; ++step)
+            {
+                const float t = float(step) / float(steps);
+                add(fra::Mix(line[i], line[i + 1], t), path.distance[i] + span * t);
+            }
+        }
+        return out;
     }
 
     std::vector<TerrainSplinePlacement> LayoutTerrainSpline(const TerrainComponent &terrain,

@@ -424,6 +424,9 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         float minScale     = 1.0f;
         float maxScale     = 1.0f;
         std::uint32_t seed = 1;
+        /// Suspended curves (v17+).
+        std::optional<bool> suspended;
+        std::optional<float> sag;
     };
 
     struct SceneTerrainDto
