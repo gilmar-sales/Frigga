@@ -39,4 +39,5 @@ class PlayWindowApplication final: public fg::AbstractApplication
     skr::Arc<fr::SystemManager> mSystemManager;
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fg::Input> mInput;
+        float mProfileSecondsLeft = 0.0f;
 };

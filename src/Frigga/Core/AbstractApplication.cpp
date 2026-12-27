@@ -7,6 +7,8 @@
 #include <Frigga/Scene/Scene.hpp>
 #include <Frigga/Scene/SceneLoader.hpp>
 
+#include "../Diagnostics/RenderTrace.hpp"
+
 #include <Freya/Advanced.hpp>
 
 namespace FRIGGA_NAMESPACE
@@ -55,6 +57,8 @@ namespace FRIGGA_NAMESPACE
         mLights    = sp->GetService<fra::LightService>();
         mDispatcher    = sp->GetService<FrameDispatcher>();
         mSceneLoader   = sp->GetService<SceneLoader>();
+        mRenderTrace    = skr::MakeArc<RenderTrace>();
+        mFramesInFlight = sp->GetService<fra::WindowOptions>()->frameCount;
     }
 
     void AbstractApplication::OnEvent(Event &event) {}
@@ -73,6 +77,8 @@ namespace FRIGGA_NAMESPACE
 
     void AbstractApplication::Update()
     {
+        mRenderTrace->Begin();
+
         // Between frames: the previous frame is submitted and GPU anim upload staging
         // is closed, so the clip cache may evict unpinned clips here (see
         // AnimationSystem::ServiceGpuStreaming). Must stay before BeginFrame.
@@ -88,6 +94,7 @@ namespace FRIGGA_NAMESPACE
         {
             mSceneLoader->Update();
         }
+        mRenderTrace->Mark("Frame: streaming and loading");
 
         auto layerStack = mScope->GetServiceProvider()->GetService<LayerStack>();
 
@@ -109,6 +116,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         OnAfterGuiLayout();
+        mRenderTrace->Mark("Frame: UI build");
 
         if(!fra::Advanced(*mRenderer).GetViewportImage().valid && mWindow &&
            ShouldBootstrapViewportFallback())
@@ -118,6 +126,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         mRenderer->BeginFrame();
+        mRenderTrace->Mark("Render: BeginFrame (wait for GPU and swapchain)");
 
         OnAfterBeginFrame();
 
@@ -128,28 +137,37 @@ namespace FRIGGA_NAMESPACE
             mLights->BeginLightUploads();
         }
         mRenderer->BeginSceneInstances();
+        mRenderTrace->Mark("Render: begin uploads");
 
         RenderScene();
+        mRenderTrace->Mark("Frame: scene update (ECS)");
 
         // Draw after the ECS update has finished, outside any pipeline.
         if(mSceneRenderer)
         {
             mSceneRenderer->Draw(mWindow ? mWindow->GetDeltaTime() : 0.0f);
         }
+        mRenderTrace->Mark("Render: submit scene draws");
 
         mRenderer->EndSceneInstances();
+        mRenderTrace->Mark("Render: upload scene instances");
         if(mLights)
         {
             mLights->EndLightUploads();
         }
         mRenderer->EndBoneMatrixUploads();
+        mRenderTrace->Mark("Render: upload lights and bones");
         fra::Advanced(*mRenderer).GpuAnimation().EndGpuAnimInstanceUploads();
         if(mAnimation)
         {
             mAnimation->CommitGpuAnimationFrame();
         }
 
+        mRenderTrace->Mark("Render: GPU anim uploads and events");
+
         mRenderer->EndScene();
+        mRenderTrace->Mark("Render: record passes (EndScene)");
+        mRenderTrace->Gpu(*mRenderer, mFramesInFlight);
 
         for(const auto &layer : *layerStack)
         {
@@ -158,7 +176,10 @@ namespace FRIGGA_NAMESPACE
         guiLayer->end();
 
         OnBeforePresent();
+        mRenderTrace->Mark("Render: record UI");
+        mRenderTrace->Submitting(mFramesInFlight);
         mRenderer->Present();
+        mRenderTrace->Mark("Render: submit and present");
     }
 
 } // namespace FRIGGA_NAMESPACE

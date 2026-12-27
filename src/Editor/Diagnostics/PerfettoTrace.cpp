@@ -681,6 +681,8 @@ namespace diagnostics
             {
                 return;
             }
+            // One thread owns the frames. Their depth varies: the scopes around the ECS update
+            // are not there yet in the frame the recording started in.
             for(const auto &track: mTrace.mTracks)
             {
                 for(const auto &row: track.rows)
@@ -693,16 +695,17 @@ namespace diagnostics
                                 {slice.startNs, slice.durationNs, slice.durationNs});
                         }
                     }
-                    if(!mTrace.mFrames.empty())
-                    {
-                        for(std::size_t i = 1; i < mTrace.mFrames.size(); ++i)
-                        {
-                            mTrace.mFrames[i - 1].intervalNs =
-                                mTrace.mFrames[i].startNs - mTrace.mFrames[i - 1].startNs;
-                        }
-                        return;
-                    }
                 }
+                if(!mTrace.mFrames.empty())
+                {
+                    break;
+                }
+            }
+            std::ranges::sort(mTrace.mFrames, {}, &TraceFrame::startNs);
+            for(std::size_t i = 1; i < mTrace.mFrames.size(); ++i)
+            {
+                mTrace.mFrames[i - 1].intervalNs =
+                    mTrace.mFrames[i].startNs - mTrace.mFrames[i - 1].startNs;
             }
         }
 

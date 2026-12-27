@@ -195,6 +195,28 @@ TEST(PerfettoTraceSpec, FrameIntervalsReachTheNextFrame)
     EXPECT_EQ(trace->Frames()[1].intervalNs, 30'000'000);
 }
 
+TEST(PerfettoTraceSpec, FramesAreCollectedAcrossNestingDepths)
+{
+    // The scopes around the ECS update are missing from the frame the recording starts in.
+    constexpr std::uint64_t ms = 1'000'000;
+    TraceWriter writer;
+    writer.Start(2, 1000 * ms, 100);
+    writer.Event(2, 0, kBegin, "MainThread");
+    writer.Event(2, 0, kBegin, "Frame");
+    writer.Event(2, 4 * ms, kEnd);
+    writer.Event(2, 6 * ms, kBegin, "Frame: scene update (ECS)");
+    writer.Event(2, 0, kBegin, "Frame");
+    writer.Event(2, 5 * ms, kEnd);
+    writer.Event(2, 0, kEnd);
+    writer.Event(2, 0, kEnd);
+
+    const auto trace = diagnostics::PerfettoTrace::Parse(writer.data);
+    ASSERT_TRUE(trace) << trace.error();
+    ASSERT_EQ(trace->Frames().size(), 2u);
+    EXPECT_EQ(trace->Frames()[0].intervalNs, 10'000'000);
+    EXPECT_EQ(trace->Frames()[1].updateNs, 5'000'000);
+}
+
 TEST(PerfettoTraceSpec, StatsAreClippedToTheRange)
 {
     const auto trace = diagnostics::PerfettoTrace::Parse(TwoFrames());

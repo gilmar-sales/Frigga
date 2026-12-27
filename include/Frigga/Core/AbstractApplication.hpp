@@ -16,6 +16,7 @@ namespace FRIGGA_NAMESPACE
 
     class AnimationSystem;
     class FrameDispatcher;
+    class RenderTrace;
     class SceneLoader;
     class SceneRenderer;
 
@@ -67,6 +68,8 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<SceneRenderer>     mSceneRenderer;
         skr::Arc<FrameDispatcher>   mDispatcher;
         skr::Arc<SceneLoader>       mSceneLoader;
+        skr::Arc<RenderTrace> mRenderTrace;
+        std::uint32_t mFramesInFlight = 0;
     };
 
 } // namespace FRIGGA_NAMESPACE

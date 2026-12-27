@@ -43,6 +43,7 @@ PlayWindowApplication::PlayWindowApplication(const skr::Arc<skr::ServiceProvider
     EditorWindowLayout::Maximize(*mWindow);
     enablePlayPipelines();
     mSimulation->SetProfileOnPlay(startup->profile);
+    mProfileSecondsLeft = startup->profileSeconds;
     mSimulation->Play();
     if(mInput)
     {
@@ -80,6 +81,18 @@ void PlayWindowApplication::RenderScene()
     if(mSimulation)
     {
         mSimulation->FlushPending();
+    }
+    if(mProfileSecondsLeft > 0.0f && mSimulation)
+    {
+        mProfileSecondsLeft -= mWindow->GetDeltaTime();
+        if(mProfileSecondsLeft <= 0.0f)
+        {
+            // Stopping writes the trace; it is applied before the window goes away.
+            mSimulation->Stop();
+            mSimulation->FlushPending();
+            mWindow->Close();
+            return;
+        }
     }
     enablePlayPipelines();
     if(mInput)

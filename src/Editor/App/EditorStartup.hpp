@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdlib>
 #include <filesystem>
 #include <optional>
 #include <string_view>
@@ -14,6 +15,9 @@ struct EditorStartup
     bool playWindow = false;
     /// `--profile`: with `--play-window`, record a Freyr Perfetto trace of the play session.
     bool profile = false;
+    /// `--profile-seconds <n>`: with `--play-window`, profile for n seconds of play, then write the
+    /// trace and close. Zero leaves the window open.
+    float profileSeconds = 0.0f;
 
     static EditorStartup Parse(int argc, char *argv[])
     {
@@ -37,6 +41,11 @@ struct EditorStartup
             else if(argument == "--profile")
             {
                 startup.profile = true;
+            }
+            else if(argument == "--profile-seconds" && i + 1 < argc)
+            {
+                startup.profile        = true;
+                startup.profileSeconds = std::strtof(argv[++i], nullptr);
             }
         }
         return startup;
