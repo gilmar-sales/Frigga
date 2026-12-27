@@ -4,6 +4,7 @@
 
 #include <Freya/Asset/MaterialPool.hpp>
 #include <Freya/Asset/MeshPool.hpp>
+#include <Freya/Core/Renderer.hpp>
 #include <Freya/Terrain/Terrain.hpp>
 #include <Freyr/Freyr.hpp>
 
@@ -12,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -31,11 +33,11 @@ namespace FRIGGA_NAMESPACE
                          skr::Arc<TerrainPrefabCache> prefabs, skr::Arc<fra::MeshPool> meshes,
                          skr::Arc<fra::MaterialPool> materials);
 
-        /// Appends the frame's instances. Hidden entities keep their GPU data. While `playing`,
-        /// prefabs that behave are left out: they exist as entities.
-        void Collect(fr::Registry &registry, Scene &scene, bool playing,
-                     const std::function<bool(fr::Entity)> &hidden,
-                     std::vector<fra::SceneInstanceUpload> &out);
+        /// Brings the renderer's static instance batches up to date; only what changed is sent.
+        /// Hidden entities keep their GPU data. While `playing`, prefabs that behave are left
+        /// out: they exist as entities. Call on the main thread, before EndSceneInstances.
+        void Sync(fr::Registry &registry, Scene &scene, fra::Renderer &renderer, bool playing,
+                  const std::function<bool(fr::Entity)> &hidden);
 
       private:
         struct Part
@@ -46,12 +48,25 @@ namespace FRIGGA_NAMESPACE
             bool castShadows = true;
         };
 
+        /// Instances kept on the GPU. A null handle means none were ever sent.
+        struct Batch
+        {
+            fra::StaticInstancesHandle handle {};
+            bool visible = true;
+        };
+
         struct Entry
         {
             std::unique_ptr<fra::Terrain> terrain;
             std::vector<TerrainSurfaceLayer> layers;
             std::uint64_t layerCatalog = 0;
             std::vector<fra::SceneInstanceUpload> foliage;
+            /// `foliage` was rebuilt and its batch is behind.
+            bool foliageDirty = false;
+            Batch foliageBatch;
+            std::vector<fra::SceneInstanceUpload> chunks;
+            std::uint64_t chunkRevision = 0;
+            Batch chunkBatch;
             std::vector<TerrainFoliageType> foliageTypes;
             std::uint64_t foliageRevision = 0;
             std::uint64_t dataRevision    = 0;
@@ -67,6 +82,9 @@ namespace FRIGGA_NAMESPACE
             bool seen = false;
         };
 
+        static void upload(fra::Renderer &renderer, Batch &batch,
+                           std::span<const fra::SceneInstanceUpload> instances);
+        static void show(fra::Renderer &renderer, Batch &batch, bool visible);
         void syncLayers(Entry &entry, const TerrainComponent &component);
         void syncFoliage(Entry &entry, const TerrainComponent &component, const fra::Mat4 &world,
                          std::uint32_t entityId, Scene &scene, bool playing);
@@ -88,6 +106,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<fra::MaterialPool> mMaterials;
         /// By planes, columns, rows, tile and flips.
         std::map<std::array<std::uint32_t, 5>, std::uint32_t> mGrassMeshes;
-
+        /// Reused to compare a terrain's chunks with the ones already sent.
+        std::vector<fra::SceneInstanceUpload> mScratch;
     };
 } // namespace FRIGGA_NAMESPACE

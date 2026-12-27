@@ -86,7 +86,6 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<IPhysicsWorld> mPhysicsWorld;
         skr::Arc<SceneSimulationState> mSimulation;
         std::unique_ptr<TerrainDrawCache> mTerrains;
-        std::vector<fra::SceneInstanceUpload> mTerrainUploads;
 
         /// Original world matrices overwritten by the current presentation, in write order.
         std::vector<std::pair<fr::Entity, fra::Mat4>> mPresentedWorlds;

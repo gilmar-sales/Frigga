@@ -36,6 +36,19 @@ namespace FRIGGA_NAMESPACE
             }
             return true;
         }
+
+        bool SameInstance(const fra::SceneInstanceUpload &a, const fra::SceneInstanceUpload &b)
+        {
+            const auto &s = a.transform;
+            const auto &t = b.transform;
+            return a.mesh == b.mesh && a.material == b.material && a.entityId == b.entityId &&
+                   a.techniqueId == b.techniqueId && a.flags == b.flags &&
+                   s.position.x == t.position.x && s.position.y == t.position.y &&
+                   s.position.z == t.position.z && s.scale.x == t.scale.x &&
+                   s.scale.y == t.scale.y && s.scale.z == t.scale.z &&
+                   s.rotation.x == t.rotation.x && s.rotation.y == t.rotation.y &&
+                   s.rotation.z == t.rotation.z && s.rotation.w == t.rotation.w;
+        }
     } // namespace
 
     TerrainDrawCache::TerrainDrawCache(skr::Arc<fra::TerrainPool> pool,
@@ -289,6 +302,7 @@ namespace FRIGGA_NAMESPACE
         entry.splines         = component.splines;
         entry.playing         = playing;
         entry.foliageWorld    = world;
+        entry.foliageDirty = true;
         entry.foliage.clear();
         entry.prefabs.clear();
 
@@ -388,28 +402,54 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
-    void TerrainDrawCache::Collect(fr::Registry &registry, Scene &scene, bool playing,
-                                   const std::function<bool(fr::Entity)> &hidden,
-                                   std::vector<fra::SceneInstanceUpload> &out)
+    void TerrainDrawCache::upload(fra::Renderer &renderer, Batch &batch,
+                                  std::span<const fra::SceneInstanceUpload> instances)
+    {
+        // A stale handle fails to update, for instance after the renderer was recreated.
+        if(batch.handle.IsValid() && renderer.UpdateStaticInstances(batch.handle, instances))
+        {
+            return;
+        }
+        batch = {};
+        if(!instances.empty())
+        {
+            batch.handle = renderer.CreateStaticInstances(instances);
+        }
+    }
+
+    void TerrainDrawCache::show(fra::Renderer &renderer, Batch &batch, bool visible)
+    {
+        if(batch.handle.IsValid() && batch.visible != visible &&
+           renderer.SetStaticInstancesVisible(batch.handle, visible))
+        {
+            batch.visible = visible;
+        }
+    }
+
+    void TerrainDrawCache::Sync(fr::Registry &registry, Scene &scene, fra::Renderer &renderer,
+                                bool playing, const std::function<bool(fr::Entity)> &hidden)
     {
         for(auto &[entity, entry]: mEntries)
         {
             entry.seen = false;
         }
         // Preparing a prefab can load assets, so it happens outside the query.
-        struct Visible
+        struct Found
         {
             Entry *entry;
             const TerrainComponent *component;
             fra::Mat4 world;
             std::uint32_t id;
+            bool drawn;
         };
-        std::vector<Visible> visible;
+        std::vector<Found> found;
         registry.CreateMutation()->Each([&](fr::Entity entity, WorldTransformComponent &world,
                                             TerrainComponent &component) {
             auto &entry       = mEntries[entity];
             entry.seen        = true;
             const auto cursor = std::exchange(component.cursor, {});
+            const auto id     = static_cast<std::uint32_t>(entity);
+            found.push_back({&entry, &component, world.matrix, id, false});
             if(hidden(entity))
             {
                 return;
@@ -434,17 +474,40 @@ namespace FRIGGA_NAMESPACE
                                       .center   = cursor.center,
                                       .radius   = cursor.radius,
                                       .hardness = cursor.hardness});
-            const auto id = static_cast<std::uint32_t>(entity);
-            entry.terrain->Append(out, ToSceneTransform(world.matrix), id, component.castShadows);
-            visible.push_back({&entry, &component, world.matrix, id});
+            found.back().drawn = true;
         });
-        for(const auto &item: visible)
+        for(const auto &item: found)
         {
-            syncFoliage(*item.entry, *item.component, item.world, item.id, scene, playing);
-            out.insert(out.end(), item.entry->foliage.begin(), item.entry->foliage.end());
+            auto &entry = *item.entry;
+            if(item.drawn)
+            {
+                // Sculpting can change a chunk's mesh in place, hence the revision check.
+                mScratch.clear();
+                entry.terrain->Append(mScratch, ToSceneTransform(item.world), item.id,
+                                      item.component->castShadows);
+                if(entry.chunkRevision != item.component->data.Revision() ||
+                   !std::ranges::equal(mScratch, entry.chunks, SameInstance))
+                {
+                    entry.chunks        = mScratch;
+                    entry.chunkRevision = item.component->data.Revision();
+                    upload(renderer, entry.chunkBatch, entry.chunks);
+                }
+                syncFoliage(entry, *item.component, item.world, item.id, scene, playing);
+                if(std::exchange(entry.foliageDirty, false))
+                {
+                    upload(renderer, entry.foliageBatch, entry.foliage);
+                }
+            }
+            show(renderer, entry.chunkBatch, item.drawn);
+            show(renderer, entry.foliageBatch, item.drawn);
         }
-        std::erase_if(mEntries, [this](const auto &item) {
+        std::erase_if(mEntries, [&](const auto &item) {
             if(item.second.seen) return false;
+            // The batches go before the materials they use.
+            for(const auto handle: {item.second.chunkBatch.handle, item.second.foliageBatch.handle})
+            {
+                if(handle.IsValid()) renderer.DestroyStaticInstances(handle);
+            }
             for(const auto &[built, material]: item.second.grass)
             {
                 if(material) mMaterials->Destroy(AsMaterialHandle(material));

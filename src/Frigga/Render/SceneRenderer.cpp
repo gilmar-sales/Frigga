@@ -533,18 +533,16 @@ namespace FRIGGA_NAMESPACE
         const fr::Entity isolatedEntity = isolate ? mScene->GetRenderIsolation() : fr::NullEntity;
         const bool layers = mScene->IsUsingEditorCamera() && SceneLayers::AnyHidden(*mRegistry);
 
-        mTerrainUploads.clear();
-        mTerrains->Collect(
-            *mRegistry, *mScene, mSimulation && mSimulation->IsPlaying(),
+        if(!mRenderer)
+        {
+            return;
+        }
+        mTerrains->Sync(
+            *mRegistry, *mScene, *mRenderer, mSimulation && mSimulation->IsPlaying(),
             [&](fr::Entity entity) {
                 return (isolate && !IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity)) ||
                        (layers && SceneLayers::IsHidden(*mRegistry, entity));
-            },
-            mTerrainUploads);
-        if(!mTerrainUploads.empty())
-        {
-            mRenderer->UploadSceneInstances(mTerrainUploads);
-        }
+            });
     }
 
     std::uint32_t SceneRenderer::textureHeapIndex(std::optional<std::uint32_t> textureId) const
