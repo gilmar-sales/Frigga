@@ -3,6 +3,12 @@
 #include "SceneSerializerInternal.hpp"
 #include "ComponentCodec.hpp"
 #include "SceneSerializerTerrain.hpp"
+#include "TerrainSidecar.hpp"
+#include <Frigga/Scene/SceneSidecar.hpp>
+#include <fstream>
+#include <iterator>
+#include <span>
+#include <memory>
 #include <Frigga/ECS/Components/LayerComponent.hpp>
 #include <Frigga/ECS/Components/TerrainComponent.hpp>
 #include <Frigga/Scene/SceneSerializer.hpp>
@@ -39,7 +45,8 @@ namespace FRIGGA_NAMESPACE
     } // namespace
 
     bool SceneSerializationDetail::ParseScene(std::string_view json, SceneDocument &document,
-                                              std::string &error)
+                                              std::string &error,
+                                              const std::filesystem::path &directory)
     {
         const auto migrated = MigrateSceneJson(std::string(json));
         const simdjson::padded_string padded(migrated);
@@ -47,6 +54,44 @@ namespace FRIGGA_NAMESPACE
         {
             error = std::format("Failed to parse scene: {}", simdjson::error_message(code));
             return false;
+        }
+        // Before any other check, so everything below sees inline values only.
+        if(!ExpandShared(document, error))
+        {
+            return false;
+        }
+
+        for(auto &entity : document.entities)
+        {
+            if(!entity.terrain || !entity.terrain->file)
+            {
+                continue;
+            }
+            const auto &file = *entity.terrain->file;
+            if(!IsPlainSceneSidecarName(file))
+            {
+                error = std::format("Invalid terrain file '{}' on '{}'", file, entity.name);
+                return false;
+            }
+            if(directory.empty())
+            {
+                error = std::format("Terrain file '{}' on '{}' needs the scene's folder", file,
+                                    entity.name);
+                return false;
+            }
+            std::ifstream input(directory / file, std::ios::binary);
+            const std::string text(std::istreambuf_iterator<char>(input), {});
+            const auto *bytes = reinterpret_cast<const std::byte *>(text.data());
+            auto sidecar      = input ? DecodeTerrainSidecar(std::span(bytes, text.size()))
+                                      : std::nullopt;
+            if(!sidecar)
+            {
+                error = std::format("Missing or corrupt terrain file '{}' on '{}'", file,
+                                    entity.name);
+                return false;
+            }
+            entity.terrain->sidecar =
+                std::make_shared<const TerrainSidecar>(std::move(*sidecar));
         }
 
         for(const auto &entity : document.entities)
@@ -172,10 +217,17 @@ namespace FRIGGA_NAMESPACE
 
     bool SceneSerializer::Deserialize(Scene &scene, std::string_view json)
     {
+        return DeserializeAt(scene, json, {});
+    }
+
+    bool SceneSerializer::DeserializeAt(Scene &scene, std::string_view json,
+                                        const std::filesystem::path &directory)
+    {
         SceneDocument document {};
         SceneBlueprint blueprint;
         std::string error;
-        if(!ParseScene(json, document, error) || !Build(scene, document, blueprint, error))
+        if(!ParseScene(json, document, error, directory) ||
+           !Build(scene, document, blueprint, error))
         {
             scene.mLogger->LogError("{}", error);
             return false;

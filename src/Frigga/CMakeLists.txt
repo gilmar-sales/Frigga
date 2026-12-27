@@ -10,6 +10,8 @@ frigga_add_module(FriggaBase DIRS Serialization Diagnostics Graphics Rendering)
 frigga_add_module(FriggaAsset DIRS Asset Animation)
 target_link_libraries(FriggaAsset PRIVATE assimp)
 frigga_add_module(FriggaScene DIRS Scene)
+# zstd (static) compresses the terrain sidecar; headers stay in the .cpp only.
+target_link_libraries(FriggaScene PRIVATE libzstd_static)
 frigga_add_module(FriggaECS DIRS ECS)
 frigga_add_module(FriggaPhysics DIRS Physics)
 frigga_add_module(FriggaNavigation DIRS Navigation)
@@ -46,8 +48,8 @@ endif ()
 
 # Jolt, miniaudio and perfetto-style internals are linked privately; the shared dependencies are
 # part of the public interface so consumers import them from their own DLLs.
-# Recast/Detour are static and linked privately: their headers never reach the public API, and
-# OBJECT libraries do not propagate link dependencies, so they are attached to Frigga itself.
+# Recast/Detour and zstd are static and linked privately: their headers never reach the public API,
+# and OBJECT libraries do not propagate link dependencies, so they are attached to Frigga itself.
 target_link_libraries(Frigga
         PRIVATE
         Frigga::Deps
@@ -55,6 +57,7 @@ target_link_libraries(Frigga
         Recast
         Detour
         DetourCrowd
+        libzstd_static
         PUBLIC
         "$<COMPILE_ONLY:Frigga::Deps>"
         Freya::Freya

@@ -15,6 +15,7 @@ namespace FRIGGA_NAMESPACE
 {
 
     struct SceneBlueprint;
+    struct TerrainComponent;
     class SceneLoader;
     class TerrainPrefabCache;
     namespace SceneSerializationDetail
@@ -30,9 +31,15 @@ namespace FRIGGA_NAMESPACE
         /// never persist or expose such a document.
         static bool Serialize(Scene &scene, std::string &outJson,
                               bool keepRuntimeMaterialIds = false);
+        /// Parses an inline document. A document whose terrain names a sidecar fails here, since
+        /// there is no folder to find it in; use Load for those.
         static bool Deserialize(Scene &scene, std::string_view json);
 
+        /// Writes the scene to @p path. Terrain goes to a "<stem>.<hash>.fgterrain" sidecar in the
+        /// same folder, and the JSON names it. The JSON and sidecar are replaced atomically, and
+        /// sidecars that no JSON file of that folder names any more are removed afterwards.
         static bool Save(Scene &scene, const std::filesystem::path &path);
+        /// Reads the scene at @p path, with its terrain sidecar from the same folder.
         static bool Load(Scene &scene, const std::filesystem::path &path);
 
         /// Project material library: the named, listed materials of the asset registry, with
@@ -85,6 +92,18 @@ namespace FRIGGA_NAMESPACE
       private:
         friend class SceneLoader;
         friend class TerrainPrefabCache;
+
+        /// The document of the scene's named entities, parents before children; shared by
+        /// Serialize and Save. With @p detachTerrain the terrain DTOs leave out their payload, and
+        /// @p terrains (when set) receives one entry per document entity: the live terrain, or
+        /// null.
+        static void BuildDocument(Scene &scene, bool keepRuntimeMaterialIds, bool detachTerrain,
+                                  SceneSerializationDetail::SceneDocument &document,
+                                  std::vector<const TerrainComponent *> *terrains);
+
+        /// Deserialize with the folder that holds the document's terrain sidecars.
+        static bool DeserializeAt(Scene &scene, std::string_view json,
+                                  const std::filesystem::path &directory);
 
         /// Resolves the assets of a parsed document (loading the missing ones) and converts its
         /// components. The scene's entities are not touched.

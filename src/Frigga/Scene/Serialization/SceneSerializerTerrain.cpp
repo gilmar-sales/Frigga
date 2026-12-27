@@ -1,6 +1,7 @@
 #include "SceneSerializerTerrain.hpp"
 
 #include <Frigga/Terrain/Terrain.hpp>
+#include "TerrainSidecar.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,9 +39,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         }
     } // namespace
 
-    SceneTerrainDto TerrainToDto(const TerrainComponent &terrain)
+    SceneTerrainDto TerrainToDto(const TerrainComponent &terrain, bool withPayload)
     {
-        SceneTerrainDto dto{.data           = EncodeBase64(terrain.data.Serialize()),
+        SceneTerrainDto dto{.data           = withPayload ? EncodeBase64(terrain.data.Serialize())
+                                                          : std::string{},
                             .antiTiling     = terrain.antiTiling,
                             .macroVariation = terrain.macroVariation,
                             .castShadows    = terrain.castShadows,
@@ -130,6 +132,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                 item.pieces.push_back({.prefab = piece.prefab, .repeat = piece.repeat});
             }
         }
+        if(!withPayload)
+        {
+            return dto;
+        }
         dto.foliage.reserve(terrain.foliage.size() * 5);
         for(const auto &i: terrain.foliage)
         {
@@ -150,16 +156,37 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             return FromLegacyHeights(*entity.terrainHeights, out.emplace());
         }
 
-        const auto &dto  = *entity.terrain;
-        const auto bytes = DecodeBase64(dto.data);
-        auto data        = bytes ? fra::TerrainData::Deserialize(*bytes) : std::nullopt;
-        if(!data || dto.layers.size() > fra::kTerrainMaxLayers || dto.foliage.size() % 5 != 0 ||
+        const auto &dto = *entity.terrain;
+        // The payload is either the decoded sidecar or the inline base64 of older scenes.
+        const bool sidecar = dto.file.has_value();
+        if(sidecar && (!dto.sidecar || !dto.data.empty() || !dto.foliage.empty()))
+        {
+            return false;
+        }
+        std::optional<fra::TerrainData> inlineData;
+        if(!sidecar)
+        {
+            const auto bytes = DecodeBase64(dto.data);
+            inlineData       = bytes ? fra::TerrainData::Deserialize(*bytes) : std::nullopt;
+            if(!inlineData)
+            {
+                return false;
+            }
+        }
+        if(dto.layers.size() > fra::kTerrainMaxLayers || dto.foliage.size() % 5 != 0 ||
            !Finite({dto.antiTiling, dto.macroVariation}))
         {
             return false;
         }
-        auto &terrain          = out.emplace();
-        terrain.data           = std::move(*data);
+        auto &terrain = out.emplace();
+        if(sidecar)
+        {
+            terrain.data = dto.sidecar->data;
+        }
+        else
+        {
+            terrain.data = std::move(*inlineData);
+        }
         terrain.antiTiling     = dto.antiTiling;
         terrain.macroVariation = dto.macroVariation;
         terrain.castShadows    = dto.castShadows;
@@ -276,6 +303,19 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             {
                 item.pieces.push_back({.prefab = piece.prefab, .repeat = piece.repeat});
             }
+        }
+        if(sidecar)
+        {
+            for(const auto &instance: dto.sidecar->foliage)
+            {
+                if(!Finite({instance.x, instance.z, instance.yaw, instance.scale}) ||
+                   instance.type >= terrain.foliageTypes.size())
+                {
+                    return false;
+                }
+                terrain.foliage.push_back(instance);
+            }
+            return true;
         }
         for(std::size_t i = 0; i < dto.foliage.size(); i += 5)
         {

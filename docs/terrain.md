@@ -124,6 +124,27 @@ Cenas e prefabs usam a versão 17, com o campo `terrain`; a 17 acrescenta curvas
 curvas, e o antigo `mesh` de cada tipo de vegetação é lido como `asset`. O antigo `terrainHeights` (65 × 65)
 é migrado ao carregar. Recompile os módulos de gameplay com a ABI 23.
 
+## Sidecar do terreno
+
+Ao salvar uma cena (`SceneSerializer::Save`), os dados pesados do terreno (alturas, pesos,
+buracos e instâncias de vegetação) vão para um arquivo ao lado do JSON, `<cena>.<hash>.fgterrain`,
+com 16 dígitos hexadecimais minúsculos (FNV-1a do conteúdo codificado). O JSON guarda só o nome
+em `"file"`, sem `data` nem `foliage`. O mesmo conteúdo sempre tem o mesmo nome: salvar de novo
+sem mudanças não altera o arquivo. Editar o terreno cria um nome novo e apaga o antigo, desde que
+nenhum JSON da pasta ainda o cite.
+
+- **Versione o JSON e o `.fgterrain` juntos**, na mesma pasta. Sem o sidecar a cena não abre: o
+  carregamento falha e a cena atual fica intacta. O nome precisa ser só um arquivo, sem caminho,
+  `..` ou separadores.
+- Copiar ou mover uma cena pelo Resources leva junto o sidecar que ela cita. Se outro JSON da
+  mesma pasta ainda o cita, o sidecar é copiado, não movido. Um `.fgterrain` não pode ser movido
+  nem renomeado pelo Resources, e só pode ser apagado quando nenhuma cena o cita.
+- `Serialize` (Play/Stop e MCP `scene_inspect`) continua com o terreno inline, em base64: a string
+  em memória não depende de arquivos.
+- Cenas antigas com `data` em base64 carregam normalmente; o próximo `Save` as converte.
+- Prefabs continuam inline.
+- Publish inclui os sidecars: `Scenes/` e `Resources/` são copiados inteiros.
+
 ## Limites
 
 - Até 8 terrenos por cena e 8 camadas por terreno.

@@ -6,6 +6,7 @@
 #include "EmptyApp.hpp"
 
 #include <fstream>
+#include <iterator>
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
@@ -714,6 +715,78 @@ TEST_F(SceneSerializerSpec, RoundTrip_DoubleSerializeIsStable)
     std::string third;
     ASSERT_TRUE(fg::SceneSerializer::Serialize(*mScene, third));
     EXPECT_EQ(second, third);
+}
+
+TEST_F(SceneSerializerSpec, PlainEntity_OmitsEmptyOptionalKeysAndSurvivesRoundTrip)
+{
+    // Drop the default scene so the document holds only the plain entity.
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    mRegistry->CreateEntity(fg::NameComponent {.name = "Plain"});
+    mRegistry->ExecuteTasks();
+
+    std::string json;
+    ASSERT_TRUE(fg::SceneSerializer::Serialize(*mScene, json));
+    // An empty optional is left out of the entity instead of written as null.
+    EXPECT_EQ(json.find("\"camera\""), std::string::npos) << json;
+    EXPECT_EQ(json.find("\"childOf\""), std::string::npos) << json;
+    EXPECT_EQ(json.find(": null"), std::string::npos) << json;
+    EXPECT_EQ(json.find(":null"), std::string::npos) << json;
+
+    ASSERT_TRUE(mScene->RestoreSnapshot(json));
+    int found = 0;
+    mRegistry->CreateMutation()->Each([&](fg::NameComponent &name) {
+        if(name.name == "Plain")
+        {
+            ++found;
+        }
+    });
+    EXPECT_EQ(found, 1);
+}
+
+TEST_F(SceneSerializerSpec, Prefab_RoundTripKeepsHierarchyAndTransform)
+{
+    const auto crate = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Crate"},
+        fg::TransformComponent {.position = {5.0f, 0.0f, 0.0f}});
+    const auto lid = mRegistry->CreateEntity(
+        fg::NameComponent {.name = "Lid"},
+        fg::TransformComponent {.position = {0.0f, 1.0f, 0.0f}});
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(mRegistry->SetParent(lid, crate));
+
+    std::string prefab;
+    ASSERT_TRUE(fg::SceneSerializer::SerializePrefab(*mScene, crate, prefab));
+    EXPECT_EQ(prefab.find("null"), std::string::npos) << prefab;
+
+    fr::Entity instance = fr::NullEntity;
+    ASSERT_TRUE(fg::SceneSerializer::InstantiatePrefab(*mScene, prefab, fr::NullEntity, instance));
+    ASSERT_NE(instance, fr::NullEntity);
+    ASSERT_NE(instance, crate);
+    mRegistry->ExecuteTasks();
+
+    fr::Entity instanceLid = fr::NullEntity;
+    int         crates     = 0;
+    mRegistry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &name) {
+        if(name.name == "Crate")
+        {
+            ++crates;
+        }
+        else if(name.name == "Lid" && mRegistry->GetParent(entity) == instance)
+        {
+            instanceLid = entity;
+        }
+    });
+    EXPECT_EQ(crates, 2);
+    ASSERT_NE(instanceLid, fr::NullEntity);
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        instance, [](fg::TransformComponent &transform) {
+            EXPECT_NEAR(transform.position.x, 5.0f, kEpsilon);
+            EXPECT_NEAR(transform.position.y, 0.0f, kEpsilon);
+        });
+    mRegistry->TryGetComponents<fg::TransformComponent>(
+        instanceLid, [](fg::TransformComponent &transform) {
+            EXPECT_NEAR(transform.position.y, 1.0f, kEpsilon);
+        });
 }
 
 TEST_F(SceneSerializerSpec, LoadFixture_RichScene)
@@ -1968,4 +2041,414 @@ TEST_F(SceneSerializerSpec, NavigationBakeFollowsTheSceneAndIsOnlyRedoneWhenStal
     EXPECT_EQ(simulation->BakeNavigation(), Bake::Baked);
     EXPECT_EQ(simulation->BakeNavigation(), Bake::UpToDate);
     std::filesystem::remove_all(folder);
+}
+
+namespace
+{
+    [[nodiscard]] std::size_t CountNamedEntities(const fr::Registry &registry)
+    {
+        std::size_t count = 0;
+        const_cast<fr::Registry &>(registry).CreateMutation()->Each(
+            [&](fg::NameComponent &) { ++count; });
+        return count;
+    }
+
+    [[nodiscard]] std::string MakeSharedSceneJson(std::string_view version,
+                                                  std::string_view entities,
+                                                  std::string_view shared = {})
+    {
+        std::string json = R"({"version":)";
+        json += version;
+        json += R"(,"editorCamera":{"transform":{"position":[0,0,0],"scale":[1,1,1],"rotation":[1,0,0,0]},)"
+                R"("fovDegrees":50.0,"nearPlane":0.1,"farPlane":1000.0},)";
+        if(!shared.empty())
+        {
+            json += R"("shared":)";
+            json += shared;
+            json += ',';
+        }
+        json += R"("entities":[)";
+        json += entities;
+        json += "]}";
+        return json;
+    }
+
+    constexpr std::string_view kCubeTransform =
+        R"("transform":{"position":[0,0,0],"scale":[1,1,1],"rotation":[1,0,0,0]},"mesh":{"primitive":"Cube"})";
+
+    // Read-only views of the JSON that Serialize wrote. The shared tables are not expanded here.
+    [[nodiscard]] simdjson::dom::element Child(simdjson::dom::element parent, std::string_view key)
+    {
+        simdjson::dom::element child;
+        if(parent[key].get(child))
+        {
+            return {};
+        }
+        return child;
+    }
+
+    [[nodiscard]] std::vector<simdjson::dom::element> Items(simdjson::dom::element parent,
+                                                            std::string_view key)
+    {
+        std::vector<simdjson::dom::element> items;
+        simdjson::dom::array array;
+        if(parent[key].get_array().get(array))
+        {
+            return items;
+        }
+        for(simdjson::dom::element item : array)
+        {
+            items.push_back(item);
+        }
+        return items;
+    }
+
+    [[nodiscard]] bool Has(simdjson::dom::element object, std::string_view key)
+    {
+        simdjson::dom::element field;
+        return !object[key].get(field);
+    }
+
+    [[nodiscard]] std::int64_t Int(simdjson::dom::element object, std::string_view key)
+    {
+        simdjson::dom::element field;
+        std::int64_t value = -1;
+        if(object[key].get(field) || field.get_int64().get(value))
+        {
+            return -1;
+        }
+        return value;
+    }
+
+    [[nodiscard]] double Num(simdjson::dom::element object, std::string_view key)
+    {
+        simdjson::dom::element field;
+        double value = -1.0;
+        if(object[key].get(field) || field.get_double().get(value))
+        {
+            return -1.0;
+        }
+        return value;
+    }
+
+    void ParseSaved(const std::string &json, simdjson::dom::parser &parser,
+                    simdjson::dom::element &root)
+    {
+        ASSERT_EQ(parser.parse(json).get(root), simdjson::SUCCESS) << json;
+    }
+
+    /// Saves @p scene to a file and reads it back. The shared tables and refs exist only in the
+    /// files Save writes; Serialize keeps everything inline.
+    [[nodiscard]] bool SaveAndRead(fg::Scene &scene, std::string &json)
+    {
+        namespace fs      = std::filesystem;
+        // One folder per test: ctest runs the tests in parallel processes.
+        const auto *test  = ::testing::UnitTest::GetInstance()->current_test_info();
+        const auto folder = fs::temp_directory_path() /
+                            (std::string("frigga-shared-tables-") + test->name());
+        std::error_code ec;
+        fs::remove_all(folder, ec);
+        fs::create_directories(folder, ec);
+        const auto path = folder / "scene.json";
+        if(!fg::SceneSerializer::Save(scene, path))
+        {
+            return false;
+        }
+        std::ifstream input(path, std::ios::binary);
+        json.assign(std::istreambuf_iterator<char>(input), {});
+        return input.good() || input.eof();
+    }
+} // namespace
+
+TEST_F(SceneSerializerSpec, SharedTables_SameMaterialIsStoredOnce)
+{
+    // The default scene would add its own materials and bodies to the tables counted below.
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    const auto json = MakeSharedSceneJson(
+        "18",
+        std::string(R"({"name":"A",)") + std::string(kCubeTransform) +
+            R"(,"material":{"default":false,"roughnessFactor":0.25}})"
+            "," +
+            R"({"name":"B",)" + std::string(kCubeTransform) +
+            R"(,"material":{"default":false,"roughnessFactor":0.25}})");
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+    ASSERT_EQ(CountNamedEntities(*mRegistry), 2u);
+
+    std::string saved;
+    ASSERT_TRUE(SaveAndRead(*mScene, saved));
+    simdjson::dom::parser parser;
+    simdjson::dom::element root;
+    ParseSaved(saved, parser, root);
+
+    const auto materials = Items(Child(root, "shared"), "materials");
+    ASSERT_EQ(materials.size(), 1u);
+    const auto entities = Items(root, "entities");
+    ASSERT_EQ(entities.size(), 2u);
+    for(const auto &entity : entities)
+    {
+        EXPECT_FALSE(Has(entity, "material"));
+        EXPECT_EQ(Int(entity, "materialRef"), 0);
+    }
+    EXPECT_NEAR(Num(materials[0], "roughnessFactor"), 0.25, kEpsilon);
+
+    ASSERT_TRUE(mScene->RestoreSnapshot(saved));
+    EXPECT_EQ(CountNamedEntities(*mRegistry), 2u);
+    std::string again;
+    ASSERT_TRUE(SaveAndRead(*mScene, again));
+    ParseSaved(again, parser, root);
+    const auto restored = Items(Child(root, "shared"), "materials");
+    ASSERT_EQ(restored.size(), 1u);
+    EXPECT_NEAR(Num(restored[0], "roughnessFactor"), 0.25, kEpsilon);
+}
+
+TEST_F(SceneSerializerSpec, SharedTables_DifferentMaterialsAreStoredSeparately)
+{
+    // The default scene would add its own materials and bodies to the tables counted below.
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    const auto json = MakeSharedSceneJson(
+        "18",
+        std::string(R"({"name":"A",)") + std::string(kCubeTransform) +
+            R"(,"material":{"default":false,"roughnessFactor":0.25}})"
+            "," +
+            R"({"name":"B",)" + std::string(kCubeTransform) +
+            R"(,"material":{"default":false,"roughnessFactor":0.75}})");
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+
+    std::string saved;
+    ASSERT_TRUE(SaveAndRead(*mScene, saved));
+    simdjson::dom::parser parser;
+    simdjson::dom::element root;
+    ParseSaved(saved, parser, root);
+
+    const auto materials = Items(Child(root, "shared"), "materials");
+    const auto entities  = Items(root, "entities");
+    ASSERT_EQ(materials.size(), 2u);
+    ASSERT_EQ(entities.size(), 2u);
+    const auto a = Int(entities[0], "materialRef");
+    const auto b = Int(entities[1], "materialRef");
+    EXPECT_NE(a, b);
+    ASSERT_TRUE(a >= 0 && a < 2 && b >= 0 && b < 2);
+    EXPECT_NEAR(Num(materials[static_cast<std::size_t>(a)], "roughnessFactor"), 0.25, kEpsilon);
+    EXPECT_NEAR(Num(materials[static_cast<std::size_t>(b)], "roughnessFactor"), 0.75, kEpsilon);
+}
+
+TEST_F(SceneSerializerSpec, SharedTables_RigidBodiesAreInternedByValue)
+{
+    // The default scene would add its own materials and bodies to the tables counted below.
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    constexpr std::string_view kBody =
+        R"("rigidBody":{"motion":"Static","shape":"Box","halfExtents":[0.5,0.5,0.5],"radius":0.5,"height":1,"friction":0.5,"restitution":0,"collisionLayer":1,"collideWithLayers":65535,"centerOffset":[0,0,0],"mass":2})";
+    constexpr std::string_view kOtherBody =
+        R"("rigidBody":{"motion":"Static","shape":"Box","halfExtents":[0.5,0.5,0.5],"radius":0.5,"height":1,"friction":0.5,"restitution":0,"collisionLayer":1,"collideWithLayers":65535,"centerOffset":[0,0,0],"mass":3})";
+    const auto json = MakeSharedSceneJson(
+        "18",
+        std::string(R"({"name":"A",)") + std::string(kBody) + "}," +
+            R"({"name":"B",)" + std::string(kBody) + "}," +
+            R"({"name":"C",)" + std::string(kOtherBody) + "}");
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+
+    std::string saved;
+    ASSERT_TRUE(SaveAndRead(*mScene, saved));
+    simdjson::dom::parser parser;
+    simdjson::dom::element root;
+    ParseSaved(saved, parser, root);
+
+    const auto bodies   = Items(Child(root, "shared"), "rigidBodies");
+    const auto entities = Items(root, "entities");
+    ASSERT_EQ(bodies.size(), 2u);
+    ASSERT_EQ(entities.size(), 3u);
+    EXPECT_EQ(Int(entities[0], "rigidBodyRef"), 0);
+    EXPECT_EQ(Int(entities[1], "rigidBodyRef"), 0);
+    EXPECT_EQ(Int(entities[2], "rigidBodyRef"), 1);
+    EXPECT_NEAR(Num(bodies[0], "mass"), 2.0, kEpsilon);
+    EXPECT_NEAR(Num(bodies[1], "mass"), 3.0, kEpsilon);
+}
+
+TEST_F(SceneSerializerSpec, SharedTables_UserComponentListsAreInternedAndRoundTrip)
+{
+    // The default scene would add its own materials and bodies to the tables counted below.
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    fg::FriRegisterUserComponent<SpecHealth>(*mRegistry, *mUserComponents, "Health");
+    for(const char *name : {"First", "Second"})
+    {
+        SpecHealth health {.current = 42.5f, .max = 100.0f};
+        mRegistry->CreateEntity(fg::NameComponent {.name = name}, fg::TransformComponent {},
+                                health);
+    }
+    mRegistry->ExecuteTasks();
+
+    std::string saved;
+    ASSERT_TRUE(SaveAndRead(*mScene, saved));
+    simdjson::dom::parser parser;
+    simdjson::dom::element root;
+    ParseSaved(saved, parser, root);
+
+    const auto lists = Items(Child(root, "shared"), "userComponents");
+    ASSERT_EQ(lists.size(), 1u);
+    int refs = 0;
+    for(const auto &entity : Items(root, "entities"))
+    {
+        if(Int(entity, "userComponentsRef") == 0)
+        {
+            ++refs;
+        }
+    }
+    EXPECT_EQ(refs, 2);
+
+    ASSERT_TRUE(mScene->RestoreSnapshot(saved));
+    int found = 0;
+    mRegistry->CreateMutation()->Each([&](fg::NameComponent &name, SpecHealth &comp) {
+        if(name.name == "First" || name.name == "Second")
+        {
+            ++found;
+            EXPECT_NEAR(comp.current, 42.5f, kEpsilon);
+            EXPECT_NEAR(comp.max, 100.0f, kEpsilon);
+        }
+    });
+    EXPECT_EQ(found, 2);
+}
+
+TEST_F(SceneSerializerSpec, SharedTables_InlineVersion17SceneStillLoads)
+{
+    // The default scene would add its own materials and bodies to the tables counted below.
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    const auto json = MakeSharedSceneJson(
+        "17",
+        std::string(R"({"name":"A",)") + std::string(kCubeTransform) +
+            R"(,"material":{"default":false,"roughnessFactor":0.4},)" +
+            R"("rigidBody":{"motion":"Static","shape":"Box","halfExtents":[0.5,0.5,0.5],"radius":0.5,"height":1,"friction":0.5,"restitution":0,"collisionLayer":1,"collideWithLayers":65535,"mass":1,"centerOffset":[0,0,0]}})"
+            "," +
+            R"({"name":"B",)" + std::string(kCubeTransform) +
+            R"(,"material":{"default":false,"roughnessFactor":0.4},)" +
+            R"("rigidBody":{"motion":"Static","shape":"Box","halfExtents":[0.5,0.5,0.5],"radius":0.5,"height":1,"friction":0.5,"restitution":0,"collisionLayer":1,"collideWithLayers":65535,"mass":1,"centerOffset":[0,0,0]}})");
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+    EXPECT_EQ(CountNamedEntities(*mRegistry), 2u);
+
+    // Saving the loaded scene writes the current format, with the shared tables.
+    std::string saved;
+    ASSERT_TRUE(SaveAndRead(*mScene, saved));
+    simdjson::dom::parser parser;
+    simdjson::dom::element root;
+    ParseSaved(saved, parser, root);
+    EXPECT_EQ(Int(root, "version"), 18);
+    EXPECT_EQ(Items(Child(root, "shared"), "materials").size(), 1u);
+    EXPECT_EQ(Items(Child(root, "shared"), "rigidBodies").size(), 1u);
+}
+
+TEST_F(SceneSerializerSpec, SharedTables_OutOfRangeRefFailsWithoutEntities)
+{
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    ASSERT_EQ(CountNamedEntities(*mRegistry), 0u);
+
+    const auto tooHigh = MakeSharedSceneJson(
+        "18",
+        std::string(R"({"name":"A",)") + std::string(kCubeTransform) +
+            R"(,"materialRef":1})",
+        R"({"materials":[{"default":true}]})");
+    EXPECT_FALSE(fg::SceneSerializer::Deserialize(*mScene, tooHigh));
+    EXPECT_EQ(CountNamedEntities(*mRegistry), 0u);
+
+    const auto negative = MakeSharedSceneJson(
+        "18",
+        std::string(R"({"name":"A",)") + std::string(kCubeTransform) + R"(,"materialRef":-1})",
+        R"({"materials":[{"default":true}]})");
+    EXPECT_FALSE(fg::SceneSerializer::Deserialize(*mScene, negative));
+    EXPECT_EQ(CountNamedEntities(*mRegistry), 0u);
+
+    const auto noTable = MakeSharedSceneJson(
+        "18", std::string(R"({"name":"A",)") + std::string(kCubeTransform) + R"(,"materialRef":0})");
+    EXPECT_FALSE(fg::SceneSerializer::Deserialize(*mScene, noTable));
+    EXPECT_EQ(CountNamedEntities(*mRegistry), 0u);
+}
+
+TEST_F(SceneSerializerSpec, SharedTables_InlineValueAndRefOnOneEntityIsRejected)
+{
+    const auto json = MakeSharedSceneJson(
+        "18",
+        std::string(R"({"name":"A",)") + std::string(kCubeTransform) +
+            R"(,"material":{"default":true},"materialRef":0})",
+        R"({"materials":[{"default":true}]})");
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    EXPECT_FALSE(fg::SceneSerializer::Deserialize(*mScene, json));
+    EXPECT_EQ(CountNamedEntities(*mRegistry), 0u);
+}
+
+TEST_F(SceneSerializerSpec, SharedTables_SerializeDeserializeSerializeIsIdentical)
+{
+    fg::FriRegisterUserComponent<SpecHealth>(*mRegistry, *mUserComponents, "Health");
+    const auto json = MakeSharedSceneJson(
+        "18",
+        std::string(R"({"name":"A",)") + std::string(kCubeTransform) +
+            R"(,"material":{"default":false,"roughnessFactor":0.3},)" +
+            R"("rigidBody":{"motion":"Static","shape":"Box","halfExtents":[0.5,0.5,0.5],"radius":0.5,"height":1,"friction":0.5,"restitution":0,"collisionLayer":1,"collideWithLayers":65535,"mass":1,"centerOffset":[0,0,0]}})"
+            "," +
+            R"({"name":"B",)" + std::string(kCubeTransform) +
+            R"(,"material":{"default":false,"roughnessFactor":0.3},)" +
+            R"("rigidBody":{"motion":"Static","shape":"Box","halfExtents":[0.5,0.5,0.5],"radius":0.5,"height":1,"friction":0.5,"restitution":0,"collisionLayer":1,"collideWithLayers":65535,"mass":1,"centerOffset":[0,0,0]}})");
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+
+    // Serialize is inline: no shared tables and no refs, so it reads back on its own.
+    std::string first;
+    ASSERT_TRUE(fg::SceneSerializer::Serialize(*mScene, first));
+    EXPECT_EQ(first.find("\"shared\""), std::string::npos);
+    EXPECT_EQ(first.find("Ref\""), std::string::npos);
+    ASSERT_TRUE(mScene->RestoreSnapshot(first));
+    std::string second;
+    ASSERT_TRUE(fg::SceneSerializer::Serialize(*mScene, second));
+    EXPECT_EQ(first, second);
+
+    // Saved files are the compact form, and a save → load → save cycle is stable.
+    std::string savedFirst;
+    ASSERT_TRUE(SaveAndRead(*mScene, savedFirst));
+    EXPECT_NE(savedFirst.find("\"shared\""), std::string::npos);
+    ASSERT_TRUE(mScene->RestoreSnapshot(savedFirst));
+    std::string savedSecond;
+    ASSERT_TRUE(SaveAndRead(*mScene, savedSecond));
+    EXPECT_EQ(savedFirst, savedSecond);
+}
+
+TEST_F(SceneSerializerSpec, LegacyRigidBodyWithWhitespaceAroundColonMigrates)
+{
+    // Pre-v6 rigidBody without centerOffset. The migration must inject it whatever whitespace
+    // sits between the key, the colon and the object.
+    const std::string body = R"({"motion":"Static","shape":"Box","halfExtents":[0.5,0.5,0.5],"radius":0.5,"height":1,"friction":0.5,"restitution":0,"collisionLayer":1,"collideWithLayers":65535,"mass":1})";
+    const std::string newline = std::string(R"({"name":"Newline",)") + std::string(kCubeTransform) +
+                                R"(,"rigidBody":)" + "\n" + body + "}";
+    const std::string tabs = std::string(R"({"name":"Tabs",)") + std::string(kCubeTransform) +
+                             R"(,"rigidBody")" + "\t:\t\r\n" + body + "}";
+    const auto json = MakeSharedSceneJson("17", newline + "," + tabs);
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+
+    int bodies = 0;
+    mRegistry->CreateMutation()->Each([&](fg::NameComponent &name, fg::RigidBodyComponent &) {
+        if(name.name == "Newline" || name.name == "Tabs")
+        {
+            ++bodies;
+        }
+    });
+    EXPECT_EQ(bodies, 2);
+}
+
+TEST_F(SceneSerializerSpec, LegacyMigrationsDoNotRunOnVersion18Scenes)
+{
+    // The same entity loads at v17, where the rigidBody migration injects centerOffset, and is
+    // rejected at v18, where the text is taken as written.
+    const auto entity = std::string(R"({"name":"A",)") + std::string(kCubeTransform) +
+                        R"(,"rigidBody":{"motion":"Static","shape":"Box","halfExtents":[0.5,0.5,0.5],"radius":0.5,"height":1,"friction":0.5,"restitution":0,"collisionLayer":1,"collideWithLayers":65535,"mass":1}})";
+
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, MakeSharedSceneJson("17", entity)));
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    EXPECT_FALSE(fg::SceneSerializer::Deserialize(*mScene, MakeSharedSceneJson("18", entity)));
+}
+
+TEST_F(SceneSerializerSpec, Deserialize_RejectsUserComponentRefOutOfRange)
+{
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    const auto json = MakeSharedSceneJson(
+        "18",
+        std::string(R"({"name":"A",)") + std::string(kCubeTransform) +
+            R"(,"userComponentsRef":2})",
+        R"({"userComponents":[[]]})");
+    EXPECT_FALSE(fg::SceneSerializer::Deserialize(*mScene, json));
+    EXPECT_EQ(CountNamedEntities(*mRegistry), 0u);
 }

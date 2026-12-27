@@ -300,6 +300,18 @@ TEST_F(AssetLibrarySpec, HandlesEscapedPathsWithoutChangingKeysOrProse)
     EXPECT_EQ(text, R"({"a":"T/b.png","b":"T/b.png","T/a.png":"note:T/a.png"})");
 }
 
+TEST_F(AssetLibrarySpec, RewritesAssetPathsInsideSharedSceneTables)
+{
+    // v18 scenes keep materials and rigid bodies once under "shared"; their texture paths must
+    // still be found by Find References and by rename.
+    std::string text =
+        R"({"version":18,"shared":{"materials":[{"albedo":"Textures/a.png"}]},)"
+        R"("entities":[{"name":"A","materialRef":0}]})";
+    EXPECT_TRUE(editorassets::RewriteReferences(text, "Textures/a.png", "Textures/b.png"));
+    EXPECT_EQ(text, R"({"version":18,"shared":{"materials":[{"albedo":"Textures/b.png"}]},)"
+                    R"("entities":[{"name":"A","materialRef":0}]})");
+}
+
 TEST_F(AssetLibrarySpec, UpdatesDependenciesWithoutAnImportRecordForTheMovedAsset)
 {
     const auto model = write("Resources/car.glb");

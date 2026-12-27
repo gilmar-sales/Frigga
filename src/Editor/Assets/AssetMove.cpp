@@ -381,6 +381,10 @@ namespace editorassets
         {
             return "That is already its path.";
         }
+        if(source.extension() == ".fgterrain")
+        {
+            return "Terrain data moves with its scene.";
+        }
         if(!IsInside(target) || to.find_first_of("\\\"#:") != std::string_view::npos ||
            target.lexically_normal().generic_string() != to)
         {
@@ -425,6 +429,18 @@ namespace editorassets
         if(fs::exists(resources / target, ec))
         {
             return "Already exists: " + std::string(to);
+        }
+        // A scene moved to another folder takes the terrain sidecars it names.
+        if(IsSceneJson(resources / source) && source.parent_path() != target.parent_path())
+        {
+            for(const auto &sidecar: SceneSidecars(resources / source))
+            {
+                const auto landing = resources / target.parent_path() / sidecar.filename();
+                if(fs::exists(landing, ec))
+                {
+                    return "Already exists: " + landing.lexically_relative(resources).generic_string();
+                }
+            }
         }
 
         // Paths the engine falls back to by name.
@@ -561,6 +577,15 @@ namespace editorassets
                     {
                         transaction.Move(resources / olds[i], resources / targets[i], shared);
                     }
+                }
+            }
+            if(IsSceneJson(resources / source) && source.parent_path() != target.parent_path())
+            {
+                for(const auto &sidecar: SceneSidecars(resources / source))
+                {
+                    // Copied rather than moved while another scene in the folder still names it.
+                    transaction.Move(sidecar, resources / target.parent_path() / sidecar.filename(),
+                                     SidecarNamedByOthers(sidecar, resources / source));
                 }
             }
             transaction.Move(resources / source, resources / target);

@@ -24,6 +24,7 @@
 #include <Frigga/Scene/Scene.hpp>
 #include <Frigga/Scene/SceneEvents.hpp>
 #include <Frigga/Scene/SceneLoader.hpp>
+#include <Frigga/Scene/SceneSerializer.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
 
 #include <Freya/Core/Renderer.hpp>
@@ -354,4 +355,36 @@ TEST_F(SceneLoaderSpec, EventsLetSystemsDropTheIdsOfTheOldScene)
         EXPECT_TRUE(mRegistry->IsAlive(remembered.front()));
     }
     EXPECT_EQ(log, (std::vector<std::string> {"-a.json", "+b.json", "-b.json", "+a.json"}));
+}
+
+TEST_F(SceneLoaderSpec, SceneWithTerrainSidecarLoadsInTheBackground)
+{
+    // A terrain scene saved with its sidecar, written from the live scene so the file is real.
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    fg::TerrainComponent terrain;
+    terrain.data.SetHeight(9, 9, 20.0f);
+    terrain.data.SetCellHole(4, 4, true);
+    mRegistry->CreateEntity(fg::NameComponent {.name = "Hill"}, fg::TransformComponent {}, terrain);
+    mRegistry->ExecuteTasks();
+    const auto expected = terrain.data.Serialize();
+    ASSERT_TRUE(fg::SceneSerializer::Save(*mScene, mRoot / "Scenes" / "hill.json"));
+    bool hasSidecar = false;
+    for(const auto &entry: fs::directory_iterator(mRoot / "Scenes"))
+    {
+        hasSidecar |= entry.path().extension() == ".fgterrain";
+    }
+    ASSERT_TRUE(hasSidecar);
+
+    mSimulation->Play();
+    ASSERT_TRUE(mLoader->Request("Scenes/hill.json"));
+    runFrames();
+    ASSERT_EQ(mLoader->Status().phase, Phase::Idle) << mLoader->Status().error;
+    EXPECT_EQ(names(), std::vector<std::string> {"Hill"});
+
+    int found = 0;
+    mRegistry->CreateMutation()->Each([&](fr::Entity, fg::TerrainComponent &loaded) {
+        ++found;
+        EXPECT_EQ(loaded.data.Serialize(), expected);
+    });
+    EXPECT_EQ(found, 1);
 }

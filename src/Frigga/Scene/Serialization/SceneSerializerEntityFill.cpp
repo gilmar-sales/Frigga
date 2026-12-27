@@ -17,13 +17,15 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                                  const skr::Arc<skr::Logger<Scene>> &logger,
                                  const skr::Arc<UserComponentRegistry> &userComponents,
                                  fr::Entity entity, std::string_view name,
-                                 bool keepRuntimeMaterialIds)
+                                 bool keepRuntimeMaterialIds, bool withTerrainPayload)
     {
         SceneEntityDto dto {.name = std::string(name)};
         EncodeCodecComponents(CodecComponents {}, registry, entity, dto);
 
         registry.TryGetComponents<TerrainComponent>(
-            entity, [&](TerrainComponent &terrain) { dto.terrain = TerrainToDto(terrain); });
+            entity, [&](TerrainComponent &terrain) {
+                dto.terrain = TerrainToDto(terrain, withTerrainPayload);
+            });
 
         registry.TryGetComponents<MeshComponent>(entity, [&](MeshComponent &mesh) {
             SceneMeshDto meshDto {.castShadows = mesh.castShadows};

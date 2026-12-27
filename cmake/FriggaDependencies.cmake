@@ -200,6 +200,39 @@ set(CMAKE_POLICY_VERSION_MINIMUM "${_frigga_saved_policy}")
 unset(_frigga_saved_shared)
 unset(_frigga_saved_policy)
 
+# zstd: terrain sidecar compression (src/Frigga/Scene/Serialization/TerrainSidecar.cpp). Static
+# and private to Frigga: no zstd header reaches a public header, so the Editor, the game host and
+# the gameplay modules never see it. Only the library is built; the CLI, tests and the shared
+# variant are not needed. Scoped like Recast: every variable touched here is restored after.
+FetchContent_Declare(
+        zstd
+        GIT_REPOSITORY "https://github.com/facebook/zstd.git"
+        GIT_TAG "v1.5.7"
+        GIT_SHALLOW TRUE
+        SOURCE_SUBDIR build/cmake
+)
+set(_frigga_saved_shared "${BUILD_SHARED_LIBS}")
+set(_frigga_saved_zstd_shared "${ZSTD_BUILD_SHARED}")
+set(_frigga_saved_zstd_static "${ZSTD_BUILD_STATIC}")
+set(_frigga_saved_zstd_programs "${ZSTD_BUILD_PROGRAMS}")
+set(_frigga_saved_zstd_tests "${ZSTD_BUILD_TESTS}")
+set(BUILD_SHARED_LIBS OFF)
+set(ZSTD_BUILD_SHARED OFF)
+set(ZSTD_BUILD_STATIC ON)
+set(ZSTD_BUILD_PROGRAMS OFF)
+set(ZSTD_BUILD_TESTS OFF)
+frigga_fetch_optimized(zstd)
+set(BUILD_SHARED_LIBS "${_frigga_saved_shared}")
+set(ZSTD_BUILD_SHARED "${_frigga_saved_zstd_shared}")
+set(ZSTD_BUILD_STATIC "${_frigga_saved_zstd_static}")
+set(ZSTD_BUILD_PROGRAMS "${_frigga_saved_zstd_programs}")
+set(ZSTD_BUILD_TESTS "${_frigga_saved_zstd_tests}")
+unset(_frigga_saved_shared)
+unset(_frigga_saved_zstd_shared)
+unset(_frigga_saved_zstd_static)
+unset(_frigga_saved_zstd_programs)
+unset(_frigga_saved_zstd_tests)
+
 # --- FriggaDeps: shared external dependencies + build settings ---------------
 add_library(FriggaDeps INTERFACE)
 add_library(Frigga::Deps ALIAS FriggaDeps)

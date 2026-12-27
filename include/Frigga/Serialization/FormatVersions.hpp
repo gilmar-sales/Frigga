@@ -7,7 +7,7 @@
 
 namespace FRIGGA_NAMESPACE::FormatVersion
 {
-    inline constexpr std::uint32_t Scene                = 17;
+    inline constexpr std::uint32_t Scene                = 18;
     inline constexpr std::uint32_t Prefab = Scene;
     inline constexpr std::uint32_t Material = 2;
     inline constexpr std::uint32_t AssetManifest = 2;

@@ -32,10 +32,55 @@ namespace FRIGGA_NAMESPACE
             return '\0';
         };
 
+        // True when the array opened at pos holds only scalars: the first
+        // structural character outside a string is ']'. Stops at the first
+        // '{', '[' or ']', so each '[' scans at most up to the next '['.
+        auto isScalarArray = [&](std::size_t pos) -> bool {
+            bool inStr   = false;
+            bool escaped = false;
+            for(; pos < minified.size(); ++pos)
+            {
+                const char ch = minified[pos];
+                if(inStr)
+                {
+                    if(escaped)
+                    {
+                        escaped = false;
+                    }
+                    else if(ch == '\\')
+                    {
+                        escaped = true;
+                    }
+                    else if(ch == '"')
+                    {
+                        inStr = false;
+                    }
+                    continue;
+                }
+                switch(ch)
+                {
+                    case '"':
+                        inStr = true;
+                        break;
+                    case '{':
+                    case '[':
+                        return false;
+                    case ']':
+                        return true;
+                    default:
+                        break;
+                }
+            }
+            return false;
+        };
+
         int depth    = 0;
         bool inStr   = false;
         bool escaped = false;
         bool ok      = true;
+        // Set while writing a scalar-only array on one line. Such arrays
+        // cannot nest, so one flag is enough.
+        bool inlineArray = false;
 
         for(std::size_t i = 0; i < minified.size(); ++i)
         {
@@ -83,6 +128,12 @@ namespace FRIGGA_NAMESPACE
                         i = j; // j is the closer; ++i steps past it
                         break;
                     }
+                    if(ch == '[' && isScalarArray(i + 1))
+                    {
+                        out.push_back(ch);
+                        inlineArray = true;
+                        break;
+                    }
                     out.push_back(ch);
                     out.push_back('\n');
                     ++depth;
@@ -91,6 +142,12 @@ namespace FRIGGA_NAMESPACE
                 }
                 case '}':
                 case ']':
+                    if(ch == ']' && inlineArray)
+                    {
+                        out.push_back(ch);
+                        inlineArray = false;
+                        break;
+                    }
                     out.push_back('\n');
                     --depth;
                     if(depth < 0)
@@ -102,6 +159,11 @@ namespace FRIGGA_NAMESPACE
                     out.push_back(ch);
                     break;
                 case ',':
+                    if(inlineArray)
+                    {
+                        out.append(", ");
+                        break;
+                    }
                     out.push_back(ch);
                     out.push_back('\n');
                     appendIndent(depth);

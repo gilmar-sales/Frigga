@@ -46,6 +46,19 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     ScenePhysicsJointDto ToDto(const PhysicsJointComponent &component);
     bool FromDto(const ScenePhysicsJointDto &dto, PhysicsJointComponent &component);
 
+    // ---- Shared tables (v18+)
+    /// Moves the materials, rigid bodies and user component lists of @p document into
+    /// document.shared, one table entry per distinct JSON value, and sets the entity refs. Keys
+    /// are the serialized values, so runtimeMaterialId and guid take part. Linear in the size of
+    /// the document. Expects a document without shared tables (Serialize builds a fresh one).
+    /// Values that fail to serialize stay inline.
+    void InternShared(SceneDocument &document);
+
+    /// Copies the values behind the refs back into the entities and clears refs and shared.
+    /// Fails on a ref that is negative or past its table, or on an entity that has the inline
+    /// value and the ref at once. On failure the document is left partly expanded.
+    [[nodiscard]] bool ExpandShared(SceneDocument &document, std::string &error);
+
     // ---- Migrations
     [[nodiscard]] std::string MigrateRigidBodyCenterOffset(std::string json);
 
@@ -144,7 +157,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                                  const skr::Arc<skr::Logger<Scene>> &logger,
                                  const skr::Arc<UserComponentRegistry> &userComponents,
                                  fr::Entity entity, std::string_view name,
-                                 bool keepRuntimeMaterialIds = false);
+                                 bool keepRuntimeMaterialIds = false,
+                                 bool withTerrainPayload     = true);
 
     // ---- Hierarchy
     void AssignChildOfIndices(fr::Registry &registry, const std::vector<fr::Entity> &entities,

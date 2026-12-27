@@ -28,6 +28,7 @@
 #include "Frigga/ECS/Components/UserDataComponent.hpp"
 
 #include <cstddef>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -88,8 +89,11 @@ namespace FRIGGA_NAMESPACE
     namespace SceneSerializationDetail
     {
         /// Migrates, parses and validates. Any thread. False with @p error set on failure.
+        /// @p directory is the scene's folder: terrain named by a sidecar is read from there
+        /// before validation. A sidecar name without a directory is an error.
         [[nodiscard]] bool ParseScene(std::string_view json, SceneDocument &document,
-                                      std::string &error);
+                                      std::string &error,
+                                      const std::filesystem::path &directory = {});
 
         [[nodiscard]] SceneAssetList CollectAssets(const SceneDocument &document);
     } // namespace SceneSerializationDetail

@@ -53,6 +53,9 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     FG_DECLARE_DTO_JSON(AnimGraphDefinition);
     FG_DECLARE_DTO_JSON(SceneAnimatorDto);
     FG_DECLARE_DTO_JSON(SceneUserComponentDto);
+    FG_DECLARE_DTO_JSON(SceneUserComponentListDto);
+    FG_DECLARE_DTO_JSON(SceneSharedDto);
+    FG_DECLARE_DTO_JSON(SceneTerrainDto);
     FG_DECLARE_DTO_JSON(SceneEntityDto);
     FG_DECLARE_DTO_JSON(SceneEditorCameraDto);
     FG_DECLARE_DTO_JSON(SceneDocument);
@@ -223,15 +226,21 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         template <typename T>
         simdjson::error_code Member(std::string_view key, const T &value)
         {
-            if(!mFirst)
-            {
-                mJson += ',';
-            }
-            mFirst = false;
-            mJson += '"';
-            mJson += key;
-            mJson += "\":";
+            BeginMember(key);
             return AppendValue(mJson, value);
+        }
+
+        /// An empty optional omits the key entirely. Readers treat a missing key as nullopt, so
+        /// no `"key":null` is written.
+        template <typename T>
+        simdjson::error_code Member(std::string_view key, const std::optional<T> &value)
+        {
+            if(!value)
+            {
+                return simdjson::SUCCESS;
+            }
+            BeginMember(key);
+            return AppendValue(mJson, *value);
         }
 
         void Close()
@@ -240,6 +249,18 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         }
 
       private:
+        void BeginMember(std::string_view key)
+        {
+            if(!mFirst)
+            {
+                mJson += ',';
+            }
+            mFirst = false;
+            mJson += '"';
+            mJson += key;
+            mJson += "\":";
+        }
+
         std::string &mJson;
         bool         mFirst = true;
     };

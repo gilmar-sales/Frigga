@@ -1,5 +1,7 @@
 #include "AssetReferences.hpp"
 
+#include <Frigga/Scene/SceneSidecar.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -55,6 +57,67 @@ namespace editorassets
             }
         }
         return files;
+    }
+
+    bool IsSceneJson(const std::filesystem::path &path)
+    {
+        auto ext = path.extension().string();
+        std::ranges::transform(ext, ext.begin(),
+                               [](unsigned char c) { return std::tolower(c); });
+        return ext == ".json";
+    }
+
+    std::vector<std::filesystem::path> SceneSidecars(const std::filesystem::path &scene)
+    {
+        std::vector<std::filesystem::path> found;
+        std::error_code ec;
+        if(!IsSceneJson(scene) || !std::filesystem::is_regular_file(scene, ec))
+        {
+            return found;
+        }
+        for(const auto &name: fg::SceneSidecarReferences(ReadText(scene)))
+        {
+            const auto candidate = scene.parent_path() / name;
+            if(std::filesystem::is_regular_file(candidate, ec) &&
+               std::ranges::find(found, candidate) == found.end())
+            {
+                found.push_back(candidate);
+            }
+        }
+        return found;
+    }
+
+    bool SidecarNamedByOthers(const std::filesystem::path &sidecar,
+                              const std::filesystem::path &except)
+    {
+        const auto name = sidecar.filename().string();
+        std::error_code ec;
+        std::filesystem::directory_iterator it(sidecar.parent_path(), ec);
+        const std::filesystem::directory_iterator end;
+        if(ec)
+        {
+            return true;
+        }
+        for(; it != end; it.increment(ec))
+        {
+            const auto &other = it->path();
+            std::error_code entryEc;
+            if(ec)
+            {
+                return true;
+            }
+            if(other.filename() == except.filename() || !IsSceneJson(other) ||
+               !it->is_regular_file(entryEc) || entryEc)
+            {
+                continue;
+            }
+            const auto names = fg::SceneSidecarReferences(ReadText(other));
+            if(std::ranges::find(names, name) != names.end())
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     bool RewriteReferences(std::string &text, std::string_view from, std::string_view to)

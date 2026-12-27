@@ -4,6 +4,7 @@
 #include <Frigga/Macro.hpp>
 #include <Frigga/Serialization/FormatVersions.hpp>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,6 +15,8 @@
 namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 {
     constexpr int64_t kComponentClipboardVersion = 1;
+
+    struct TerrainSidecar;
 
     struct SceneTransformDto
     {
@@ -431,11 +434,14 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 
     struct SceneTerrainDto
     {
-        /// Base64 of fra::TerrainData::Serialize.
+        /// Name of the sidecar beside the scene that holds the heights, weights, holes and
+        /// foliage (v18+). Written by Save only; mutually exclusive with data and foliage.
+        std::optional<std::string> file;
+        /// Base64 of fra::TerrainData::Serialize. Empty when the terrain lives in a sidecar.
         std::string data;
         std::vector<SceneTerrainLayerDto> layers;
         std::vector<SceneTerrainFoliageDto> foliageTypes;
-        /// [type, x, z, yaw, scale] per instance.
+        /// [type, x, z, yaw, scale] per instance. Empty when the terrain lives in a sidecar.
         std::vector<float> foliage;
         /// Prefabs along curves (v16+).
         std::optional<std::vector<SceneTerrainSplineDto>> splines;
@@ -443,6 +449,9 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         float macroVariation = 0.15f;
         bool castShadows     = true;
         bool collision       = true;
+        /// Not in the JSON. ParseScene sets it to the decoded sidecar named by `file`, so the
+        /// terrain is built without encoding it again.
+        std::shared_ptr<const SceneSerializationDetail::TerrainSidecar> sidecar;
     };
 
     struct SceneEntityDto
@@ -471,6 +480,11 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<SceneBillboardTextDto> billboardText;
         std::optional<ScenePostProcessDto> postProcess;
         std::optional<std::vector<SceneUserComponentDto>> userComponents;
+        /// Indices into SceneDocument::shared (v18+). Set only by InternShared / ExpandShared
+        /// round trips; a file never holds the inline value and its ref together.
+        std::optional<int64_t>                 materialRef;
+        std::optional<int64_t>                 rigidBodyRef;
+        std::optional<int64_t>                 userComponentsRef;
         std::optional<std::string>             prefabSource;
         /// Editor layer of a top-level entity (v12+).
         std::optional<std::string>             editorLayer;
@@ -493,12 +507,28 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<bool> locked;
     };
 
+    /// One user component list of an entity. Wrapped so the shared table can hold lists.
+    struct SceneUserComponentListDto
+    {
+        std::vector<SceneUserComponentDto> components;
+    };
+
+    /// Values that several entities of a scene share (v18+), written once under "shared".
+    struct SceneSharedDto
+    {
+        std::vector<SceneMaterialDto>          materials;
+        std::vector<SceneRigidBodyDto>         rigidBodies;
+        std::vector<SceneUserComponentListDto> userComponents;
+    };
+
     struct SceneDocument
     {
         int64_t                     version = fg::FormatVersion::Scene;
         SceneEditorCameraDto        editorCamera {};
         /// Editor layers (v12+). Unset when instantiating a prefab, which keeps the scene's.
         std::optional<std::vector<SceneLayerDto>> layers;
+        /// Shared tables (v18+). Unset when empty. Scenes only; prefabs and clipboards stay inline.
+        std::optional<SceneSharedDto> shared;
         std::vector<SceneEntityDto> entities {};
     };
 

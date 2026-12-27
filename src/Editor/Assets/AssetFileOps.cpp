@@ -194,6 +194,15 @@ namespace editorassets
         else
         {
             fs::copy_file(origin, target);
+            // A scene copied to another folder needs the terrain sidecars it names there.
+            if(destination != source.parent_path())
+            {
+                for(const auto &sidecar: SceneSidecars(origin))
+                {
+                    fs::copy_file(sidecar, directory / sidecar.filename(),
+                                  fs::copy_options::skip_existing);
+                }
+            }
         }
 
         const auto result = target.lexically_relative(resources);
@@ -243,6 +252,21 @@ namespace editorassets
             error = "Not found: " + std::string(path);
             return false;
         }
+        if(!fs::is_directory(target) && relative.extension() == ".fgterrain" &&
+           SidecarNamedByOthers(target))
+        {
+            error = "Terrain data belongs to its scene: delete the scene instead.";
+            return false;
+        }
+        // Terrain sidecars that only this scene names go with it.
+        std::vector<fs::path> orphans;
+        for(const auto &sidecar: SceneSidecars(target))
+        {
+            if(!SidecarNamedByOthers(sidecar, target))
+            {
+                orphans.push_back(sidecar);
+            }
+        }
         if(!fs::is_directory(target) && ClassifyFile(relative) == AssetType::Model &&
            !HasSiblingModel(target))
         {
@@ -252,6 +276,11 @@ namespace editorassets
             }
         }
         fs::remove_all(target);
+        for(const auto &sidecar: orphans)
+        {
+            std::error_code ec;
+            fs::remove(sidecar, ec);
+        }
         return true;
     }
     catch(const std::exception &failure)

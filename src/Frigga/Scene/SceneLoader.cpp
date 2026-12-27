@@ -137,7 +137,8 @@ namespace FRIGGA_NAMESPACE
                 }
                 else
                 {
-                    (void)SceneSerializationDetail::ParseScene(json, work.document, work.error);
+                    (void)SceneSerializationDetail::ParseScene(json, work.document, work.error,
+                                                              file.parent_path());
                 }
             }
             catch(const std::exception &e)
