@@ -8,6 +8,7 @@
 #include "Frigga/Gui/Backends/imgui_impl_vulkan.h"
 #include "Frigga/Gui/ImGuiVulkanLifetime.hpp"
 
+#include <Freyr/Diagnostics/Profiling.hpp>
 #include <algorithm>
 #include <bit>
 #include <cfloat>
@@ -963,6 +964,7 @@ void AssetLibrary::drawPicker()
 
 void AssetLibrary::onGuiEnd()
 {
+    FREYR_TRACE("USER", "UI: asset library");
     drawPicker();
     // A pick whose field stopped being drawn (selection changed) is dropped.
     if(mPicked && ImGui::GetFrameCount() - mPicked->frame > 2)

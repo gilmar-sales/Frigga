@@ -22,7 +22,7 @@
 #include <Frigga/Gui/Extensions/Extensions.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
 
-
+#include <Freyr/Diagnostics/Profiling.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -577,6 +577,8 @@ void MainLayer::onGuiEnd()
     {
         return;
     }
+
+    FREYR_TRACE("USER", "UI: editor panels");
 
     if(m_dockBegun)
     {

@@ -8,6 +8,7 @@
 #include <Frigga/Gui/Backends/imgui_impl_sdl3.h>
 #include <Frigga/Gui/Backends/imgui_impl_vulkan.h>
 
+#include <Freyr/Diagnostics/Profiling.hpp>
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -271,7 +272,10 @@ namespace FRIGGA_NAMESPACE
         // after resize — stomping DisplaySize with that on HiDPI (4K@200%) makes
         // FramebufferScale apply twice: soft viewports and mis-scaled UI.
 
-        ImGui::Render();
+        {
+            FREYR_TRACE("USER", "UI: ImGui::Render");
+            ImGui::Render();
+        }
         WindowPointer pointer(*mServiceProvider->GetService<fra::Window>());
         DragCursorLock::EndFrame(&pointer);
 
@@ -281,6 +285,7 @@ namespace FRIGGA_NAMESPACE
         ImDrawData *drawData = ImGui::GetDrawData();
         if(drawData != nullptr && drawData->TotalVtxCount > 0)
         {
+            FREYR_TRACE("USER", "UI: record main window");
             auto advanced = fra::Advanced(*renderer);
             if(advanced.BeginUI())
             {
@@ -294,6 +299,7 @@ namespace FRIGGA_NAMESPACE
         ImGuiIO &io = ImGui::GetIO();
         if(io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
         {
+            FREYR_TRACE("USER", "UI: detached windows");
             ImGui::UpdatePlatformWindows();
             ImGui::RenderPlatformWindowsDefault();
         }

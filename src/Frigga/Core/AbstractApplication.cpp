@@ -176,7 +176,7 @@ namespace FRIGGA_NAMESPACE
         guiLayer->end();
 
         OnBeforePresent();
-        mRenderTrace->Mark("Render: record UI");
+        mRenderTrace->Mark("Render: UI panels and recording");
         mRenderTrace->Submitting(mFramesInFlight);
         mRenderer->Present();
         mRenderTrace->Mark("Render: submit and present");

@@ -1,5 +1,6 @@
 #include "Workflow.hpp"
 
+#include <Freyr/Diagnostics/Profiling.hpp>
 #include <imgui_internal.h>
 
 Workflow::Workflow(std::string name, std::vector<skr::Arc<fg::Layer>> layers): fg::Layer(name)
@@ -22,6 +23,7 @@ void Workflow::onGuiEnd()
 {
     for(auto layer: m_layerStack)
     {
+        FREYR_TRACE("USER", layer->getName().c_str());
         layer->onGuiEnd();
     }
 }

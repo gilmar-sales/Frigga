@@ -11,6 +11,7 @@
 #include <Recast.h>
 
 #include <algorithm>
+#include <bit>
 #include <atomic>
 #include <thread>
 #include <cmath>
@@ -32,10 +33,19 @@ namespace FRIGGA_NAMESPACE
         constexpr int kMaxStraightPoints = 256;
         constexpr int kMaxQueryNodes     = 2048;
 
-        // Detour packs a 32-bit poly ref as salt | tile | poly. 4096 tiles of up to 1024 polys
-        // leave 10 salt bits, which is the minimum Detour accepts.
-        constexpr int kMaxTiles     = 4096;
-        constexpr int kMaxTilePolys = 1024;
+        // Detour packs a 32-bit poly ref as salt | tile | poly and needs 10 salt bits, which
+        // leaves 22 for the other two. Up to 4096 tiles each one holds 1024 polys; larger worlds
+        // trade polys per tile for tiles, down to 16384 tiles of 256.
+        constexpr int kTileAndPolyBits = 22;
+        constexpr int kMaxTiles        = 16384;
+        constexpr int kMaxTilePolys    = 1024;
+
+        [[nodiscard]] int MaxPolysPerTile(int tiles)
+        {
+            const int tileBits =
+                static_cast<int>(std::bit_width(static_cast<unsigned int>(tiles - 1)));
+            return std::min(kMaxTilePolys, 1 << (kTileAndPolyBits - tileBits));
+        }
 
         // Serialized bake: magic, version, then the settings layout it was written with.
         constexpr std::uint32_t kBakeMagic   = 0x56414E46; // "FNAV"
@@ -230,7 +240,7 @@ namespace FRIGGA_NAMESPACE
         /// triangles binned to it.
         TileBuild BuildTile(rcContext &ctx, const Geometry &geo, const NavMeshSettings &s,
                             const rcConfig &base, const float *origin, int tx, int tz,
-                            const std::vector<int> &tileTris, unsigned char **outData,
+                            const std::vector<int> &tileTris, int maxPolys, unsigned char **outData,
                             int *outSize)
         {
             *outData = nullptr;
@@ -311,7 +321,7 @@ namespace FRIGGA_NAMESPACE
             {
                 return TileBuild::Empty;
             }
-            if(polyMesh->npolys >= kMaxTilePolys)
+            if(polyMesh->npolys >= maxPolys)
             {
                 return TileBuild::Failed;
             }
@@ -515,7 +525,7 @@ namespace FRIGGA_NAMESPACE
         params.tileWidth  = TileWorldSize(s);
         params.tileHeight = TileWorldSize(s);
         params.maxTiles   = gridW * gridH;
-        params.maxPolys   = kMaxTilePolys;
+        params.maxPolys   = MaxPolysPerTile(gridW * gridH);
 
         std::unique_ptr<dtNavMesh, DtNavMeshDeleter> mesh(dtAllocNavMesh());
         if(!mesh || dtStatusFailed(mesh->init(&params)))
@@ -542,7 +552,8 @@ namespace FRIGGA_NAMESPACE
                     return;
                 }
                 BuildTile(ctx, geo, s, base, params.orig, static_cast<int>(i) % gridW,
-                          static_cast<int>(i) / gridW, bins[i], &built[i].data, &built[i].size);
+                          static_cast<int>(i) / gridW, bins[i], params.maxPolys, &built[i].data,
+                          &built[i].size);
                 const std::size_t finished = ++done;
                 if(progress)
                 {
@@ -636,8 +647,8 @@ namespace FRIGGA_NAMESPACE
                 int size            = 0;
                 const auto &bin = bins[static_cast<std::size_t>(tz - z0) * (x1 - x0 + 1) +
                                        (tx - x0)];
-                if(BuildTile(ctx, geo, s, base, origin, tx, tz, bin, &data, &size) ==
-                   TileBuild::Built)
+                if(BuildTile(ctx, geo, s, base, origin, tx, tz, bin, mesh.getParams()->maxPolys,
+                             &data, &size) == TileBuild::Built)
                 {
                     AddTileData(mesh, data, size);
                 }
@@ -754,7 +765,7 @@ namespace FRIGGA_NAMESPACE
         reader.ReadValue(maxPolys);
         reader.ReadValue(count);
         if(!reader.Ok() || gridW <= 0 || gridH <= 0 || maxTiles != gridW * gridH ||
-           maxTiles > kMaxTiles || maxPolys != kMaxTilePolys ||
+           maxTiles > kMaxTiles || maxPolys != MaxPolysPerTile(maxTiles) ||
            static_cast<std::int64_t>(count) > maxTiles)
         {
             return false;

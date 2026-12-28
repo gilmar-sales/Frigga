@@ -938,3 +938,31 @@ TEST(PhysicsFacade, MeshHullEnclosesDescendantMeshes)
     EXPECT_EQ(harness.world->lastBodyDesc.meshPoints.size(),
               fg::MeshColliderHull(registry, root)->points.size());
 }
+
+TEST(PhysicsSpec, StaticGeometryIncludesOffsetColliders)
+{
+    auto world = skr::MakeArc<fg::JoltPhysicsWorld>();
+    fg::PhysicsBodyDesc desc;
+    desc.motion       = fg::BodyMotionType::Static;
+    desc.position     = {10.0f, 0.0f, 0.0f};
+    desc.centerOffset = {0.0f, 2.0f, 0.0f};
+    ASSERT_TRUE(world->CreateBody(desc).IsValid());
+
+    std::vector<fra::Vec3> vertices;
+    std::vector<std::uint32_t> indices;
+    world->CollectStaticGeometry(0xffff, vertices, indices);
+
+    ASSERT_EQ(indices.size(), 36u); // A box: twelve triangles.
+    const auto [low, high] =
+        std::ranges::minmax(vertices, {}, [](const fra::Vec3 &v) { return v.y; });
+    EXPECT_NEAR(low.y, 1.5f, 0.05f);
+    EXPECT_NEAR(high.y, 2.5f, 0.05f);
+
+    // An offset terrain collider stays out: navigation samples the terrain itself.
+    const std::vector<float> heights(16, 0.0f);
+    ASSERT_TRUE(world->CreateHeightField(desc, heights, 4).IsValid());
+    vertices.clear();
+    indices.clear();
+    world->CollectStaticGeometry(0xffff, vertices, indices);
+    EXPECT_EQ(indices.size(), 36u);
+}

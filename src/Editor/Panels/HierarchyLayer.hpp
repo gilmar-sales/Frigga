@@ -25,8 +25,10 @@
 #include "Frigga/Scene/SceneLayers.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
 
+#include "Editor/Selection/HierarchyModel.hpp"
 #include <Frigga/Frigga.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -91,7 +93,7 @@ class HierarchyLayer: public fg::Layer
     void drawEntityAndComponentMenus();
     /// `path` is a stable key (names + duplicate index from the root) used to keep the
     /// expanded state across Play/Stop, which recreates every entity with a new id.
-    void drawEntityNode(fr::Entity entity, fg::NameComponent &name, const std::string &path);
+    void drawEntityNode(const EditorHierarchy::Row &row, fg::NameComponent &name);
 
     static constexpr const char *kDragPayloadId = fg::kHierarchyEntityDragPayload;
 
@@ -224,9 +226,6 @@ class HierarchyLayer: public fg::Layer
     bool mScrollToRevealed = false;
 
     [[nodiscard]] std::string entityNodeName(fr::Entity entity) const;
-    [[nodiscard]] static std::string childNodePath(const std::string &parentPath,
-                                                   const std::string &name,
-                                                   std::unordered_map<std::string, int> &seen);
     void revealSelectionInHierarchy(const std::vector<fr::Entity> &roots);
     /// Click on a row: Ctrl toggles it, Shift extends the selection from the last clicked row.
     void clickRow(fr::Entity entity);
@@ -239,23 +238,19 @@ class HierarchyLayer: public fg::Layer
     void reparentDragged(fr::Entity dragged, fr::Entity parent);
     void collapseAll();
 
-    struct HierarchyRow
-    {
-        fr::Entity entity;
-        std::string path;
-    };
-    /// Siblings to draw, in display order. Paths come from the unfiltered creation order, so
-    /// they do not depend on the search or the sorting.
-    [[nodiscard]] std::vector<HierarchyRow> hierarchyRows(const std::vector<fr::Entity> &siblings,
-                                                          const std::string &parentPath) const;
     void drawHierarchyToolbar();
     void drawSearchTypeMenus();
     void drawHierarchyTree();
-    void drawRows(const std::vector<HierarchyRow> &rows);
-    void drawRowsByLayer(std::vector<HierarchyRow> rows);
-    /// Header of a layer and its rows; nullptr stands for the entities without a layer.
-    void drawLayerGroup(fg::SceneLayer *layer, const std::vector<HierarchyRow> &rows);
-    void drawLayerMenu(fg::SceneLayer &layer, const std::vector<HierarchyRow> &rows);
+    /// Rebuilds mRows when a name, a parent, a layer or what is expanded changed; every frame
+    /// while searching.
+    void updateRows(const std::vector<fr::Entity> &roots, std::size_t sceneSignature);
+    /// Hash of what the user opened, closed or chose in the panel.
+    [[nodiscard]] std::size_t viewState() const;
+    /// Submits the rows in view, plus the ones something depends on.
+    void drawRows();
+    /// Header of a layer group (LayerGroup of @p row).
+    void drawLayerHeader(const EditorHierarchy::Row &row);
+    void drawLayerMenu(fg::SceneLayer &layer, const std::vector<fr::Entity> &members);
     void updateFilterResults();
     /// Search keys of every built-in and gameplay component type.
     [[nodiscard]] std::vector<std::string> knownTypeKeys() const;
@@ -324,9 +319,27 @@ class HierarchyLayer: public fg::Layer
     };
     LayerDialog mLayerDialog;
 
-    /// Selectable rows from top to bottom: last complete frame, and the one being drawn.
+    struct LayerGroup
+    {
+        /// Empty for the entities without a layer.
+        std::string name;
+        std::vector<fr::Entity> members;
+    };
+    std::vector<LayerGroup> mGroups;
+    /// The tree as drawn, top to bottom.
+    std::vector<EditorHierarchy::Row> mRows;
+    /// Hash of what mRows was built from; 0 forces a rebuild.
+    std::size_t mRowSignature = 0;
+    /// Last search for scene changes, and the view state it saw.
+    std::chrono::steady_clock::time_point mLastScan{};
+    std::size_t mViewState = 0;
+    /// Rows that must be submitted while scrolled away: an open context menu or a drag.
+    fr::Entity mMenuEntity = SelectionContext::Invalid;
+    fr::Entity mDragEntity = SelectionContext::Invalid;
+    std::optional<std::string> mMenuLayer;
+
+    /// Selectable rows from top to bottom.
     std::vector<fr::Entity> mVisibleRows;
-    std::vector<fr::Entity> mDrawnRows;
     /// Row where a Shift+click range starts.
     fr::Entity mRangeAnchor = SelectionContext::Invalid;
 

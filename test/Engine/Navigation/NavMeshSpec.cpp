@@ -284,3 +284,29 @@ TEST(NavMeshSpec, CollectPolygonsEmitsEveryWalkablePolygon)
     }
     EXPECT_EQ(total, corners.size());
 }
+
+TEST(NavMeshSpec, WorldsBeyondFourThousandTilesStillBakeAndReload)
+{
+    Vertices verts;
+    Indices indices;
+    AddFloorQuad(verts, indices, 0.0f, 100.0f, 0.0f, 100.0f);
+
+    // 4 cells of 0.3 = 1.2 world units per tile: 84x84 = 7056 tiles.
+    fg::NavMeshSettings settings;
+    settings.tileSize = 4;
+
+    fg::NavMesh navMesh;
+    ASSERT_TRUE(navMesh.Build(verts, indices, settings));
+    EXPECT_GT(navMesh.TileCount(), 4096);
+
+    const fra::Vec3 from{80.0f, 0.0f, 80.0f};
+    const fra::Vec3 to{98.0f, 0.0f, 98.0f};
+    std::vector<fra::Vec3> path;
+    ASSERT_TRUE(navMesh.FindPath(from, to, path));
+    EXPECT_LT(Distance2D(path.back(), to), 0.5f);
+
+    fg::NavMesh loaded;
+    ASSERT_TRUE(loaded.Deserialize(navMesh.Serialize()));
+    EXPECT_EQ(loaded.TileCount(), navMesh.TileCount());
+    EXPECT_TRUE(loaded.FindPath(from, to, path));
+}

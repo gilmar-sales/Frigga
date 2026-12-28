@@ -1554,28 +1554,37 @@ namespace FRIGGA_NAMESPACE
             }
             const Body &body = lock.GetBody();
             if(!body.IsStatic() || body.IsSensor() ||
-               (layerMask & (1u << body.GetObjectLayer())) == 0 ||
-               // Terrain colliders: navigation samples the terrain itself, much coarser.
-               body.GetShape()->GetSubType() == EShapeSubType::HeightField)
+               (layerMask & (1u << body.GetObjectLayer())) == 0)
             {
                 continue;
             }
 
-            const TransformedShape shape = body.GetTransformedShape();
-            Shape::GetTrianglesContext context;
-            shape.GetTrianglesStart(context, AABox::sBiggest(), RVec3::sZero());
-            for(;;)
+            // Triangles can only be read from leaf shapes: an offset or compound collider is
+            // split into its parts first.
+            AllHitCollisionCollector<TransformedShapeCollector> leaves;
+            body.GetTransformedShape().CollectTransformedShapes(AABox::sBiggest(), leaves);
+            for(const TransformedShape &leaf: leaves.mHits)
             {
-                const int count = shape.GetTrianglesNext(context, kBatch, batch.data());
-                if(count <= 0)
+                // Terrain colliders: navigation samples the terrain itself, much coarser.
+                if(leaf.mShape->GetSubType() == EShapeSubType::HeightField)
                 {
-                    break;
+                    continue;
                 }
-                const auto base = static_cast<std::uint32_t>(vertices.size());
-                for(int i = 0; i < count * 3; ++i)
+                Shape::GetTrianglesContext context;
+                leaf.GetTrianglesStart(context, AABox::sBiggest(), RVec3::sZero());
+                for(;;)
                 {
-                    vertices.emplace_back(batch[i].x, batch[i].y, batch[i].z);
-                    indices.push_back(base + static_cast<std::uint32_t>(i));
+                    const int count = leaf.GetTrianglesNext(context, kBatch, batch.data());
+                    if(count <= 0)
+                    {
+                        break;
+                    }
+                    const auto base = static_cast<std::uint32_t>(vertices.size());
+                    for(int i = 0; i < count * 3; ++i)
+                    {
+                        vertices.emplace_back(batch[i].x, batch[i].y, batch[i].z);
+                        indices.push_back(base + static_cast<std::uint32_t>(i));
+                    }
                 }
             }
         }
