@@ -9,6 +9,10 @@
 #include <iterator>
 #include <string>
 
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
+#endif
+
 TEST(RuntimeDiagnostics, WritesChromeTrace)
 {
     const auto path = std::filesystem::temp_directory_path() / "frigga-test-trace.json";
@@ -42,3 +46,27 @@ TEST(RuntimeDiagnostics, AcceptsCrashContextAndBreadcrumbs)
     EXPECT_NO_THROW(fg::CrashReporter::SetContext("test_key", "test_value"));
     EXPECT_NO_THROW(fg::CrashReporter::AddBreadcrumb("test breadcrumb"));
 }
+
+#if defined(__unix__) || defined(__APPLE__)
+TEST(RuntimeDiagnosticsDeathTest, CrashStillEndsByTheSignalSoACoreCanBeWritten)
+{
+    const auto path = std::filesystem::temp_directory_path() / "frigga-test-crash.log";
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+
+    EXPECT_EXIT(
+        {
+            // The test crashes on purpose: no core dump from it.
+            rlimit noCore = {};
+            setrlimit(RLIMIT_CORE, &noCore);
+            fg::CrashReporter::Install(path);
+            std::raise(SIGSEGV);
+        },
+        ::testing::KilledBySignal(SIGSEGV), "");
+
+    std::ifstream file(path);
+    const std::string report((std::istreambuf_iterator<char>(file)), {});
+    EXPECT_NE(report.find("SIGSEGV"), std::string::npos);
+    std::filesystem::remove(path, ec);
+}
+#endif

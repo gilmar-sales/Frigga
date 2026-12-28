@@ -314,13 +314,29 @@ namespace FRIGGA_NAMESPACE
         }
 #endif
 
+        /// Ends the process after a fatal error. On POSIX the signal is raised again with its
+        /// default action, so the system can write a core dump (`std::_Exit` would not).
+        [[noreturn]] void EndProcess(int signalNumber)
+        {
+#if defined(__unix__) || defined(__APPLE__)
+            std::signal(signalNumber, SIG_DFL);
+            // The signal is blocked while its own handler runs.
+            sigset_t signals;
+            sigemptyset(&signals);
+            sigaddset(&signals, signalNumber);
+            pthread_sigmask(SIG_UNBLOCK, &signals, nullptr);
+            std::raise(signalNumber);
+#endif
+            std::_Exit(128 + signalNumber);
+        }
+
         void WriteReport(int signalNumber, const std::string &reason,
                          const std::string &extraContext)
         {
             // Best effort only: a second fault while reporting must not recurse forever.
             if(CrashGuard().test_and_set())
             {
-                std::_Exit(128 + signalNumber);
+                EndProcess(signalNumber);
             }
 
             const auto path = CrashPath();
@@ -375,7 +391,7 @@ namespace FRIGGA_NAMESPACE
                     file.flush();
                 }
             }
-            std::_Exit(128 + signalNumber);
+            EndProcess(signalNumber);
         }
 
         void WriteCrashReport(int signalNumber)
