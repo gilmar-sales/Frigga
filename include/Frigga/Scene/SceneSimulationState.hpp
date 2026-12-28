@@ -114,7 +114,39 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] bool IsProfiling() const
         {
-            return mProfilingActive;
+            return mProfilingState != ProfilingState::Idle;
+        }
+
+        /// Ends a capture on its own after this long or this many frames; zero means no limit.
+        struct ProfilingLimit
+        {
+            float seconds        = 0.0f;
+            std::uint32_t frames = 0;
+        };
+
+        /// Captures part of the running play session. Ignored outside Play or while a capture is
+        /// under way. The host must call AdvanceProfiling every frame.
+        void StartProfiling(ProfilingLimit limit);
+        /// Ends the capture, keeping what was recorded. Stop does the same.
+        void StopProfiling();
+        /// Call right before fr::Registry::Update: captures start and end between two updates.
+        void AdvanceProfiling(float deltaSeconds);
+
+        /// Recorded so far by the current capture, or by the last one.
+        [[nodiscard]] ProfilingLimit ProfiledSoFar() const
+        {
+            return mProfiled;
+        }
+
+        [[nodiscard]] ProfilingLimit GetProfilingLimit() const
+        {
+            return mProfilingLimit;
+        }
+
+        /// Grows with every trace written, so a viewer knows when there is a new one.
+        [[nodiscard]] std::uint64_t RecordedTraceCount() const
+        {
+            return mRecordedTraces;
         }
 
         /// Cleared after a successful read. Used by the Gameplay viewport to steal focus on Play.
@@ -193,6 +225,15 @@ namespace FRIGGA_NAMESPACE
             Step,
         };
 
+        enum class ProfilingState : std::uint8_t
+        {
+            Idle = 0,
+            Requested, ///< Starts at the next AdvanceProfiling
+            Recording,
+            Stopping, ///< Ends at the next AdvanceProfiling
+        };
+
+        void endProfiling();
         void queue(PendingCommand command);
         void applyPlay();
         void applyPause();
@@ -223,7 +264,6 @@ namespace FRIGGA_NAMESPACE
         bool mGamePaused             = false;
         bool mShowColliders          = false;
         bool mProfileOnPlay          = false;
-        bool mProfilingActive        = false;
         bool mFocusGameplayRequested = false;
         bool mFocusEditorRequested   = false;
         bool mDeferModeChanges       = false;
@@ -231,6 +271,10 @@ namespace FRIGGA_NAMESPACE
         std::string mEditSceneSnapshot;
         std::filesystem::path mEditScenePath;
         std::uint64_t mPlaySession = 0;
+        ProfilingState mProfilingState = ProfilingState::Idle;
+        ProfilingLimit mProfilingLimit;
+        ProfilingLimit mProfiled;
+        std::uint64_t mRecordedTraces = 0;
     };
 
 } // namespace FRIGGA_NAMESPACE

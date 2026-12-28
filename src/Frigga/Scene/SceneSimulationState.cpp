@@ -16,6 +16,7 @@
 #include "Frigga/Scene/SceneEvents.hpp"
 
 #include <cstdint>
+#include <utility>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -124,9 +125,12 @@ namespace FRIGGA_NAMESPACE
         mPaused                 = false;
         mGamePaused             = false;
         mStepRequested          = false;
-        mProfilingActive        = mProfileOnPlay;
-        if(mProfilingActive)
+        if(mProfileOnPlay)
         {
+            // The first update of the session is part of the trace.
+            mProfilingState = ProfilingState::Recording;
+            mProfilingLimit = {};
+            mProfiled       = {};
             mRegistry->BeginProfiling();
             mLogger->LogInformation("Freyr profiling started (trace on Stop)");
         }
@@ -239,13 +243,7 @@ namespace FRIGGA_NAMESPACE
             mAudioController->StopAllPlayback();
         }
 
-        if(mProfilingActive)
-        {
-            mRegistry->EndProfiling();
-            mProfilingActive = false;
-            mLogger->LogInformation(
-                "Freyr profiling stopped (wrote freyr_trace_*.pftrace in working directory)");
-        }
+        endProfiling();
 
         teardownPhysicsWorld();
         // First, so SceneLoaded listeners already see Edit mode.
@@ -258,6 +256,72 @@ namespace FRIGGA_NAMESPACE
         mFocusEditorRequested = true;
         mScene->PreferEditorCamera();
         mLogger->LogInformation("Exited Play mode");
+    }
+
+    void SceneSimulationState::StartProfiling(ProfilingLimit limit)
+    {
+        if(!IsPlaying() || IsProfiling())
+        {
+            return;
+        }
+
+        mProfilingState = ProfilingState::Requested;
+        mProfilingLimit = limit;
+        mProfiled       = {};
+    }
+
+    void SceneSimulationState::StopProfiling()
+    {
+        if(mProfilingState == ProfilingState::Requested)
+        {
+            mProfilingState = ProfilingState::Idle;
+        }
+        else if(mProfilingState == ProfilingState::Recording)
+        {
+            mProfilingState = ProfilingState::Stopping;
+        }
+    }
+
+    void SceneSimulationState::AdvanceProfiling(float deltaSeconds)
+    {
+        switch(mProfilingState)
+        {
+        case ProfilingState::Idle:
+            break;
+        case ProfilingState::Requested:
+            mProfilingState = ProfilingState::Recording;
+            mRegistry->BeginProfiling();
+            mLogger->LogInformation("Freyr profiling started");
+            break;
+        case ProfilingState::Recording:
+            // The update since the last call is in the trace.
+            ++mProfiled.frames;
+            mProfiled.seconds += deltaSeconds;
+            if((mProfilingLimit.frames > 0 && mProfiled.frames >= mProfilingLimit.frames) ||
+               (mProfilingLimit.seconds > 0.0f && mProfiled.seconds >= mProfilingLimit.seconds))
+            {
+                endProfiling();
+            }
+            break;
+        case ProfilingState::Stopping:
+            endProfiling();
+            break;
+        }
+    }
+
+    void SceneSimulationState::endProfiling()
+    {
+        const auto state = std::exchange(mProfilingState, ProfilingState::Idle);
+        // A requested capture never reached the registry: there is nothing to write.
+        if(state != ProfilingState::Recording && state != ProfilingState::Stopping)
+        {
+            return;
+        }
+
+        mRegistry->EndProfiling();
+        ++mRecordedTraces;
+        mLogger->LogInformation(
+            "Freyr profiling stopped (wrote freyr_trace_*.pftrace in working directory)");
     }
 
     void SceneSimulationState::Step()

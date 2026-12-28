@@ -117,6 +117,10 @@ void EditorApplication::RenderScene()
     }
     const auto systemsStart = Clock::now();
     mRegistry->ExecuteTasks();
+    if(mSimulation)
+    {
+        mSimulation->AdvanceProfiling(mWindow->GetDeltaTime());
+    }
     mRegistry->Update(mWindow->GetDeltaTime());
     mFrameSample.systemsMs = ElapsedMs(systemsStart);
 }

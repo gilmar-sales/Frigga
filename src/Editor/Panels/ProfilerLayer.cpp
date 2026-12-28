@@ -141,16 +141,16 @@ ProfilerLayer::ProfilerLayer(skr::Arc<fg::SceneSimulationState> simulation,
     : fg::Layer("Profiler"), mSimulation(std::move(simulation)), mWindow(std::move(window)),
       mSlot(std::move(slot))
 {
-    mRecorded = diagnostics::FindRecordedTraces(std::filesystem::current_path());
+    mRecorded       = diagnostics::FindRecordedTraces(std::filesystem::current_path());
+    mRecordedTraces = mSimulation->RecordedTraceCount();
 }
 
 void ProfilerLayer::onUpdate()
 {
     mFileDialog.Poll(0);
 
-    // Freyr writes the trace into the working directory when Play stops.
-    const bool profiling = mSimulation->IsProfiling();
-    if(mWasProfiling && !profiling)
+    // Freyr writes the trace into the working directory when a capture ends.
+    if(std::exchange(mRecordedTraces, mSimulation->RecordedTraceCount()) != mRecordedTraces)
     {
         mRecorded = diagnostics::FindRecordedTraces(std::filesystem::current_path());
         if(!mRecorded.empty())
@@ -159,7 +159,6 @@ void ProfilerLayer::onUpdate()
             mFocusWindow = true;
         }
     }
-    mWasProfiling = profiling;
 
     mSlot->Poll();
     if(std::exchange(mGeneration, mSlot->Generation()) != mSlot->Generation())
@@ -301,6 +300,7 @@ void ProfilerLayer::onGui()
         return;
     }
 
+    drawCaptureControls();
     drawToolbar();
     if(!mTrace)
     {
@@ -336,6 +336,73 @@ void ProfilerLayer::onGui()
     }
     ImGui::EndChild();
     ImGui::End();
+}
+
+void ProfilerLayer::drawCaptureControls()
+{
+    const bool profiling = mSimulation->IsProfiling();
+
+    // The keyboard is off during Play, so the values are also changed by dragging.
+    ImGui::BeginDisabled(profiling);
+    constexpr const char *kModes[] = {"Until stopped", "For seconds", "For frames"};
+    int mode = static_cast<int>(mCaptureMode);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    if(ImGui::Combo("##CaptureMode", &mode, kModes, IM_ARRAYSIZE(kModes)))
+    {
+        mCaptureMode = static_cast<CaptureMode>(mode);
+    }
+    if(mCaptureMode == CaptureMode::Seconds)
+    {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+        ImGui::DragFloat("##CaptureSeconds", &mCaptureSeconds, 0.1f, 0.1f, 600.0f, "%.1f s",
+                         ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Drag to change; double-click to type outside Play");
+    }
+    else if(mCaptureMode == CaptureMode::Frames)
+    {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+        ImGui::DragInt("##CaptureFrames", &mCaptureFrames, 1.0f, 1, 100000, "%d frames",
+                       ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Drag to change; double-click to type outside Play");
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    if(profiling)
+    {
+        if(ImGui::Button(ICON_FG_STOP " Stop capture"))
+        {
+            mSimulation->StopProfiling();
+        }
+        ImGui::SetItemTooltip("Write the trace now; the game keeps playing");
+
+        const auto done  = mSimulation->ProfiledSoFar();
+        const auto limit = mSimulation->GetProfilingLimit();
+        std::string progress =
+            limit.frames > 0    ? std::format("{} / {} frames", done.frames, limit.frames)
+            : limit.seconds > 0 ? std::format("{:.1f} / {:.1f} s", done.seconds, limit.seconds)
+                                : std::format("{:.1f} s, {} frames", done.seconds, done.frames);
+        ImGui::SameLine();
+        ImGui::TextDisabled("Recording... %s", progress.c_str());
+        return;
+    }
+
+    ImGui::BeginDisabled(!mSimulation->IsPlaying());
+    if(ImGui::Button(ICON_FG_PLAY " Start capture"))
+    {
+        mSimulation->StartProfiling({
+            .seconds = mCaptureMode == CaptureMode::Seconds ? mCaptureSeconds : 0.0f,
+            .frames  = mCaptureMode == CaptureMode::Frames
+                           ? static_cast<std::uint32_t>(mCaptureFrames)
+                           : 0u,
+        });
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip(mSimulation->IsPlaying()
+                              ? "Record from this moment; the trace opens here when it ends"
+                              : "Press Play, get to the part of the game to measure, then start");
 }
 
 void ProfilerLayer::drawToolbar()
@@ -412,12 +479,7 @@ void ProfilerLayer::drawToolbar()
                                   "some scopes may be missing or have wrong durations");
         }
     }
-    if(mSimulation->IsProfiling())
-    {
-        ImGui::SameLine();
-        ImGui::TextDisabled("Recording...");
-    }
-    else if(mSlot->Loading())
+    if(mSlot->Loading())
     {
         ImGui::SameLine();
         ImGui::TextDisabled("Loading trace...");
@@ -436,8 +498,9 @@ void ProfilerLayer::drawEmptyState()
     {
         return;
     }
-    ImGui::TextWrapped("Enable \"Profile on Play\", press Play and then Stop: the recorded trace "
-                       "opens here. Earlier traces are in the list above.");
+    ImGui::TextWrapped("Press Play, then \"Start capture\" when the game reaches what you want "
+                       "to measure. \"Profile on Play\" records the whole session instead. "
+                       "Earlier traces are in the list above.");
     if(!mRecorded.empty() && ImGui::Button("Open the latest trace"))
     {
         mSlot->Load(mRecorded.front());

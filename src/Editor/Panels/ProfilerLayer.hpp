@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-/// Viewer for the Perfetto traces that Freyr records with "Profile on Play".
+/// Records Freyr Perfetto traces and views them.
 class ProfilerLayer: public fg::Layer
 {
   public:
@@ -42,6 +42,7 @@ class ProfilerLayer: public fg::Layer
 
     void onTraceChanged();
     void drawToolbar();
+    void drawCaptureControls();
     void drawEmptyState();
     void drawFrameStrip();
     void drawRuler(float gutter, float width);
@@ -86,9 +87,20 @@ class ProfilerLayer: public fg::Layer
 
     std::uint64_t mGeneration = 0;
 
+    /// How the Record button ends a capture.
+    enum class CaptureMode : int
+    {
+        Manual,
+        Seconds,
+        Frames,
+    };
+    CaptureMode mCaptureMode      = CaptureMode::Manual;
+    float mCaptureSeconds         = 5.0f;
+    int mCaptureFrames            = 120;
+    std::uint64_t mRecordedTraces = 0;
+
     double mViewStart   = 0.0;
     double mViewEnd     = 1.0;
-    bool mWasProfiling  = false;
     bool mFocusWindow   = false;
     bool mStatsUnsorted = true;
     bool mRevealSlice   = false;
