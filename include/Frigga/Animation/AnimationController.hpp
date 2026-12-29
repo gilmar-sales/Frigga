@@ -7,9 +7,10 @@
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
 
+#include <Freya/Config.hpp>
+
 #include <Freya/Asset/AnimGraph.hpp>
 #include <Freya/Asset/AnimationClip.hpp>
-#include <Freya/Config.hpp>
 #include <Freyr/Freyr.hpp>
 #include <Skirnir/Logging/Logger.hpp>
 
