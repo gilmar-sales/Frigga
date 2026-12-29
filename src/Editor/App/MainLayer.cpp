@@ -99,6 +99,7 @@ MainLayer::MainLayer(skr::Arc<fg::Scene> scene, skr::Arc<fg::LayerStack> layerSt
                      skr::Arc<ProjectSession> session)
     : fg::Layer("Dock Layer"), mScene(std::move(scene)), mLayerStack(std::move(layerStack)),
       mWindow(std::move(window)), mHierarchy(serviceProvider->GetService<HierarchyLayer>()),
+      mRegistry(serviceProvider->GetService<fr::Registry>()),
       mSelection(serviceProvider->GetService<SelectionContext>()),
       mSimulation(serviceProvider->GetService<fg::SceneSimulationState>()),
       mSession(std::move(session))
@@ -137,7 +138,8 @@ void MainLayer::onUpdate()
     processPendingSceneActions();
     handleShortcuts();
     applyPendingTabSwitch();
-    ensureGameplayWorkflowDuringPlay();
+    ensurePlayableWorkflowDuringPlay();
+    keepSelectionAcrossPlay();
 
     if(m_activeTab)
     {
@@ -269,8 +271,9 @@ void MainLayer::activateWorkflowTab(const char *tabName)
             {
                 m_activeTab->onSuspend();
             }
-            m_activeTab     = tabPair.second;
-            m_activeTabName = tabPair.first;
+            m_activeTab       = tabPair.second;
+            m_activeTabName   = tabPair.first;
+            m_selectActiveTab = true;
         }
         return;
     }
@@ -294,14 +297,34 @@ void MainLayer::applyPendingTabSwitch()
     m_pendingTabName = nullptr;
 }
 
-void MainLayer::ensureGameplayWorkflowDuringPlay()
+void MainLayer::ensurePlayableWorkflowDuringPlay()
 {
-    if(!mSimulation->IsPlaying())
+    if(!mSimulation->IsPlaying() || m_activeTab->AvailableDuringPlay())
     {
         return;
     }
 
     activateWorkflowTab("Gameplay");
+}
+
+void MainLayer::keepSelectionAcrossPlay()
+{
+    if(mSimulation->IsPlaying())
+    {
+        mWasPlaying    = true;
+        mPlaySelection = PathOf(*mRegistry, mSelection->Get());
+        return;
+    }
+    if(!std::exchange(mWasPlaying, false))
+    {
+        return;
+    }
+    mSelection->Clear();
+    const auto entity = FindByPath(*mRegistry, std::exchange(mPlaySelection, {}));
+    if(entity != fr::NullEntity)
+    {
+        mSelection->Select(entity);
+    }
 }
 
 void MainLayer::processPendingSceneActions()
@@ -315,6 +338,7 @@ void MainLayer::processPendingSceneActions()
     }
 
     mSelection->Clear();
+    mPlaySelection.clear();
     ensureEditMode();
 
     switch(action)
@@ -642,28 +666,26 @@ void MainLayer::drawMenuBar()
 
         ImGui::BeginTabBar("##GamePlayTabs", ImGuiTabBarFlags_FittingPolicyScroll);
 
-        const bool playLocked = mSimulation->IsPlaying();
-        if(playLocked)
-        {
-            ImGui::BeginDisabled();
-        }
-
+        const bool playing = mSimulation->IsPlaying();
+        // The bar still reports its old tab in the frame that selects another one.
+        const bool selecting = std::exchange(m_selectActiveTab, false);
         for(auto &tabPair: m_tabIds)
         {
-            if(ImGui::BeginTabItem(tabPair.first))
+            const bool active = m_activeTab == tabPair.second;
+            ImGui::BeginDisabled(playing && !tabPair.second->AvailableDuringPlay());
+            const bool open = ImGui::BeginTabItem(
+                tabPair.first, nullptr,
+                selecting && active ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None);
+            ImGui::EndDisabled();
+            if(open)
             {
-                if(m_activeTab != tabPair.second)
+                if(!active && !selecting)
                 {
                     m_pendingTab     = tabPair.second;
                     m_pendingTabName = tabPair.first;
                 }
                 ImGui::EndTabItem();
             }
-        }
-
-        if(playLocked)
-        {
-            ImGui::EndDisabled();
         }
 
         ImGui::EndTabBar();

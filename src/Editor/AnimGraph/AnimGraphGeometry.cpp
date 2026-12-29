@@ -443,6 +443,51 @@ namespace animgraph
         }
     }
 
+    Vec2 FreePosition(std::span<const Rect> taken, Vec2 wanted)
+    {
+        const Vec2 gap{kGridStep, kGridStep};
+        const auto free = [&](Vec2 position) {
+            const Rect node = NodeRect(position);
+            const Rect area{node.min - gap, node.max + gap};
+            return std::ranges::none_of(taken,
+                                        [&](const Rect &rect) { return rect.Overlaps(area); });
+        };
+        if(free(wanted))
+        {
+            return wanted;
+        }
+        // Each rectangle blocks a bounded area, so this many rings always leave its bounds.
+        const int rings = static_cast<int>(taken.size() + 1) *
+                          static_cast<int>(std::ceil(2.0f * kNodeWidth / kGridStep));
+        std::optional<Vec2> best;
+        float bestDistance = 0.0f;
+        for(int ring = 1; ring <= rings; ++ring)
+        {
+            const float reach = static_cast<float>(ring) * kGridStep;
+            // Nothing in this ring or beyond is nearer than what was found.
+            if(best && reach * reach >= bestDistance)
+            {
+                break;
+            }
+            for(int y = -ring; y <= ring; ++y)
+            {
+                const bool edge = std::abs(y) == ring;
+                for(int x = -ring; x <= ring; x += edge ? 1 : 2 * ring)
+                {
+                    const Vec2 offset{static_cast<float>(x) * kGridStep,
+                                      static_cast<float>(y) * kGridStep};
+                    const float distance = offset.x * offset.x + offset.y * offset.y;
+                    if((!best || distance < bestDistance) && free(wanted + offset))
+                    {
+                        best         = wanted + offset;
+                        bestDistance = distance;
+                    }
+                }
+            }
+        }
+        return best.value_or(wanted);
+    }
+
     Vec2 AnyStatePosition(std::span<const Vec2> states)
     {
         if(states.empty())

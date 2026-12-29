@@ -27,6 +27,12 @@ class Workflow: public fg::Layer
     {
         return "v2";
     }
+    /// Whether the user can stay in this workflow while the game runs. It must then host a
+    /// GameplayLayer, which owns the game's viewport and input.
+    [[nodiscard]] virtual bool AvailableDuringPlay() const
+    {
+        return false;
+    }
 
   private:
     fg::LayerStack m_layerStack;

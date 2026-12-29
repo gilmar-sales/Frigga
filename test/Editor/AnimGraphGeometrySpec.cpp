@@ -238,3 +238,29 @@ TEST(AnimGraphGeometrySpec, AnyStateSitsClearOfTheStates)
         EXPECT_FALSE(any.Overlaps(animgraph::NodeRect(position)));
     }
 }
+
+TEST(AnimGraphGeometrySpec, FreePositionKeepsAFreePlace)
+{
+    const std::vector<Rect> taken{animgraph::NodeRect({0.0f, 0.0f})};
+    const auto position = animgraph::FreePosition(taken, {400.0f, 16.0f});
+    EXPECT_FLOAT_EQ(position.x, 400.0f);
+    EXPECT_FLOAT_EQ(position.y, 16.0f);
+}
+
+TEST(AnimGraphGeometrySpec, FreePositionMovesTheShortestWayOffOtherNodes)
+{
+    const std::vector<Rect> one{animgraph::NodeRect({0.0f, 0.0f})};
+    // Nodes are wider than tall, so the way out is down.
+    const auto below = animgraph::FreePosition(one, {16.0f, 32.0f});
+    EXPECT_FLOAT_EQ(below.x, 16.0f);
+    EXPECT_GE(below.y, animgraph::kNodeHeight);
+
+    std::vector<Vec2> placed;
+    std::vector<Rect> taken;
+    for(int i = 0; i < 12; ++i)
+    {
+        placed.push_back(animgraph::FreePosition(taken, {0.0f, 0.0f}));
+        taken.push_back(animgraph::NodeRect(placed.back()));
+    }
+    EXPECT_FALSE(Overlap(placed));
+}

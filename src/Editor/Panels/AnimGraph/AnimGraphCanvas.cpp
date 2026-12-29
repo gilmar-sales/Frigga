@@ -609,7 +609,10 @@ namespace animgraph::ui
                 }
             }
         }
-        const bool focused = ImGui::IsWindowFocused();
+        // After a click in the parameters or the toolbar, pointing at the canvas is enough.
+        const bool focused =
+            ImGui::IsWindowFocused() ||
+            (hovered && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows));
         Keyboard(canvas, focused);
         Update(canvas, hover, inside);
 

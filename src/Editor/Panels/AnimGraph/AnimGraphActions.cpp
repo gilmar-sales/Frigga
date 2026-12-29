@@ -23,9 +23,19 @@ namespace animgraph::ui
 
         Vec2 Place(const Context &ctx, Vec2 world)
         {
-            // The node is centred on the cursor.
+            // The node is centred on the cursor, or beside what is already there.
             const Vec2 position = world - Vec2{kNodeWidth * 0.5f, kNodeHeight * 0.5f};
-            return ctx.session.snap ? Snap(position) : position;
+            std::vector<Rect> taken;
+            taken.reserve(ctx.positions.size() + 1);
+            for(const auto &state: ctx.positions)
+            {
+                taken.push_back(NodeRect(state));
+            }
+            if(ctx.showAnyState)
+            {
+                taken.push_back(NodeRect(ctx.anyState));
+            }
+            return FreePosition(taken, ctx.session.snap ? Snap(position) : position);
         }
 
         void Added(Context &ctx, const std::string &name, const std::string &linkFrom)

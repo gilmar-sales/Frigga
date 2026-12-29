@@ -174,7 +174,7 @@ namespace animgraph::ui
         ImGui::EndDisabled();
         AnimationUi::Hint(ctx.readOnly ? "Live values of the running game."
                           : live       ? "Preview values, not saved."
-                                       : "Starting values, saved with the scene.");
+                                       : "Starting values, saved.");
         ImGui::Separator();
 
         if(ctx.graph.params.empty())

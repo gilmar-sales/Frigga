@@ -182,6 +182,9 @@ namespace animgraph
     /// Stored positions, or AutoLayout when the graph needs one.
     [[nodiscard]] std::vector<Vec2> DisplayPositions(const fg::AnimGraphDefinition &graph);
     void ApplyPositions(fg::AnimGraphDefinition &graph, std::span<const Vec2> positions);
+    /// The place nearest to @p wanted, in grid steps from it, where a node leaves a gap to
+    /// every rectangle of @p taken.
+    [[nodiscard]] Vec2 FreePosition(std::span<const Rect> taken, Vec2 wanted);
     /// Above the leftmost column of states.
     [[nodiscard]] Vec2 AnyStatePosition(std::span<const Vec2> states);
 } // namespace animgraph

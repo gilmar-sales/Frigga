@@ -471,8 +471,13 @@ namespace animgraph::ui
         void DrawSummary(Context &ctx)
         {
             Title(ctx, "Graph");
-            ImGui::Text("%zu states, %zu transitions", ctx.graph.states.size(),
-                        ctx.graph.transitions.size());
+            const auto count = [](std::size_t number, const char *noun) {
+                return std::format("{} {}{}", number, noun, number == 1 ? "" : "s");
+            };
+            ImGui::TextUnformatted(
+                std::format("{}, {}", count(ctx.graph.states.size(), "state"),
+                            count(ctx.graph.transitions.size(), "transition"))
+                    .c_str());
             if(!ctx.graph.states.empty())
             {
                 Carbon::Label("Entry state");

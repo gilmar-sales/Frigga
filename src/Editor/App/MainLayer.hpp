@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/App/EditorFileDialog.hpp"
+#include "Editor/Selection/EntityPath.hpp"
 
 #include <Frigga/Core/LayerStack.hpp>
 #include <Frigga/Scene/Scene.hpp>
@@ -60,7 +61,8 @@ class MainLayer: public fg::Layer
     void openSceneDialog();
     void saveSceneDialog();
     void ensureEditMode();
-    void ensureGameplayWorkflowDuringPlay();
+    void ensurePlayableWorkflowDuringPlay();
+    void keepSelectionAcrossPlay();
     void activateWorkflowTab(const char *tabName);
     void applyPendingTabSwitch();
 
@@ -73,6 +75,8 @@ class MainLayer: public fg::Layer
     skr::Arc<Workflow> m_pendingTab;
     const char *m_activeTabName = "Gameplay";
     const char *m_pendingTabName = nullptr;
+    /// The tab bar must follow a change of m_activeTab that no click made.
+    bool m_selectActiveTab      = false;
     bool m_resetDockLayout      = false;
     bool m_dockBegun            = false;
 
@@ -80,7 +84,11 @@ class MainLayer: public fg::Layer
     skr::Arc<fg::LayerStack> mLayerStack;
     skr::Arc<fra::Window> mWindow;
     skr::Arc<HierarchyLayer> mHierarchy;
+    skr::Arc<fr::Registry> mRegistry;
     skr::Arc<SelectionContext> mSelection;
+    /// The selected entity while playing: Stop recreates the entities with new ids.
+    EntityPath mPlaySelection;
+    bool mWasPlaying = false;
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<ProjectSession> mSession;
     std::unique_ptr<StatusBar> mStatusBar;

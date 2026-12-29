@@ -261,7 +261,7 @@ void AnimatorPanelLayer::drawEvents(fg::AnimatorComponent &animator)
         animator.footstepEventPath = buffer;
     }
     ImGui::EndDisabled();
-    AnimationUi::Hint("Markers whose name starts with \"Footstep\" play this audio event.");
+    AnimationUi::Hint("Markers whose name contains \"Footstep\" play this audio event.");
 }
 
 void AnimatorPanelLayer::drawAdvanced(fg::AnimatorComponent &animator)

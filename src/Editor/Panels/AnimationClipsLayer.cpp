@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <format>
 
+#include <imgui_internal.h>
+
 namespace
 {
     constexpr const char *kGraphPrompt = "Turn off the Anim Graph?";
@@ -110,10 +112,9 @@ void AnimationClipsLayer::drawTarget(fr::Entity entity)
         entity, [&](fg::AnimatorComponent &animator) { graph = animator.useAnimGraph; });
     if(graph)
     {
-        AnimationUi::Notice(
-            std::format("The Anim Graph drives {}. Playing a clip here turns it off.", name)
-                .c_str(),
-            Carbon::Color().supportWarning);
+        // As tall as the hint below: the first clip dropped on a graph turns it on, and the list
+        // must not move while more clips are being dragged.
+        AnimationUi::Hint("Drag clips to the Anim Graph, which is on.");
     }
     else
     {
@@ -182,18 +183,24 @@ void AnimationClipsLayer::drawModel(const fg::ModelAsset &model, fr::Entity anim
             }
 
             ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
             if(used)
             {
                 ImGui::PushStyleColor(ImGuiCol_Text, Carbon::Color().interactive);
             }
+            // The whole row can be grabbed, not only the text. A Selectable starts at the text
+            // baseline of the row, so go back to the top of the cell.
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() -
+                                 ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset);
+            ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2{0.0f, 0.5f});
             const auto label =
                 used ? std::format("{} {}", ICON_FG_CHECK_CIRCLE, clip.name) : clip.name;
-            if(ImGui::Selectable(label.c_str(), used, ImGuiSelectableFlags_AllowDoubleClick) &&
+            if(ImGui::Selectable(label.c_str(), used, ImGuiSelectableFlags_AllowDoubleClick,
+                                 ImVec2{0.0f, ImGui::GetFrameHeight()}) &&
                canPlay && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
             {
                 play(model, clip.name);
             }
+            ImGui::PopStyleVar();
             if(used)
             {
                 ImGui::PopStyleColor();

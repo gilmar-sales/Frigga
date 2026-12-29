@@ -15,6 +15,7 @@
 #include <string_view>
 
 AnimationWorkflow::AnimationWorkflow(skr::Arc<HierarchyLayer> hierarchy,
+                                     skr::Arc<GameplayLayer> gameplay,
                                      skr::Arc<fg::AssetRegistry> assets,
                                      skr::Arc<SelectionContext> selection,
                                      skr::Arc<fr::Registry> registry,
@@ -29,6 +30,8 @@ AnimationWorkflow::AnimationWorkflow(skr::Arc<HierarchyLayer> hierarchy,
     : Workflow("Animation",
                {
                    hierarchy,
+                   // One of the two shows at a time: the game while playing, else the preview.
+                   gameplay,
                    skr::MakeArc<AnimationPreviewLayer>(renderer, registry, meshPool, selection,
                                                        scene, preferences, simulation, assets,
                                                        controller, maskContext),
@@ -88,6 +91,7 @@ void AnimationWorkflow::buildDefaultDockLayout(ImGuiID dockspaceId)
     dock("Masks", rightId);
     dock("Animator", rightId);
     dock("Preview", previewId);
+    dock("Gameplay", previewId);
     dock("Anim Graph", mainId);
     dock("Timeline", bottomId);
     dock("Animation Clips", clipsId);

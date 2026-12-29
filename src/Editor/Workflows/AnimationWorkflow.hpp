@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/History/CommandHistory.hpp"
+#include "Editor/Panels/GameplayLayer.hpp"
 #include "Editor/Panels/HierarchyLayer.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
 #include "Editor/Selection/AnimationMaskContext.hpp"
@@ -19,7 +20,8 @@ class AssetLibrary;
 class AnimationWorkflow: public Workflow
 {
   public:
-    AnimationWorkflow(skr::Arc<HierarchyLayer> hierarchy, skr::Arc<fg::AssetRegistry> assets,
+    AnimationWorkflow(skr::Arc<HierarchyLayer> hierarchy, skr::Arc<GameplayLayer> gameplay,
+                      skr::Arc<fg::AssetRegistry> assets,
                       skr::Arc<SelectionContext> selection, skr::Arc<fr::Registry> registry,
                       skr::Arc<fg::SceneSimulationState> simulation,
                       skr::Arc<fra::Renderer> renderer, skr::Arc<fra::MeshPool> meshPool,
@@ -35,7 +37,12 @@ class AnimationWorkflow: public Workflow
     /// Bumped with the default layout, so saved layouts are rebuilt once.
     [[nodiscard]] const char *LayoutVersion() const override
     {
-        return "v3";
+        return "v4";
+    }
+    /// The game takes the place of the preview, so the live graph can be watched beside it.
+    [[nodiscard]] bool AvailableDuringPlay() const override
+    {
+        return true;
     }
 
   private:
