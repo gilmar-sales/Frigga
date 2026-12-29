@@ -115,6 +115,8 @@ const char *AssetIcon(AssetType type)
         return ICON_FG_MUSIC;
     case AssetType::AudioClip:
         return ICON_FG_VOLUME_UP;
+    case AssetType::Mixer:
+        return ICON_FG_SETTINGS_ADJUST;
     default:
         return ICON_FG_DOCUMENT;
     }
@@ -136,6 +138,7 @@ ImVec4 AssetColor(AssetType type)
         return {0.95f, 0.62f, 0.35f, 1.0f};
     case AssetType::Bank:
     case AssetType::AudioClip:
+    case AssetType::Mixer:
         return {0.47f, 0.78f, 0.90f, 1.0f};
     case AssetType::Font:
         return {0.60f, 0.85f, 0.50f, 1.0f};
@@ -846,7 +849,8 @@ void AssetLibrary::drawPicker()
             if(mPicker.showNone) items.push_back({});
             for(auto type: {AssetType::Primitive, AssetType::Material, AssetType::Model,
                             AssetType::Texture, AssetType::Prefab, AssetType::Bank,
-                            AssetType::AudioClip, AssetType::File, AssetType::Font})
+                            AssetType::AudioClip, AssetType::File, AssetType::Font,
+                            AssetType::Mixer})
             {
                 if(!(mPicker.types & MaskOf(type))) continue;
                 for(auto h: mDatabase.ByType(type))

@@ -6,6 +6,7 @@
 #include "Frigga/Physics/MeshColliderHull.hpp"
 
 #include "Frigga/Audio/AudioBankIO.hpp"
+#include "Frigga/Audio/AudioMixerDefinition.hpp"
 #include "Frigga/Audio/IAudioEngine.hpp"
 
 #include <algorithm>
@@ -400,6 +401,7 @@ namespace FRIGGA_NAMESPACE
         if(mAudioEngine)
         {
             mAudioEngine->SetClipRoot(mResourcesRoot);
+            applyAudioMixer();
         }
         mPrefabCache.Clear();
     }
@@ -599,6 +601,7 @@ namespace FRIGGA_NAMESPACE
             return;
         }
         mAudioEngine->SetClipRoot(mResourcesRoot);
+        applyAudioMixer();
 
         for(std::size_t i = 0; i < mBanks.Size(); ++i)
         {
@@ -612,6 +615,34 @@ namespace FRIGGA_NAMESPACE
         }
 
         mEventPathsDirty = true;
+    }
+
+    void AssetRegistry::applyAudioMixer()
+    {
+        const auto path = ResourcesRoot() / kAudioMixerRelativePath;
+        std::error_code ec;
+        if(std::filesystem::is_regular_file(path, ec))
+        {
+            AudioMixerDefinition mixer;
+            std::string error;
+            if(LoadAudioMixerFile(path, mixer, &error) && mAudioEngine->SetMixer(mixer, &error))
+            {
+                return;
+            }
+            if(mLogger)
+            {
+                mLogger->LogError("Unable to load audio mixer '{}': {}", path.string(), error);
+            }
+        }
+        (void)mAudioEngine->SetMixer(DefaultAudioMixer());
+    }
+
+    void AssetRegistry::LoadAllBanks()
+    {
+        for(const auto &bank: DiscoverBankFiles())
+        {
+            (void)LoadBank(bank);
+        }
     }
 
     std::filesystem::path AssetRegistry::ToAbsoluteResourcePath(

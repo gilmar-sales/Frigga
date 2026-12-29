@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Frigga/Audio/IAudioEngine.hpp>
 #include "Editor/App/EditorFileDialog.hpp"
 #include "Editor/Selection/EntityPath.hpp"
 
@@ -90,6 +91,7 @@ class MainLayer: public fg::Layer
     EntityPath mPlaySelection;
     bool mWasPlaying = false;
     skr::Arc<fg::SceneSimulationState> mSimulation;
+    skr::Arc<fg::IAudioEngine> mAudioEngine;
     skr::Arc<ProjectSession> mSession;
     std::unique_ptr<StatusBar> mStatusBar;
 

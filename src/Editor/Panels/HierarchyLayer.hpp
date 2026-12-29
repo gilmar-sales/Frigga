@@ -62,6 +62,7 @@ class HierarchyLayer: public fg::Layer
     void createLightEntity(fra::LightType type);
     void createAudioSourceEntity();
     void createAudioListenerEntity();
+    void createAudioZoneEntity();
     void createTerrainEntity();
     void addTerrainToSelection();
     void createBillboardEntity();
@@ -77,6 +78,7 @@ class HierarchyLayer: public fg::Layer
     void addPostProcessToSelection();
     void addAudioSourceToSelection();
     void addAudioListenerToSelection();
+    void addAudioZoneToSelection();
     void addLightToSelection(fra::LightType type);
     void addLightToEntity(fr::Entity entity, fra::LightType type);
     void addUserComponentToSelection(std::string_view typeId);
@@ -154,6 +156,7 @@ class HierarchyLayer: public fg::Layer
     void drawCameraInspector(fr::Entity selection);
     void drawAudioListenerInspector(fr::Entity selection);
     void drawAudioSourceInspector(fr::Entity selection);
+    void drawAudioZoneInspector(fr::Entity selection);
     void drawTerrainInspector(fr::Entity selection);
     void drawBillboardInspector(fr::Entity selection);
     void drawParticleEmitterInspector(fr::Entity selection);

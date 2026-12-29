@@ -25,4 +25,12 @@ class AudioWorkflow: public Workflow
     ~AudioWorkflow() override = default;
 
     void buildDefaultDockLayout(ImGuiID dockspaceId) override;
+    void onGuiEnd() override;
+    [[nodiscard]] const char *LayoutVersion() const override
+    {
+        return "v3"; // Event, Audition and Voices panels replaced the event table.
+    }
+
+  private:
+    int mFramesToSelectTabs = 0;
 };

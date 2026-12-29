@@ -1,33 +1,25 @@
 #pragma once
 
-#include "Frigga/Asset/AssetFwd.hpp"
-#include "Frigga/Audio/AudioController.hpp"
-#include "Frigga/Audio/IAudioEngine.hpp"
+#include "Editor/Ui/AudioEditorSession.hpp"
 
 #include <Frigga/Core/Layer.hpp>
 
-class AssetLibrary;
+#include <string>
 
+/// Waveform of the selected clip node, with its trim handles and the audition playhead.
 class AudioWaveformLayer: public fg::Layer
 {
   public:
-    AudioWaveformLayer(skr::Arc<fg::AssetRegistry> assets, skr::Arc<fg::IAudioEngine> audioEngine,
-                       skr::Arc<fg::AudioController> controller, skr::Arc<AssetLibrary> library);
+    explicit AudioWaveformLayer(skr::Arc<AudioEditorSession> session);
     ~AudioWaveformLayer() override = default;
 
     void onGui() override;
 
   private:
-    void ensureWaveformLoaded();
+    void draw(const fg::WaveformData &data, const std::string &clip, fg::AudioNodeDef *node);
 
-    skr::Arc<fg::AssetRegistry> mAssets;
-    skr::Arc<fg::IAudioEngine> mAudioEngine;
-    skr::Arc<fg::AudioController> mController;
-    std::string mSelectedClip;
-    fg::WaveformData mWaveform {};
-    bool mWaveformLoaded = false;
-    float mTrimStartSec = 0.0f;
-    float mTrimEndSec   = 0.0f;
-    skr::Arc<AssetLibrary> mLibrary;
-    std::uint64_t mCatalogGeneration = 0;
+    skr::Arc<AudioEditorSession> mSession;
+    std::string mClip; ///< The view belongs to it.
+    float mViewStart  = 0.0f;
+    float mViewLength = 0.0f; ///< 0 shows everything.
 };

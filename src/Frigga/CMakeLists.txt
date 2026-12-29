@@ -91,7 +91,7 @@ set_source_files_properties(
 )
 target_include_directories(FriggaAudio PRIVATE ${miniaudio_SOURCE_DIR})
 set_source_files_properties(
-        Audio/MiniaudioEngine.cpp
+        Audio/Engine/MiniaudioImpl.cpp
         PROPERTIES
         SKIP_PRECOMPILE_HEADERS ON
 )
@@ -122,5 +122,12 @@ if (FRIGGA_OPTIMIZE_RENDER_IN_DEBUG AND CMAKE_BUILD_TYPE STREQUAL "Debug" AND NO
             ECS/TransformPolicy.cpp
             ECS/TransformUtil.cpp
             Frigga.cpp
+            # The DSP runs on the audio thread: 64 filtered voices cost a third of a core at -O0.
+            Audio/Dsp/DistortionEffect.cpp
+            Audio/Dsp/DynamicsEffects.cpp
+            Audio/Dsp/EffectBase.cpp
+            Audio/Dsp/FilterEffects.cpp
+            Audio/Dsp/TimeEffects.cpp
+            Audio/Dsp/VoiceFilter.cpp
             PROPERTIES COMPILE_OPTIONS "-O2")
 endif ()

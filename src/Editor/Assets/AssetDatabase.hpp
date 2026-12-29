@@ -34,6 +34,7 @@ namespace editorassets
         AudioClip,
         File,
         Font,
+        Mixer,
         None,
     };
 

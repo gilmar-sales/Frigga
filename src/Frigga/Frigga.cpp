@@ -70,6 +70,7 @@ namespace FRIGGA_NAMESPACE
                     .WithComponent<AnimatorComponent>()
                     .WithComponent<AudioSourceComponent>()
                     .WithComponent<AudioListenerComponent>()
+                    .WithComponent<AudioZoneComponent>()
                     .WithComponent<PrefabComponent>()
                     .WithComponent<LayerComponent>()
                     .WithComponent<PhysicsJointComponent>()

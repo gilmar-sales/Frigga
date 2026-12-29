@@ -19,6 +19,7 @@
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Audio/IAudioEngine.hpp>
+#include "Editor/Ui/AudioEditRequest.hpp"
 #include <Frigga/Gui/Extensions/Extensions.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
 
@@ -102,6 +103,7 @@ MainLayer::MainLayer(skr::Arc<fg::Scene> scene, skr::Arc<fg::LayerStack> layerSt
       mRegistry(serviceProvider->GetService<fr::Registry>()),
       mSelection(serviceProvider->GetService<SelectionContext>()),
       mSimulation(serviceProvider->GetService<fg::SceneSimulationState>()),
+      mAudioEngine(serviceProvider->GetService<fg::IAudioEngine>()),
       mSession(std::move(session))
 {
     m_tabIds = {
@@ -121,7 +123,7 @@ MainLayer::MainLayer(skr::Arc<fg::Scene> scene, skr::Arc<fg::LayerStack> layerSt
 
     if(auto assets = serviceProvider->GetService<fg::AssetRegistry>())
     {
-        assets->SetAudioEngine(serviceProvider->GetService<fg::IAudioEngine>());
+        assets->SetAudioEngine(mAudioEngine);
     }
 }
 
@@ -138,8 +140,18 @@ void MainLayer::onUpdate()
     processPendingSceneActions();
     handleShortcuts();
     applyPendingTabSwitch();
+    if(!mSimulation->IsPlaying() && !EditorAudioUi::g_editEventRequest.empty())
+    {
+        activateWorkflowTab("Audio");
+    }
     ensurePlayableWorkflowDuringPlay();
     keepSelectionAcrossPlay();
+
+    // AudioSystem drives the engine while playing; previews in Edit need it too.
+    if(!mSimulation->IsPlaying())
+    {
+        mAudioEngine->Update(ImGui::GetIO().DeltaTime);
+    }
 
     if(m_activeTab)
     {

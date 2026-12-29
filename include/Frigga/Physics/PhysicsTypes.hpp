@@ -177,6 +177,8 @@ namespace FRIGGA_NAMESPACE
         std::uint16_t collideWithLayers = 0xffff;
         /// When set, skip this ECS entity (body user data or bound character).
         std::uint64_t ignoreEntity = 0;
+        /// Skip trigger volumes.
+        bool ignoreSensors = false;
     };
 
     struct FRI_API RaycastHit

@@ -279,7 +279,11 @@ struct Health
         out << "Host exposes `fg::Input`, `fg::Physics`, and `fg::AudioController` — inject them "
                "in system ctors "
                "(`IsDown`/`WasPressed`/`GetAxis`, `MoveCharacter`/`SetLinearVelocity`, "
-               "`Play`/`Stop` on entities with `AudioSourceComponent`).\n";
+               "`Play`/`PlayAttached`/`PlayMusic`).\n";
+        out << "Audio: `Play(\"event:/SFX/Explosion\", {.position = p})` returns an "
+               "`fg::AudioVoice` to change or stop that sound; `Play(entity)` retriggers the "
+               "entity's `AudioSourceComponent`. Calls only queue a command, so they are safe "
+               "from `ForEachAsync`.\n";
         out << "Host placement: new module systems append to **Main** (every frame in Play); "
                "known labels are restored from `ecs.json` after attach. Edit pipelines in the "
                "**ECS** workflow.\n";

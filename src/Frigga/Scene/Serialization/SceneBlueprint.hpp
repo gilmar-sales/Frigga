@@ -48,6 +48,7 @@ namespace FRIGGA_NAMESPACE
         std::optional<AnimatorComponent>        animator;
         std::optional<AudioSourceComponent>     audioSource;
         std::optional<AudioListenerComponent>   audioListener;
+        std::optional<AudioZoneComponent>       audioZone;
         std::optional<NavMeshSurfaceComponent> navMeshSurface;
         std::optional<NavAgentComponent> navAgent;
         std::optional<NavFollowComponent> navFollow;

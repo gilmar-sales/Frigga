@@ -1,6 +1,7 @@
 #include "RuntimeApplication.hpp"
 
 #include <Frigga/Asset/AssetRegistry.hpp>
+#include <Frigga/Audio/IAudioEngine.hpp>
 #include <Frigga/Diagnostics/RuntimeDiagnostics.hpp>
 #include <Frigga/ECS/EcsLayout.hpp>
 #include <Frigga/Input/InputMapIO.hpp>
@@ -36,6 +37,8 @@ RuntimeApplication::RuntimeApplication(const skr::Arc<skr::ServiceProvider> &ser
     }
 
     assets->SetResourcesRoot(project->root / "Resources");
+    assets->SetAudioEngine(serviceProvider->GetService<fg::IAudioEngine>());
+    assets->LoadAllBanks();
     if(mInput)
     {
         fg::InputMap map;

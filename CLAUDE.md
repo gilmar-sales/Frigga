@@ -104,6 +104,18 @@ and must keep GPU uploads thread-safe (e.g. `EnsureSkeletonResident`).
 of the backend (e.g. `AudioSystem` is the only code syncing `IAudioEngine`). Keep that
 ownership boundary.
 
+**Audio.** `AudioController` calls only queue commands (any thread); `AudioSystem` applies them on
+the main thread and is the only gameplay code syncing `IAudioEngine`. Files: event banks
+(`Resources/Audio/Banks/*.audiobank.json`, a composition tree per event) and one mixer
+(`Resources/Audio/mixer.audiomixer.json`: buses, effects, sends, ducking, snapshots, parameters).
+`AudioEventEvaluator` decides what plays and `Audio/Dsp` holds the effects; neither knows miniaudio,
+which stays inside `src/Frigga/Audio/Engine`. The audio thread must not allocate, lock or log:
+graph changes reach it through `GraphQueue`. The engine never waits for the sound server:
+`DeviceLink` opens and closes devices on their own threads, and without a device `Update` advances
+the mix silently, so keep calling it (the Editor does in Edit mode). Tests mix offline. The Editor
+generates `include/AudioEvents.hpp` with event and bus constants. See `docs/audio.md` (usage, in
+Portuguese) and `docs/audio-plan.md` (design).
+
 **Scene switching.** `SceneLoader` (`include/Frigga/Scene/SceneLoader.hpp`) switches scenes during
 Play. Loading has three steps (`src/Frigga/Scene/Serialization/SceneBlueprint.hpp`): `ParseScene`
 (any thread), `Build` (main thread, may fail, leaves the entities alone) and `Instantiate` (cannot

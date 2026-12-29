@@ -289,6 +289,63 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     };
 
     template <>
+    struct ComponentCodec<AudioZoneComponent>
+    {
+        using Dto = SceneAudioZoneDto;
+
+        static constexpr std::string_view kKey = "audioZone";
+        static constexpr auto kEntityMember    = &SceneEntityDto::audioZone;
+        static constexpr auto kClipboardMember = &ComponentClipboardDocument::audioZone;
+
+        static Dto Encode(const AudioZoneComponent &zone)
+        {
+            return Dto {
+                .shape         = zone.shape == AudioZoneShape::Sphere ? "Sphere" : "Box",
+                .halfExtents   = {zone.halfExtents.x, zone.halfExtents.y, zone.halfExtents.z},
+                .radius        = zone.radius,
+                .blendDistance = zone.blendDistance,
+                .priority      = zone.priority,
+                .snapshot      = zone.snapshot,
+                .reverbBus     = zone.reverbBus,
+                .sendDb        = zone.sendDb,
+                .ambienceEvent = zone.ambienceEvent,
+            };
+        }
+
+        static std::string_view Decode(const Dto &dto, AudioZoneComponent &out)
+        {
+            out = AudioZoneComponent {
+                .radius        = dto.radius,
+                .blendDistance = dto.blendDistance,
+                .priority      = static_cast<int>(dto.priority),
+                .snapshot      = dto.snapshot,
+                .reverbBus     = dto.reverbBus,
+                .sendDb        = dto.sendDb,
+                .ambienceEvent = dto.ambienceEvent,
+            };
+            if(dto.shape == "Sphere")
+            {
+                out.shape = AudioZoneShape::Sphere;
+            }
+            else if(!dto.shape.empty() && dto.shape != "Box")
+            {
+                return "shape";
+            }
+            if(!dto.halfExtents.empty() && !ReadVec3(dto.halfExtents, out.halfExtents))
+            {
+                return "halfExtents";
+            }
+            return {};
+        }
+
+        static std::string DescribeError(const Dto &, std::string_view part,
+                                         std::string_view entity)
+        {
+            return std::format("Invalid audioZone.{} on '{}'", part, entity);
+        }
+    };
+
+    template <>
     struct ComponentCodec<NavMeshSurfaceComponent>
     {
         using Dto = SceneNavMeshSurfaceDto;
@@ -453,6 +510,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     /// Every component with a codec. The entity fill, copy, paste and deserializer fold over it.
     using CodecComponents = ComponentTypeList<TransformComponent, CameraComponent, LightComponent,
                                               AudioSourceComponent, AudioListenerComponent,
+                                              AudioZoneComponent,
                                               NavMeshSurfaceComponent, NavAgentComponent,
                                               NavFollowComponent, NavPatrolComponent,
                                               PhysicsJointComponent, PostProcessComponent,

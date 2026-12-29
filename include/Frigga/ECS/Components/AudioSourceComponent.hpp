@@ -5,6 +5,8 @@
 #include "Frigga/Audio/AudioTypes.hpp"
 #include "Frigga/Audio/IAudioEngine.hpp"
 
+#include <Freya/Math/Math.hpp>
+
 #include <Freyr/Freyr.hpp>
 
 #include <cstdint>
@@ -42,6 +44,8 @@ namespace FRIGGA_NAMESPACE
         bool awakeApplied = false;
         /// True after AudioSystem successfully started the engine instance this cycle.
         bool engineStarted = false;
+        /// Set by AudioController::Play: the next sync starts the event from the beginning.
+        bool restart = false;
 
         /// Runtime engine handle — only AudioSystem creates/releases.
         AudioEventInstance instance{};
@@ -54,6 +58,37 @@ namespace FRIGGA_NAMESPACE
     struct FRI_API AudioListenerComponent
     {
         bool active = true;
+    };
+
+} // namespace FRIGGA_NAMESPACE
+
+namespace FRIGGA_NAMESPACE
+{
+
+    enum class AudioZoneShape : std::uint8_t
+    {
+        Box = 0,
+        Sphere,
+    };
+
+    /// Region that changes what the listener hears. It is centred on the entity, follows its
+    /// rotation and is stretched by its scale.
+    struct FRI_API AudioZoneComponent
+    {
+        AudioZoneShape shape       = AudioZoneShape::Box;
+        fra::Vec3      halfExtents = fra::Vec3(5.0f, 3.0f, 5.0f); ///< Box.
+        float          radius      = 5.0f;                        ///< Sphere.
+        /// Distance outside the shape over which the zone fades in.
+        float blendDistance = 2.0f;
+        /// The highest wins the snapshot and takes its share of the sends first.
+        int priority = 0;
+        /// Mixer snapshot applied while the listener is inside; empty for none.
+        std::string snapshot;
+        /// Bus 3D sounds are also sent to while the listener is inside; empty for none.
+        std::string reverbBus;
+        float       sendDb = -6.0f;
+        /// Event played while the listener is inside; empty for none.
+        std::string ambienceEvent;
     };
 
 } // namespace FRIGGA_NAMESPACE

@@ -228,6 +228,53 @@ void HierarchyLayer::drawAudioSourceInspector(fr::Entity selection)
         });
 }
 
+void HierarchyLayer::drawAudioZoneInspector(fr::Entity selection)
+{
+    mRegistry->TryGetComponents<fg::AudioZoneComponent>(
+        selection, [this, selection](fg::AudioZoneComponent &zone) {
+            const auto text = [](const char *label, std::string &value) {
+                char buffer[256] = {};
+                value.copy(buffer, sizeof(buffer) - 1);
+                if(ImGui::InputText(label, buffer, sizeof(buffer)))
+                {
+                    value = buffer;
+                }
+            };
+
+            bool open = true;
+            if(drawComponentHeader("Audio Zone", "audioZone", &open))
+            {
+                ImGui::PushID("audioZone");
+                ImGui::BeginDisabled(mSimulation->IsPlaying());
+                int shape = static_cast<int>(zone.shape);
+                if(ImGui::Combo("Shape", &shape, "Box\0Sphere\0"))
+                {
+                    zone.shape = static_cast<fg::AudioZoneShape>(shape);
+                }
+                if(zone.shape == fg::AudioZoneShape::Box)
+                {
+                    ImGui::DragFloat3("Half Extents", &zone.halfExtents[0], 0.1f, 0.0f, 10000.0f);
+                }
+                else
+                {
+                    ImGui::DragFloat("Radius", &zone.radius, 0.1f, 0.0f, 10000.0f);
+                }
+                ImGui::DragFloat("Blend Distance", &zone.blendDistance, 0.1f, 0.0f, 10000.0f);
+                ImGui::DragInt("Priority", &zone.priority);
+                text("Snapshot", zone.snapshot);
+                text("Reverb Bus", zone.reverbBus);
+                ImGui::DragFloat("Send", &zone.sendDb, 0.5f, -60.0f, 12.0f, "%.1f dB");
+                text("Ambience Event", zone.ambienceEvent);
+                ImGui::EndDisabled();
+                ImGui::PopID();
+            }
+            if(!open && !mSimulation->IsPlaying())
+            {
+                mRegistry->RemoveComponent<fg::AudioZoneComponent>(selection);
+            }
+        });
+}
+
 void HierarchyLayer::drawTerrainInspector(fr::Entity selection)
 {
     mRegistry->TryGetComponents<fg::TerrainComponent>(
