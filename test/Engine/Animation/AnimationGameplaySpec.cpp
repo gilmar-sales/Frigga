@@ -482,6 +482,41 @@ TEST_F(AnimationGameplaySpec, ReplacedAndStoppedOneShotsAreInterruptedOnce)
     EXPECT_EQ(ended[0].clip, "Flinch");
 }
 
+TEST_F(AnimationGameplaySpec, LosingTheAnimatorInterruptsTheOneShot)
+{
+    const auto cleared = Spawn();
+    const auto removed = Spawn();
+    ASSERT_TRUE(mController->PlayOneShot(cleared, "Reload"));
+    ASSERT_TRUE(mController->PlayOneShot(removed, "Flinch"));
+
+    mController->ClearRuntime(cleared);
+    mRegistry->RemoveComponent<fg::AnimatorComponent>(removed);
+    mRegistry->ExecuteTasks();
+    mController->PruneMissingAnimators();
+
+    const auto ended = mController->TakeEndedOneShots();
+    ASSERT_EQ(ended.size(), 2u);
+    EXPECT_EQ(ended[0].clip, "Reload");
+    EXPECT_EQ(ended[1].clip, "Flinch");
+    EXPECT_TRUE(ended[0].interrupted && ended[1].interrupted);
+}
+
+TEST_F(AnimationGameplaySpec, AGraphThatDoesNotCompileLeavesPlayInCharge)
+{
+    const auto entity = Spawn();
+    UseGraph(entity);
+    mRegistry->TryGetComponents<fg::AnimatorComponent>(entity, [](fg::AnimatorComponent &animator) {
+        animator.animGraph.states[1].clip = "Missing";
+    });
+    EXPECT_TRUE(mController->GoToState(entity, "Attack"));
+    Compile(entity);
+
+    EXPECT_TRUE(mController->TryGetRuntime(entity)->pendingState.empty());
+    EXPECT_FALSE(mController->GoToState(entity, "Attack"));
+    EXPECT_TRUE(mController->Play(entity, "Reload"));
+    EXPECT_EQ(mController->GetStateInfo(entity).state, "Reload");
+}
+
 TEST_F(AnimationGameplaySpec, AnimatorRefOfADeadEntityDoesNothing)
 {
     const auto entity   = Spawn();
