@@ -20,17 +20,17 @@
 /// state name there every frame).
 struct AnimatorState
 {
-    std::string             modelSource;
-    std::string             clipName;
-    float                   speed         = 1.0f;
-    bool                    loop          = true;
-    bool                    useGpu        = false;
-    bool                    previewInEdit = true;
-    bool                    useAnimGraph  = false;
+    std::string modelSource;
+    std::string clipName;
+    float speed        = 1.0f;
+    bool loop          = true;
+    bool useGpu        = false;
+    bool previewInEdit = true;
+    bool useAnimGraph  = false;
     fg::AnimGraphDefinition animGraph{};
-    std::string             footstepEventPath;
+    std::string footstepEventPath;
     std::vector<std::pair<std::string, std::string>> clipEventRoutes;
-    bool                    routeClipEvents = true;
+    bool routeClipEvents = true;
 
     [[nodiscard]] static AnimatorState Capture(const fg::AnimatorComponent &animator);
     /// True when @p animator holds no authored change; copies nothing.
@@ -42,7 +42,7 @@ struct AnimatorState
 /// One entity's animator before and after an edit; an empty side means the component was absent.
 struct AnimatorChange
 {
-    fr::EntityHandle             handle {};
+    fr::EntityHandle handle{};
     std::optional<AnimatorState> before;
     std::optional<AnimatorState> after;
 };
@@ -66,8 +66,8 @@ class AnimatorCommand final: public ICommand
 
     bool apply(bool undo);
 
-    skr::Arc<fr::Registry>      mRegistry;
-    skr::Arc<EntityRemap>       mRemap;
+    skr::Arc<fr::Registry> mRegistry;
+    skr::Arc<EntityRemap> mRemap;
     std::vector<AnimatorChange> mChanges;
 };
 

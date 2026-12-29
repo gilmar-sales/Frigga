@@ -6,7 +6,7 @@
 
 AnimatorState AnimatorState::Capture(const fg::AnimatorComponent &animator)
 {
-    return AnimatorState {
+    return AnimatorState{
         .modelSource       = animator.modelSource,
         .clipName          = animator.clipName,
         .speed             = animator.speed,
@@ -79,8 +79,8 @@ bool AnimatorCommand::apply(bool undo)
     targets.reserve(mChanges.size());
     for(const auto &change: mChanges)
     {
-        const auto entity     = mRemap->Resolve(*mRegistry, change.handle);
-        const auto &expected  = undo ? change.after : change.before;
+        const auto entity    = mRemap->Resolve(*mRegistry, change.handle);
+        const auto &expected = undo ? change.after : change.before;
         if(!entity ||
            mRegistry->HasComponent<fg::AnimatorComponent>(*entity) != expected.has_value())
         {
@@ -93,14 +93,14 @@ bool AnimatorCommand::apply(bool undo)
     {
         const auto &change = mChanges[i];
         const auto &target = undo ? change.before : change.after;
-        const bool  exists = (undo ? change.after : change.before).has_value();
+        const bool exists  = (undo ? change.after : change.before).has_value();
         if(!target)
         {
             mRegistry->RemoveComponent<fg::AnimatorComponent>(targets[i]);
         }
         else if(!exists)
         {
-            fg::AnimatorComponent animator {};
+            fg::AnimatorComponent animator{};
             target->Apply(animator);
             mRegistry->AddComponents(targets[i], std::move(animator));
         }

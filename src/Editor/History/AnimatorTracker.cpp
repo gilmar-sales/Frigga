@@ -8,9 +8,8 @@ namespace
     {
         std::optional<AnimatorState> state;
         registry.TryGetComponents<fg::AnimatorComponent>(
-            entity, [&](fg::AnimatorComponent &animator) {
-                state = AnimatorState::Capture(animator);
-            });
+            entity,
+            [&](fg::AnimatorComponent &animator) { state = AnimatorState::Capture(animator); });
         return state;
     }
 } // namespace
@@ -66,7 +65,7 @@ std::unique_ptr<AnimatorCommand> AnimatorTracker::Update(
         }
         auto now = Read(*registry, *entity);
         changes.push_back(
-            AnimatorChange {.handle = base.handle, .before = std::move(base.state), .after = now});
+            AnimatorChange{.handle = base.handle, .before = std::move(base.state), .after = now});
         base.state = std::move(now);
     }
 
@@ -83,7 +82,7 @@ std::unique_ptr<AnimatorCommand> AnimatorTracker::Update(
         }
         if(const auto entity = registry->Resolve(handle))
         {
-            mBaseline.push_back(Baseline {.handle = handle, .state = Read(*registry, *entity)});
+            mBaseline.push_back(Baseline{.handle = handle, .state = Read(*registry, *entity)});
         }
     }
 

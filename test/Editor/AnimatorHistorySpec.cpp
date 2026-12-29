@@ -18,12 +18,12 @@ class AnimatorHistorySpec: public ::testing::Test
   protected:
     void SetUp() override
     {
-        mApp = skr::ApplicationBuilder()
-                   .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension &freyr) {
-                       freyr.WithComponent<fg::NameComponent>()
-                           .WithComponent<fg::AnimatorComponent>();
-                   })
-                   .Build<EmptyApp>();
+        mApp =
+            skr::ApplicationBuilder()
+                .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension &freyr) {
+                    freyr.WithComponent<fg::NameComponent>().WithComponent<fg::AnimatorComponent>();
+                })
+                .Build<EmptyApp>();
         mRegistry = mApp->GetRootServiceProvider()->GetService<fr::Registry>();
         mHistory  = skr::MakeArc<CommandHistory>();
     }
@@ -38,7 +38,7 @@ class AnimatorHistorySpec: public ::testing::Test
     fr::Entity Spawn(fg::AnimatorComponent animator)
     {
         const auto entity =
-            mRegistry->CreateEntity(fg::NameComponent {.name = "Fox"}, std::move(animator));
+            mRegistry->CreateEntity(fg::NameComponent{.name = "Fox"}, std::move(animator));
         mRegistry->ExecuteTasks();
         return entity;
     }
@@ -46,7 +46,7 @@ class AnimatorHistorySpec: public ::testing::Test
     std::unique_ptr<AnimatorCommand> Track(fr::Entity entity, bool playing = false,
                                            bool interacting = false)
     {
-        const std::vector<fr::EntityHandle> selection {mRegistry->HandleOf(entity)};
+        const std::vector<fr::EntityHandle> selection{mRegistry->HandleOf(entity)};
         return mTracker.Update(mRegistry, mHistory->Remap(), selection, mHistory->Revision(),
                                playing, interacting);
     }
@@ -63,13 +63,14 @@ class AnimatorHistorySpec: public ::testing::Test
 
     fg::AnimatorComponent Read(fr::Entity entity)
     {
-        fg::AnimatorComponent copy {};
+        fg::AnimatorComponent copy{};
         mRegistry->TryGetComponents<fg::AnimatorComponent>(
             entity, [&](fg::AnimatorComponent &animator) { copy = animator; });
         return copy;
     }
 
-    template <typename Fn> void Edit(fr::Entity entity, Fn &&edit)
+    template<typename Fn>
+    void Edit(fr::Entity entity, Fn &&edit)
     {
         mRegistry->TryGetComponents<fg::AnimatorComponent>(
             entity, [&](fg::AnimatorComponent &animator) { edit(animator); });
@@ -190,11 +191,11 @@ TEST_F(AnimatorHistorySpec, GraphEdits_AreRecorded)
 
 TEST_F(AnimatorHistorySpec, AddingAndRemovingTheComponent_CanBeUndone)
 {
-    const auto fox = mRegistry->CreateEntity(fg::NameComponent {.name = "Fox"});
+    const auto fox = mRegistry->CreateEntity(fg::NameComponent{.name = "Fox"});
     mRegistry->ExecuteTasks();
     ASSERT_EQ(Track(fox), nullptr);
 
-    mRegistry->AddComponents(fox, fg::AnimatorComponent {.modelSource = "Models/Fox.glb"});
+    mRegistry->AddComponents(fox, fg::AnimatorComponent{.modelSource = "Models/Fox.glb"});
     mRegistry->ExecuteTasks();
     Commit(fox);
 
@@ -244,8 +245,12 @@ TEST_F(AnimatorHistorySpec, Undo_FailsWhenTheComponentIsGone)
 TEST_F(AnimatorHistorySpec, ClipEvents_UndoAndRedoWriteBothSides)
 {
     ClipEventsCommand::Events written;
-    const ClipEventsCommand::Events before {{.name = "Step", .timeSec = 0.1f}};
-    const ClipEventsCommand::Events after {{.name = "Step", .timeSec = 0.2f}};
+    const ClipEventsCommand::Events before{
+        {.name = "Step", .timeSec = 0.1f}
+    };
+    const ClipEventsCommand::Events after{
+        {.name = "Step", .timeSec = 0.2f}
+    };
     const auto writer = [&](const ClipEventsCommand::Events &events) {
         written = events;
         return true;
