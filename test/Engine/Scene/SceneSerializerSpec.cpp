@@ -39,6 +39,7 @@
 #include <Frigga/Scene/Scene.hpp>
 #include <Frigga/Scene/SceneSerializer.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
+#include <Frigga/Serialization/FormatVersions.hpp>
 
 #include <Freya/Core/Renderer.hpp>
 #include <Freyr/Freyr.hpp>
@@ -2330,7 +2331,7 @@ TEST_F(SceneSerializerSpec, SharedTables_InlineVersion17SceneStillLoads)
     simdjson::dom::parser parser;
     simdjson::dom::element root;
     ParseSaved(saved, parser, root);
-    EXPECT_EQ(Int(root, "version"), 18);
+    EXPECT_EQ(Int(root, "version"), static_cast<int>(fg::FormatVersion::Scene));
     EXPECT_EQ(Items(Child(root, "shared"), "materials").size(), 1u);
     EXPECT_EQ(Items(Child(root, "shared"), "rigidBodies").size(), 1u);
 }
