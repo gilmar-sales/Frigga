@@ -1,4 +1,7 @@
 #include "EditorApplication.hpp"
+#include "Editor/Viewport/FreyaGraphicsRuntime.hpp"
+#include <Freya/EngineOptions.hpp>
+#include <Frigga/Asset/AssetRegistry.hpp>
 #include "Editor/Theme/Carbon.hpp"
 
 #include "Editor/Viewport/EditorViewportHost.hpp"
@@ -90,6 +93,12 @@ void EditorApplication::syncPlayPipelines()
     }
 
     const bool playing = mSimulation->IsPlaying();
+    // Gameplay changes to the global material parameters end with the play session.
+    if(mWasPlaying && !playing)
+    {
+        GetMainServiceProvider()->GetService<fg::AssetRegistry>()->ResetMaterialParameters();
+    }
+    mWasPlaying = playing;
     if(const auto simId = mSystemManager->FindPipelineId("Simulation"))
     {
         mSystemManager->SetPipelineEnabled(*simId, playing);
@@ -176,8 +185,29 @@ void EditorApplication::updateProfileRun()
     }
 }
 
+void EditorApplication::syncShaderGraphs()
+{
+    const auto now = Clock::now();
+    if(now < mNextGraphCheck)
+        return;
+    mNextGraphCheck = now + std::chrono::milliseconds(500);
+    const auto services = GetMainServiceProvider();
+    const auto root = services->GetService<ProjectSession>()->GetProjectRoot();
+    const auto options = services->GetService<fra::EngineOptions>();
+    const auto slots = fg::ShaderGraphSlots::Read(
+        root ? *root / "Resources" : std::filesystem::path{}, options->shaderRoot);
+    if(slots == mShaderGraphs)
+        return;
+    if(slots.Install(*services->GetService<fra::MaterialTechniqueRegistry>()))
+    {
+        mShaderGraphs = slots;
+        editor::RebuildRenderGraph(mRenderer);
+    }
+}
+
 void EditorApplication::Update()
 {
+    syncShaderGraphs();
     recordFrameStats();
     updateProfileRun();
     // By the second frame the first one is on screen, so the window no longer opens black.

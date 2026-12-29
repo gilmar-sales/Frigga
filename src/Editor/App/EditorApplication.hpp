@@ -23,6 +23,7 @@
 #include "ProjectSession.hpp"
 
 #include <chrono>
+#include <Frigga/Graphics/ShaderGraphSlots.hpp>
 
 class EditorApplication final: public fg::AbstractApplication
 {
@@ -40,6 +41,10 @@ class EditorApplication final: public fg::AbstractApplication
 
   private:
     void syncPlayPipelines();
+    bool mWasPlaying = false;
+    void syncShaderGraphs();
+    fg::ShaderGraphSlots mShaderGraphs;
+    std::chrono::steady_clock::time_point mNextGraphCheck{};
     /// Applies the display and user UI scales to ImGui.
     void syncUiScale();
     skr::Arc<EditorPreferences> mPreferences;

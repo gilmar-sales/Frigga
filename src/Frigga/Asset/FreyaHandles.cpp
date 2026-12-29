@@ -53,6 +53,13 @@ namespace FRIGGA_NAMESPACE
                 MaterialField::Flags);
         compare(a.techniqueId == b.techniqueId,
                 MaterialField::TechniqueId);
+        for(std::uint32_t slot = 0; slot < fra::kMaterialCustomParams; ++slot)
+        {
+            const auto &left  = a.custom[slot];
+            const auto &right = b.custom[slot];
+            compare(left.x == right.x && left.y == right.y && left.z == right.z && left.w == right.w,
+                    MaterialField::Custom << slot);
+        }
         return fields;
     }
 
@@ -97,6 +104,11 @@ namespace FRIGGA_NAMESPACE
             to.flags = from.flags;
         if(fields & MaterialField::TechniqueId)
             to.techniqueId = from.techniqueId;
+        for(std::uint32_t slot = 0; slot < fra::kMaterialCustomParams; ++slot)
+        {
+            if(fields & (MaterialField::Custom << slot))
+                to.custom[slot] = from.custom[slot];
+        }
     }
 
     void ApplyMaterialFields(fra::MaterialBuilder &builder, const MaterialCreateInfo &info,
@@ -140,6 +152,11 @@ namespace FRIGGA_NAMESPACE
             builder.SetFlags(info.flags);
         if(fields & MaterialField::TechniqueId)
             builder.SetTechniqueId(info.techniqueId);
+        for(std::uint32_t slot = 0; slot < fra::kMaterialCustomParams; ++slot)
+        {
+            if(fields & (MaterialField::Custom << slot))
+                builder.SetCustomParam(slot, info.custom[slot]);
+        }
     }
 
     void ApplyMaterialCreateInfo(fra::MaterialBuilder &builder, const MaterialCreateInfo &info)

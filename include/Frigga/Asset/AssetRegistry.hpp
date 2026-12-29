@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Frigga/Asset/MaterialParameterCollection.hpp>
 #include <Frigga/Export.hpp>
 
 #include "Frigga/Animation/AnimationMask.hpp"
@@ -417,6 +418,21 @@ namespace FRIGGA_NAMESPACE
         /// Drops loaded model/texture/material/font catalog entries (GPU pools are unchanged).
         void ClearCatalog();
 
+        /// Project-wide values read by shader graphs, loaded with the resources root.
+        [[nodiscard]] const MaterialParameterCollection &MaterialParameters() const
+        {
+            return mMaterialParameters;
+        }
+        /// Replaces the definitions and applies their values. Does not save.
+        void SetMaterialParameters(MaterialParameterCollection parameters);
+        /// Changes a value until the next reset. Main thread. False for an unknown name.
+        /// Scalars read x.
+        bool SetMaterialParameter(std::string_view name, fra::Vec3 value);
+        /// The value shaders currently read.
+        [[nodiscard]] std::optional<fra::Vec3> MaterialParameterValue(std::string_view name) const;
+        /// Restores every value to its definition.
+        void ResetMaterialParameters();
+
       private:
         template<typename T, typename Load>
         RegistryHandle<T> acquire(const std::filesystem::path &path, const AssetStore<T> &store,
@@ -459,6 +475,9 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<fra::MeshPool> mMeshPool;
         skr::Arc<fra::TexturePool> mTexturePool;
         skr::Arc<fra::MaterialPool> mMaterialPool;
+        void writeMaterialParameter(int slot, fra::Vec3 value);
+        MaterialParameterCollection mMaterialParameters;
+        std::array<fra::Vec3, MaterialParameterCollection::MaxParameters> mMaterialValues{};
         skr::Arc<skr::Logger<AssetRegistry>> mLogger;
         skr::Arc<IAudioEngine> mAudioEngine;
 

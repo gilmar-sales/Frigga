@@ -161,6 +161,13 @@ namespace FRIGGA_NAMESPACE
             HashCombine(seed, static_cast<std::uint64_t>(info.alphaMode));
             HashCombine(seed, static_cast<std::uint64_t>(fra::ToUnderlying(info.flags)));
             HashCombine(seed, info.techniqueId);
+            for(const auto &value: info.custom)
+            {
+                HashFloat(seed, value.x);
+                HashFloat(seed, value.y);
+                HashFloat(seed, value.z);
+                HashFloat(seed, value.w);
+            }
             return seed;
         }
     } // namespace
@@ -398,12 +405,69 @@ namespace FRIGGA_NAMESPACE
             mCatalogGeneration = NextCatalogGeneration();
             mManifestLoaded    = false;
         }
+        MaterialParameterCollection parameters;
+        std::string error;
+        // A project without the file has no globals; a broken one reads as empty.
+        (void)parameters.Load(MaterialParameterCollection::File(mResourcesRoot), error);
+        SetMaterialParameters(std::move(parameters));
         if(mAudioEngine)
         {
             mAudioEngine->SetClipRoot(mResourcesRoot);
             applyAudioMixer();
         }
         mPrefabCache.Clear();
+    }
+
+    void AssetRegistry::SetMaterialParameters(MaterialParameterCollection parameters)
+    {
+        mMaterialParameters = std::move(parameters);
+        ResetMaterialParameters();
+    }
+
+    void AssetRegistry::ResetMaterialParameters()
+    {
+        for(int slot = 0; slot < MaterialParameterCollection::MaxParameters; ++slot)
+        {
+            fra::Vec3 value{};
+            if(const auto *parameter = mMaterialParameters.FindSlot(slot))
+            {
+                const auto &v = parameter->value;
+                value = parameter->color ? fra::Vec3{v[0], v[1], v[2]} : fra::Vec3{v[0], v[0], v[0]};
+            }
+            writeMaterialParameter(slot, value);
+        }
+    }
+
+    void AssetRegistry::writeMaterialParameter(int slot, fra::Vec3 value)
+    {
+        mMaterialValues[slot] = value;
+        if(mMaterialPool)
+        {
+            mMaterialPool->SetGlobalParam(static_cast<std::uint32_t>(slot),
+                                          {value.x, value.y, value.z, 0.f});
+        }
+    }
+
+    bool AssetRegistry::SetMaterialParameter(std::string_view name, fra::Vec3 value)
+    {
+        const auto *parameter = mMaterialParameters.Find(name);
+        if(!parameter)
+        {
+            return false;
+        }
+        writeMaterialParameter(parameter->slot,
+                               parameter->color ? value : fra::Vec3{value.x, value.x, value.x});
+        return true;
+    }
+
+    std::optional<fra::Vec3> AssetRegistry::MaterialParameterValue(std::string_view name) const
+    {
+        const auto *parameter = mMaterialParameters.Find(name);
+        if(!parameter)
+        {
+            return std::nullopt;
+        }
+        return mMaterialValues[parameter->slot];
     }
 
     void AssetRegistry::ResetResourcesRoot()

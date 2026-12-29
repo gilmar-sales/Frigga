@@ -4,6 +4,7 @@
 
 #include <Freya/Freya.hpp>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 
@@ -37,6 +38,8 @@ namespace FRIGGA_NAMESPACE
         float              ior                = 1.5f;
         fra::MaterialFlags flags              = fra::MaterialFlags::ReceiveShadow;
         std::uint32_t      techniqueId        = 0;
+        /// Shader graph parameters by Blackboard slot. w is 1 when xyz replaces the graph default.
+        std::array<fra::Vec4, fra::kMaterialCustomParams> custom {};
     };
 
     /// One bit per editable value of a MaterialCreateInfo.
@@ -63,7 +66,9 @@ namespace FRIGGA_NAMESPACE
             Ior                = 1u << 16,
             Flags              = 1u << 17,
             TechniqueId        = 1u << 18,
-            All                = (1u << 19) - 1,
+            /// First of fra::kMaterialCustomParams consecutive bits, one per custom slot.
+            Custom = 1u << 19,
+            All    = (1u << 27) - 1,
         };
     } // namespace MaterialField
 

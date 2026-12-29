@@ -54,8 +54,74 @@ to the editor, so they cannot serve as instance parents and do not expose snapsh
 
 ## Storage and runtime
 
-The editor writes `Resources/Materials/library.json` version 3. Older entries open as independent
+The editor writes `Resources/Materials/library.json` version 4. Older entries open as independent
 materials and upgrade on save or project migration. Each instance stores its parent GUID, an override
 mask and a resolved snapshot. A missing or invalid parent leaves the snapshot usable. The registry
 rejects cycles and propagates changes to descendants on edit. Draws still use a single material ID.
-Rebuild gameplay modules against SDK ABI 28.
+Rebuild gameplay modules against SDK ABI 29.
+
+## Shader Graph
+
+The **Shader Graph** tab shares the center dock with **Preview**. Each project has six numbered
+graphs for the deferred opaque and masked pass. A graph can be shared across materials. Editing
+a graph changes every material using its number. Use **Surface → Shader** to assign an already
+compiled graph, return to stock PBR or revert an instance to its parent's choice.
+
+### Try a checker pattern
+
+1. Select a library material and switch to **Shader Graph**. Choose an unused graph number.
+2. Right-click the canvas and add **UV**, then **Checker**. Drag the UV output pin to the checker's
+   **UV** pin. Select the checker to set its scale (it starts at 8).
+3. Add **Material Base Color** and **Multiply**. Connect the base color and the checker to **A**
+   and **B**.
+4. Connect Multiply to **Base Color** on **Material Output**. Unconnected outputs keep stock PBR.
+5. Click **Compile and assign**, then open **Preview**. Adjust the base color in Material Properties
+   to tint the checks without compiling again.
+
+Drag a node to move it. Drag empty space, or use the middle or right button, to pan. The wheel
+zooms and **Frame all** fits the graph. Pull a connected input pin to detach or move its link.
+**Delete** removes the selected node. A link that would close a cycle is refused. Connect every
+input before saving. Each graph supports up to 64 nodes and stores their positions. Color
+operations use linear RGB. Scalar values fill all three channels and scalar outputs use the first
+channel. Material input nodes read the original sampled surface before any graph output is applied.
+
+### Blackboard
+
+The panel beside the canvas holds up to eight named values per graph. **Add Scalar** or **Add
+Color**, then **Place** to drop a node that reads it. Several nodes can read the same parameter, so
+one edit changes all of them. Names must be unique. Removing a parameter turns its nodes into
+constants with the same value.
+
+**Material Properties → Graph Parameters** overrides a value for one material, and instances inherit
+or override each parameter like any other property. Overrides apply at once, without compiling.
+Changing a default in the Blackboard needs **Save and compile** and reaches every material that does
+not override it. Overrides are stored by parameter slot: a new parameter takes the lowest free slot,
+so it can pick up values left by a removed one. Switching a material to another graph keeps the
+values in their slots too.
+
+### Global Parameters
+
+Below the Blackboard, **Global Parameters** lists up to 32 values shared by every graph in the
+project, such as wetness or a season tint. **Place** adds a node that reads one. Editing a value
+applies at once, without compiling, and saves `Resources/Materials/parameters.json`. Removing a
+global leaves its nodes reading zero until a new one takes the slot.
+
+Gameplay code changes them by name through the injected `fg::AssetRegistry`, on the main thread:
+
+```cpp
+assets->SetMaterialParameter("Wetness", {0.8f, 0.f, 0.f}); // Scalars read x.
+```
+
+Runtime changes are not saved. **Stop** restores the values from the file, and
+`ResetMaterialParameters()` does the same from code.
+
+**Save and compile** writes the document and fragment binary under
+`Resources/Materials/Graphs/GraphN.json` and `GraphN.frag.spv`. Save the project to persist
+material assignments separately. Uncompiled edits are local to the open editor session.
+Validation or GLSL compilation errors leave the previous binary in place. The editor checks
+compiled files twice per second. A change rebuilds the render graph and can briefly stall rendering.
+Publishing copies the compiled binaries with the project resources. Compilation requires Freya's
+shader compiler. The game loads the binaries directly.
+
+The graph slots require Freya's custom technique registry to be available and the project files
+to be reachable relative to the configured shader root. Blend uses a separate transparent pass.

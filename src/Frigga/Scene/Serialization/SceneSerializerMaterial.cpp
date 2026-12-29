@@ -124,6 +124,16 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         dto.receiveShadows = fra::HasFlag(info.flags, fra::MaterialFlags::ReceiveShadow);
         dto.packedMetallicRoughness = fra::HasFlag(info.flags, fra::MaterialFlags::PackedMR);
         dto.techniqueId             = info.techniqueId;
+        for(std::uint32_t slot = 0; slot < fra::kMaterialCustomParams; ++slot)
+        {
+            const auto &value = info.custom[slot];
+            if(value.w == 0.f)
+                continue;
+            if(!dto.customParams)
+                dto.customParams.emplace();
+            dto.customParams->insert(dto.customParams->end(),
+                                     {static_cast<float>(slot), value.x, value.y, value.z});
+        }
         switch(info.alphaMode)
         {
         case fra::AlphaMode::Mask:
@@ -255,6 +265,19 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         if(dto.techniqueId)
         {
             info.techniqueId = *dto.techniqueId;
+        }
+        if(dto.customParams)
+        {
+            const auto &values = *dto.customParams;
+            for(std::size_t i = 0; i + 3 < values.size(); i += 4)
+            {
+                const auto slot = values[i];
+                if(slot >= 0.f && slot < static_cast<float>(fra::kMaterialCustomParams))
+                {
+                    info.custom[static_cast<std::size_t>(slot)] = {values[i + 1], values[i + 2],
+                                                                   values[i + 3], 1.f};
+                }
+            }
         }
         return true;
     }

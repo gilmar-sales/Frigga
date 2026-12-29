@@ -2,6 +2,8 @@
 #include "Editor/Theme/Carbon.hpp"
 #include "Editor/Ui/AssetLibrary.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
+#include <Frigga/Graphics/ShaderGraphSlots.hpp>
+#include "Editor/Shading/ShaderGraph.hpp"
 
 #include <format>
 
@@ -50,6 +52,25 @@ namespace EditorMaterialUi
         ImGui::PopID();
     }
 
+    /// The graph behind a material's technique, reread when the file changes.
+    const ShaderGraph &CachedGraph(const std::filesystem::path &path)
+    {
+        static std::filesystem::path cachedPath;
+        static std::filesystem::file_time_type cachedStamp;
+        static ShaderGraph graph;
+        std::error_code ec;
+        const auto stamp = std::filesystem::last_write_time(path, ec);
+        if(path != cachedPath || stamp != cachedStamp)
+        {
+            cachedPath  = path;
+            cachedStamp = stamp;
+            std::string error;
+            if(ec || !graph.Load(path, error))
+                graph = {};
+        }
+        return graph;
+    }
+
     bool DrawMaterialCreateInfo(fg::MaterialCreateInfo &info, const TextureSlotContext &ctx)
     {
         namespace Field   = fg::MaterialField;
@@ -96,6 +117,35 @@ namespace EditorMaterialUi
         ImGui::BeginDisabled(ctx.editingLocked);
         if(ImGui::CollapsingHeader("Surface", ImGuiTreeNodeFlags_DefaultOpen))
         {
+            const auto guid = ctx.assets->GetMaterialGuid(ctx.materialId);
+            if(!guid.empty() && !guid.starts_with("model:") &&
+               ctx.assets->MaterialModelSource(ctx.materialId).empty())
+            {
+                const auto label = info.techniqueId ? std::format("Graph {}", info.techniqueId)
+                                                    : std::string("Stock PBR");
+                if(ImGui::BeginCombo("Shader", label.c_str()))
+                {
+                    for(unsigned slot = 0; slot <= fg::ShaderGraphSlots::Count; ++slot)
+                    {
+                        std::error_code ec;
+                        const auto path = fg::ShaderGraphSlots::File(ctx.assets->ResourcesRoot(), slot);
+                        if(slot && !std::filesystem::is_regular_file(path.string() + ".frag.spv", ec))
+                            continue;
+                        const auto name = slot ? std::format("Graph {}", slot) : std::string("Stock PBR");
+                        ImGui::BeginDisabled(slot && info.alphaMode == fra::AlphaMode::Blend);
+                        if(ImGui::Selectable(name.c_str(), info.techniqueId == slot))
+                        {
+                            info.techniqueId = slot;
+                            changed = true;
+                        }
+                        ImGui::EndDisabled();
+                    }
+                    ImGui::EndCombo();
+                }
+                reset(Field::TechniqueId);
+                if(info.techniqueId && info.alphaMode == fra::AlphaMode::Blend)
+                    ImGui::TextWrapped("Blend uses the transparent pass and skips the graph.");
+            }
             int mode = static_cast<int>(info.alphaMode);
             if(ImGui::Combo("Alpha Mode", &mode, "Opaque\0Mask\0Blend\0"))
             {
@@ -120,6 +170,35 @@ namespace EditorMaterialUi
             flag("Receive Shadows", fra::MaterialFlags::ReceiveShadow);
             flag("Packed MR", fra::MaterialFlags::PackedMR);
             reset(Field::Flags);
+        }
+        if(info.techniqueId && info.techniqueId <= fg::ShaderGraphSlots::Count)
+        {
+            const auto file = fg::ShaderGraphSlots::File(ctx.assets->ResourcesRoot(), info.techniqueId);
+            const auto &graph = CachedGraph(file.string() + ".json");
+            if(!graph.parameters.empty() &&
+               ImGui::CollapsingHeader("Graph Parameters", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                for(const auto &parameter: graph.parameters)
+                {
+                    auto &value      = info.custom[parameter.slot];
+                    auto shown       = parameter.value;
+                    if(value.w != 0.f)
+                        shown = {value.x, value.y, value.z};
+                    ImGui::PushID(parameter.slot);
+                    Carbon::Label(parameter.name.c_str());
+                    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
+                    const bool edited = parameter.color
+                                            ? ImGui::ColorEdit3("##value", shown.data())
+                                            : ImGui::DragFloat("##value", shown.data(), 0.01f);
+                    if(edited)
+                    {
+                        value   = {shown[0], shown[1], shown[2], 1.f};
+                        changed = true;
+                    }
+                    reset(Field::Custom << parameter.slot);
+                    ImGui::PopID();
+                }
+            }
         }
         if(ImGui::CollapsingHeader("Base Color", ImGuiTreeNodeFlags_DefaultOpen))
         {

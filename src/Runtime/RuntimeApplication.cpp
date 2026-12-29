@@ -1,4 +1,7 @@
 #include "RuntimeApplication.hpp"
+#include <Frigga/Graphics/ShaderGraphSlots.hpp>
+#include <Freya/EngineOptions.hpp>
+#include <Frigga/Gui/GuiLayer.hpp>
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Audio/IAudioEngine.hpp>
@@ -37,6 +40,14 @@ RuntimeApplication::RuntimeApplication(const skr::Arc<skr::ServiceProvider> &ser
     }
 
     assets->SetResourcesRoot(project->root / "Resources");
+    const auto slots = fg::ShaderGraphSlots::Read(
+        assets->ResourcesRoot(), serviceProvider->GetService<fra::EngineOptions>()->shaderRoot);
+    if(slots != fg::ShaderGraphSlots{} &&
+       slots.Install(*serviceProvider->GetService<fra::MaterialTechniqueRegistry>()))
+    {
+        mRenderer->RebuildSwapChain();
+        fg::GuiLayer::RecreateMainPipeline(mRenderer);
+    }
     assets->SetAudioEngine(serviceProvider->GetService<fg::IAudioEngine>());
     assets->LoadAllBanks();
     if(mInput)

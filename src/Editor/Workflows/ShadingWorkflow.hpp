@@ -30,7 +30,7 @@ class ShadingWorkflow: public Workflow
 
     [[nodiscard]] const char *LayoutVersion() const override
     {
-        return "v3";
+        return "v4";
     }
 
     void buildDefaultDockLayout(ImGuiID dockspaceId) override;

@@ -69,6 +69,16 @@ namespace FRIGGA_NAMESPACE
             if(has(MaterialField::Transmission)) dto.transmission = info.transmission;
             if(has(MaterialField::Ior)) dto.ior = info.ior;
             if(has(MaterialField::TechniqueId)) dto.techniqueId = info.techniqueId;
+            for(std::uint32_t index = 0; index < fra::kMaterialCustomParams; ++index)
+            {
+                const auto &value = info.custom[index];
+                if(!has(MaterialField::Custom << index) || value.w == 0.f)
+                    continue;
+                if(!dto.customParams)
+                    dto.customParams.emplace();
+                dto.customParams->insert(dto.customParams->end(),
+                                         {static_cast<float>(index), value.x, value.y, value.z});
+            }
             if(has(MaterialField::AlphaMode))
                 dto.alphaMode = info.alphaMode == fra::AlphaMode::Mask    ? "mask"
                                 : info.alphaMode == fra::AlphaMode::Blend ? "blend"
@@ -121,6 +131,10 @@ namespace FRIGGA_NAMESPACE
             mark(dto.ior.has_value(), MaterialField::Ior);
             mark(dto.unlit.has_value(), MaterialField::Flags);
             mark(dto.techniqueId.has_value(), MaterialField::TechniqueId);
+            for(std::uint32_t index = 0; index < fra::kMaterialCustomParams; ++index)
+            {
+                mark(edit.values.custom[index].w != 0.f, MaterialField::Custom << index);
+            }
             return edit;
         }
     } // namespace

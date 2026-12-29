@@ -60,6 +60,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<bool>                    receiveShadows;
         std::optional<bool>                    packedMetallicRoughness;
         std::optional<std::uint32_t>           techniqueId;
+        /// Overridden shader graph parameters as consecutive [slot, x, y, z] groups.
+        std::optional<std::vector<float>>      customParams;
         /// Live material id, written only by simulation (Play/Stop) snapshots. Never set in
         /// files; see SceneSerializer::Serialize.
         std::optional<std::uint32_t>           runtimeMaterialId;

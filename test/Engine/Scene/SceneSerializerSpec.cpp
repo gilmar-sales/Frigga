@@ -2603,3 +2603,36 @@ TEST_F(SceneSerializerSpec, Deserialize_RejectsUserComponentRefOutOfRange)
     EXPECT_FALSE(fg::SceneSerializer::Deserialize(*mScene, json));
     EXPECT_EQ(CountNamedEntities(*mRegistry), 0u);
 }
+
+TEST_F(SceneSerializerSpec, MaterialLibrary_InstancesInheritAndOverrideGraphParameters)
+{
+    fg::MaterialCreateInfo info;
+    info.custom[0]    = {1.f, 0.f, 0.f, 1.f};
+    info.custom[7]    = {0.25f, 0.f, 0.f, 1.f};
+    const auto parent = mAssets->CreateMaterial(info, "Base");
+    const auto child  = mAssets->CreateMaterialInstance(parent, "Tinted");
+    ASSERT_NE(child, 0u);
+
+    auto edited      = mAssets->GetMaterialCreateInfo(child);
+    edited.custom[7] = {0.75f, 0.f, 0.f, 1.f};
+    mAssets->UpdateMaterial(child, edited);
+    info.custom[0] = {0.f, 1.f, 0.f, 1.f};
+    mAssets->UpdateMaterial(parent, info);
+    EXPECT_EQ(mAssets->MaterialOverrides(child), fg::MaterialField::Custom << 7);
+
+    const auto guid = mAssets->GetMaterialGuid(child);
+    const auto path = std::filesystem::temp_directory_path() / "frigga_graph_parameters.json";
+    ASSERT_TRUE(fg::SceneSerializer::SaveMaterialLibrary(*mScene, path));
+    mAssets->ClearCatalog();
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    std::filesystem::remove(path);
+
+    const auto restored = mAssets->FindMaterialByGuid(guid);
+    ASSERT_NE(restored, 0u);
+    const auto values = mAssets->GetMaterialCreateInfo(restored);
+    EXPECT_EQ(mAssets->MaterialOverrides(restored), fg::MaterialField::Custom << 7);
+    EXPECT_FLOAT_EQ(values.custom[0].y, 1.f);
+    EXPECT_FLOAT_EQ(values.custom[7].x, 0.75f);
+    EXPECT_FLOAT_EQ(values.custom[7].w, 1.f);
+    EXPECT_FLOAT_EQ(values.custom[1].w, 0.f);
+}

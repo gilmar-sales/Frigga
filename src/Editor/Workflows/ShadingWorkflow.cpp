@@ -4,6 +4,7 @@
 #include "Editor/Panels/MaterialPropertiesLayer.hpp"
 #include "Editor/Panels/MaterialsLayer.hpp"
 #include "Editor/Panels/ShadingPreviewLayer.hpp"
+#include "Editor/Panels/ShaderGraphLayer.hpp"
 #include "Editor/Ui/AssetLibrary.hpp"
 
 #include <imgui_internal.h>
@@ -23,6 +24,7 @@ ShadingWorkflow::ShadingWorkflow(skr::Arc<fg::AssetRegistry> assets,
                                                 window, library),
                    skr::MakeArc<MaterialPropertiesLayer>(assets, primitives, materialSelection,
                                                          simulation, window, library),
+                   skr::MakeArc<ShaderGraphLayer>(assets, materialSelection, simulation),
                    skr::MakeArc<ShadingPreviewLayer>(renderer, registry, meshPool, primitives,
                                                      materialSelection, scene, preferences,
                                                      simulation, selection),
@@ -48,5 +50,6 @@ void ShadingWorkflow::buildDefaultDockLayout(ImGuiID dockspaceId)
     ImGui::DockBuilderDockWindow(properties.c_str(), rightId);
     ImGui::DockBuilderDockWindow(preview.c_str(), mainId);
 
+    ImGui::DockBuilderDockWindow(EditorDock::WindowId("Shader Graph").c_str(), mainId);
     ImGui::DockBuilderFinish(dockspaceId);
 }

@@ -95,3 +95,6 @@ gtest_discover_tests(FriggaTests
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
         DISCOVERY_TIMEOUT 60
 )
+
+set_source_files_properties(Editor/ShaderGraphCompilerSpec.cpp PROPERTIES
+        COMPILE_DEFINITIONS "FRIGGA_TEST_SHADER_SOURCES=\"${CMAKE_BINARY_DIR}/Resources/ShaderGraph\"")

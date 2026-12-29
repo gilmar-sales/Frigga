@@ -10,7 +10,7 @@
 
 # NOTE: globs use CONFIGURE_DEPENDS so `cmake --build` picks up new files
 # (Ninja re-globs automatically on the next build).
-set(_editor_service_dirs Project Publish Paths Preferences Diagnostics Assets History AnimGraph Audio)
+set(_editor_service_dirs Project Publish Paths Preferences Diagnostics Assets History AnimGraph Audio Shading)
 
 set(_editor_service_src)
 foreach (_dir IN LISTS _editor_service_dirs)
@@ -103,3 +103,11 @@ file(REMOVE "${CMAKE_BINARY_DIR}/Resources/OpenSans.ttf")
 if (MINGW)
     frigga_copy_mingw_runtime(Editor)
 endif ()
+
+# Keep the graph compiler's fragment contract in sync with the pinned Freya.
+set(_graph_sources "${CMAKE_BINARY_DIR}/Resources/ShaderGraph")
+foreach (_shader IN ITEMS DeferredCompressed/gbuffer.frag Include/material_gpu.inc
+        Include/pbr_sample.inc Include/pbr_common.inc Include/gbuffer.inc Include/velocity.inc
+        Include/material_globals.inc)
+    configure_file("${freya_SOURCE_DIR}/Shaders/${_shader}" "${_graph_sources}/${_shader}" COPYONLY)
+endforeach ()
