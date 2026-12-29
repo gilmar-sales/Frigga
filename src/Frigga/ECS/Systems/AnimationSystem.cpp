@@ -845,28 +845,12 @@ namespace FRIGGA_NAMESPACE
             if(graph != nullptr)
             {
                 std::vector<fra::FiredAnimationEvent> firedEvents;
-                if(mustEval && ticking)
+                if(mustEval && ticking && runtime != nullptr)
                 {
-                    if(runtime != nullptr)
-                    {
-                        for(const auto &[name, value]: runtime->floats)
-                        {
-                            graph->SetFloat(name, value);
-                        }
-                        for(const auto &[name, value]: runtime->bools)
-                        {
-                            graph->SetBool(name, value);
-                        }
-                        for(auto &[name, raised]: runtime->triggers)
-                        {
-                            if(raised)
-                            {
-                                graph->SetTrigger(name);
-                                raised = false;
-                            }
-                        }
-                    }
-                    graph->Advance(advanceDt * animator.speed, &firedEvents);
+                    const AnimGraphInputs inputs {runtime->floats, runtime->bools,
+                                                  runtime->triggers};
+                    runtime->evaluator.Tick(*graph, inputs, advanceDt * animator.speed,
+                                            &firedEvents);
                     // string_view compare first: same-state frames skip the allocation.
                     const std::string_view stateName = graph->CurrentStateName();
                     if(animator.clipName != stateName)

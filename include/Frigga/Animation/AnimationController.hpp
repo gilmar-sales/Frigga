@@ -2,6 +2,7 @@
 
 #include <Frigga/Export.hpp>
 
+#include "Frigga/Animation/AnimGraphEvaluator.hpp"
 #include "Frigga/Animation/AnimationLayer.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/ECS/Components/AnimatorComponent.hpp"
@@ -40,9 +41,9 @@ namespace FRIGGA_NAMESPACE
       public:
         struct FRI_API EntityRuntime
         {
-            std::unordered_map<std::string, float> floats;
-            std::unordered_map<std::string, bool>  bools;
-            std::unordered_map<std::string, bool>  triggers;
+            ParamMap<float> floats;
+            ParamMap<bool>  bools;
+            ParamMap<bool>  triggers;
 
             std::string fromClip;
             float       fromTimeSec        = 0.0f;
@@ -54,6 +55,8 @@ namespace FRIGGA_NAMESPACE
             std::optional<AnimationLayer> layer;
 
             std::optional<fra::AnimGraph> animGraph;
+            /// Drives the transitions of animGraph; empty without one.
+            AnimGraphEvaluator            evaluator;
             std::string                   graphFingerprint;
             /// FNV-1a content hash of the authored definition + model source.
             /// SyncAnimGraph skips the (allocating) full fingerprint while this is

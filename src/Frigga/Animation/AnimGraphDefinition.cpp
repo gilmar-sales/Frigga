@@ -15,35 +15,24 @@ namespace FRIGGA_NAMESPACE
             {
                 return model.clips.empty() ? nullptr : &model.clips.front();
             }
-            for(const auto &clip : model.clips)
+            const auto it = std::ranges::find(model.clips, name, &fra::AnimationClip::name);
+            return it == model.clips.end() ? nullptr : &*it;
+        }
+
+        const AnimGraphParamDef *FindParam(const AnimGraphDefinition &graph, std::string_view name,
+                                           std::string_view kind)
+        {
+            for(const auto &param : graph.params)
             {
-                if(clip.name == name)
+                // Any kind other than Bool and Trigger compiles to a float.
+                const bool isFloat = param.kind != "Bool" && param.kind != "Trigger";
+                if(!name.empty() && param.name == name &&
+                   (kind == "Float" ? isFloat : param.kind == kind))
                 {
-                    return &clip;
+                    return &param;
                 }
             }
             return nullptr;
-        }
-
-        fra::AnimCondition MakeCondition(const AnimGraphTransitionDef &transition)
-        {
-            if(transition.conditionKind == "FloatGreater")
-            {
-                return fra::AnimCondition::FloatGreater(transition.param, transition.threshold);
-            }
-            if(transition.conditionKind == "FloatLessEqual")
-            {
-                return fra::AnimCondition::FloatLessEqual(transition.param, transition.threshold);
-            }
-            if(transition.conditionKind == "BoolTrue")
-            {
-                return fra::AnimCondition::BoolTrue(transition.param);
-            }
-            if(transition.conditionKind == "BoolFalse")
-            {
-                return fra::AnimCondition::BoolFalse(transition.param);
-            }
-            return fra::AnimCondition::OnTrigger(transition.param);
         }
     } // namespace
 
@@ -54,163 +43,342 @@ namespace FRIGGA_NAMESPACE
         // Single upfront reserve: this runs per entity until the controller's
         // content-hash cache settles, so avoid repeated small growths.
         std::size_t estimate = modelSource.size() + graph.entry.size() + 32;
-        for(const auto &param : graph.params)
-        {
-            estimate += param.name.size() + param.kind.size() + 2;
-        }
+        estimate += graph.params.size() * 64;
         for(const auto &state : graph.states)
         {
-            estimate += state.name.size() + state.kind.size() + state.clip.size() +
-                        state.blendParam.size() + state.blendParamY.size() + 16;
-            estimate += state.blendSamples.size() * 32;
+            estimate += 96 + state.blendSamples.size() * 64;
         }
         for(const auto &transition : graph.transitions)
         {
-            estimate += transition.from.size() + transition.to.size() +
-                        transition.conditionKind.size() + transition.param.size() + 24;
+            estimate += 64 + transition.conditions.size() * 48;
         }
         out.reserve(estimate);
-        out += modelSource;
-        out += '|';
-        out += graph.entry;
+
+        const auto text = [&](std::string_view value) {
+            out += value;
+            out += '|';
+        };
+        const auto number = [&](float value) { text(std::to_string(value)); };
+        const auto flag   = [&](bool value) { out += value ? '1' : '0'; };
+
+        text(modelSource);
+        text(graph.entry);
         for(const auto &param : graph.params)
         {
-            out += param.name;
-            out += param.kind;
+            text(param.name);
+            text(param.kind);
+            number(param.defaultFloat);
+            flag(param.defaultBool);
+            flag(param.hasRange);
+            number(param.minValue);
+            number(param.maxValue);
         }
         for(const auto &state : graph.states)
         {
-            out += state.name;
-            out += state.kind;
-            out += state.clip;
-            out += state.blendParam;
-            out += state.blendParamY;
-            out += state.loop ? '1' : '0';
-            out += std::to_string(state.playbackSpeed);
+            text(state.name);
+            text(state.kind);
+            text(state.clip);
+            text(state.blendParam);
+            text(state.blendParamY);
+            flag(state.loop);
+            flag(state.syncPhase);
+            number(state.playbackSpeed);
             for(const auto &sample : state.blendSamples)
             {
-                out += sample.clip;
-                out += std::to_string(sample.value);
-                out += std::to_string(sample.x);
-                out += std::to_string(sample.y);
+                text(sample.clip);
+                number(sample.value);
+                number(sample.x);
+                number(sample.y);
+                flag(sample.loop);
+                number(sample.playbackSpeed);
             }
         }
         for(const auto &transition : graph.transitions)
         {
-            out += transition.from;
-            out += transition.to;
-            out += transition.conditionKind;
-            out += transition.param;
-            out += std::to_string(transition.threshold);
-            out += std::to_string(transition.blendDuration);
+            text(transition.from);
+            text(transition.to);
+            for(const auto &condition : transition.conditions)
+            {
+                text(condition.kind);
+                text(condition.param);
+                number(condition.threshold);
+            }
+            flag(transition.hasExitTime);
+            number(transition.exitTime);
+            number(transition.blendDuration);
         }
         return out;
     }
 
-    std::optional<fra::AnimGraph> CompileAnimGraph(const AnimGraphDefinition &graph,
-                                                   const ModelAsset &model)
+    std::vector<AnimGraphIssue> ValidateAnimGraph(const AnimGraphDefinition &graph,
+                                                  const ModelAsset *model)
     {
-        if(!model.skinned || model.skeleton.JointCount() == 0 || graph.states.empty())
+        using Severity = AnimGraphIssueSeverity;
+        std::vector<AnimGraphIssue> issues;
+        const auto add = [&](Severity severity, std::string message, int state = -1,
+                             int transition = -1, int param = -1) {
+            issues.push_back({severity, std::move(message), state, transition, param});
+        };
+
+        const int stateCount = static_cast<int>(graph.states.size());
+        if(std::ranges::all_of(graph.states, [](const auto &state) { return state.name.empty(); }))
         {
-            return std::nullopt;
+            add(Severity::Error, "The graph has no states.");
+        }
+        if(model != nullptr && (!model->skinned || model->skeleton.JointCount() == 0))
+        {
+            add(Severity::Error, "The model has no skeleton.");
         }
 
-        try
+        for(int i = 0; i < static_cast<int>(graph.params.size()); ++i)
         {
-            fra::AnimGraphBuilder builder;
-            builder.SetSkeleton(&model.skeleton);
-
-            for(const auto &param : graph.params)
+            const auto &name = graph.params[static_cast<std::size_t>(i)].name;
+            if(name.empty())
             {
-                if(param.name.empty())
+                add(Severity::Warning, "A parameter has no name and is ignored.", -1, -1, i);
+                continue;
+            }
+            const auto first = std::ranges::find(graph.params, name, &AnimGraphParamDef::name);
+            if(first - graph.params.begin() != i)
+            {
+                add(Severity::Warning,
+                    std::format("The parameter name \"{}\" is used more than once.", name), -1, -1,
+                    i);
+            }
+        }
+
+        for(int i = 0; i < stateCount; ++i)
+        {
+            const auto &state = graph.states[static_cast<std::size_t>(i)];
+            if(state.name.empty())
+            {
+                add(Severity::Warning, "A state has no name and is ignored.", i);
+                continue;
+            }
+            if(state.name == kAnimGraphAnyState)
+            {
+                add(Severity::Warning, "\"*\" is reserved for Any State; rename this state.", i);
+            }
+            if(FindAnimGraphStateIndex(graph, state.name) != i)
+            {
+                add(Severity::Warning,
+                    std::format("The state name \"{}\" is used more than once.", state.name), i);
+            }
+
+            const bool blend1D = state.kind == "Blend1D";
+            const bool blend2D = state.kind == "Blend2D";
+            if(!blend1D && !blend2D)
+            {
+                if(model != nullptr && FindClip(*model, state.clip) == nullptr)
                 {
-                    continue;
+                    add(Severity::Error,
+                        state.clip.empty()
+                            ? std::format("\"{}\" has no clip and the model has none.", state.name)
+                            : std::format("\"{}\" uses the clip \"{}\", which the model does "
+                                          "not have.",
+                                          state.name, state.clip),
+                        i);
                 }
-                if(param.kind == "Bool")
+                continue;
+            }
+
+            std::size_t       usable = 0;
+            const std::size_t needed = blend1D ? 2 : 3;
+            for(const auto &sample : state.blendSamples)
+            {
+                if(model == nullptr || FindClip(*model, sample.clip) != nullptr)
                 {
-                    builder.ParamBool(param.name, param.defaultBool);
-                }
-                else if(param.kind == "Trigger")
-                {
-                    builder.ParamTrigger(param.name);
-                }
-                else if(param.hasRange)
-                {
-                    builder.ParamFloat(param.name, param.defaultFloat, param.minValue,
-                                       param.maxValue);
+                    ++usable;
                 }
                 else
                 {
-                    builder.ParamFloat(param.name, param.defaultFloat);
+                    add(Severity::Warning,
+                        std::format("\"{}\" has a sample with the missing clip \"{}\".",
+                                    state.name, sample.clip),
+                        i);
                 }
             }
-
-            for(const auto &state : graph.states)
+            if(usable < needed)
             {
-                if(state.name.empty())
+                add(Severity::Error,
+                    std::format("\"{}\" needs at least {} samples with clips.", state.name, needed),
+                    i);
+            }
+            if(FindParam(graph, state.blendParam, "Float") == nullptr ||
+               (blend2D && FindParam(graph, state.blendParamY, "Float") == nullptr))
+            {
+                add(Severity::Warning,
+                    std::format("\"{}\" needs {} to drive the blend.", state.name,
+                                blend2D ? "two Float parameters" : "a Float parameter"),
+                    i);
+            }
+        }
+
+        if(graph.entry.empty())
+        {
+            if(stateCount > 0)
+            {
+                add(Severity::Warning, "No entry state is set; the first state is used.");
+            }
+        }
+        else if(FindAnimGraphStateIndex(graph, graph.entry) < 0)
+        {
+            add(Severity::Error, std::format("The entry state \"{}\" does not exist.", graph.entry));
+        }
+
+        for(int i = 0; i < static_cast<int>(graph.transitions.size()); ++i)
+        {
+            const auto &transition = graph.transitions[static_cast<std::size_t>(i)];
+            if(transition.from.empty() || transition.to.empty())
+            {
+                add(Severity::Warning, "A transition is not connected and is ignored.", -1, i);
+                continue;
+            }
+            if(transition.from != kAnimGraphAnyState &&
+               FindAnimGraphStateIndex(graph, transition.from) < 0)
+            {
+                add(Severity::Error,
+                    std::format("A transition starts at the unknown state \"{}\".", transition.from),
+                    -1, i);
+            }
+            if(FindAnimGraphStateIndex(graph, transition.to) < 0)
+            {
+                add(Severity::Error,
+                    std::format("A transition goes to the unknown state \"{}\".", transition.to), -1,
+                    i);
+            }
+            if(transition.conditions.empty() && !transition.hasExitTime)
+            {
+                add(Severity::Warning,
+                    "This transition never fires: add a condition or an exit time.", -1, i);
+            }
+            for(const auto &condition : transition.conditions)
+            {
+                std::string_view kind;
+                if(condition.kind == "FloatGreater" || condition.kind == "FloatLessEqual")
                 {
-                    continue;
+                    kind = "Float";
                 }
-                if(state.kind == "Blend1D")
+                else if(condition.kind == "BoolTrue" || condition.kind == "BoolFalse")
                 {
-                    builder.Blend1DState(state.name, state.blendParam, state.syncPhase);
-                    for(const auto &sample : state.blendSamples)
-                    {
-                        const auto *clip = FindClip(model, sample.clip);
-                        if(clip == nullptr)
-                        {
-                            continue;
-                        }
-                        builder.AddBlendSample(sample.value, *clip, sample.loop,
-                                               sample.playbackSpeed);
-                    }
+                    kind = "Bool";
                 }
-                else if(state.kind == "Blend2D")
+                else if(condition.kind == "Trigger")
                 {
-                    builder.Blend2DState(state.name, state.blendParam, state.blendParamY,
-                                         state.syncPhase);
-                    for(const auto &sample : state.blendSamples)
-                    {
-                        const auto *clip = FindClip(model, sample.clip);
-                        if(clip == nullptr)
-                        {
-                            continue;
-                        }
-                        builder.AddBlend2DSample(sample.x, sample.y, *clip, sample.loop,
-                                                 sample.playbackSpeed);
-                    }
+                    kind = "Trigger";
                 }
                 else
                 {
-                    const auto *clip = FindClip(model, state.clip);
-                    if(clip == nullptr)
-                    {
-                        return std::nullopt;
-                    }
-                    builder.State(state.name, *clip, state.loop, state.playbackSpeed);
-                }
-            }
-
-            if(!graph.entry.empty())
-            {
-                builder.Entry(graph.entry);
-            }
-
-            for(const auto &transition : graph.transitions)
-            {
-                if(transition.from.empty() || transition.to.empty())
-                {
+                    add(Severity::Error,
+                        std::format("Unknown condition type \"{}\".", condition.kind), -1, i);
                     continue;
                 }
-                builder.Transition(transition.from, transition.to, MakeCondition(transition),
-                                   transition.blendDuration);
+                if(condition.param.empty())
+                {
+                    add(Severity::Error, "A condition has no parameter.", -1, i);
+                }
+                else if(FindParam(graph, condition.param, kind) == nullptr)
+                {
+                    add(Severity::Error,
+                        std::format("A condition needs a {} parameter named \"{}\".", kind,
+                                    condition.param),
+                        -1, i);
+                }
             }
-
-            return builder.Build();
         }
-        catch(const std::exception &)
+
+        const int entry = graph.entry.empty() ? 0 : FindAnimGraphStateIndex(graph, graph.entry);
+        if(entry >= 0 && entry < stateCount)
         {
-            return std::nullopt;
+            std::vector<bool> reached(graph.states.size(), false);
+            std::vector<int>  open {entry};
+            reached[static_cast<std::size_t>(entry)] = true;
+            const auto visit = [&](std::string_view name) {
+                const int next = FindAnimGraphStateIndex(graph, name);
+                if(next >= 0 && !reached[static_cast<std::size_t>(next)])
+                {
+                    reached[static_cast<std::size_t>(next)] = true;
+                    open.push_back(next);
+                }
+            };
+            while(!open.empty())
+            {
+                const auto &name = graph.states[static_cast<std::size_t>(open.back())].name;
+                open.pop_back();
+                for(const auto &transition : graph.transitions)
+                {
+                    const bool fires = !transition.conditions.empty() || transition.hasExitTime;
+                    if(fires && (transition.from == name || transition.from == kAnimGraphAnyState))
+                    {
+                        visit(transition.to);
+                    }
+                }
+            }
+            for(int i = 0; i < stateCount; ++i)
+            {
+                const auto &name = graph.states[static_cast<std::size_t>(i)].name;
+                if(!reached[static_cast<std::size_t>(i)] && !name.empty() &&
+                   FindAnimGraphStateIndex(graph, name) == i)
+                {
+                    add(Severity::Warning,
+                        std::format("No transition leads to \"{}\".", name), i);
+                }
+            }
+        }
+        return issues;
+    }
+
+    std::string UniqueAnimGraphParamName(const AnimGraphDefinition &graph, std::string_view base)
+    {
+        const std::string name {base.empty() ? "Param" : base};
+        const auto taken = [&](std::string_view candidate) {
+            return std::ranges::find(graph.params, candidate, &AnimGraphParamDef::name) !=
+                   graph.params.end();
+        };
+        if(!taken(name))
+        {
+            return name;
+        }
+        for(std::size_t i = 2;; ++i)
+        {
+            auto candidate = std::format("{} {}", name, i);
+            if(!taken(candidate))
+            {
+                return candidate;
+            }
+        }
+    }
+
+    void RenameAnimGraphParam(AnimGraphDefinition &graph, std::string_view from, std::string to)
+    {
+        if(from.empty() || to.empty() || from == to ||
+           std::ranges::find(graph.params, to, &AnimGraphParamDef::name) != graph.params.end())
+        {
+            return;
+        }
+        // @p from may view one of the strings rewritten below.
+        const std::string old {from};
+        const auto rename = [&](std::string &value) {
+            if(value == old)
+            {
+                value = to;
+            }
+        };
+        for(auto &param : graph.params)
+        {
+            rename(param.name);
+        }
+        for(auto &transition : graph.transitions)
+        {
+            for(auto &condition : transition.conditions)
+            {
+                rename(condition.param);
+            }
+        }
+        for(auto &state : graph.states)
+        {
+            rename(state.blendParam);
+            rename(state.blendParamY);
         }
     }
 

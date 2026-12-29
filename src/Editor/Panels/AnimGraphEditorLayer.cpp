@@ -438,8 +438,9 @@ void AnimGraphEditorLayer::handleCanvasInput(fg::AnimatorComponent &animator, co
             const auto &from = graph.states[static_cast<std::size_t>(mLinkFrom)].name;
             const auto &to   = graph.states[static_cast<std::size_t>(target)].name;
             graph.transitions.push_back(fg::AnimGraphTransitionDef {
-                .from = from,
-                .to   = to,
+                .from       = from,
+                .to         = to,
+                .conditions = {fg::AnimGraphConditionDef {}},
             });
             animator.useAnimGraph   = true;
             mSelectedTransition     = static_cast<int>(graph.transitions.size() - 1);
@@ -679,37 +680,42 @@ void AnimGraphEditorLayer::drawInspector(fg::AnimatorComponent &animator,
         ImGui::Text("Transition");
         ImGui::TextDisabled("%s → %s", tr.from.c_str(), tr.to.c_str());
         ImGui::BeginDisabled(playing);
+        if(tr.conditions.empty())
+        {
+            tr.conditions.emplace_back();
+        }
+        auto &condition     = tr.conditions.front();
         const char *kinds[] = {"FloatGreater", "FloatLessEqual", "BoolTrue", "BoolFalse",
                                "Trigger"};
         int kindIndex       = 4;
         for(int i = 0; i < 5; ++i)
         {
-            if(tr.conditionKind == kinds[i])
+            if(condition.kind == kinds[i])
             {
                 kindIndex = i;
             }
         }
         if(ImGui::Combo("Condition", &kindIndex, kinds, 5))
         {
-            tr.conditionKind = kinds[kindIndex];
+            condition.kind = kinds[kindIndex];
         }
         char paramBuf[64];
-        std::snprintf(paramBuf, sizeof(paramBuf), "%s", tr.param.c_str());
-        if(ImGui::BeginCombo("Param", tr.param.empty() ? "(select)" : tr.param.c_str()))
+        std::snprintf(paramBuf, sizeof(paramBuf), "%s", condition.param.c_str());
+        if(ImGui::BeginCombo("Param", condition.param.empty() ? "(select)" : condition.param.c_str()))
         {
             for(const auto &param : graph.params)
             {
-                const bool selected = tr.param == param.name;
+                const bool selected = condition.param == param.name;
                 if(ImGui::Selectable(param.name.c_str(), selected))
                 {
-                    tr.param = param.name;
+                    condition.param = param.name;
                 }
             }
             ImGui::EndCombo();
         }
-        if(tr.conditionKind == "FloatGreater" || tr.conditionKind == "FloatLessEqual")
+        if(condition.kind == "FloatGreater" || condition.kind == "FloatLessEqual")
         {
-            ImGui::DragFloat("Threshold", &tr.threshold, 0.01f);
+            ImGui::DragFloat("Threshold", &condition.threshold, 0.01f);
         }
         ImGui::DragFloat("Blend (s)", &tr.blendDuration, 0.01f, 0.0f, 2.0f, "%.2f");
         ImGui::EndDisabled();

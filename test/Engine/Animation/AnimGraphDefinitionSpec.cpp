@@ -8,9 +8,8 @@ TEST(AnimGraphDefinition, UniqueNameAndRenameUpdatesTransitions)
     fg::AnimGraphDefinition graph;
     graph.states.push_back(fg::AnimGraphStateDef {.name = "Idle", .kind = "Clip"});
     graph.entry = "Idle";
-    graph.transitions.push_back(
-        fg::AnimGraphTransitionDef {.from = "Idle", .to = "Run", .conditionKind = "FloatGreater",
-                                    .param = "Speed", .threshold = 0.1f});
+    graph.transitions.push_back(fg::AnimGraphTransitionDef {
+        .from = "Idle", .to = "Run", .conditions = {{"FloatGreater", "Speed", 0.1f}}});
 
     EXPECT_EQ(fg::UniqueAnimGraphStateName(graph, "Idle"), "Idle 2");
     EXPECT_EQ(fg::FindAnimGraphStateIndex(graph, "Idle"), 0);

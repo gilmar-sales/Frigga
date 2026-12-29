@@ -46,9 +46,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     FG_DECLARE_DTO_JSON(SceneLayerDto);
     FG_DECLARE_DTO_JSON(AnimGraphParamDef);
     FG_DECLARE_DTO_JSON(AnimGraphBlendSampleDef);
-    FG_DECLARE_DTO_JSON(AnimGraphTransitionDef);
 
     // ---- Nested DTOs (explicit field-by-field, one translation unit each) -------------------
+    FG_DECLARE_DTO_JSON(AnimGraphConditionDef);
+    FG_DECLARE_DTO_JSON(AnimGraphTransitionDef);
     FG_DECLARE_DTO_JSON(AnimGraphStateDef);
     FG_DECLARE_DTO_JSON(AnimGraphDefinition);
     FG_DECLARE_DTO_JSON(SceneAnimatorDto);

@@ -77,9 +77,17 @@ namespace FRIGGA_NAMESPACE
             {
                 HashString(hash, transition.from);
                 HashString(hash, transition.to);
-                HashString(hash, transition.conditionKind);
-                HashString(hash, transition.param);
-                HashFloat(hash, transition.threshold);
+                for(const auto &condition : transition.conditions)
+                {
+                    HashString(hash, condition.kind);
+                    HashString(hash, condition.param);
+                    HashFloat(hash, condition.threshold);
+                }
+                // Keeps a condition from sliding into the next transition.
+                const auto conditionCount = transition.conditions.size();
+                HashBytes(hash, &conditionCount, sizeof(conditionCount));
+                HashBytes(hash, &transition.hasExitTime, sizeof(transition.hasExitTime));
+                HashFloat(hash, transition.exitTime);
                 HashFloat(hash, transition.blendDuration);
             }
             return hash;
@@ -380,17 +388,17 @@ namespace FRIGGA_NAMESPACE
 
     void AnimationController::SetFloat(fr::Entity entity, std::string_view name, float value)
     {
-        EnsureRuntime(entity).floats[std::string(name)] = value;
+        EnsureRuntime(entity).floats.insert_or_assign(std::string(name), value);
     }
 
     void AnimationController::SetBool(fr::Entity entity, std::string_view name, bool value)
     {
-        EnsureRuntime(entity).bools[std::string(name)] = value;
+        EnsureRuntime(entity).bools.insert_or_assign(std::string(name), value);
     }
 
     void AnimationController::SetTrigger(fr::Entity entity, std::string_view name)
     {
-        EnsureRuntime(entity).triggers[std::string(name)] = true;
+        EnsureRuntime(entity).triggers.insert_or_assign(std::string(name), true);
     }
 
     float AnimationController::GetFloat(fr::Entity entity, std::string_view name,
@@ -401,7 +409,7 @@ namespace FRIGGA_NAMESPACE
         {
             return fallback;
         }
-        const auto it = runtime->floats.find(std::string(name));
+        const auto it = runtime->floats.find(name);
         return it == runtime->floats.end() ? fallback : it->second;
     }
 
@@ -412,7 +420,7 @@ namespace FRIGGA_NAMESPACE
         {
             return fallback;
         }
-        const auto it = runtime->bools.find(std::string(name));
+        const auto it = runtime->bools.find(name);
         return it == runtime->bools.end() ? fallback : it->second;
     }
 
@@ -423,7 +431,7 @@ namespace FRIGGA_NAMESPACE
         {
             return false;
         }
-        const auto it = runtime->triggers.find(std::string(name));
+        const auto it = runtime->triggers.find(name);
         if(it == runtime->triggers.end() || !it->second)
         {
             return false;
@@ -468,6 +476,7 @@ namespace FRIGGA_NAMESPACE
         if(!animator.useAnimGraph || animator.animGraph.states.empty())
         {
             runtime.animGraph.reset();
+            runtime.evaluator = {};
             runtime.graphFingerprint.clear();
             runtime.graphContentHash = 0;
             return;
@@ -488,16 +497,18 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        auto compiled = CompileAnimGraph(animator.animGraph, model);
+        auto compiled = CompileAnimGraphProgram(animator.animGraph, model);
         if(!compiled)
         {
             runtime.animGraph.reset();
+            runtime.evaluator = {};
             runtime.graphFingerprint.clear();
             runtime.graphContentHash = contentHash;
             return;
         }
 
-        runtime.animGraph        = std::move(*compiled);
+        runtime.animGraph        = std::move(compiled->graph);
+        runtime.evaluator        = std::move(compiled->evaluator);
         runtime.graphFingerprint = fingerprint;
         runtime.graphContentHash = contentHash;
 
