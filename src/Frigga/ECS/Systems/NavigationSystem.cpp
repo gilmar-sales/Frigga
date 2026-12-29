@@ -4,6 +4,7 @@
 #include <Frigga/Navigation/NavigationWorld.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TerrainComponent.hpp"
@@ -435,10 +436,11 @@ namespace FRIGGA_NAMESPACE
 
             // Dynamic bodies (characters) are driven through physics, which then writes the
             // transform; everything else follows the crowd directly.
+            const bool character = mRegistry->HasComponent<CharacterComponent>(entity);
             PhysicsBodyHandle body{};
             mRegistry->TryGetComponents<RigidBodyComponent>(
                 entity, [&](const RigidBodyComponent &rigidBody) {
-                    if(rigidBody.motion == BodyMotionType::Dynamic)
+                    if(character || rigidBody.motion == BodyMotionType::Dynamic)
                     {
                         body = rigidBody.body;
                     }
@@ -460,6 +462,23 @@ namespace FRIGGA_NAMESPACE
                 const float angle = 2.0f * std::acos(std::min(dot, 1.0f));
                 rotation =
                     angle <= maxStep ? wanted : fra::Slerp(rotation, wanted, maxStep / angle);
+            }
+
+            if(body.IsValid() && character)
+            {
+                // Virtual character: movement goes through its desired velocity (zero once the
+                // agent stops); turning writes the Transform, which physics does not own.
+                if(moving || wasMoving || wasDriving)
+                {
+                    mPhysicsWorld->SetCharacterMovement(
+                        body, {agent.velocity.x, 0.0f, agent.velocity.z});
+                }
+                if(turn)
+                {
+                    WriteBodyPose(*mRegistry, entity, transform, pose.position, rotation);
+                    moved.push_back(entity);
+                }
+                return;
             }
 
             if(body.IsValid())

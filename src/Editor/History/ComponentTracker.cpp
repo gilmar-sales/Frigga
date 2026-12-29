@@ -12,11 +12,11 @@ namespace
 {
     /// Built-in kinds CopyComponent can serialize and PasteComponent restores. Excluded on purpose
     /// (see the header): camera, material, animator and terrain.
-    constexpr std::array<std::string_view, 16> kTrackedKinds {
+    constexpr std::array<std::string_view, 17> kTrackedKinds {
         "transform",  "light",       "audioSource",  "audioListener", "navMeshSurface",
         "navAgent",   "navFollow",   "navPatrol",    "physicsJoint",  "postProcess",
         "healthBar",  "mesh",        "rigidBody",    "billboard",     "particles",
-        "billboardText",
+        "billboardText", "character",
     };
 
     using Components = std::vector<std::pair<std::string, std::string>>;

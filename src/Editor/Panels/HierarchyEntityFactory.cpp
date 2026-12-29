@@ -1,5 +1,7 @@
 #include <Frigga/ECS/Components/NavigationComponents.hpp>
+#include <Frigga/ECS/Components/CharacterComponent.hpp>
 #include <Frigga/ECS/Components/PhysicsJointComponent.hpp>
+#include <Frigga/Physics/CharacterPhysics.hpp>
 #include "HierarchyLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 #include <Frigga/Scene/SceneEvents.hpp>
@@ -188,15 +190,7 @@ fg::RigidBodyComponent HierarchyLayer::makeDefaultRigidBody(fr::Entity entity) c
 
 fg::RigidBodyComponent HierarchyLayer::makeDefaultCharacterRigidBody() const
 {
-    fg::RigidBodyComponent rigidBody{};
-    rigidBody.motion            = fg::BodyMotionType::Dynamic;
-    rigidBody.shape             = fg::ColliderShape::Capsule;
-    rigidBody.radius            = 0.5f;
-    rigidBody.height            = 1.0f;
-    rigidBody.mass              = 70.0f;
-    rigidBody.collisionLayer    = 1;
-    rigidBody.collideWithLayers = 0xffff;
-    return rigidBody;
+    return fg::MakeDefaultCharacterRigidBody();
 }
 
 void HierarchyLayer::ensureCharacterRigidBody(fr::Entity entity)
@@ -417,6 +411,23 @@ void HierarchyLayer::addCharacterControllerToSelection()
     {
         addUserComponentToEntity(entity, kCharacterControllerTypeId);
     }
+}
+
+void HierarchyLayer::addCharacterToSelection()
+{
+    if(!mSelection->HasSelection() || mSimulation->IsPlaying())
+    {
+        return;
+    }
+
+    const auto entity = mSelection->Get();
+    ensureComponent(*mRegistry, entity, fg::TransformComponent{});
+    if(!mRegistry->HasComponent<fg::RigidBodyComponent>(entity))
+    {
+        mRegistry->AddComponents(entity, makeDefaultCharacterRigidBody());
+        fg::TransformUtil::Flush(*mRegistry);
+    }
+    ensureComponent(*mRegistry, entity, fg::CharacterComponent{});
 }
 
 void HierarchyLayer::addThirdPersonCameraToSelection()

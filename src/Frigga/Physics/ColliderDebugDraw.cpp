@@ -1,6 +1,7 @@
 #include <Frigga/Navigation/NavMesh.hpp>
 #include <Frigga/Physics/ColliderDebugDraw.hpp>
 
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
@@ -338,6 +339,11 @@ namespace FRIGGA_NAMESPACE
                 {
                     return;
                 }
+                // Characters are drawn in their own pass below (feet on the entity position).
+                if(registry->HasComponent<CharacterComponent>(entity))
+                {
+                    return;
+                }
                 const bool selected = entity == selectedEntity;
                 // Static/Kinematic are never "active" in Jolt — only dim sleeping Dynamics.
                 bool inactive = false;
@@ -389,8 +395,33 @@ namespace FRIGGA_NAMESPACE
                 }
             });
 
-        // Character presence is the RigidBodyComponent capsule — do not draw a second ghost capsule
-        // from CharacterController defaults (shape lives on the linked RigidBody).
+        // CharacterComponent capsule: unlike a rigid body it is not centred on the entity. Physics
+        // puts the feet on the entity position, so the centre is lifted by half the cylinder plus
+        // the radius (CapsuleCenterLocalFromDesc), then offset by centerOffset.
+        registry->CreateMutation()->Each([&](fr::Entity entity, TransformComponent &,
+                                             CharacterComponent &character,
+                                             RigidBodyComponent &rigidBody) {
+            if((selectedOnly && entity != selectedEntity) ||
+               SceneLayers::IsHidden(*registry, entity))
+            {
+                return;
+            }
+            const auto pose = TransformUtil::GetWorldPose(*registry, entity);
+            const auto desc = MakeCharacterDesc(rigidBody, character, pose.position, pose.rotation,
+                                                0);
+            const fra::Vec3 center =
+                pose.position + pose.rotation * CapsuleCenterLocalFromDesc(desc);
+            const fra::Mat4 model = fra::Translate(fra::Mat4(1.0f), center) *
+                                    fra::ToMat4(pose.rotation);
+            const bool selected   = entity == selectedEntity;
+            const ImU32 color     = AdjustColor(IM_COL32(220, 120, 255, 220), selected, false);
+            const float thickness = selected ? 3.0f : 1.5f;
+            DrawCapsule(drawList, model, viewProj, imageMin, imageSize, desc.radius, desc.height,
+                        color, thickness);
+        });
+
+        // A legacy CharacterController with a RigidBody is drawn as the capsule above; only a
+        // controller without a body gets a ghost capsule here.
         if(userComponents)
         {
             const auto ops = userComponents->Find(kCharacterControllerTypeId);
@@ -402,7 +433,7 @@ namespace FRIGGA_NAMESPACE
                     {
                         return;
                     }
-                    // Linked RigidBody already drawn above.
+                    // Linked RigidBody already drawn above (as a character capsule or a body).
                     if(registry->HasComponent<RigidBodyComponent>(entity))
                     {
                         return;

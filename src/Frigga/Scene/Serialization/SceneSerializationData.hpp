@@ -326,6 +326,14 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         float motorMaxForce = 1000.0f;
     };
 
+    struct SceneCharacterDto
+    {
+        float maxSlopeDegrees = 45.0f;
+        float stepHeight = 0.4f;
+        float stickToFloorDistance = 0.5f;
+        float maxPushForce = 100.0f;
+    };
+
     struct ScenePropertyDto
     {
         std::string                name;
@@ -471,6 +479,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<SceneNavFollowDto> navFollow;
         std::optional<SceneNavPatrolDto> navPatrol;
         std::optional<ScenePhysicsJointDto> physicsJoint;
+        std::optional<SceneCharacterDto> character;
         /// Read only: the 65 x 65 prototype of v11 to v13.
         std::optional<std::vector<float>> terrainHeights;
         std::optional<SceneTerrainDto> terrain;
@@ -557,6 +566,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<SceneNavFollowDto> navFollow;
         std::optional<SceneNavPatrolDto> navPatrol;
         std::optional<ScenePhysicsJointDto> physicsJoint;
+        std::optional<SceneCharacterDto> character;
         std::optional<SceneBillboardDto>   billboard;
         std::optional<SceneParticleEmitterDto> particles;
         std::optional<SceneHealthBarDto>   healthBar;

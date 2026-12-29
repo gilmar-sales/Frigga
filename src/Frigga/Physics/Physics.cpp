@@ -1,9 +1,11 @@
 #include "Frigga/Physics/Physics.hpp"
 
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
 #include "Frigga/ECS/EcsLayout.hpp"
 #include "Frigga/ECS/TransformUtil.hpp"
+#include "Frigga/Physics/CharacterPhysics.hpp"
 #include "Frigga/Physics/IPhysicsWorld.hpp"
 #include "Frigga/Physics/MeshColliderHull.hpp"
 #include "Frigga/Render/PresentationMath.hpp"
@@ -28,6 +30,31 @@ namespace FRIGGA_NAMESPACE
                 handle = rb.body;
             });
             return handle;
+        }
+
+        /// Creates the virtual character for an entity with CharacterComponent, at rest and at its
+        /// world pose. Invalid handle on failure.
+        PhysicsBodyHandle CreateCharacterFor(const skr::Arc<fr::Registry> &registry,
+                                             const skr::Arc<IPhysicsWorld> &world,
+                                             fr::Entity entity, const RigidBodyComponent &rb)
+        {
+            CharacterComponent character {};
+            registry->TryGetComponents<CharacterComponent>(
+                entity, [&](const CharacterComponent &component) { character = component; });
+            const auto pose   = TransformUtil::GetWorldPose(*registry, entity);
+            const auto handle = world->CreateCharacter(MakeCharacterDesc(
+                rb, character, pose.position, pose.rotation, static_cast<std::uint64_t>(entity)));
+            if(handle.IsValid())
+            {
+                world->SetCharacterMovement(handle, {});
+            }
+            return handle;
+        }
+
+        bool IsCharacterHandle(const skr::Arc<IPhysicsWorld> &world, PhysicsBodyHandle handle)
+        {
+            CharacterState state {};
+            return world->GetCharacterState(handle, state);
         }
 
         float CharacterProbeRadius(const RigidBodyComponent &rb)
@@ -135,7 +162,7 @@ namespace FRIGGA_NAMESPACE
         const auto handle = BodyHandle(mRegistry, entity);
         if(handle.IsValid())
         {
-            mWorld->SetTransform(handle, position, rotation);
+            mWorld->SetKinematicTarget(handle, position, rotation);
         }
     }
 
@@ -247,7 +274,22 @@ namespace FRIGGA_NAMESPACE
 
     void Physics::MoveCharacter(fr::Entity entity, const fra::Vec3 &desiredWorldVelocity)
     {
-        SetLinearVelocity(entity, desiredWorldVelocity);
+        if(!mWorld)
+        {
+            return;
+        }
+        const auto handle = BodyHandle(mRegistry, entity);
+        if(!handle.IsValid())
+        {
+            return;
+        }
+        if(IsCharacterHandle(mWorld, handle))
+        {
+            // Virtual character: the desired velocity is applied on each fixed tick.
+            mWorld->SetCharacterMovement(handle, desiredWorldVelocity);
+            return;
+        }
+        mWorld->SetLinearVelocity(handle, desiredWorldVelocity);
     }
 
     void Physics::TeleportCharacter(fr::Entity entity, const fra::Vec3 &worldPosition)
@@ -273,10 +315,60 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
+    bool Physics::StepCharacter(fr::Entity entity, const fra::Vec3 &velocity, float deltaTime,
+                                CharacterStepMode mode)
+    {
+        if(!mRegistry || !mWorld)
+        {
+            return false;
+        }
+        const auto handle = BodyHandle(mRegistry, entity);
+        if(!handle.IsValid())
+        {
+            return false;
+        }
+        CharacterState ignored {};
+        return mWorld->StepCharacter(handle, velocity, deltaTime, mode, ignored);
+    }
+
+    bool Physics::GetCharacterState(fr::Entity entity, CharacterState &out) const
+    {
+        if(!mRegistry || !mWorld)
+        {
+            return false;
+        }
+        const auto handle = BodyHandle(mRegistry, entity);
+        return handle.IsValid() && mWorld->GetCharacterState(handle, out);
+    }
+
+    bool Physics::SetCharacterState(fr::Entity entity, const CharacterState &state)
+    {
+        if(!mRegistry || !mWorld)
+        {
+            return false;
+        }
+        const auto handle = BodyHandle(mRegistry, entity);
+        return handle.IsValid() && mWorld->SetCharacterState(handle, state);
+    }
+
     void Physics::SetCharacterFacing(fr::Entity entity, const fra::Quat &worldRotation)
     {
         if(!mRegistry || !mWorld)
         {
+            return;
+        }
+
+        // A virtual character turns through its own state, so its velocity and interpolation
+        // samples survive. SetTransform would reset them.
+        CharacterState state {};
+        if(GetCharacterState(entity, state))
+        {
+            state.rotation = worldRotation;
+            SetCharacterState(entity, state);
+            if(mRegistry->HasComponent<TransformComponent>(entity))
+            {
+                TransformUtil::SetWorldPose(*mRegistry, entity, state.position, worldRotation);
+            }
             return;
         }
 
@@ -323,6 +415,10 @@ namespace FRIGGA_NAMESPACE
 
         CharacterGroundInfo info {};
         mRegistry->TryGetComponents<RigidBodyComponent>(entity, [&](RigidBodyComponent &rb) {
+            if(rb.body.IsValid() && mWorld->GetCharacterGroundInfo(rb.body, info))
+            {
+                return;
+            }
             info = GroundInfoFromBody(mWorld, entity, rb, 45.0f);
         });
         return info;
@@ -343,7 +439,27 @@ namespace FRIGGA_NAMESPACE
             rb.centerOffset = centerOffset;
             updated         = true;
         });
-        // Runtime shape swap on an existing body is not supported yet — values apply next Play.
+        if(!updated || !mWorld || !mRegistry->HasComponent<CharacterComponent>(entity))
+        {
+            // Runtime shape swap on a Jolt body is not supported yet — values apply next Play.
+            return updated;
+        }
+
+        // Virtual character: rebuild the capsule now and restore the state it had. The desired
+        // movement is per handle and is not read back, so it restarts at rest.
+        mRegistry->TryGetComponents<RigidBodyComponent>(entity, [&](RigidBodyComponent &rb) {
+            CharacterState state {};
+            if(!rb.body.IsValid() || !mWorld->GetCharacterState(rb.body, state))
+            {
+                return;
+            }
+            mWorld->DestroyBody(rb.body);
+            rb.body = CreateCharacterFor(mRegistry, mWorld, entity, rb);
+            if(rb.body.IsValid())
+            {
+                mWorld->SetCharacterState(rb.body, state);
+            }
+        });
         return updated;
     }
 
@@ -363,6 +479,14 @@ namespace FRIGGA_NAMESPACE
             }
             if(!mRegistry->HasComponent<TransformComponent>(entity))
             {
+                return;
+            }
+
+            if(mRegistry->HasComponent<CharacterComponent>(entity))
+            {
+                // Motion type and lockRotation do not apply to virtual characters.
+                rb.body = CreateCharacterFor(mRegistry, mWorld, entity, rb);
+                ok      = rb.body.IsValid();
                 return;
             }
 
@@ -572,13 +696,14 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
 
-        bool dynamic = false;
+        bool movable = false;
         PhysicsBodyHandle handle {};
         mRegistry->TryGetComponents<RigidBodyComponent>(entity, [&](RigidBodyComponent &rb) {
             handle  = rb.body;
-            dynamic = rb.motion == BodyMotionType::Dynamic;
+            movable = rb.motion == BodyMotionType::Dynamic ||
+                      mRegistry->HasComponent<CharacterComponent>(entity);
         });
-        if(!dynamic || !handle.IsValid())
+        if(!movable || !handle.IsValid())
         {
             return false;
         }

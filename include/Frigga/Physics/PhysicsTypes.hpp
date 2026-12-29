@@ -122,15 +122,6 @@ namespace FRIGGA_NAMESPACE
         std::vector<fra::Vec3> meshPoints; // Used when shape == Mesh
     };
 
-    /// Capsule dimensions for create / runtime resize (crouch).
-    struct FRI_API PhysicsCharacterShapeDesc
-    {
-        float radius = 0.5f;
-        float height = 1.0f; // Capsule cylinder height (excluding hemispheres)
-        /// Local offset added on top of automatic feet lift (0, height/2+radius, 0).
-        fra::Vec3 centerOffset {0.0f, 0.0f, 0.0f};
-    };
-
     struct FRI_API PhysicsCharacterDesc
     {
         fra::Vec3 position {0.0f};
@@ -159,6 +150,28 @@ namespace FRIGGA_NAMESPACE
 
         std::uint8_t  collisionLayer    = 1;
         std::uint16_t collideWithLayers = 0xffff;
+        /// ECS entity reported by queries and events for this character (0 = unset).
+        std::uint64_t entityId = 0;
+    };
+
+    /// Everything that defines a virtual character between two ticks. Plain values only, so it
+    /// can be sent over the network and applied to another world.
+    struct FRI_API CharacterState
+    {
+        /// Entity origin (the capsule's feet when centerOffset is zero).
+        fra::Vec3            position {0.0f};
+        fra::Quat            rotation {0.0f, 0.0f, 0.0f, 1.0f};
+        fra::Vec3            velocity {0.0f};
+        CharacterGroundState ground = CharacterGroundState::InAir;
+        /// Horizontal velocity inherited from the support (moving platform), already included in
+        /// velocity. Kept while airborne, so a jump keeps the platform's momentum.
+        fra::Vec3 platformVelocity {0.0f};
+    };
+
+    enum class CharacterStepMode : std::uint8_t
+    {
+        Live,  ///< Pushes dynamic bodies and reports contacts.
+        Replay ///< Only moves the character: no impulses, no events, no interpolation samples.
     };
 
     /// Support / floor query for a character controller after the last physics step.

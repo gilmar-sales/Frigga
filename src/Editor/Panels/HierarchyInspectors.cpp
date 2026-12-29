@@ -1,4 +1,5 @@
 #include <Frigga/ECS/Components/NavigationComponents.hpp>
+#include <Frigga/ECS/Components/CharacterComponent.hpp>
 #include <Frigga/ECS/Components/PhysicsJointComponent.hpp>
 #include "HierarchyLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
@@ -943,6 +944,38 @@ void HierarchyLayer::drawRigidBodyInspector(fr::Entity selection)
                 mRegistry->RemoveComponent<fg::RigidBodyComponent>(selection);
             }
         });
+}
+
+void HierarchyLayer::drawCharacterInspector(fr::Entity selection)
+{
+    const bool playing = mSimulation->IsPlaying();
+    bool       open    = true;
+    mRegistry->TryGetComponents<fg::CharacterComponent>(
+        selection, [&](fg::CharacterComponent &character) {
+            if(drawComponentHeader("Character Component", "character", &open))
+            {
+                ImGui::PushID("character");
+                ImGui::BeginDisabled(playing);
+                ImGui::DragFloat("Max slope (degrees)", &character.maxSlopeDegrees, 0.5f, 0.0f,
+                                 89.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::DragFloat("Step height (m)", &character.stepHeight, 0.01f, 0.0f, 5.0f,
+                                 "%.3f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::DragFloat("Stick to floor (m)", &character.stickToFloorDistance, 0.01f,
+                                 0.0f, 5.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::DragFloat("Max push force (N)", &character.maxPushForce, 1.0f, 0.0f,
+                                 10000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+                if(Carbon::Button("Remove", Carbon::ButtonKind::DangerGhost))
+                {
+                    open = false;
+                }
+                ImGui::EndDisabled();
+                ImGui::PopID();
+            }
+        });
+    if(!open && !playing)
+    {
+        mRegistry->RemoveComponent<fg::CharacterComponent>(selection);
+    }
 }
 
 void HierarchyLayer::drawAnimatorInspector(fr::Entity selection)

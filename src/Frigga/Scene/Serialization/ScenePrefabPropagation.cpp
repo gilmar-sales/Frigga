@@ -8,7 +8,7 @@ namespace FRIGGA_NAMESPACE
 
     namespace
     {
-        constexpr std::string_view kPropagated[] = {"mesh", "material", "rigidBody"};
+        constexpr std::string_view kPropagated[] = {"mesh", "material", "rigidBody", "character"};
 
         /// One component of @p dto as a clipboard document; empty when the entity lacks it.
         std::string ComponentJson(const SceneEntityDto &dto, std::string_view kind)
@@ -19,9 +19,11 @@ namespace FRIGGA_NAMESPACE
                 document.mesh = dto.mesh;
             else if(kind == "material")
                 document.material = dto.material;
+            else if(kind == "character")
+                document.character = dto.character;
             else
                 document.rigidBody = dto.rigidBody;
-            if(!document.mesh && !document.material && !document.rigidBody)
+            if(!document.mesh && !document.material && !document.rigidBody && !document.character)
                 return {};
 
             std::string json;
@@ -114,7 +116,14 @@ namespace FRIGGA_NAMESPACE
                 }
                 else if(kind == "rigidBody")
                 {
+                    // A character keeps its CharacterComponent: Play rebuilds the capsule.
                     registry->RemoveComponents<RigidBodyComponent>(entity);
+                    scene.FlushEcs();
+                    changed = true;
+                }
+                else if(kind == "character")
+                {
+                    registry->RemoveComponents<CharacterComponent>(entity);
                     scene.FlushEcs();
                     changed = true;
                 }

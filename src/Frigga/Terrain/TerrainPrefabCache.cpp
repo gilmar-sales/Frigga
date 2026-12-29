@@ -120,7 +120,8 @@ namespace FRIGGA_NAMESPACE
             prefab->behaves |= entity.light || entity.rigidBody || entity.animator ||
                                entity.audioSource || entity.audioListener ||
                                entity.navMeshSurface || entity.navAgent || entity.navFollow ||
-                               entity.navPatrol || entity.physicsJoint || entity.billboard ||
+                               entity.navPatrol || entity.physicsJoint || entity.character ||
+                               entity.billboard ||
                                entity.particles || entity.healthBar || entity.billboardText ||
                                entity.postProcess || !entity.userComponents.empty();
 

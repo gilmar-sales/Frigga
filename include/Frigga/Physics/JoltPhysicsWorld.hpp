@@ -52,6 +52,19 @@ namespace FRIGGA_NAMESPACE
         void AddTorque(PhysicsBodyHandle handle, const fra::Vec3 &torque) override;
         void AddAngularImpulse(PhysicsBodyHandle handle, const fra::Vec3 &impulse) override;
 
+        PhysicsBodyHandle CreateCharacter(const PhysicsCharacterDesc &desc) override;
+        [[nodiscard]] bool GetCharacterState(PhysicsBodyHandle handle,
+                                             CharacterState &out) const override;
+        bool SetCharacterState(PhysicsBodyHandle handle, const CharacterState &state) override;
+        bool StepCharacter(PhysicsBodyHandle handle, const fra::Vec3 &velocity, float deltaTime,
+                           CharacterStepMode mode, CharacterState &out) override;
+        [[nodiscard]] bool GetCharacterGroundInfo(PhysicsBodyHandle handle,
+                                                  CharacterGroundInfo &out) const override;
+
+        void SetCharacterMovement(PhysicsBodyHandle handle, const fra::Vec3 &velocity) override;
+        void SetKinematicTarget(PhysicsBodyHandle handle, const fra::Vec3 &position,
+                                const fra::Quat &rotation) override;
+
         PhysicsJointHandle CreateJoint(const PhysicsJointDesc &desc) override;
         void DestroyJoint(PhysicsJointHandle handle) override;
         [[nodiscard]] bool IsJointValid(PhysicsJointHandle handle) const override;

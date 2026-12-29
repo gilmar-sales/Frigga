@@ -8,6 +8,7 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
@@ -318,6 +319,74 @@ namespace FRIGGA_NAMESPACE
             return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()};
         }
 
+        [[nodiscard]] bool AllFinite(const fra::Vec3 &v)
+        {
+            return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+        }
+
+        [[nodiscard]] bool AllFinite(const fra::Quat &q)
+        {
+            return std::isfinite(q.x) && std::isfinite(q.y) && std::isfinite(q.z) &&
+                   std::isfinite(q.w);
+        }
+
+        /// Normalised rotation for Jolt; identity when the input has no direction.
+        [[nodiscard]] JPH::Quat ToJoltRotation(const fra::Quat &q)
+        {
+            const JPH::Quat raw(q.x, q.y, q.z, q.w);
+            return raw.LengthSq() > 1.0e-12f ? raw.Normalized() : JPH::Quat::sIdentity();
+        }
+
+        [[nodiscard]] CharacterGroundState ToGroundState(JPH::CharacterVirtual::EGroundState state)
+        {
+            switch(state)
+            {
+            case JPH::CharacterVirtual::EGroundState::OnGround:
+                return CharacterGroundState::OnGround;
+            case JPH::CharacterVirtual::EGroundState::OnSteepGround:
+                return CharacterGroundState::OnSteepGround;
+            case JPH::CharacterVirtual::EGroundState::NotSupported:
+                return CharacterGroundState::NotSupported;
+            case JPH::CharacterVirtual::EGroundState::InAir:
+                break;
+            }
+            return CharacterGroundState::InAir;
+        }
+
+        void FillCharacterState(const JPH::CharacterVirtual &character,
+                                const fra::Vec3 &platformVelocity, CharacterState &out)
+        {
+            out.position         = ToFraVec(character.GetPosition());
+            out.rotation         = ToFraQuat(character.GetRotation());
+            out.velocity         = ToFraVec(character.GetLinearVelocity());
+            out.ground           = ToGroundState(character.GetGroundState());
+            out.platformVelocity = platformVelocity;
+        }
+
+        /// Rebuilds the contacts a step starts from. Filters match StepCharacter.
+        void RefreshCharacterContacts(JPH::PhysicsSystem &system, JPH::TempAllocator &allocator,
+                                      JPH::CharacterVirtual &character, JPH::ObjectLayer layer)
+        {
+            const JPH::IgnoreSingleBodyFilter bodyFilter(character.GetInnerBodyID());
+            character.RefreshContacts(system.GetDefaultBroadPhaseLayerFilter(layer),
+                                      system.GetDefaultLayerFilter(layer), bodyFilter, {},
+                                      allocator);
+        }
+
+        /// True when the character's last contacts include one whose normal points down.
+        [[nodiscard]] bool HitCeiling(const JPH::CharacterVirtual &character)
+        {
+            for(const JPH::CharacterContact &contact: character.GetActiveContacts())
+            {
+                if(contact.mHadCollision && !contact.mWasDiscarded &&
+                   contact.mContactNormal.GetY() < -0.5f)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         void HashFloatBits(std::uint64_t &hash, float value)
         {
             const auto bits = std::bit_cast<std::uint32_t>(value);
@@ -438,6 +507,39 @@ namespace FRIGGA_NAMESPACE
             }
         };
 
+        struct WorldCharacterContactListener final: public JPH::CharacterContactListener
+        {
+            Impl *owner = nullptr;
+
+            void OnContactAdded(const JPH::CharacterVirtual *character,
+                                const JPH::CharacterContact &contact,
+                                JPH::CharacterContactSettings &settings) override
+            {
+                onContact(character, contact, settings);
+            }
+
+            void OnContactPersisted(const JPH::CharacterVirtual *character,
+                                    const JPH::CharacterContact &contact,
+                                    JPH::CharacterContactSettings &settings) override
+            {
+                onContact(character, contact, settings);
+            }
+
+          private:
+            void onContact(const JPH::CharacterVirtual *character,
+                           const JPH::CharacterContact &contact,
+                           JPH::CharacterContactSettings &settings)
+            {
+                // A replay runs ticks that already happened: it must not push bodies.
+                settings.mCanPushCharacter   = true;
+                settings.mCanReceiveImpulses = owner != nullptr && !owner->characterReplay;
+                if(owner != nullptr)
+                {
+                    owner->HandleCharacterContact(character, contact);
+                }
+            }
+        };
+
         Impl()
             : tempAllocator(64 * 1024 * 1024),
               jobSystem(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers,
@@ -453,7 +555,8 @@ namespace FRIGGA_NAMESPACE
                                objectVsBroadphase, objectVsObject);
             physicsSystem.SetGravity(JPH::Vec3(0.0f, -9.81f, 0.0f));
 
-            contactListener.owner = this;
+            contactListener.owner          = this;
+            characterContactListener.owner = this;
             physicsSystem.SetContactListener(&contactListener);
 
             WarmUpSharedMutexes();
@@ -546,13 +649,65 @@ namespace FRIGGA_NAMESPACE
                 return;
             }
 
+            // A character's inner body is reported as the character itself.
+            const bool firstIsCharacter =
+                characters.contains(body1.GetID().GetIndexAndSequenceNumber());
+            const bool secondIsCharacter =
+                characters.contains(body2.GetID().GetIndexAndSequenceNumber());
+            PhysicsContactKind kind = PhysicsContactKind::BodyBody;
+            if(firstIsCharacter && secondIsCharacter)
+            {
+                kind = PhysicsContactKind::CharacterCharacter;
+            }
+            else if(firstIsCharacter || secondIsCharacter)
+            {
+                kind = PhysicsContactKind::CharacterBody;
+            }
             pendingContacts.push_back(PhysicsContactEvent {
-                .kind        = PhysicsContactKind::BodyBody,
+                .kind        = kind,
                 .entityA     = pairKey.first,
                 .entityB     = pairKey.second,
                 .point       = point,
                 .normal      = normal,
                 .penetration = pen,
+            });
+        }
+
+        void HandleCharacterContact(const JPH::CharacterVirtual *character,
+                                    const JPH::CharacterContact &contact)
+        {
+            if(characterReplay || character == nullptr || !contact.mHadCollision ||
+               contact.mWasDiscarded || contact.mIsSensorB)
+            {
+                return;
+            }
+
+            const auto characterEntity = character->GetUserData();
+            const auto bodyEntity      = contact.mUserData;
+            if(characterEntity == 0 || bodyEntity == 0 || characterEntity == bodyEntity)
+            {
+                return;
+            }
+
+            const auto pairKey = SortedEntityPair(characterEntity, bodyEntity);
+            const bool otherIsCharacter =
+                !contact.mBodyB.IsInvalid() &&
+                characters.contains(contact.mBodyB.GetIndexAndSequenceNumber());
+
+            std::lock_guard lock(eventMutex);
+            if(!contactDedupe.insert(pairKey).second)
+            {
+                return;
+            }
+
+            pendingContacts.push_back(PhysicsContactEvent {
+                .kind        = otherIsCharacter ? PhysicsContactKind::CharacterCharacter
+                                                : PhysicsContactKind::CharacterBody,
+                .entityA     = characterEntity,
+                .entityB     = bodyEntity,
+                .point       = ToFraVec(contact.mPosition),
+                .normal      = ToFraVec(contact.mContactNormal),
+                .penetration = std::max(0.0f, -contact.mDistance),
             });
         }
 
@@ -585,6 +740,9 @@ namespace FRIGGA_NAMESPACE
         ObjectLayerPairFilterImpl objectVsObject;
         JPH::PhysicsSystem physicsSystem;
         WorldContactListener contactListener;
+        WorldCharacterContactListener characterContactListener;
+        /// Set while StepCharacter runs in Replay mode.
+        bool characterReplay = false;
 
         float accumulator         = 0.0f;
         float interpolationAlpha  = 0.0f;
@@ -599,6 +757,44 @@ namespace FRIGGA_NAMESPACE
             PhysicsJointType type = PhysicsJointType::Fixed;
         };
         std::unordered_map<std::uint32_t, Joint> joints;
+
+        struct CharacterEntry
+        {
+            JPH::Ref<JPH::CharacterVirtual> character;
+            JPH::ObjectLayer layer     = 0;
+            float stickToFloorDistance = 0.0f;
+            float walkStairsStepHeight = 0.0f;
+            /// Horizontal velocity of the support, already part of the Jolt velocity (see
+            /// CharacterState::platformVelocity).
+            fra::Vec3 platformVelocity {0.0f};
+            /// Automatic movement from SetCharacterMovement; off until it is first set.
+            bool hasMovement = false;
+            fra::Vec3 movement {0.0f};
+            /// A Live StepCharacter ran since the last fixed tick: that tick is not automatic.
+            bool manualStepPending = false;
+        };
+        /// Keyed by the inner body's handle id, which is the character's public handle.
+        std::unordered_map<std::uint32_t, CharacterEntry> characters;
+
+        struct KinematicTarget
+        {
+            fra::Vec3 position {0.0f};
+            fra::Quat rotation {0.0f, 0.0f, 0.0f, 1.0f};
+        };
+        /// Keyed by body handle id; only kinematic bodies with a pending target are listed.
+        std::unordered_map<std::uint32_t, KinematicTarget> kinematicTargets;
+        /// Set while stepFixedInternal drives a character, so that step is not a manual one.
+        bool autoStepping = false;
+        /// Guards the character and kinematic-target state, the temp allocator and the flags
+        /// above. Recursive: stepFixedInternal calls StepCharacter, SetKinematicTarget calls
+        /// SetTransform. Held across a whole fixed tick, so the contact listeners run under it.
+        std::recursive_mutex characterMutex;
+
+        [[nodiscard]] CharacterEntry *findCharacter(std::uint32_t id)
+        {
+            const auto it = characters.find(id);
+            return it == characters.end() ? nullptr : &it->second;
+        }
 
         std::mutex eventMutex;
         std::unordered_set<std::pair<std::uint64_t, std::uint64_t>, EntityPairHash> contactDedupe;
@@ -753,6 +949,7 @@ namespace FRIGGA_NAMESPACE
 
     void JoltPhysicsWorld::Clear()
     {
+        std::lock_guard lock(mImpl->characterMutex);
         for(auto &[id, joint]: mImpl->joints)
         {
             if(joint.constraint != nullptr)
@@ -761,6 +958,13 @@ namespace FRIGGA_NAMESPACE
             }
         }
         mImpl->joints.clear();
+
+        // Before the body sweep: each character's destructor removes its own inner body.
+        for(auto &[id, entry]: mImpl->characters)
+        {
+            entry.character->SetListener(nullptr);
+        }
+        mImpl->characters.clear();
 
         {
             std::lock_guard lock(mImpl->eventMutex);
@@ -773,6 +977,7 @@ namespace FRIGGA_NAMESPACE
         }
 
         mImpl->bodyPoses.clear();
+        mImpl->kinematicTargets.clear();
 
         {
             std::lock_guard lock(mImpl->convexMutex);
@@ -826,12 +1031,21 @@ namespace FRIGGA_NAMESPACE
                 continue;
             }
 
+            const auto key = id.GetIndexAndSequenceNumber();
             JPH::RVec3 pos;
             JPH::Quat  rot;
-            bodyInterface.GetPositionAndRotation(id, pos, rot);
+            if(const auto *entry = mImpl->findCharacter(key); entry != nullptr)
+            {
+                // The inner body is offset from the feet: the character's own pose is presented.
+                pos = entry->character->GetPosition();
+                rot = entry->character->GetRotation();
+            }
+            else
+            {
+                bodyInterface.GetPositionAndRotation(id, pos, rot);
+            }
 
-            const auto key = id.GetIndexAndSequenceNumber();
-            auto       it  = mImpl->bodyPoses.find(key);
+            auto it = mImpl->bodyPoses.find(key);
             if(it == mImpl->bodyPoses.end())
             {
                 BodyPoseSample sample;
@@ -869,12 +1083,54 @@ namespace FRIGGA_NAMESPACE
 
     void JoltPhysicsWorld::stepFixedInternal(int steps)
     {
+        std::lock_guard lock(mImpl->characterMutex);
         const int count = std::max(steps, 0);
         for(int i = 0; i < count; ++i)
         {
             {
                 std::lock_guard lock(mImpl->eventMutex);
                 mImpl->contactDedupe.clear();
+            }
+
+            // Kinematic targets first, so each body leaves this tick with the velocity it needs.
+            auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
+            for(const auto &[id, target]: mImpl->kinematicTargets)
+            {
+                bodyInterface.MoveKinematic(JPH::BodyID(id),
+                                            JPH::RVec3(target.position.x, target.position.y,
+                                                       target.position.z),
+                                            ToJoltRotation(target.rotation), kFixedDeltaTime);
+            }
+
+            // Automatic characters, unless a Live StepCharacter already moved them this tick.
+            for(auto &[id, entry]: mImpl->characters)
+            {
+                if(!entry.hasMovement)
+                {
+                    continue;
+                }
+                if(entry.manualStepPending)
+                {
+                    // The manual step owns this tick, and a jump queued for it is dropped.
+                    entry.manualStepPending = false;
+                    if(entry.movement.y > 0.0f)
+                    {
+                        entry.movement.y = 0.0f;
+                    }
+                    continue;
+                }
+
+                CharacterState ignored {};
+                mImpl->autoStepping = true;
+                StepCharacter(PhysicsBodyHandle {.id = id}, entry.movement, kFixedDeltaTime,
+                              CharacterStepMode::Live, ignored);
+                mImpl->autoStepping = false;
+
+                // A positive Y is a jump, consumed by the tick that applies it.
+                if(entry.movement.y > 0.0f)
+                {
+                    entry.movement.y = 0.0f;
+                }
             }
 
             mImpl->physicsSystem.Update(kFixedDeltaTime, 1, &mImpl->tempAllocator,
@@ -1081,12 +1337,14 @@ namespace FRIGGA_NAMESPACE
 
     void JoltPhysicsWorld::DestroyBody(PhysicsBodyHandle handle)
     {
+        std::lock_guard lock(mImpl->characterMutex);
         if(!handle.IsValid())
         {
             return;
         }
 
         mImpl->bodyPoses.erase(handle.id);
+        mImpl->kinematicTargets.erase(handle.id);
 
         // Constraints keep raw body pointers: drop every joint touching this body first.
         for(auto it = mImpl->joints.begin(); it != mImpl->joints.end();)
@@ -1102,6 +1360,14 @@ namespace FRIGGA_NAMESPACE
             }
         }
 
+        if(auto *entry = mImpl->findCharacter(handle.id); entry != nullptr)
+        {
+            // ~CharacterVirtual removes and destroys the inner body.
+            entry->character->SetListener(nullptr);
+            mImpl->characters.erase(handle.id);
+            return;
+        }
+
         const JPH::BodyID id(handle.id);
         auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
         if(bodyInterface.IsAdded(id))
@@ -1114,28 +1380,55 @@ namespace FRIGGA_NAMESPACE
     void JoltPhysicsWorld::SetTransform(PhysicsBodyHandle handle, const fra::Vec3 &position,
                                         const fra::Quat &rotation)
     {
+        std::lock_guard lock(mImpl->characterMutex);
         if(!handle.IsValid())
         {
             return;
         }
+        mImpl->kinematicTargets.erase(handle.id);
 
-        const JPH::BodyID id(handle.id);
-        auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
         const JPH::Quat joltRotation(rotation.x, rotation.y, rotation.z, rotation.w);
 
         // A turn in place (same position, e.g. character facing) must not reset the position
         // samples: that would step the body at the simulation rate while it moves.
         constexpr float kSameSpotEpsilon = 1e-3f;
-        const bool      sameSpot =
-            fra::Distance(ToFraVec(bodyInterface.GetPosition(id)), position) < kSameSpotEpsilon;
-        if(sameSpot)
+        bool sameSpot                    = false;
+        if(auto *entry = mImpl->findCharacter(handle.id); entry != nullptr)
         {
-            bodyInterface.SetRotation(id, joltRotation, JPH::EActivation::Activate);
+            JPH::CharacterVirtual &character = *entry->character;
+            sameSpot =
+                fra::Distance(ToFraVec(character.GetPosition()), position) < kSameSpotEpsilon;
+            character.SetRotation(joltRotation);
+            if(!sameSpot)
+            {
+                const fra::Vec3 inherited = entry->platformVelocity;
+                entry->platformVelocity   = {};
+                // Opted in still, but a move does not carry the old automatic movement along.
+                entry->movement = fra::Vec3 {0.0f};
+                const JPH::Vec3 linear = character.GetLinearVelocity();
+                character.SetLinearVelocity(JPH::Vec3(linear.GetX() - inherited.x, linear.GetY(),
+                                                      linear.GetZ() - inherited.z));
+                character.SetPosition(JPH::RVec3(position.x, position.y, position.z));
+                RefreshCharacterContacts(mImpl->physicsSystem, mImpl->tempAllocator, character,
+                                         entry->layer);
+            }
         }
         else
         {
-            bodyInterface.SetPositionAndRotation(id, JPH::RVec3(position.x, position.y, position.z),
-                                                 joltRotation, JPH::EActivation::Activate);
+            const JPH::BodyID id(handle.id);
+            auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
+            sameSpot =
+                fra::Distance(ToFraVec(bodyInterface.GetPosition(id)), position) < kSameSpotEpsilon;
+            if(sameSpot)
+            {
+                bodyInterface.SetRotation(id, joltRotation, JPH::EActivation::Activate);
+            }
+            else
+            {
+                bodyInterface.SetPositionAndRotation(id,
+                                                     JPH::RVec3(position.x, position.y, position.z),
+                                                     joltRotation, JPH::EActivation::Activate);
+            }
         }
 
         // A teleport is not motion: both samples must match, or presentation would blend the
@@ -1155,8 +1448,16 @@ namespace FRIGGA_NAMESPACE
     void JoltPhysicsWorld::GetTransform(PhysicsBodyHandle handle, fra::Vec3 &position,
                                         fra::Quat &rotation) const
     {
+        std::lock_guard lock(mImpl->characterMutex);
         if(!handle.IsValid())
         {
+            return;
+        }
+
+        if(const auto *entry = mImpl->findCharacter(handle.id); entry != nullptr)
+        {
+            position = ToFraVec(entry->character->GetPosition());
+            rotation = ToFraQuat(entry->character->GetRotation());
             return;
         }
 
@@ -1172,6 +1473,7 @@ namespace FRIGGA_NAMESPACE
     bool JoltPhysicsWorld::GetInterpolatedBodyPose(PhysicsBodyHandle handle, float alpha,
                                                    fra::Vec3 &position, fra::Quat &rotation) const
     {
+        std::lock_guard lock(mImpl->characterMutex);
         if(!handle.IsValid())
         {
             return false;
@@ -1189,10 +1491,65 @@ namespace FRIGGA_NAMESPACE
         return true;
     }
 
+    void JoltPhysicsWorld::SetCharacterMovement(PhysicsBodyHandle handle,
+                                                const fra::Vec3 &velocity)
+    {
+        std::lock_guard lock(mImpl->characterMutex);
+        auto *entry = handle.IsValid() ? mImpl->findCharacter(handle.id) : nullptr;
+        if(entry == nullptr || !AllFinite(velocity))
+        {
+            return;
+        }
+        entry->hasMovement = true;
+        entry->movement    = velocity;
+    }
+
+    void JoltPhysicsWorld::SetKinematicTarget(PhysicsBodyHandle handle, const fra::Vec3 &position,
+                                              const fra::Quat &rotation)
+    {
+        std::lock_guard lock(mImpl->characterMutex);
+        // Targets further than this are teleports: a body cannot carry its riders that far.
+        constexpr float kKinematicTeleportDistance = 2.0f;
+
+        if(!handle.IsValid() || !AllFinite(position) || !AllFinite(rotation))
+        {
+            return;
+        }
+
+        auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
+        const JPH::BodyID id(handle.id);
+        if(mImpl->findCharacter(handle.id) != nullptr ||
+           bodyInterface.GetMotionType(id) != JPH::EMotionType::Kinematic)
+        {
+            SetTransform(handle, position, rotation);
+            return;
+        }
+
+        const fra::Vec3 current = ToFraVec(bodyInterface.GetPosition(id));
+        if(fra::Distance(current, position) > kKinematicTeleportDistance)
+        {
+            // A teleport leaves nothing to carry: the body stops where it lands.
+            SetTransform(handle, position, rotation);
+            bodyInterface.SetLinearVelocity(id, JPH::Vec3::sZero());
+            bodyInterface.SetAngularVelocity(id, JPH::Vec3::sZero());
+            return;
+        }
+
+        mImpl->kinematicTargets[handle.id] = Impl::KinematicTarget {position, rotation};
+    }
+
     void JoltPhysicsWorld::SetLinearVelocity(PhysicsBodyHandle handle, const fra::Vec3 &velocity)
     {
+        std::lock_guard lock(mImpl->characterMutex);
         if(!handle.IsValid())
         {
+            return;
+        }
+        mImpl->kinematicTargets.erase(handle.id);
+
+        if(auto *entry = mImpl->findCharacter(handle.id); entry != nullptr)
+        {
+            entry->character->SetLinearVelocity(JPH::Vec3(velocity.x, velocity.y, velocity.z));
             return;
         }
 
@@ -1203,9 +1560,15 @@ namespace FRIGGA_NAMESPACE
 
     fra::Vec3 JoltPhysicsWorld::GetLinearVelocity(PhysicsBodyHandle handle) const
     {
+        std::lock_guard lock(mImpl->characterMutex);
         if(!handle.IsValid())
         {
             return {};
+        }
+
+        if(const auto *entry = mImpl->findCharacter(handle.id); entry != nullptr)
+        {
+            return ToFraVec(entry->character->GetLinearVelocity());
         }
 
         const JPH::BodyID id(handle.id);
@@ -1215,7 +1578,15 @@ namespace FRIGGA_NAMESPACE
 
     void JoltPhysicsWorld::SetAngularVelocity(PhysicsBodyHandle handle, const fra::Vec3 &velocity)
     {
+        std::lock_guard lock(mImpl->characterMutex);
         if(!handle.IsValid())
+        {
+            return;
+        }
+        mImpl->kinematicTargets.erase(handle.id);
+
+        // Angular motion does not apply to characters.
+        if(mImpl->findCharacter(handle.id) != nullptr)
         {
             return;
         }
@@ -1227,7 +1598,7 @@ namespace FRIGGA_NAMESPACE
 
     fra::Vec3 JoltPhysicsWorld::GetAngularVelocity(PhysicsBodyHandle handle) const
     {
-        if(!handle.IsValid())
+        if(!handle.IsValid() || mImpl->findCharacter(handle.id) != nullptr)
         {
             return {};
         }
@@ -1239,8 +1610,18 @@ namespace FRIGGA_NAMESPACE
 
     void JoltPhysicsWorld::AddImpulse(PhysicsBodyHandle handle, const fra::Vec3 &impulse)
     {
+        std::lock_guard lock(mImpl->characterMutex);
         if(!handle.IsValid())
         {
+            return;
+        }
+
+        if(auto *entry = mImpl->findCharacter(handle.id); entry != nullptr)
+        {
+            // Characters have no impulse response of their own: the impulse becomes velocity.
+            const JPH::Vec3 change =
+                JPH::Vec3(impulse.x, impulse.y, impulse.z) / entry->character->GetMass();
+            entry->character->SetLinearVelocity(entry->character->GetLinearVelocity() + change);
             return;
         }
 
@@ -1251,8 +1632,18 @@ namespace FRIGGA_NAMESPACE
 
     void JoltPhysicsWorld::AddForce(PhysicsBodyHandle handle, const fra::Vec3 &force)
     {
+        std::lock_guard lock(mImpl->characterMutex);
         if(!handle.IsValid())
         {
+            return;
+        }
+
+        if(auto *entry = mImpl->findCharacter(handle.id); entry != nullptr)
+        {
+            // No time step is passed here, so the force acts for one fixed tick.
+            const JPH::Vec3 change = JPH::Vec3(force.x, force.y, force.z) *
+                                     (kFixedDeltaTime / entry->character->GetMass());
+            entry->character->SetLinearVelocity(entry->character->GetLinearVelocity() + change);
             return;
         }
 
@@ -1263,7 +1654,8 @@ namespace FRIGGA_NAMESPACE
 
     void JoltPhysicsWorld::AddTorque(PhysicsBodyHandle handle, const fra::Vec3 &torque)
     {
-        if(!handle.IsValid())
+        // Angular motion does not apply to characters.
+        if(!handle.IsValid() || mImpl->findCharacter(handle.id) != nullptr)
         {
             return;
         }
@@ -1275,7 +1667,8 @@ namespace FRIGGA_NAMESPACE
 
     void JoltPhysicsWorld::AddAngularImpulse(PhysicsBodyHandle handle, const fra::Vec3 &impulse)
     {
-        if(!handle.IsValid())
+        // Angular motion does not apply to characters.
+        if(!handle.IsValid() || mImpl->findCharacter(handle.id) != nullptr)
         {
             return;
         }
@@ -1283,6 +1676,214 @@ namespace FRIGGA_NAMESPACE
         const JPH::BodyID id(handle.id);
         auto &bodyInterface = mImpl->physicsSystem.GetBodyInterface();
         bodyInterface.AddAngularImpulse(id, JPH::Vec3(impulse.x, impulse.y, impulse.z));
+    }
+
+    PhysicsBodyHandle JoltPhysicsWorld::CreateCharacter(const PhysicsCharacterDesc &desc)
+    {
+        using namespace JPH;
+
+        if(!AllFinite(desc.position) || !AllFinite(desc.rotation) || !AllFinite(desc.centerOffset))
+        {
+            return {};
+        }
+
+        const auto layer =
+            static_cast<ObjectLayer>(std::min<std::uint8_t>(desc.collisionLayer, kLayerCount - 1));
+        mImpl->NoteLayer(desc.collisionLayer, desc.collideWithLayers, true);
+
+        // Feet at the position: the capsule is lifted by its half height plus its radius.
+        const float radius      = std::max(desc.radius, 0.001f);
+        const float halfHeight  = std::max(0.5f * desc.height, 0.001f);
+        RefConst<Shape> capsule = new CapsuleShape(halfHeight, radius);
+        RefConst<Shape> shape   = new RotatedTranslatedShape(
+            Vec3(desc.centerOffset.x, halfHeight + radius + desc.centerOffset.y,
+                 desc.centerOffset.z),
+            Quat::sIdentity(), capsule);
+
+        Ref<CharacterVirtualSettings> settings = new CharacterVirtualSettings();
+        settings->mMass                        = std::max(desc.mass, 0.001f);
+        settings->mMaxStrength                 = std::max(desc.maxStrength, 0.0f);
+        settings->mMaxSlopeAngle  = DegreesToRadians(std::clamp(desc.maxSlopeDegrees, 1.0f, 89.0f));
+        settings->mShape          = shape;
+        settings->mInnerBodyShape = shape;
+        settings->mInnerBodyLayer = layer;
+        settings->mSupportingVolume          = Plane(Vec3::sAxisY(), -radius);
+        settings->mPredictiveContactDistance = std::max(desc.predictiveContactDistance, 0.0f);
+        settings->mCharacterPadding          = std::max(desc.characterPadding, 0.0f);
+        settings->mPenetrationRecoverySpeed = std::clamp(desc.penetrationRecoverySpeed, 0.0f, 1.0f);
+        settings->mEnhancedInternalEdgeRemoval = desc.enhancedInternalEdgeRemoval;
+
+        const RVec3 position(desc.position.x, desc.position.y, desc.position.z);
+        const Quat rotation             = ToJoltRotation(desc.rotation);
+        Ref<CharacterVirtual> character = new CharacterVirtual(
+            settings, position, rotation, desc.entityId, &mImpl->physicsSystem);
+        const BodyID innerId = character->GetInnerBodyID();
+        if(innerId.IsInvalid())
+        {
+            return {};
+        }
+        character->SetListener(&mImpl->characterContactListener);
+
+        const auto handleId = innerId.GetIndexAndSequenceNumber();
+        BodyPoseSample sample;
+        sample.prevPosition        = ToFraVec(position);
+        sample.currPosition        = sample.prevPosition;
+        sample.prevRotation        = ToFraQuat(rotation);
+        sample.currRotation        = sample.prevRotation;
+        mImpl->bodyPoses[handleId] = sample;
+
+        Impl::CharacterEntry entry;
+        entry.character            = character;
+        entry.layer                = layer;
+        entry.stickToFloorDistance = std::max(desc.stickToFloorDistance, 0.0f);
+        entry.walkStairsStepHeight = std::max(desc.walkStairsStepHeight, 0.0f);
+        mImpl->characters.emplace(handleId, std::move(entry));
+
+        return PhysicsBodyHandle {.id = handleId};
+    }
+
+    bool JoltPhysicsWorld::GetCharacterState(PhysicsBodyHandle handle, CharacterState &out) const
+    {
+        std::lock_guard lock(mImpl->characterMutex);
+        const auto *entry = handle.IsValid() ? mImpl->findCharacter(handle.id) : nullptr;
+        if(entry == nullptr)
+        {
+            return false;
+        }
+        FillCharacterState(*entry->character, entry->platformVelocity, out);
+        return true;
+    }
+
+    bool JoltPhysicsWorld::SetCharacterState(PhysicsBodyHandle handle, const CharacterState &state)
+    {
+        std::lock_guard lock(mImpl->characterMutex);
+        auto *entry = handle.IsValid() ? mImpl->findCharacter(handle.id) : nullptr;
+        if(entry == nullptr || !AllFinite(state.position) || !AllFinite(state.rotation) ||
+           !AllFinite(state.velocity) || !AllFinite(state.platformVelocity))
+        {
+            return false;
+        }
+
+        JPH::CharacterVirtual &character = *entry->character;
+        character.SetPosition(JPH::RVec3(state.position.x, state.position.y, state.position.z));
+        character.SetRotation(ToJoltRotation(state.rotation));
+        character.SetLinearVelocity(
+            JPH::Vec3(state.velocity.x, state.velocity.y, state.velocity.z));
+        entry->platformVelocity = state.platformVelocity;
+        // The next step reads the contacts, so rebuild them from this pose. Samples are kept:
+        // a correction is not a teleport.
+        RefreshCharacterContacts(mImpl->physicsSystem, mImpl->tempAllocator, character,
+                                 entry->layer);
+        return true;
+    }
+
+    bool JoltPhysicsWorld::StepCharacter(PhysicsBodyHandle handle, const fra::Vec3 &velocity,
+                                         float deltaTime, CharacterStepMode mode,
+                                         CharacterState &out)
+    {
+        std::lock_guard lock(mImpl->characterMutex);
+        using namespace JPH;
+
+        auto *entry = handle.IsValid() ? mImpl->findCharacter(handle.id) : nullptr;
+        if(entry == nullptr || !AllFinite(velocity) || !(deltaTime > 0.0f) ||
+           !std::isfinite(deltaTime))
+        {
+            return false;
+        }
+        if(mode == CharacterStepMode::Live && !mImpl->autoStepping)
+        {
+            entry->manualStepPending = true;
+        }
+
+        CharacterVirtual &character = *entry->character;
+        const Vec3 gravity          = mImpl->physicsSystem.GetGravity();
+        const Vec3 current          = character.GetLinearVelocity();
+
+        // The step must depend only on the state: contacts left by the previous step are not
+        // the ones a restored state rebuilds (e.g. a corner reads as steep), so rebuild them here.
+        // The replay flag must already be set: the refresh can call the contact listener.
+        mImpl->characterReplay = mode == CharacterStepMode::Replay;
+        RefreshCharacterContacts(mImpl->physicsSystem, mImpl->tempAllocator, character,
+                                 entry->layer);
+
+        // Walkable ground hands its horizontal velocity to the character; airborne, the last
+        // value is kept, so a jump keeps the platform's momentum.
+        if(character.GetGroundState() == CharacterVirtual::EGroundState::OnGround)
+        {
+            const Vec3 ground       = character.GetGroundVelocity();
+            entry->platformVelocity = fra::Vec3 {ground.GetX(), 0.0f, ground.GetZ()};
+        }
+        const fra::Vec3 &platform = entry->platformVelocity;
+
+        // Vertical velocity (see IPhysicsWorld). CharacterVirtual does not integrate gravity.
+        float vertical = 0.0f;
+        if(velocity.y > 0.0f)
+        {
+            vertical = velocity.y;
+        }
+        else if(character.GetGroundState() == CharacterVirtual::EGroundState::OnGround &&
+                current.GetY() <= 0.0f)
+        {
+            vertical = character.GetGroundVelocity().GetY() + gravity.GetY() * deltaTime;
+        }
+        else
+        {
+            vertical = current.GetY() + gravity.GetY() * deltaTime;
+        }
+        character.SetLinearVelocity(
+            Vec3(velocity.x + platform.x, vertical, velocity.z + platform.z));
+
+        CharacterVirtual::ExtendedUpdateSettings settings;
+        settings.mStickToFloorStepDown = entry->stickToFloorDistance > 0.0f
+                                             ? Vec3(0.0f, -entry->stickToFloorDistance, 0.0f)
+                                             : Vec3::sZero();
+        settings.mWalkStairsStepUp     = entry->walkStairsStepHeight > 0.0f
+                                             ? Vec3(0.0f, entry->walkStairsStepHeight, 0.0f)
+                                             : Vec3::sZero();
+
+        character.ExtendedUpdate(deltaTime, gravity, settings,
+                                 mImpl->physicsSystem.GetDefaultBroadPhaseLayerFilter(entry->layer),
+                                 mImpl->physicsSystem.GetDefaultLayerFilter(entry->layer),
+                                 IgnoreSingleBodyFilter(character.GetInnerBodyID()), {},
+                                 mImpl->tempAllocator);
+        mImpl->characterReplay = false;
+
+        // A ceiling cancels upward velocity, so gravity takes over on the next step.
+        const Vec3 after = character.GetLinearVelocity();
+        if(after.GetY() > 0.0f && HitCeiling(character))
+        {
+            character.SetLinearVelocity(Vec3(after.GetX(), 0.0f, after.GetZ()));
+        }
+
+        FillCharacterState(character, entry->platformVelocity, out);
+        return true;
+    }
+
+    bool JoltPhysicsWorld::GetCharacterGroundInfo(PhysicsBodyHandle handle,
+                                                  CharacterGroundInfo &out) const
+    {
+        std::lock_guard lock(mImpl->characterMutex);
+        const auto *entry = handle.IsValid() ? mImpl->findCharacter(handle.id) : nullptr;
+        if(entry == nullptr)
+        {
+            return false;
+        }
+
+        const JPH::CharacterVirtual &character = *entry->character;
+        out                                    = {};
+        out.state                              = ToGroundState(character.GetGroundState());
+        out.grounded                           = out.state == CharacterGroundState::OnGround;
+        out.position                           = ToFraVec(character.GetPosition());
+        if(character.IsSupported())
+        {
+            out.normal = ToFraVec(character.GetGroundNormal());
+        }
+        out.velocity                           = ToFraVec(character.GetGroundVelocity());
+        if(const JPH::BodyID groundId = character.GetGroundBodyID(); !groundId.IsInvalid())
+        {
+            out.groundBody = PhysicsBodyHandle {.id = groundId.GetIndexAndSequenceNumber()};
+        }
+        return true;
     }
 
     namespace
@@ -1334,6 +1935,13 @@ namespace FRIGGA_NAMESPACE
         using namespace JPH;
 
         if(!desc.bodyA.IsValid() || (!desc.attachToWorld && !desc.bodyB.IsValid()))
+        {
+            return {};
+        }
+        // Joints are not supported on characters: their inner body is moved by the
+        // CharacterVirtual.
+        if(mImpl->findCharacter(desc.bodyA.id) != nullptr ||
+           (!desc.attachToWorld && mImpl->findCharacter(desc.bodyB.id) != nullptr))
         {
             return {};
         }

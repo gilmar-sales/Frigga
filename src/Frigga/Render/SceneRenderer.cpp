@@ -9,6 +9,7 @@
 #include <Frigga/ECS/Components/BillboardComponent.hpp>
 #include <Frigga/ECS/Components/BillboardTextComponent.hpp>
 #include <Frigga/ECS/Components/CameraComponent.hpp>
+#include <Frigga/ECS/Components/CharacterComponent.hpp>
 #include <Frigga/ECS/Components/PostProcessComponent.hpp>
 #include <Frigga/ECS/Components/HealthBarComponent.hpp>
 #include <Frigga/ECS/Components/LightComponent.hpp>
@@ -166,7 +167,9 @@ namespace FRIGGA_NAMESPACE
 
         mRegistry->CreateMutation()->Each(
             [&](fr::Entity entity, WorldTransformComponent &world, RigidBodyComponent &rigidBody) {
-                if(!rigidBody.body.IsValid() || rigidBody.motion != BodyMotionType::Dynamic)
+                const bool character = mRegistry->HasComponent<CharacterComponent>(entity);
+                if(!rigidBody.body.IsValid() ||
+                   (rigidBody.motion != BodyMotionType::Dynamic && !character))
                 {
                     return;
                 }
@@ -176,6 +179,11 @@ namespace FRIGGA_NAMESPACE
                                                            rotation))
                 {
                     return;
+                }
+                if(character)
+                {
+                    // A character's position is physics; its rotation is gameplay's.
+                    rotation = TransformUtil::Decompose(world.matrix).rotation;
                 }
                 bodies.push_back(Body {entity, world.matrix,
                                        PresentedWorldMatrix(position, rotation, world.matrix)});

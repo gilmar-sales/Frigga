@@ -21,7 +21,10 @@ namespace FRIGGA_NAMESPACE
     /// Gameplay-facing physics facade. Resolves RigidBody on entities.
     /// Backing engine (Jolt) stays behind IPhysicsWorld — plugins only see this type.
     ///
-    /// Character ownership contract (Dynamic RigidBody + CharacterControllerComponent):
+    /// Entities with CharacterComponent are virtual characters: physics owns their position,
+    /// gameplay their rotation, and MoveCharacter sets the movement applied on each fixed tick.
+    ///
+    /// Legacy contract (Dynamic RigidBody + CharacterControllerComponent):
     /// - Physics owns world position, linear velocity, grounded/support, and collision.
     /// - Gameplay owns Transform yaw/facing (and mesh/animation).
     /// - MoveCharacter sets body linear velocity; AddImpulse/AddForce work on the body.
@@ -62,6 +65,17 @@ namespace FRIGGA_NAMESPACE
         /// Create the Jolt body from RigidBodyComponent + Transform if missing (mid-play spawns).
         bool EnsureBody(fr::Entity entity, bool lockRotation = false);
         void DestroyBody(fr::Entity entity);
+
+        // --- Virtual characters (RigidBodyComponent::body holds a character handle) ---
+        //
+        // IsCharacterGrounded, GetCharacterGroundInfo, TeleportCharacter and SetCharacterFacing
+        // work for both virtual characters and Dynamic-body characters.
+
+        /// See IPhysicsWorld::StepCharacter. False when the entity has no virtual character.
+        bool StepCharacter(fr::Entity entity, const fra::Vec3 &velocity, float deltaTime,
+                           CharacterStepMode mode = CharacterStepMode::Live);
+        [[nodiscard]] bool GetCharacterState(fr::Entity entity, CharacterState &out) const;
+        bool SetCharacterState(fr::Entity entity, const CharacterState &state);
 
         // --- Joints ---
 

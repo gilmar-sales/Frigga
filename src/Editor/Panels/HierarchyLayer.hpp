@@ -68,6 +68,8 @@ class HierarchyLayer: public fg::Layer
     void createPostProcessEntity();
     void addRigidBodyToSelection();
     void addCharacterControllerToSelection();
+    /// Adds CharacterComponent; a RigidBodyComponent (default capsule) is added only when missing.
+    void addCharacterToSelection();
     void addThirdPersonCameraToSelection();
     void addBillboardToSelection();
     void addParticleEmitterToSelection();
@@ -163,6 +165,7 @@ class HierarchyLayer: public fg::Layer
     void drawMeshInspector(fr::Entity selection);
     void drawMaterialInspector(fr::Entity selection);
     void drawRigidBodyInspector(fr::Entity selection);
+    void drawCharacterInspector(fr::Entity selection);
     void drawAnimatorInspector(fr::Entity selection);
     void drawUserComponentInspectors(fr::Entity selection);
     void drawNavigationMenu(fr::Entity entity);

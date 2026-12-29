@@ -7,6 +7,7 @@
 #include "../Terrain/TerrainPrefabCache.hpp"
 
 #include "Frigga/Audio/AudioController.hpp"
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
 #include "Frigga/Navigation/NavigationWorld.hpp"
@@ -20,6 +21,30 @@
 
 namespace FRIGGA_NAMESPACE
 {
+
+    namespace
+    {
+        /// Virtual character for an entity with CharacterComponent. The capsule and layers come
+        /// from its RigidBodyComponent; the motion type is ignored and the character starts at
+        /// rest, so it falls until gameplay sets a movement.
+        PhysicsBodyHandle CreateCharacterBody(fr::Registry &registry, IPhysicsWorld &world,
+                                              fr::Entity entity,
+                                              const RigidBodyComponent &rigidBody)
+        {
+            CharacterComponent character {};
+            registry.TryGetComponents<CharacterComponent>(
+                entity, [&](const CharacterComponent &component) { character = component; });
+            const auto pose   = TransformUtil::GetWorldPose(registry, entity);
+            const auto handle = world.CreateCharacter(MakeCharacterDesc(
+                rigidBody, character, pose.position, pose.rotation,
+                static_cast<std::uint64_t>(entity)));
+            if(handle.IsValid())
+            {
+                world.SetCharacterMovement(handle, {});
+            }
+            return handle;
+        }
+    } // namespace
 
     SceneSimulationState::SceneSimulationState(
         const skr::Arc<fr::Registry> &registry, const skr::Arc<IPhysicsWorld> &physicsWorld,
@@ -450,6 +475,23 @@ namespace FRIGGA_NAMESPACE
     {
         mPhysicsWorld->Clear();
 
+        // A virtual character without RigidBodyComponent gets the default capsule.
+        std::vector<fr::Entity> bareCharacters;
+        mRegistry->CreateMutation()->Each([&](fr::Entity entity, const CharacterComponent &) {
+            if(!mRegistry->HasComponent<RigidBodyComponent>(entity))
+            {
+                bareCharacters.push_back(entity);
+            }
+        });
+        for(const auto entity: bareCharacters)
+        {
+            mRegistry->AddComponents(entity, MakeDefaultCharacterRigidBody());
+        }
+        if(!bareCharacters.empty())
+        {
+            mRegistry->ExecuteTasks();
+        }
+
         // CharacterController requires a Dynamic RigidBody — ensure one exists.
         if(mUserComponents)
         {
@@ -457,6 +499,11 @@ namespace FRIGGA_NAMESPACE
             if(ops && ops->forEachEntity)
             {
                 ops->forEachEntity(*mRegistry, [&](fr::Entity entity) {
+                    // Virtual characters own their motion; the legacy controller does not apply.
+                    if(mRegistry->HasComponent<CharacterComponent>(entity))
+                    {
+                        return;
+                    }
                     if(!mRegistry->HasComponent<RigidBodyComponent>(entity))
                     {
                         std::string name = "entity";
@@ -481,6 +528,19 @@ namespace FRIGGA_NAMESPACE
 
         mRegistry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &transform, RigidBodyComponent &rigidBody) {
+                if(mRegistry->HasComponent<CharacterComponent>(entity))
+                {
+                    rigidBody.body = CreateCharacterBody(*mRegistry, *mPhysicsWorld, entity,
+                                                         rigidBody);
+                    if(!rigidBody.body.IsValid())
+                    {
+                        std::string name = "entity";
+                        mRegistry->TryGetComponents<NameComponent>(
+                            entity, [&](NameComponent &n) { name = n.name; });
+                        mLogger->LogWarning("Failed to create character for '{}'", name);
+                    }
+                    return;
+                }
                 if(mUserComponents &&
                    EntityHasCharacterController(*mRegistry, *mUserComponents, entity))
                 {

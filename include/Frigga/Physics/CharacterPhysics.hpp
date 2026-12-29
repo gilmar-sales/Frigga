@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
 #include "Frigga/ECS/Components/UserDataComponent.hpp"
 #include "Frigga/ECS/UserComponentRegistry.hpp"
@@ -93,6 +94,39 @@ namespace FRIGGA_NAMESPACE
     {
         const auto ops = catalog.Find(kCharacterControllerTypeId);
         return ops && ops->has && ops->has(registry, entity);
+    }
+
+    /// World description of the virtual character authored by these two components.
+    [[nodiscard]] inline PhysicsCharacterDesc MakeCharacterDesc(const RigidBodyComponent &body,
+                                                                const CharacterComponent &character,
+                                                                const fra::Vec3 &position,
+                                                                const fra::Quat &rotation,
+                                                                std::uint64_t entityId)
+    {
+        PhysicsCharacterDesc desc {};
+        desc.position     = position;
+        desc.rotation     = rotation;
+        desc.radius       = body.radius;
+        desc.height       = body.height;
+        desc.centerOffset = body.centerOffset;
+        if(body.shape == ColliderShape::Sphere)
+        {
+            desc.height = 0.0f;
+        }
+        else if(body.shape == ColliderShape::Box)
+        {
+            desc.radius = std::max(body.halfExtents.x, body.halfExtents.z);
+            desc.height = std::max(2.0f * (body.halfExtents.y - desc.radius), 0.0f);
+        }
+        desc.mass                 = body.mass;
+        desc.collisionLayer       = body.collisionLayer == 0 ? 1 : body.collisionLayer;
+        desc.collideWithLayers    = body.collideWithLayers;
+        desc.maxSlopeDegrees      = character.maxSlopeDegrees;
+        desc.walkStairsStepHeight = character.stepHeight;
+        desc.stickToFloorDistance = character.stickToFloorDistance;
+        desc.maxStrength          = character.maxPushForce;
+        desc.entityId             = entityId;
+        return desc;
     }
 
     [[nodiscard]] inline RigidBodyComponent MakeDefaultCharacterRigidBody()

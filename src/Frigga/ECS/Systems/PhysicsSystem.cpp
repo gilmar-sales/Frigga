@@ -1,6 +1,7 @@
 #include <Frigga/ECS/Systems/PhysicsSystem.hpp>
 #include <Frigga/Physics/IPhysicsWorld.hpp>
 
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/NameComponent.hpp"
 #include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
 #include "Frigga/ECS/Components/RigidBodyComponent.hpp"
@@ -40,6 +41,21 @@ namespace FRIGGA_NAMESPACE
             }
             return world;
         }
+
+        /// A virtual character: physics owns its position only. Rotation and scale stay with
+        /// gameplay, so the local is moved by translation and nothing else is rewritten.
+        void WriteCharacterPosition(fr::Registry &registry, fr::Entity entity,
+                                    TransformComponent &transform, std::uint16_t depth,
+                                    const fra::Vec3 &position)
+        {
+            if(depth == 0)
+            {
+                transform.position = position;
+                return;
+            }
+            const fra::Mat4 parentWorld = CurrentParentWorld(registry, entity);
+            transform.position = fra::Vec3(fra::Inverse(parentWorld) * fra::Vec4(position, 1.0f));
+        }
     } // namespace
 
     void WriteBodyPose(fr::Registry &registry, fr::Entity entity, TransformComponent &transform,
@@ -54,7 +70,9 @@ namespace FRIGGA_NAMESPACE
         std::vector<fr::Entity> dirty;
         registry.CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, RigidBodyComponent &rigidBody) {
-                if(rigidBody.body.IsValid() && rigidBody.motion != BodyMotionType::Kinematic)
+                if(rigidBody.body.IsValid() &&
+                   (rigidBody.motion != BodyMotionType::Kinematic ||
+                    registry.HasComponent<CharacterComponent>(entity)))
                 {
                     dirty.push_back(entity);
                 }
@@ -94,12 +112,13 @@ namespace FRIGGA_NAMESPACE
             ->WithLabel("Push kinematic transforms")
             .EachAsync([this](fr::Entity entity, const TransformComponent &,
                               const RigidBodyComponent &rigidBody) {
-                if(!rigidBody.body.IsValid() || rigidBody.motion != BodyMotionType::Kinematic)
+                if(!rigidBody.body.IsValid() || rigidBody.motion != BodyMotionType::Kinematic ||
+                   mRegistry->HasComponent<CharacterComponent>(entity))
                 {
                     return;
                 }
                 const auto pose = TransformUtil::GetWorldPose(*mRegistry, entity);
-                mPhysicsWorld->SetTransform(rigidBody.body, pose.position, pose.rotation);
+                mPhysicsWorld->SetKinematicTarget(rigidBody.body, pose.position, pose.rotation);
             });
     }
 
@@ -194,7 +213,9 @@ namespace FRIGGA_NAMESPACE
             ->WithLabel("Collect dynamic simulation poses")
             .EachAsync([this](fr::Entity entity, const TransformComponent &,
                               const RigidBodyComponent &rigidBody) {
-                if(!rigidBody.body.IsValid() || rigidBody.motion == BodyMotionType::Kinematic)
+                if(!rigidBody.body.IsValid() ||
+                   (rigidBody.motion == BodyMotionType::Kinematic &&
+                    !mRegistry->HasComponent<CharacterComponent>(entity)))
                 {
                     return;
                 }
@@ -227,9 +248,19 @@ namespace FRIGGA_NAMESPACE
             const auto entity = entry.entity.entity;
             mRegistry->TryGetComponents<TransformComponent, RigidBodyComponent>(
                 entity, [&](TransformComponent &transform, const RigidBodyComponent &body) {
-                    if(body.body.id != entry.body.id || body.motion == BodyMotionType::Kinematic)
+                    if(body.body.id != entry.body.id)
                         return;
-                    if(entry.depth == 0)
+                    const bool character = mRegistry->HasComponent<CharacterComponent>(entity);
+                    if(character)
+                    {
+                        WriteCharacterPosition(*mRegistry, entity, transform, entry.depth,
+                                               entry.position);
+                    }
+                    else if(body.motion == BodyMotionType::Kinematic)
+                    {
+                        return;
+                    }
+                    else if(entry.depth == 0)
                     {
                         transform.position = entry.position;
                         transform.rotation = entry.rotation;

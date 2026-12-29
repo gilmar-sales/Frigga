@@ -2330,7 +2330,7 @@ TEST_F(SceneSerializerSpec, SharedTables_InlineVersion17SceneStillLoads)
     simdjson::dom::parser parser;
     simdjson::dom::element root;
     ParseSaved(saved, parser, root);
-    EXPECT_EQ(Int(root, "version"), 18);
+    EXPECT_EQ(Int(root, "version"), 19);
     EXPECT_EQ(Items(Child(root, "shared"), "materials").size(), 1u);
     EXPECT_EQ(Items(Child(root, "shared"), "rigidBodies").size(), 1u);
 }

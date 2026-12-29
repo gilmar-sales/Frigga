@@ -54,6 +54,72 @@ namespace FRIGGA_NAMESPACE
         virtual void AddTorque(PhysicsBodyHandle handle, const fra::Vec3 &torque) = 0;
         virtual void AddAngularImpulse(PhysicsBodyHandle handle, const fra::Vec3 &impulse) = 0;
 
+        // --- Virtual characters ---
+        //
+        // A character is moved by StepCharacter, or by Step/StepFixed once SetCharacterMovement
+        // was called for it. Its handle also
+        // works with DestroyBody, SetTransform, GetTransform, GetInterpolatedBodyPose,
+        // Get/SetLinearVelocity, AddImpulse and AddForce; queries report it through its entityId.
+        // Angular velocity, torque and joints do not apply to characters.
+
+        /// Upright capsule standing with its feet at desc.position. Invalid handle on failure.
+        virtual PhysicsBodyHandle CreateCharacter(const PhysicsCharacterDesc & /*desc*/)
+        {
+            return {};
+        }
+        /// False when the handle is not a live character.
+        [[nodiscard]] virtual bool GetCharacterState(PhysicsBodyHandle,
+                                                     CharacterState & /*out*/) const
+        {
+            return false;
+        }
+        /// Restores a state and rebuilds the contacts from it. Not a teleport: interpolation
+        /// samples are kept. False for a non-character handle or non-finite values.
+        virtual bool SetCharacterState(PhysicsBodyHandle, const CharacterState & /*state*/)
+        {
+            return false;
+        }
+        /// Advances only this character, against the other bodies as they are now.
+        /// `velocity` is the desired velocity relative to the support. On walkable ground the
+        /// horizontal velocity of the supporting body is stored in state.platformVelocity and added
+        /// to the desired horizontal velocity; elsewhere the stored value is kept and still added.
+        /// Only bodies moved by velocity carry a character, not bodies moved by SetTransform.
+        /// A positive Y launches the character (jump); otherwise Y is ignored: on walkable ground the
+        /// character follows the ground, and elsewhere gravity accumulates on the vertical
+        /// velocity kept in the state. A ceiling cancels upward velocity.
+        /// False (and nothing changes) for a non-character handle, non-finite velocity or a
+        /// deltaTime that is not a positive finite number.
+        virtual bool StepCharacter(PhysicsBodyHandle, const fra::Vec3 & /*velocity*/,
+                                   float /*deltaTime*/, CharacterStepMode, CharacterState & /*out*/)
+        {
+            return false;
+        }
+        /// Support under a virtual character, with its own maxSlopeDegrees. `velocity` is the
+        /// velocity of the supporting body. False when the handle is not a live character.
+        [[nodiscard]] virtual bool GetCharacterGroundInfo(PhysicsBodyHandle,
+                                                          CharacterGroundInfo & /*out*/) const
+        {
+            return false;
+        }
+
+        /// Desired velocity (same meaning as in StepCharacter) applied to the character on every
+        /// fixed tick, before the bodies are simulated. A positive Y is consumed by one tick.
+        /// A tick is skipped when a Live StepCharacter ran since the previous one, so code that
+        /// steps the character itself takes over, and a pending jump is dropped. A SetTransform
+        /// that moves the character zeroes its movement. Non-finite values are ignored.
+        /// Character and kinematic target calls may come from several threads at once.
+        virtual void SetCharacterMovement(PhysicsBodyHandle, const fra::Vec3 & /*velocity*/) {}
+
+        /// Moves a kinematic body to the pose during the next fixed tick, with the velocity that
+        /// takes, so it carries characters and pushes bodies; afterwards it rests there. Targets
+        /// more than 2 m away teleport. SetTransform and the velocity setters drop the target.
+        /// Targets for other bodies behave like SetTransform.
+        virtual void SetKinematicTarget(PhysicsBodyHandle handle, const fra::Vec3 &position,
+                                        const fra::Quat &rotation)
+        {
+            SetTransform(handle, position, rotation);
+        }
+
         virtual PhysicsJointHandle CreateJoint(const PhysicsJointDesc &desc) = 0;
         virtual void DestroyJoint(PhysicsJointHandle handle) = 0;
 

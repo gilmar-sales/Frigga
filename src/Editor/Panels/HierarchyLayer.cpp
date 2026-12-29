@@ -24,6 +24,7 @@
 #include "Frigga/ECS/Components/BillboardComponent.hpp"
 #include "Frigga/ECS/Components/BillboardTextComponent.hpp"
 #include "Frigga/ECS/Components/CameraComponent.hpp"
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/EntityRef.hpp"
 #include "Frigga/ECS/Components/HealthBarComponent.hpp"
 #include "Frigga/ECS/Components/LightComponent.hpp"
@@ -113,6 +114,7 @@ namespace
         {"Billboard",      "billboard",
          HasAny<fg::BillboardComponent, fg::BillboardTextComponent>           },
         {"Camera",         "camera",      HasAny<fg::CameraComponent>         },
+        {"Character",      "character",   HasAny<fg::CharacterComponent>      },
         {"Health Bar",     "healthbar",   HasAny<fg::HealthBarComponent>      },
         {"Light",          "light",       HasAny<fg::LightComponent>          },
         {"Mesh",           "mesh",        HasAny<fg::MeshComponent>           },
@@ -1257,6 +1259,12 @@ void HierarchyLayer::drawComponentMenuItems()
                 }
                 mRegistry->AddComponents(entity, fg::PhysicsJointComponent{});
             }
+
+            if(ImGui::MenuItem("Character", nullptr, false,
+                               !mRegistry->HasComponent<fg::CharacterComponent>(entity)))
+            {
+                addCharacterToSelection();
+            }
             ImGui::EndMenu();
         }
         if(ImGui::BeginMenu("Navigation"))
@@ -2225,7 +2233,8 @@ bool HierarchyLayer::entityHasVisibleComponents(fr::Entity entity) const
               fg::MeshComponent, fg::MaterialComponent, fg::RigidBodyComponent,
               fg::AnimatorComponent, fg::BillboardComponent, fg::NavMeshSurfaceComponent,
               fg::NavAgentComponent, fg::NavFollowComponent, fg::NavPatrolComponent,
-              fg::PhysicsJointComponent, fg::ParticleEmitterComponent, fg::HealthBarComponent,
+              fg::PhysicsJointComponent, fg::CharacterComponent, fg::ParticleEmitterComponent,
+              fg::HealthBarComponent,
               fg::BillboardTextComponent, fg::PostProcessComponent, fg::PrefabComponent,
               fg::AudioSourceComponent, fg::AudioListenerComponent>(*mRegistry, entity))
     {
@@ -2698,6 +2707,8 @@ void HierarchyLayer::drawComponents()
     drawMaterialInspector(selection);
 
     drawRigidBodyInspector(selection);
+
+    drawCharacterInspector(selection);
 
     drawAnimatorInspector(selection);
 

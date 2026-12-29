@@ -492,6 +492,12 @@ namespace FRIGGA_NAMESPACE
                 return false;
             }
 
+            std::optional<CharacterComponent> character;
+            if(!DecodeInto(entityDto, character, error))
+            {
+                return false;
+            }
+
             auto loadOptionalTexture = [&](const std::optional<std::string> &path,
                                            std::optional<std::uint32_t> &outId) {
                 if(!path || path->empty())
@@ -706,6 +712,7 @@ namespace FRIGGA_NAMESPACE
                 .navFollow      = std::move(navFollow),
                 .navPatrol      = std::move(navPatrol),
                 .physicsJoint   = std::move(physicsJoint),
+                .character      = character,
                 .terrain        = std::move(terrain),
                 .billboard      = billboard,
                 .particles      = particles,
@@ -762,7 +769,7 @@ namespace FRIGGA_NAMESPACE
 
         for(auto &[name, transform, mesh, material, camera, light, rigidBody, animator, audioSource,
                    audioListener, navMeshSurface, navAgent, navFollow, navPatrol, physicsJoint,
-                   terrain, billboard, particles, healthBar, billboardText, postProcess,
+                   character, terrain, billboard, particles, healthBar, billboardText, postProcess,
                    userComponents, prefabSource, editorLayer, parent]: blueprint.entities)
         {
             // Prefer a single CreateEntity(Name, ...) so Freyr writes one archetype row.
@@ -918,6 +925,11 @@ namespace FRIGGA_NAMESPACE
             if(physicsJoint)
             {
                 registry->AddComponents(entity, *physicsJoint);
+                scene.FlushEcs();
+            }
+            if(character)
+            {
+                registry->AddComponents(entity, *character);
                 scene.FlushEcs();
             }
 

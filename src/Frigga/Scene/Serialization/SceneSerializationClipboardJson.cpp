@@ -27,6 +27,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             if(key == "navFollow") return ReadValue(member, out.navFollow);
             if(key == "navPatrol") return ReadValue(member, out.navPatrol);
             if(key == "physicsJoint") return ReadValue(member, out.physicsJoint);
+            if(key == "character")    return ReadValue(member, out.character);
             if(key == "billboard")     return ReadValue(member, out.billboard);
             if(key == "particles")     return ReadValue(member, out.particles);
             if(key == "healthBar")     return ReadValue(member, out.healthBar);
@@ -59,6 +60,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         SIMDJSON_TRY(writer.Member("navFollow", dto.navFollow));
         SIMDJSON_TRY(writer.Member("navPatrol", dto.navPatrol));
         SIMDJSON_TRY(writer.Member("physicsJoint", dto.physicsJoint));
+        SIMDJSON_TRY(writer.Member("character", dto.character));
         SIMDJSON_TRY(writer.Member("billboard", dto.billboard));
         SIMDJSON_TRY(writer.Member("particles", dto.particles));
         SIMDJSON_TRY(writer.Member("healthBar", dto.healthBar));

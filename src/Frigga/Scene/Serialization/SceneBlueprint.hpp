@@ -14,6 +14,7 @@
 #include "Frigga/ECS/Components/BillboardComponent.hpp"
 #include "Frigga/ECS/Components/BillboardTextComponent.hpp"
 #include "Frigga/ECS/Components/CameraComponent.hpp"
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/HealthBarComponent.hpp"
 #include "Frigga/ECS/Components/LightComponent.hpp"
 #include "Frigga/ECS/Components/MaterialComponent.hpp"
@@ -53,6 +54,7 @@ namespace FRIGGA_NAMESPACE
         std::optional<NavFollowComponent> navFollow;
         std::optional<NavPatrolComponent> navPatrol;
         std::optional<PhysicsJointComponent> physicsJoint;
+        std::optional<CharacterComponent> character;
         std::optional<TerrainComponent> terrain;
         std::optional<BillboardComponent>       billboard;
         std::optional<ParticleEmitterComponent> particles;

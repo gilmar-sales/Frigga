@@ -1,6 +1,7 @@
 #include "SceneSerializationJson.hpp"
 #include "SceneSerializerInternal.hpp"
 
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/NavigationComponents.hpp"
 #include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
 
@@ -25,6 +26,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     FG_REFLECTED_DTO(SceneNavFollowDto)
     FG_REFLECTED_DTO(SceneNavPatrolDto)
     FG_REFLECTED_DTO(ScenePhysicsJointDto)
+    FG_REFLECTED_DTO(SceneCharacterDto)
 #undef FG_REFLECTED_DTO
 
     namespace
@@ -224,6 +226,27 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         parsed.motorTarget         = dto.motorTarget;
         parsed.motorMaxForce       = dto.motorMaxForce;
         joint                      = parsed;
+        return true;
+    }
+
+    SceneCharacterDto ToDto(const CharacterComponent &character)
+    {
+        return SceneCharacterDto{
+            .maxSlopeDegrees      = character.maxSlopeDegrees,
+            .stepHeight           = character.stepHeight,
+            .stickToFloorDistance = character.stickToFloorDistance,
+            .maxPushForce         = character.maxPushForce,
+        };
+    }
+
+    bool FromDto(const SceneCharacterDto &dto, CharacterComponent &character)
+    {
+        character = CharacterComponent{
+            .maxSlopeDegrees      = dto.maxSlopeDegrees,
+            .stepHeight           = dto.stepHeight,
+            .stickToFloorDistance = dto.stickToFloorDistance,
+            .maxPushForce         = dto.maxPushForce,
+        };
         return true;
     }
 

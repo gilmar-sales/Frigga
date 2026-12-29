@@ -10,6 +10,7 @@
 #include "Frigga/Asset/AssetRegistry.hpp"
 #include "Frigga/Audio/AudioController.hpp"
 #include "Frigga/ECS/Components/NavigationComponents.hpp"
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/PhysicsJointComponent.hpp"
 #include "Frigga/Navigation/NavigationController.hpp"
 #include "Frigga/Core/AbstractApplication.hpp"

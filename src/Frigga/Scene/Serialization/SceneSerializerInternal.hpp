@@ -10,6 +10,7 @@
 #include <Frigga/Serialization/FormatVersions.hpp>
 
 #include "Frigga/ECS/Components/BillboardComponent.hpp"
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/LightComponent.hpp"
 #include "Frigga/ECS/Components/MaterialComponent.hpp"
 #include "Frigga/ECS/Components/NavigationComponents.hpp"
@@ -45,6 +46,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     bool FromDto(const SceneNavPatrolDto &dto, NavPatrolComponent &component);
     ScenePhysicsJointDto ToDto(const PhysicsJointComponent &component);
     bool FromDto(const ScenePhysicsJointDto &dto, PhysicsJointComponent &component);
+    SceneCharacterDto ToDto(const CharacterComponent &component);
+    bool FromDto(const SceneCharacterDto &dto, CharacterComponent &component);
 
     // ---- Shared tables (v18+)
     /// Moves the materials, rigid bodies and user component lists of @p document into

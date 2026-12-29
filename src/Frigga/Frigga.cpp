@@ -23,6 +23,7 @@
 #include <Frigga/ECS/Components/MeshComponent.hpp>
 #include <Frigga/ECS/Components/NameComponent.hpp>
 #include <Frigga/ECS/Components/NavigationComponents.hpp>
+#include <Frigga/ECS/Components/CharacterComponent.hpp>
 #include <Frigga/ECS/Components/PhysicsJointComponent.hpp>
 #include <Frigga/ECS/Components/ParticleEmitterComponent.hpp>
 #include <Frigga/ECS/Components/LayerComponent.hpp>
@@ -73,6 +74,7 @@ namespace FRIGGA_NAMESPACE
                     .WithComponent<PrefabComponent>()
                     .WithComponent<LayerComponent>()
                     .WithComponent<PhysicsJointComponent>()
+                    .WithComponent<CharacterComponent>()
                     .WithComponent<NavMeshSurfaceComponent>()
                     .WithComponent<NavAgentComponent>()
                     .WithComponent<NavFollowComponent>()

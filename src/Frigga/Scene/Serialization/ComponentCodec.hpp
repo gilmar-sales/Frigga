@@ -21,6 +21,7 @@
 
 #include "Frigga/ECS/Components/AudioSourceComponent.hpp"
 #include "Frigga/ECS/Components/CameraComponent.hpp"
+#include "Frigga/ECS/Components/CharacterComponent.hpp"
 #include "Frigga/ECS/Components/HealthBarComponent.hpp"
 #include "Frigga/ECS/Components/LightComponent.hpp"
 #include "Frigga/ECS/Components/NavigationComponents.hpp"
@@ -374,6 +375,23 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
     };
 
     template <>
+    struct ComponentCodec<CharacterComponent>
+    {
+        using Dto = SceneCharacterDto;
+
+        static constexpr std::string_view kKey = "character";
+        static constexpr auto kEntityMember    = &SceneEntityDto::character;
+        static constexpr auto kClipboardMember = &ComponentClipboardDocument::character;
+
+        static Dto Encode(const CharacterComponent &component) { return ToDto(component); }
+
+        static std::string_view Decode(const Dto &dto, CharacterComponent &out)
+        {
+            return FromDto(dto, out) ? std::string_view {} : kKey;
+        }
+    };
+
+    template <>
     struct ComponentCodec<PostProcessComponent>
     {
         using Dto = ScenePostProcessDto;
@@ -455,8 +473,8 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                                               AudioSourceComponent, AudioListenerComponent,
                                               NavMeshSurfaceComponent, NavAgentComponent,
                                               NavFollowComponent, NavPatrolComponent,
-                                              PhysicsJointComponent, PostProcessComponent,
-                                              HealthBarComponent>;
+                                              PhysicsJointComponent, CharacterComponent,
+                                              PostProcessComponent, HealthBarComponent>;
 
     /// Encodes the first @p Component on @p entity into @p field. Returns false if the entity
     /// has no such component (@p field is left untouched).
