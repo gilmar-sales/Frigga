@@ -136,11 +136,6 @@ namespace
         to.vsmMaxLocalViews    = from.vsmMaxLocalViews;
         to.vsmFilter           = from.vsmFilter;
 
-        to.windowBorderless       = from.windowBorderless;
-        to.windowMaximized        = from.windowMaximized;
-        to.windowResizable        = from.windowResizable;
-        to.windowHighPixelDensity = from.windowHighPixelDensity;
-
         to.animLod                = from.animLod;
         to.animQuantizeJoints     = from.animQuantizeJoints;
         to.gpuAnimSkeletonCapacity = from.gpuAnimSkeletonCapacity;
@@ -207,6 +202,10 @@ namespace ProjectGraphics
         if(config.version < 4)
         {
             CopyVersion4(graphics, config);
+            config.windowBorderless = graphics.windowBorderless;
+            config.windowMaximized = graphics.windowMaximized;
+            config.windowResizable = graphics.windowResizable;
+            config.windowHighPixelDensity = graphics.windowHighPixelDensity;
         }
         CopyVersion5(graphics, config);
         config.version = fg::MakeDefaultGraphicsConfig().version;

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <utility>
 
 class MaterialSelectionContext
 {
@@ -25,8 +27,20 @@ class MaterialSelectionContext
     void Clear()
     {
         mSelected = Invalid;
+        mOpenInShading.reset();
+    }
+
+    void RequestOpenInShading(std::uint32_t materialId)
+    {
+        mOpenInShading = materialId;
+    }
+
+    [[nodiscard]] std::optional<std::uint32_t> ConsumeOpenInShading()
+    {
+        return std::exchange(mOpenInShading, std::nullopt);
     }
 
   private:
     std::uint32_t mSelected = Invalid;
+    std::optional<std::uint32_t> mOpenInShading;
 };

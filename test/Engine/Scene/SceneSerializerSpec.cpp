@@ -1487,6 +1487,156 @@ TEST_F(SceneSerializerSpec, MaterialLibrary_RoundTripsListedMaterialsAcrossCatal
     std::filesystem::remove(path, ec);
 }
 
+TEST_F(SceneSerializerSpec, MaterialInstances_PropagateAndResetOverrides)
+{
+    fg::MaterialCreateInfo info{};
+    info.roughnessFactor  = 0.25f;
+    info.metalnessFactor  = 0.25f;
+    const auto parent     = mAssets->CreateMaterial(info, "Parent");
+    const auto child      = mAssets->CreateMaterialInstance(parent, "Child");
+    const auto grandchild = mAssets->CreateMaterialInstance(child, "Grandchild");
+    ASSERT_NE(grandchild, 0u);
+
+    auto edit            = mAssets->GetMaterialCreateInfo(child);
+    edit.roughnessFactor = 0.75f;
+    mAssets->UpdateMaterial(child, edit);
+    EXPECT_EQ(mAssets->MaterialOverrides(child), fg::MaterialField::RoughnessFactor);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(grandchild).roughnessFactor, 0.75f);
+    ASSERT_TRUE(mAssets->SetMaterialParent(
+        child, parent, fg::MaterialField::RoughnessFactor | fg::MaterialField::MetalnessFactor));
+
+    info.roughnessFactor = 0.5f;
+    info.metalnessFactor = 0.5f;
+    mAssets->UpdateMaterial(parent, info);
+    const auto resolved = mAssets->GetMaterialCreateInfo(grandchild);
+    EXPECT_FLOAT_EQ(resolved.roughnessFactor, 0.75f);
+    EXPECT_FLOAT_EQ(resolved.metalnessFactor, 0.25f);
+
+    ASSERT_TRUE(mAssets->SetMaterialParent(child, parent, 0));
+    EXPECT_EQ(mAssets->MaterialOverrides(child), 0u);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(grandchild).roughnessFactor, 0.5f);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(grandchild).metalnessFactor, 0.5f);
+}
+
+TEST_F(SceneSerializerSpec, MaterialInstances_RejectCyclesAndKeepAppearanceOnDetach)
+{
+    fg::MaterialCreateInfo info{};
+    info.roughnessFactor  = 0.25f;
+    const auto parent     = mAssets->CreateMaterial(info, "Parent");
+    const auto child      = mAssets->CreateMaterialInstance(parent, "Child");
+    const auto grandchild = mAssets->CreateMaterialInstance(child, "Grandchild");
+    ASSERT_NE(grandchild, 0u);
+
+    EXPECT_FALSE(mAssets->SetMaterialParent(parent, grandchild, 0));
+    EXPECT_FALSE(mAssets->SetMaterialParent(child, child, 0));
+    EXPECT_EQ(mAssets->MaterialParent(parent), 0u);
+    EXPECT_EQ(mAssets->MaterialParent(child), parent);
+
+    ASSERT_TRUE(mAssets->SetMaterialParent(grandchild, 0, 0));
+    ASSERT_TRUE(mAssets->RemoveMaterial(parent));
+    info.roughnessFactor = 0.75f;
+    mAssets->UpdateMaterial(parent, info);
+    EXPECT_EQ(mAssets->MaterialParent(child), 0u);
+    EXPECT_EQ(mAssets->MaterialParent(grandchild), 0u);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(child).roughnessFactor, 0.25f);
+    mAssets->UpdateMaterial(child, info);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(grandchild).roughnessFactor, 0.25f);
+}
+
+TEST_F(SceneSerializerSpec, MaterialLibrary_RoundTripsInstanceLinksAndEqualValuedOverrides)
+{
+    fg::MaterialCreateInfo info{};
+    info.roughnessFactor = 0.25f;
+    info.metalnessFactor = 0.25f;
+    const auto parent    = mAssets->CreateMaterial(info, "Parent");
+    const auto child     = mAssets->CreateMaterialInstance(parent, "Child");
+    ASSERT_NE(child, 0u);
+    ASSERT_TRUE(mAssets->SetMaterialParent(child, parent, fg::MaterialField::RoughnessFactor));
+    const auto parentGuid = mAssets->GetMaterialGuid(parent);
+    const auto childGuid  = mAssets->GetMaterialGuid(child);
+    const auto path =
+        std::filesystem::temp_directory_path() / "frigga_material_instance_roundtrip.json";
+
+    ASSERT_TRUE(fg::SceneSerializer::SaveMaterialLibrary(*mScene, path));
+    mAssets->ClearCatalog();
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    std::filesystem::remove(path);
+
+    const auto restoredParent = mAssets->FindMaterialByGuid(parentGuid);
+    const auto restoredChild  = mAssets->FindMaterialByGuid(childGuid);
+    ASSERT_NE(restoredParent, 0u);
+    ASSERT_NE(restoredChild, 0u);
+    EXPECT_EQ(mAssets->MaterialParent(restoredChild), restoredParent);
+    EXPECT_EQ(mAssets->MaterialOverrides(restoredChild), fg::MaterialField::RoughnessFactor);
+    info.roughnessFactor = 0.75f;
+    info.metalnessFactor = 0.75f;
+    mAssets->UpdateMaterial(restoredParent, info);
+    const auto resolved = mAssets->GetMaterialCreateInfo(restoredChild);
+    EXPECT_FLOAT_EQ(resolved.roughnessFactor, 0.25f);
+    EXPECT_FLOAT_EQ(resolved.metalnessFactor, 0.75f);
+}
+
+TEST_F(SceneSerializerSpec, MaterialLibrary_LoadsLegacyFlatMaterialAndMissingParentSnapshot)
+{
+    const auto path =
+        std::filesystem::temp_directory_path() / "frigga_material_instance_fallback.json";
+    std::ofstream(path) << R"({"version":2,"materials":[{"name":"Legacy","guid":"legacy",)"
+                           R"("material":{"default":false,"roughnessFactor":0.25}}]})";
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    const auto legacy = mAssets->FindMaterialByGuid("legacy");
+    ASSERT_NE(legacy, 0u);
+    EXPECT_EQ(mAssets->MaterialParent(legacy), 0u);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(legacy).roughnessFactor, 0.25f);
+
+    std::ofstream(path) << R"({"version":3,"materials":[{"name":"Orphan","guid":"orphan",)"
+                           R"("parentGuid":"missing","overrides":0,)"
+                           R"("material":{"default":false,"roughnessFactor":0.75}}]})";
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    std::filesystem::remove(path);
+    const auto orphan = mAssets->FindMaterialByGuid("orphan");
+    ASSERT_NE(orphan, 0u);
+    EXPECT_EQ(mAssets->MaterialParent(orphan), 0u);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(orphan).roughnessFactor, 0.75f);
+}
+
+TEST_F(SceneSerializerSpec, MaterialLibrary_ModelCopyKeepsIndependentEditsAndSource)
+{
+    constexpr auto source = "model:Models/Chair.glb#1";
+    const auto imported   = mAssets->CreateMaterial({}, "Seat", false);
+    mAssets->SetMaterialGuid(imported, source);
+    auto info            = mAssets->GetMaterialCreateInfo(imported);
+    info.roughnessFactor = 0.35f;
+    mAssets->UpdateMaterial(imported, info);
+    const auto copy = mAssets->DuplicateMaterial(imported, "Seat copy");
+    ASSERT_NE(copy, imported);
+    ASSERT_EQ(mAssets->MaterialModelSource(copy), source);
+    const auto guid      = mAssets->GetMaterialGuid(copy);
+    info.roughnessFactor = 0.8f;
+    mAssets->UpdateMaterial(imported, info);
+    auto copied            = mAssets->GetMaterialCreateInfo(copy);
+    copied.metalnessFactor = 0.6f;
+    mAssets->UpdateMaterial(copy, copied);
+    EXPECT_EQ(mAssets->CreateMaterialInstance(copy, "Unsupported"), 0u);
+    EXPECT_EQ(mAssets->MaterialModelSource(mAssets->DuplicateMaterial(copy, "Second copy")),
+              source);
+
+    const auto path = std::filesystem::temp_directory_path() / "frigga_model_copy.json";
+    ASSERT_TRUE(fg::SceneSerializer::SaveMaterialLibrary(*mScene, path));
+    mAssets->ClearCatalog();
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+    std::filesystem::remove(path);
+
+    const auto restored = mAssets->FindMaterialByGuid(guid);
+    ASSERT_NE(restored, 0u);
+    EXPECT_EQ(mAssets->MaterialModelSource(restored), source);
+    EXPECT_EQ(mAssets->MaterialOverrides(restored),
+              fg::MaterialField::RoughnessFactor | fg::MaterialField::MetalnessFactor);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(restored).roughnessFactor, 0.35f);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(restored).metalnessFactor, 0.6f);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialEdits().at(source).values.roughnessFactor, 0.8f);
+    EXPECT_EQ(mAssets->RestoreModelMaterialCopy("model:../Chair.glb#1", {}, "Invalid"), 0u);
+}
+
 TEST_F(SceneSerializerSpec, MaterialLibrary_KeepsModelMaterialEdits)
 {
     constexpr auto guid = "model:Models/Hero.glb#0";

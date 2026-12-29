@@ -38,13 +38,45 @@ TEST(ProjectGraphics, GameWindowAndEditorWindowStaySeparate)
 {
     GraphicsPreferences editor;
     editor.width = 1920;
+    editor.height = 1080;
+    editor.vSync = true;
+    editor.fullscreen = false;
+    editor.frameCount = 3;
+    editor.windowBorderless = false;
+    editor.windowMaximized = false;
+    editor.windowResizable = true;
+    editor.windowHighPixelDensity = true;
     fg::GraphicsConfig game;
     game.width = 800;
+    game.height = 600;
+    game.vSync = false;
+    game.fullscreen = true;
+    game.frameCount = 2;
+    game.windowBorderless = true;
+    game.windowMaximized = true;
+    game.windowResizable = false;
+    game.windowHighPixelDensity = false;
 
     ProjectGraphics::Capture(editor, game);
     EXPECT_EQ(game.width, 800u);
+    EXPECT_EQ(game.height, 600u);
+    EXPECT_FALSE(game.vSync);
+    EXPECT_TRUE(game.fullscreen);
+    EXPECT_EQ(game.frameCount, 2u);
+    EXPECT_TRUE(game.windowBorderless);
+    EXPECT_TRUE(game.windowMaximized);
+    EXPECT_FALSE(game.windowResizable);
+    EXPECT_FALSE(game.windowHighPixelDensity);
     ProjectGraphics::Apply(game, editor);
     EXPECT_EQ(editor.width, 1920u);
+    EXPECT_EQ(editor.height, 1080u);
+    EXPECT_TRUE(editor.vSync);
+    EXPECT_FALSE(editor.fullscreen);
+    EXPECT_EQ(editor.frameCount, 3u);
+    EXPECT_FALSE(editor.windowBorderless);
+    EXPECT_FALSE(editor.windowMaximized);
+    EXPECT_TRUE(editor.windowResizable);
+    EXPECT_TRUE(editor.windowHighPixelDensity);
 }
 
 TEST(ProjectGraphics, UpgradeKeepsVersion1ValuesAndFillsTheNewOnes)

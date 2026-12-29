@@ -26,8 +26,9 @@ namespace EditorMaterialUi
     struct TextureSlotContext
     {
         skr::Arc<fg::AssetRegistry> assets;
-        bool                          editingLocked = false;
-        AssetLibrary                 *library       = nullptr;
+        std::uint32_t materialId = 0;
+        bool editingLocked       = false;
+        AssetLibrary *library    = nullptr;
         std::function<void(TextureSlot)> requestImport;
     };
 
@@ -35,9 +36,5 @@ namespace EditorMaterialUi
                          std::optional<fra::TextureHandle> &textureSlot, bool &changed,
                          const TextureSlotContext &ctx);
 
-    bool DrawMaterialCreateInfo(fg::MaterialCreateInfo &info, bool editingLocked,
-                                const TextureSlotContext &ctx);
-
-    bool DrawMaterialAdvancedFields(fg::MaterialCreateInfo &info, bool editingLocked);
-
+    bool DrawMaterialCreateInfo(fg::MaterialCreateInfo &info, const TextureSlotContext &ctx);
 } // namespace EditorMaterialUi

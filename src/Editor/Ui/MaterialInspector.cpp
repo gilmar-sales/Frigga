@@ -3,7 +3,6 @@
 #include "Editor/Ui/AssetLibrary.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include <algorithm>
 #include <format>
 
 namespace EditorMaterialUi
@@ -42,7 +41,8 @@ namespace EditorMaterialUi
                 changed     = true;
             }
         }
-        if(ImGui::SmallButton("Import...") && ctx.requestImport)
+        if(Carbon::Button("Import...", Carbon::ButtonKind::Ghost, 0, Carbon::kSizeSm) &&
+           ctx.requestImport)
         {
             ctx.requestImport(slot);
         }
@@ -50,73 +50,122 @@ namespace EditorMaterialUi
         ImGui::PopID();
     }
 
-    bool DrawMaterialCreateInfo(fg::MaterialCreateInfo &info, bool editingLocked,
-                                const TextureSlotContext &ctx)
+    bool DrawMaterialCreateInfo(fg::MaterialCreateInfo &info, const TextureSlotContext &ctx)
     {
-        bool changed = false;
-
-        ImGui::BeginDisabled(editingLocked);
-        changed |= ImGui::ColorEdit4("Albedo", &info.albedoFactor.x);
-        changed |= ImGui::DragFloat("Roughness", &info.roughnessFactor, 0.01f, 0.0f, 1.0f);
-        changed |= ImGui::DragFloat("Metalness", &info.metalnessFactor, 0.01f, 0.0f, 1.0f);
-        changed |= ImGui::ColorEdit3("Emissive", &info.emissiveFactor.x);
-        changed |= ImGui::DragFloat("AO Factor", &info.aoFactor, 0.01f, 0.0f, 1.0f);
-
-        int alphaMode = static_cast<int>(info.alphaMode);
-        if(ImGui::Combo("Alpha Mode", &alphaMode, "Opaque\0Mask\0Blend\0"))
-        {
-            info.alphaMode = static_cast<fra::AlphaMode>(std::clamp(alphaMode, 0, 2));
-            changed        = true;
-        }
-        if(info.alphaMode == fra::AlphaMode::Mask)
-        {
-            changed |= ImGui::DragFloat("Alpha Cutoff", &info.alphaCutoff, 0.01f, 0.0f, 1.0f);
-        }
-
-        ImGui::SeparatorText("Maps");
-        DrawTextureSlot("Albedo Map", TextureSlot::Albedo, info.albedo, changed, ctx);
-        DrawTextureSlot("Normal Map", TextureSlot::Normal, info.normal, changed, ctx);
-        DrawTextureSlot("Roughness Map", TextureSlot::Roughness, info.roughness, changed, ctx);
-        DrawTextureSlot("Metalness Map", TextureSlot::Metalness, info.metalness, changed, ctx);
-        DrawTextureSlot("Emissive Map", TextureSlot::Emissive, info.emissive, changed, ctx);
-        DrawTextureSlot("Occlusion Map", TextureSlot::Occlusion, info.occlusion, changed, ctx);
-
-        changed |= DrawMaterialAdvancedFields(info, editingLocked);
-        ImGui::EndDisabled();
-
-        return changed;
-    }
-
-    bool DrawMaterialAdvancedFields(fg::MaterialCreateInfo &info, bool editingLocked)
-    {
-        bool changed = false;
-
-        ImGui::SeparatorText("Advanced");
-        ImGui::BeginDisabled(editingLocked);
-        changed |= ImGui::DragFloat("Clearcoat", &info.clearcoat, 0.01f, 0.0f, 1.0f);
-        changed |=
-            ImGui::DragFloat("Clearcoat Roughness", &info.clearcoatRoughness, 0.01f, 0.0f, 1.0f);
-        changed |= ImGui::DragFloat("Transmission", &info.transmission, 0.01f, 0.0f, 1.0f);
-        changed |= ImGui::DragFloat("IOR", &info.ior, 0.01f, 1.0f, 2.5f);
-        const auto flagCheckbox = [&info](const char *label, fra::MaterialFlags flag) {
-            bool enabled = fra::HasFlag(info.flags, flag);
-            if(!Carbon::Checkbox(label, &enabled))
+        namespace Field   = fg::MaterialField;
+        const auto parent = ctx.assets->MaterialParent(ctx.materialId);
+        const auto defaults =
+            parent ? ctx.assets->GetMaterialCreateInfo(parent) : fg::MaterialCreateInfo{};
+        const auto overrides = parent ? ctx.assets->MaterialOverrides(ctx.materialId)
+                                      : fg::ChangedMaterialFields(info, defaults);
+        bool changed         = false;
+        const auto reset     = [&](std::uint32_t field) {
+            if(!(overrides & field))
             {
-                return false;
+                return;
             }
-            fra::SetFlag(info.flags, flag, enabled);
-            return true;
+            ImGui::PushID(static_cast<int>(field));
+            if(ImGui::GetItemRectMax().x + Carbon::Px(88) <
+               ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x)
+            {
+                ImGui::SameLine();
+            }
+            if(Carbon::Button(parent ? "Revert" : "Reset", Carbon::ButtonKind::Ghost, 0,
+                              Carbon::kSizeSm))
+            {
+                // Equal values produce no change for UpdateMaterial to detect.
+                if(parent && !(fg::ChangedMaterialFields(info, defaults) & field))
+                {
+                    ctx.assets->SetMaterialParent(ctx.materialId, parent, overrides & ~field);
+                }
+                fg::CopyMaterialFields(defaults, field, info);
+                changed = true;
+            }
+            ImGui::PopID();
         };
-        changed |= flagCheckbox("Unlit", fra::MaterialFlags::Unlit);
-        changed |= flagCheckbox("Double Sided", fra::MaterialFlags::DoubleSided);
-        changed |= flagCheckbox("Receive Shadows", fra::MaterialFlags::ReceiveShadow);
-        changed |= flagCheckbox("Packed MR", fra::MaterialFlags::PackedMR);
-        ImGui::BeginDisabled(true);
-        ImGui::InputScalar("Technique ID", ImGuiDataType_U32, &info.techniqueId);
-        ImGui::EndDisabled();
-        ImGui::EndDisabled();
+        const auto factor = [&](const char *label, float &value, std::uint32_t field,
+                                float min = 0.f, float max = 1.f) {
+            ImGui::PushID(label);
+            Carbon::Label(label);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
+            changed |= ImGui::DragFloat("##value", &value, 0.01f, min, max);
+            reset(field);
+            ImGui::PopID();
+        };
 
+        ImGui::BeginDisabled(ctx.editingLocked);
+        if(ImGui::CollapsingHeader("Surface", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            int mode = static_cast<int>(info.alphaMode);
+            if(ImGui::Combo("Alpha Mode", &mode, "Opaque\0Mask\0Blend\0"))
+            {
+                info.alphaMode = static_cast<fra::AlphaMode>(mode);
+                changed        = true;
+            }
+            reset(Field::AlphaMode);
+            if(info.alphaMode == fra::AlphaMode::Mask)
+            {
+                factor("Alpha Cutoff", info.alphaCutoff, Field::AlphaCutoff);
+            }
+            const auto flag = [&](const char *label, fra::MaterialFlags bit) {
+                bool enabled = fra::HasFlag(info.flags, bit);
+                if(Carbon::Checkbox(label, &enabled))
+                {
+                    fra::SetFlag(info.flags, bit, enabled);
+                    changed = true;
+                }
+            };
+            flag("Unlit", fra::MaterialFlags::Unlit);
+            flag("Double Sided", fra::MaterialFlags::DoubleSided);
+            flag("Receive Shadows", fra::MaterialFlags::ReceiveShadow);
+            flag("Packed MR", fra::MaterialFlags::PackedMR);
+            reset(Field::Flags);
+        }
+        if(ImGui::CollapsingHeader("Base Color", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            changed |= ImGui::ColorEdit4("##Tint", &info.albedoFactor.x);
+            reset(Field::AlbedoFactor);
+            DrawTextureSlot("Albedo Map", TextureSlot::Albedo, info.albedo, changed, ctx);
+            reset(Field::Albedo);
+        }
+        if(ImGui::CollapsingHeader("Reflectance", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            factor("Roughness", info.roughnessFactor, Field::RoughnessFactor);
+            DrawTextureSlot("Roughness Map", TextureSlot::Roughness, info.roughness, changed, ctx);
+            reset(Field::Roughness);
+            factor("Metalness", info.metalnessFactor, Field::MetalnessFactor);
+            DrawTextureSlot("Metalness Map", TextureSlot::Metalness, info.metalness, changed, ctx);
+            reset(Field::Metalness);
+        }
+        if(ImGui::CollapsingHeader("Normal and Occlusion", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            DrawTextureSlot("Normal Map", TextureSlot::Normal, info.normal, changed, ctx);
+            reset(Field::Normal);
+            factor("AO Factor", info.aoFactor, Field::AoFactor);
+            DrawTextureSlot("Occlusion Map", TextureSlot::Occlusion, info.occlusion, changed, ctx);
+            reset(Field::Occlusion);
+        }
+        if(ImGui::CollapsingHeader("Emission"))
+        {
+            changed |= ImGui::ColorEdit3("##Emissive", &info.emissiveFactor.x);
+            reset(Field::EmissiveFactor);
+            DrawTextureSlot("Emissive Map", TextureSlot::Emissive, info.emissive, changed, ctx);
+            reset(Field::Emissive);
+        }
+        if(ImGui::CollapsingHeader("Advanced"))
+        {
+            factor("Clearcoat", info.clearcoat, Field::Clearcoat);
+            if(info.clearcoat > 0.f)
+            {
+                factor("Clearcoat Roughness", info.clearcoatRoughness, Field::ClearcoatRoughness);
+            }
+            factor("Transmission", info.transmission, Field::Transmission);
+            if(info.transmission > 0.f)
+            {
+                factor("IOR", info.ior, Field::Ior, 1.f, 2.5f);
+            }
+        }
+        ImGui::EndDisabled();
         return changed;
     }
-
 } // namespace EditorMaterialUi

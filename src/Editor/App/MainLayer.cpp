@@ -1,13 +1,14 @@
 #include "MainLayer.hpp"
 #include "Editor/Theme/Carbon.hpp"
 
-#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "DockLayout.hpp"
+#include "Editor/Selection/MaterialSelectionContext.hpp"
+#include "Editor/Selection/SelectionContext.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Panels/HierarchyLayer.hpp"
 #include "Panels/InputMapLayer.hpp"
 #include "Panels/PreferencesLayer.hpp"
 #include "Panels/ProjectSettingsLayer.hpp"
-#include "Editor/Selection/SelectionContext.hpp"
 #include "Workflows/AnimationWorkflow.hpp"
 #include "Workflows/AudioWorkflow.hpp"
 #include "Workflows/EcsWorkflow.hpp"
@@ -102,9 +103,9 @@ MainLayer::MainLayer(skr::Arc<fg::Scene> scene, skr::Arc<fg::LayerStack> layerSt
       mWindow(std::move(window)), mHierarchy(serviceProvider->GetService<HierarchyLayer>()),
       mRegistry(serviceProvider->GetService<fr::Registry>()),
       mSelection(serviceProvider->GetService<SelectionContext>()),
+      mMaterialSelection(serviceProvider->GetService<MaterialSelectionContext>()),
       mSimulation(serviceProvider->GetService<fg::SceneSimulationState>()),
-      mAudioEngine(serviceProvider->GetService<fg::IAudioEngine>()),
-      mSession(std::move(session))
+      mAudioEngine(serviceProvider->GetService<fg::IAudioEngine>()), mSession(std::move(session))
 {
     m_tabIds = {
         {"Gameplay",  serviceProvider->GetService<GamePlayWorkflow>() },
@@ -143,6 +144,12 @@ void MainLayer::onUpdate()
     if(!mSimulation->IsPlaying() && !EditorAudioUi::g_editEventRequest.empty())
     {
         activateWorkflowTab("Audio");
+    }
+    if(const auto material = mMaterialSelection->ConsumeOpenInShading();
+       material && !mSimulation->IsPlaying())
+    {
+        mMaterialSelection->Select(*material);
+        activateWorkflowTab("Shading");
     }
     ensurePlayableWorkflowDuringPlay();
     keepSelectionAcrossPlay();

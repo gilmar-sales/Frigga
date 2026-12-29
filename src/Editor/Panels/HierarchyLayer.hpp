@@ -9,9 +9,9 @@
 
 #include "Editor/Preferences/EditorPreferences.hpp"
 #include "Editor/Selection/HierarchyFilter.hpp"
+#include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Editor/Selection/RotationEditState.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
-#include "TerrainPanel.hpp"
 #include "Editor/Ui/AssetLibrary.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Asset/PrimitiveMeshFactory.hpp"
@@ -25,6 +25,7 @@
 #include "Frigga/Scene/Scene.hpp"
 #include "Frigga/Scene/SceneLayers.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
+#include "TerrainPanel.hpp"
 
 #include "Editor/Selection/HierarchyModel.hpp"
 #include <Frigga/Frigga.hpp>
@@ -53,7 +54,8 @@ class HierarchyLayer: public fg::Layer
                    skr::Arc<fg::AudioController> audioController, skr::Arc<AssetLibrary> library,
                    skr::Arc<TerrainPanel> terrain, skr::Arc<EditorPreferences> preferences,
                    skr::Arc<CommandHistory> history,
-                   skr::Arc<skr::Logger<DeleteEntitiesCommand>> historyLogger);
+                   skr::Arc<skr::Logger<DeleteEntitiesCommand>> historyLogger,
+                   skr::Arc<MaterialSelectionContext> materialSelection);
     ~HierarchyLayer() override = default;
 
     void createEmptyEntity();
@@ -204,6 +206,7 @@ class HierarchyLayer: public fg::Layer
     skr::Arc<fg::PrimitiveMeshFactory> mPrimitives;
     skr::Arc<fg::AssetRegistry> mAssets;
     skr::Arc<SelectionContext> mSelection;
+    skr::Arc<MaterialSelectionContext> mMaterialSelection;
     RotationEditState mRotationEdit;
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fra::Window> mWindow;

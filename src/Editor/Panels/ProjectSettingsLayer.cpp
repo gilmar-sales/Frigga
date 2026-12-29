@@ -265,29 +265,27 @@ void ProjectSettingsLayer::drawWindowTab()
         persist();
     }
 
-    // Stored with the graphics preferences (shared with the Editor window), so they go through
-    // prefs: Capture copies them into graphics.json.
     Row("Borderless", Apply::Restart, "Removes the window frame. Applies on restart.");
-    if(Carbon::Checkbox("##WindowBorderless", &prefs.windowBorderless))
+    if(Carbon::Checkbox("##WindowBorderless", &game.windowBorderless))
     {
         persist();
     }
 
     Row("Maximized", Apply::Restart, "Opens the window maximized. Applies on restart.");
-    if(Carbon::Checkbox("##WindowMaximized", &prefs.windowMaximized))
+    if(Carbon::Checkbox("##WindowMaximized", &game.windowMaximized))
     {
         persist();
     }
 
     Row("Resizable", Apply::Restart, "Lets the player resize the window. Applies on restart.");
-    if(Carbon::Checkbox("##WindowResizable", &prefs.windowResizable))
+    if(Carbon::Checkbox("##WindowResizable", &game.windowResizable))
     {
         persist();
     }
 
     Row("High Pixel Density", Apply::Restart,
         "Renders at the display's native pixel density. Applies on restart.");
-    if(Carbon::Checkbox("##WindowHighDpi", &prefs.windowHighPixelDensity))
+    if(Carbon::Checkbox("##WindowHighDpi", &game.windowHighPixelDensity))
     {
         persist();
     }

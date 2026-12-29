@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/App/EditorFileDialog.hpp"
+#include "Editor/History/CommandHistory.hpp"
 
 #include "Editor/Selection/MaterialSelectionContext.hpp"
 #include "Editor/Ui/MaterialInspector.hpp"
@@ -40,6 +41,14 @@ class MaterialPropertiesLayer: public fg::Layer
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fra::Window> mWindow;
     skr::Arc<AssetLibrary> mLibrary;
+
+    // One history for the current library selection. Model-owned materials have no readable
+    // baseline, so restoring a snapshot of their imported maps would be unsafe.
+    CommandHistory mHistory;
+    std::uint64_t mHistoryGeneration = 0;
+    std::uint32_t mHistoryMaterial   = MaterialSelectionContext::Invalid;
+    std::optional<fg::MaterialEdit> mDragStart;
+    void recordEdit(std::uint32_t id, const fg::MaterialEdit &before);
 
     EditorFileDialog mFileDialog;
     EditorMaterialUi::TextureSlot mPendingTextureSlot = EditorMaterialUi::TextureSlot::Albedo;

@@ -147,6 +147,19 @@ namespace FRIGGA_NAMESPACE
                     continue;
                 }
                 const auto info = scene.mPrimitives->GetMaterialCreateInfo(asset.materialId);
+                const auto source = scene.mAssets->MaterialModelSource(asset.materialId);
+                if(!source.empty())
+                {
+                    const MaterialEdit edit{info,
+                                            scene.mAssets->MaterialOverrides(asset.materialId)};
+                    library.materials.push_back(SceneMaterialLibraryEntryDto{
+                        .name        = asset.name,
+                        .guid        = guid,
+                        .material    = EditToDto(scene.mAssets, edit),
+                        .modelSource = source,
+                    });
+                    continue;
+                }
                 auto material   = MaterialToDto(scene.mPrimitives, scene.mAssets, asset.materialId);
                 if(HasUnresolvedTexture(info, material))
                 {
@@ -155,10 +168,13 @@ namespace FRIGGA_NAMESPACE
                         asset.name);
                     continue;
                 }
-                library.materials.push_back(SceneMaterialLibraryEntryDto {
-                    .name     = asset.name,
-                    .guid     = guid,
-                    .material = std::move(material),
+                library.materials.push_back(SceneMaterialLibraryEntryDto{
+                    .name       = asset.name,
+                    .guid       = guid,
+                    .material   = std::move(material),
+                    .parentGuid = scene.mAssets->GetMaterialGuid(
+                        scene.mAssets->MaterialParent(asset.materialId)),
+                    .overrides = scene.mAssets->MaterialOverrides(asset.materialId),
                 });
             }
 
@@ -221,17 +237,34 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
 
-        if(!scene.mAssets)
+        if(!scene.mAssets || library.version > FormatVersion::Material)
         {
             return false;
         }
 
+        // Legacy libraries have only snapshots. Resolve links after all GUIDs are known.
+        std::vector<std::pair<std::uint32_t, const SceneMaterialLibraryEntryDto *>> instances;
         for(const auto &entry: library.materials)
         {
             if(entry.guid.starts_with("model:"))
             {
-                scene.mAssets->SetMaterialEdit(
-                    entry.guid, EditFromDto(scene.mAssets, scene.mLogger, entry.material));
+                // Apply model edits only after copies have captured their original maps.
+                continue;
+            }
+            if(library.version >= 3 && !entry.modelSource.empty())
+            {
+                const auto edit = EditFromDto(scene.mAssets, scene.mLogger, entry.material);
+                const auto id =
+                    scene.mAssets->RestoreModelMaterialCopy(entry.modelSource, edit, entry.name);
+                if(!id)
+                {
+                    scene.mLogger->LogWarning("Invalid model source for '{}'", entry.name);
+                    continue;
+                }
+                if(!entry.guid.empty())
+                {
+                    scene.mAssets->SetMaterialGuid(id, entry.guid);
+                }
                 continue;
             }
             fg::MaterialCreateInfo info {};
@@ -247,6 +280,27 @@ namespace FRIGGA_NAMESPACE
             if(!entry.guid.empty())
             {
                 scene.mAssets->SetMaterialGuid(id, entry.guid);
+            }
+            if(library.version >= 3 && !entry.parentGuid.empty())
+            {
+                instances.emplace_back(id, &entry);
+            }
+        }
+        for(const auto &entry: library.materials)
+        {
+            if(entry.guid.starts_with("model:"))
+            {
+                scene.mAssets->SetMaterialEdit(
+                    entry.guid, EditFromDto(scene.mAssets, scene.mLogger, entry.material));
+            }
+        }
+        for(const auto &[id, entry]: instances)
+        {
+            const auto parent = scene.mAssets->FindMaterialByGuid(entry->parentGuid);
+            if(!parent || !scene.mAssets->SetMaterialParent(id, parent, entry->overrides))
+            {
+                scene.mLogger->LogWarning(
+                    "Material library: invalid parent for '{}', keeping snapshot", entry->name);
             }
         }
         return true;

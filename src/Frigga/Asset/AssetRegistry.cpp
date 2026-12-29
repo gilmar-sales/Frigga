@@ -435,6 +435,8 @@ namespace FRIGGA_NAMESPACE
         mMaterialIdByGuid.clear();
         mMaterialGuidById.clear();
         mMaterialEdits.clear();
+        mMaterialLinks.clear();
+        mModelMaterialCopies.clear();
         mEventPathsDirty = true;
         mSkinnedDirty    = true;
         {
@@ -1776,7 +1778,80 @@ namespace FRIGGA_NAMESPACE
 
     std::uint32_t AssetRegistry::DuplicateMaterial(std::uint32_t materialId, std::string name)
     {
+        const auto guid = GetMaterialGuid(materialId);
+        if(guid.starts_with("model:"))
+        {
+            const auto it     = mMaterialEdits.find(guid);
+            const auto fields = it == mMaterialEdits.end() ? 0u : it->second.fields;
+            return copyModelMaterial(materialId, guid, {GetMaterialCreateInfo(materialId), fields},
+                                     std::move(name));
+        }
+        if(const auto it = mModelMaterialCopies.find(materialId); it != mModelMaterialCopies.end())
+        {
+            const auto source = it->second.sourceGuid;
+            return copyModelMaterial(materialId, source,
+                                     {GetMaterialCreateInfo(materialId), it->second.fields},
+                                     std::move(name));
+        }
         return CreateMaterial(GetMaterialCreateInfo(materialId), std::move(name));
+    }
+
+    std::string AssetRegistry::MaterialModelSource(std::uint32_t id) const
+    {
+        const auto it = mModelMaterialCopies.find(id);
+        return it == mModelMaterialCopies.end() ? std::string{} : it->second.sourceGuid;
+    }
+
+    std::uint32_t AssetRegistry::copyModelMaterial(std::uint32_t source,
+                                                   const std::string &sourceGuid,
+                                                   const MaterialEdit &edit, std::string name)
+    {
+        std::uint32_t id = 0;
+        if(source && mMaterialPool)
+        {
+            // Build allocates a new handle from the live pool data, including embedded maps.
+            auto builder = fra::MaterialBuilder::Edit(mMaterialPool, AsMaterialHandle(source));
+            ApplyMaterialFields(builder, edit.values, edit.fields);
+            id = FromHandle(builder.Build());
+            if(!id)
+            {
+                return 0;
+            }
+            CatalogRegisterMaterial(id, edit.values);
+            catalogMaterialIfNew(id, std::move(name));
+            SetMaterialGuid(id, NewMaterialGuid());
+        }
+        else
+        {
+            id = CreateMaterial(edit.values, std::move(name));
+        }
+        mModelMaterialCopies.emplace(id, ModelMaterialCopy{sourceGuid, edit.fields});
+        return id;
+    }
+
+    std::uint32_t AssetRegistry::RestoreModelMaterialCopy(const std::string &sourceGuid,
+                                                          const MaterialEdit &edit,
+                                                          std::string name)
+    {
+        const auto separator = sourceGuid.rfind('#');
+        if(!sourceGuid.starts_with("model:") || separator == std::string::npos || separator <= 6)
+        {
+            return 0;
+        }
+        const std::filesystem::path path = sourceGuid.substr(6, separator - 6);
+        const auto index                 = std::string_view(sourceGuid).substr(separator + 1);
+        if(index.empty() || index.find_first_not_of("0123456789") != std::string_view::npos ||
+           path.has_root_path() ||
+           std::ranges::find(path, std::filesystem::path("..")) != path.end() ||
+           !IsModelExtension(path.extension().string()))
+        {
+            return 0;
+        }
+        if(mMaterialPool && !FindMaterialByGuid(sourceGuid))
+        {
+            (void)AcquireModel(path);
+        }
+        return copyModelMaterial(FindMaterialByGuid(sourceGuid), sourceGuid, edit, std::move(name));
     }
 
     void AssetRegistry::UpdateMaterial(std::uint32_t materialId,
@@ -1803,7 +1878,24 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
+        if(const auto it = mModelMaterialCopies.find(materialId); it != mModelMaterialCopies.end())
+        {
+            const auto changed =
+                ChangedMaterialFields(GetMaterialCreateInfo(materialId), createInfo);
+            it->second.fields |= changed;
+            applyMaterialEdit(materialId, {createInfo, changed});
+            return;
+        }
+        if(const auto parent = MaterialParent(materialId))
+        {
+            const auto changed =
+                ChangedMaterialFields(GetMaterialCreateInfo(materialId), createInfo);
+            const auto different = ChangedMaterialFields(GetMaterialCreateInfo(parent), createInfo);
+            auto &link           = mMaterialLinks.at(materialId);
+            link.fields          = (link.fields & ~changed) | (different & changed);
+        }
         CatalogRegisterMaterial(materialId, createInfo);
+        refreshMaterialChildren(materialId);
         if(mMaterialPool == nullptr)
         {
             return;
@@ -1850,6 +1942,11 @@ namespace FRIGGA_NAMESPACE
         {
             return false;
         }
+        // Children become independent snapshots when their parent is removed.
+        std::erase_if(mMaterialLinks, [materialId](const auto &link) {
+            return link.first == materialId || link.second.parent == materialId;
+        });
+        mModelMaterialCopies.erase(materialId);
         mMaterialIds.erase(materialId);
         SetMaterialGuid(materialId, {});
         return true;

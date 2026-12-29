@@ -975,7 +975,7 @@ bool ProjectSession::MigrateOpenProject(bool force)
     }
     applyLocalEnginePaths(desc);
     mDescriptor = std::move(desc);
-    return true;
+    return SaveMaterialLibrary();
 }
 
 void ProjectSession::CloseToHome()

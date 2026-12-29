@@ -136,15 +136,17 @@ HierarchyLayer::HierarchyLayer(
     skr::Arc<ResourcesLayer> resources, skr::Arc<fg::AudioController> audioController,
     skr::Arc<AssetLibrary> library, skr::Arc<TerrainPanel> terrain,
     skr::Arc<EditorPreferences> preferences, skr::Arc<CommandHistory> history,
-    skr::Arc<skr::Logger<DeleteEntitiesCommand>> historyLogger)
+    skr::Arc<skr::Logger<DeleteEntitiesCommand>> historyLogger,
+    skr::Arc<MaterialSelectionContext> materialSelection)
     : fg::Layer("Hierarchy"), mRegistry(std::move(registry)), mScene(std::move(scene)),
       mPrimitives(std::move(primitives)), mAssets(std::move(assets)),
-      mSelection(std::move(selection)), mSimulation(std::move(simulation)),
-      mWindow(std::move(window)), mUserComponents(std::move(userComponents)),
-      mResources(std::move(resources)), mAudioController(std::move(audioController)),
-      mLibrary(std::move(library)), mTerrain(std::move(terrain)),
-      mPreferences(std::move(preferences)), mHistory(std::move(history)),
-      mHistoryLogger(std::move(historyLogger)), nodeToRename(SelectionContext::Invalid)
+      mSelection(std::move(selection)), mMaterialSelection(std::move(materialSelection)),
+      mSimulation(std::move(simulation)), mWindow(std::move(window)),
+      mUserComponents(std::move(userComponents)), mResources(std::move(resources)),
+      mAudioController(std::move(audioController)), mLibrary(std::move(library)),
+      mTerrain(std::move(terrain)), mPreferences(std::move(preferences)),
+      mHistory(std::move(history)), mHistoryLogger(std::move(historyLogger)),
+      nodeToRename(SelectionContext::Invalid)
 {
     mSceneUnloading = mRegistry->AddEventListener<fg::SceneUnloading>(
         [this, selection = mSelection, simulation = mSimulation,

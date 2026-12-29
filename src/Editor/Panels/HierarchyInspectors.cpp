@@ -783,8 +783,8 @@ void HierarchyLayer::drawMaterialInspector(fr::Entity selection)
                 ImGui::BeginDisabled(mSimulation->IsPlaying());
 
                 const auto defaultMaterial = mPrimitives->GetDefaultMaterial();
-                const bool isDefault       = material.materialId == defaultMaterial;
-                const bool isShared = isDefault || mAssets->IsSharedMaterial(material.materialId);
+                bool isShared              = material.materialId == defaultMaterial ||
+                                             mAssets->IsSharedMaterial(material.materialId);
 
                 ImGui::Text("Material ID: %u%s", material.materialId, isShared ? " (shared)" : "");
                 if(isShared)
@@ -815,11 +815,26 @@ void HierarchyLayer::drawMaterialInspector(fr::Entity selection)
                 }
                 ImGui::PopID();
 
+                const bool isDefault  = material.materialId == defaultMaterial;
+                isShared              = isDefault || mAssets->IsSharedMaterial(material.materialId);
+                const auto &materials = mAssets->GetMaterials();
+                const bool canOpenInShading =
+                    isDefault || (!isShared && std::ranges::find(materials, material.materialId,
+                                                                 &fg::MaterialAsset::materialId) !=
+                                                   materials.end());
+                ImGui::BeginDisabled(!canOpenInShading);
+                if(Carbon::Button("Open in Shading", Carbon::ButtonKind::Ghost, 0, Carbon::kSizeSm))
+                {
+                    mMaterialSelection->RequestOpenInShading(material.materialId);
+                }
+                ImGui::EndDisabled();
+
                 ImGui::BeginDisabled(isShared);
                 auto info = mPrimitives->GetMaterialCreateInfo(material.materialId);
 
                 EditorMaterialUi::TextureSlotContext textureCtx{
                     .assets        = mAssets,
+                    .materialId    = material.materialId,
                     .editingLocked = mSimulation->IsPlaying() || isShared,
                     .library       = mLibrary.get(),
                     .requestImport =
@@ -850,8 +865,7 @@ void HierarchyLayer::drawMaterialInspector(fr::Entity selection)
 
                 ImGui::PushID(static_cast<int>(selection));
                 ImGui::PushID(static_cast<int>(material.materialId));
-                if(EditorMaterialUi::DrawMaterialCreateInfo(
-                       info, mSimulation->IsPlaying() || isShared, textureCtx))
+                if(EditorMaterialUi::DrawMaterialCreateInfo(info, textureCtx))
                 {
                     mAssets->UpdateMaterial(material.materialId, info);
                 }

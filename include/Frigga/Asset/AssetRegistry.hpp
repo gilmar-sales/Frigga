@@ -254,6 +254,19 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] std::uint32_t DuplicateMaterial(std::uint32_t materialId,
                                                       std::string name = "Material");
 
+        /// A copy of an imported material keeps its original model as a texture source.
+        [[nodiscard]] std::string MaterialModelSource(std::uint32_t id) const;
+        [[nodiscard]] std::uint32_t RestoreModelMaterialCopy(const std::string &sourceGuid,
+                                                             const MaterialEdit &edit,
+                                                             std::string name);
+
+        /// Library instances keep a resolved material in the pool. Zero means no parent.
+        [[nodiscard]] std::uint32_t CreateMaterialInstance(std::uint32_t parent, std::string name);
+        [[nodiscard]] std::uint32_t MaterialParent(std::uint32_t id) const;
+        [[nodiscard]] std::uint32_t MaterialOverrides(std::uint32_t id) const;
+        /// Attach with an explicit override mask, or detach with parent zero and keep appearance.
+        bool SetMaterialParent(std::uint32_t id, std::uint32_t parent, std::uint32_t fields);
+
         void UpdateMaterial(std::uint32_t materialId, const fg::MaterialCreateInfo &createInfo);
 
         [[nodiscard]] fg::MaterialCreateInfo GetMaterialCreateInfo(std::uint32_t materialId) const;
@@ -481,6 +494,21 @@ namespace FRIGGA_NAMESPACE
         std::unordered_map<std::string, std::uint32_t> mMaterialIdByGuid;
         std::unordered_map<std::uint32_t, std::string> mMaterialGuidById;
         std::map<std::string, MaterialEdit> mMaterialEdits;
+        struct MaterialLink
+        {
+            std::uint32_t parent;
+            std::uint32_t fields;
+        };
+        std::unordered_map<std::uint32_t, MaterialLink> mMaterialLinks;
+        struct ModelMaterialCopy
+        {
+            std::string sourceGuid;
+            std::uint32_t fields;
+        };
+        std::unordered_map<std::uint32_t, ModelMaterialCopy> mModelMaterialCopies;
+        std::uint32_t copyModelMaterial(std::uint32_t source, const std::string &sourceGuid,
+                                        const MaterialEdit &edit, std::string name);
+        void refreshMaterialChildren(std::uint32_t parent);
         void applyMaterialEdit(std::uint32_t materialId, const MaterialEdit &edit);
 
         mutable std::vector<std::string> mEventPathsCache;

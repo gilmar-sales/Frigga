@@ -73,6 +73,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::string      name;
         std::string      guid;
         SceneMaterialDto material;
+        // v3 retains the resolved snapshot for missing parents and standalone consumers.
+        std::string parentGuid;
+        std::string modelSource;
+        std::uint32_t overrides = 0;
     };
 
     struct SceneMaterialLibraryDto

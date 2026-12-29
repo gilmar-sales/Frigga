@@ -17,6 +17,7 @@
 #include <string>
 
 class HierarchyLayer;
+class MaterialSelectionContext;
 class SelectionContext;
 class Workflow;
 
@@ -87,6 +88,7 @@ class MainLayer: public fg::Layer
     skr::Arc<HierarchyLayer> mHierarchy;
     skr::Arc<fr::Registry> mRegistry;
     skr::Arc<SelectionContext> mSelection;
+    skr::Arc<MaterialSelectionContext> mMaterialSelection;
     /// The selected entity while playing: Stop recreates the entities with new ids.
     EntityPath mPlaySelection;
     bool mWasPlaying = false;
