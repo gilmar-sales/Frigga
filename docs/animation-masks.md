@@ -31,8 +31,17 @@ if(const auto *layer = controller->GetLayer(player); layer && layer->finished)
 }
 ```
 
+For an action that ends by itself (throw, reload, flinch), `PlayOneShot` fades the layer out,
+removes it and reports the end; an empty mask drives the whole body:
+
+```cpp
+controller->PlayOneShot(player, "Throw", {.mask = "UpperBody"});
+```
+
+See [animation from gameplay code](animation-gameplay.md).
+
 - Each entity has one layer. `PlayLayer` replaces it and cross-fades when the mask is the same.
-- One-shots hold their last frame until `StopLayer`.
+- A non-looping `PlayLayer` holds its last frame until `StopLayer`.
 - `AnimatorComponent::clipName` and `timeSec` describe the base clip. Read the layer with `GetLayer`.
 - The layer has its own speed (`SetLayerSpeed`); `SetSpeed` only affects the base.
 - While a layer is active, that entity is skinned on the CPU, even with `useGpu`.
