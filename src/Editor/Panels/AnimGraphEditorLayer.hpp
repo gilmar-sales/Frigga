@@ -1,16 +1,14 @@
 #pragma once
 
+#include "Editor/Panels/AnimGraph/AnimGraphContext.hpp"
 #include "Editor/Selection/SelectionContext.hpp"
-#include "Frigga/Animation/AnimationController.hpp"
-#include "Frigga/Asset/AssetFwd.hpp"
-#include "Frigga/ECS/Components/AnimatorComponent.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
 
 #include <Frigga/Core/Layer.hpp>
-#include <Freyr/Freyr.hpp>
 
-#include <imgui.h>
+#include <unordered_map>
 
+/// The "Anim Graph" window: toolbar, parameters, canvas and inspector of the selected animator.
 class AnimGraphEditorLayer: public fg::Layer
 {
   public:
@@ -23,19 +21,10 @@ class AnimGraphEditorLayer: public fg::Layer
     void onGui() override;
 
   private:
-    void drawCanvas(fg::AnimatorComponent &animator, const fg::ModelAsset *model);
-    void drawInspector(fg::AnimatorComponent &animator, const fg::ModelAsset *model);
-    void drawStateNode(ImDrawList *drawList, const ImVec2 &origin, std::size_t index,
-                       fg::AnimGraphStateDef &state, std::string_view currentState,
-                       std::string_view nextState, bool playing);
-    void handleCanvasInput(fg::AnimatorComponent &animator, const ImVec2 &origin,
-                           const ImVec2 &canvasMin, const ImVec2 &canvasMax);
-
-    [[nodiscard]] ImVec2 worldToScreen(const ImVec2 &origin, float x, float y) const;
-    [[nodiscard]] ImVec2 screenToWorld(const ImVec2 &origin, const ImVec2 &screen) const;
-    [[nodiscard]] ImVec2 nodeSize() const;
-    [[nodiscard]] ImVec2 inPinPos(const ImVec2 &origin, const fg::AnimGraphStateDef &state) const;
-    [[nodiscard]] ImVec2 outPinPos(const ImVec2 &origin, const fg::AnimGraphStateDef &state) const;
+    void drawNoAnimator(fr::Entity entity);
+    void drawGraph(fr::Entity entity, fg::AnimatorComponent &animator);
+    void drawBody(animgraph::ui::Context &ctx);
+    void readLive(animgraph::ui::Context &ctx) const;
 
     skr::Arc<fg::AssetRegistry> mAssets;
     skr::Arc<SelectionContext> mSelection;
@@ -43,13 +32,13 @@ class AnimGraphEditorLayer: public fg::Layer
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fg::AnimationController> mController;
 
-    ImVec2 mPan {0.0f, 0.0f};
-    float  mZoom = 1.0f;
-    int    mSelectedState      = -1;
-    int    mSelectedTransition = -1;
-    int    mLinkFrom           = -1;
-    int    mDraggingState      = -1;
-    bool   mPanning            = false;
-    ImVec2 mDragOffset {0.0f, 0.0f};
+    animgraph::ui::Session mSession;
+    std::unordered_map<fr::Entity, animgraph::ui::EntityView> mViews;
     fr::Entity mTrackedEntity = SelectionContext::Invalid;
+
+    /// Validation allocates, so it only runs again when the graph or the model changes.
+    fg::AnimGraphDefinition mValidated;
+    const fg::ModelAsset *mValidatedModel = nullptr;
+    bool mHasValidation                   = false;
+    std::vector<fg::AnimGraphIssue> mIssues;
 };
