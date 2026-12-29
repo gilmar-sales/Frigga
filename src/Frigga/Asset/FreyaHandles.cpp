@@ -289,6 +289,13 @@ namespace FRIGGA_NAMESPACE
         store.mInfos[id] = info;
     }
 
+    void CatalogForgetMaterial(std::uint32_t id)
+    {
+        auto &store = CatalogMaterials();
+        std::lock_guard lock(store.mMutex);
+        store.mInfos.erase(id);
+    }
+
     void CatalogUpdateMaterial(std::uint32_t id, const fg::MaterialCreateInfo &info)
     {
         auto &store = CatalogMaterials();

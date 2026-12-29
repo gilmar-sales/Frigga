@@ -270,6 +270,21 @@ namespace FRIGGA_NAMESPACE
 
         void UpdateMaterial(std::uint32_t materialId, const fg::MaterialCreateInfo &createInfo);
 
+        /// Runtime copy of a material, so gameplay can change one object without touching the
+        /// saved asset. Never saved or listed. Destroyed on Stop, scene switches and
+        /// ClearCatalog. Returns 0 for an unknown source or a full material pool. Main thread.
+        [[nodiscard]] std::uint32_t CreateDynamicMaterial(std::uint32_t source);
+        /// Sets a Blackboard parameter of the instance's shader graph by name. Scalars read x.
+        bool SetDynamicMaterialParameter(std::uint32_t materialId, std::string_view name,
+                                         fra::Vec3 value);
+        /// Assign another material to the entities using it first.
+        bool DestroyDynamicMaterial(std::uint32_t materialId);
+        void DestroyDynamicMaterials();
+        [[nodiscard]] bool IsDynamicMaterial(std::uint32_t materialId) const
+        {
+            return mDynamicMaterials.contains(materialId);
+        }
+
         [[nodiscard]] fg::MaterialCreateInfo GetMaterialCreateInfo(std::uint32_t materialId) const;
 
         /// Unlists a library material. Entities that use it keep the live material.
@@ -519,6 +534,16 @@ namespace FRIGGA_NAMESPACE
             std::uint32_t fields;
         };
         std::unordered_map<std::uint32_t, MaterialLink> mMaterialLinks;
+        struct GraphParameter
+        {
+            std::string name;
+            std::uint32_t slot = 0;
+            bool color = false;
+        };
+        const std::vector<GraphParameter> &graphParameters(std::uint32_t technique);
+        std::unordered_set<std::uint32_t> mDynamicMaterials;
+        /// Blackboard names by technique, read from the compiled graph documents.
+        std::unordered_map<std::uint32_t, std::vector<GraphParameter>> mGraphParameters;
         struct ModelMaterialCopy
         {
             std::string sourceGuid;

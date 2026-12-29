@@ -2636,3 +2636,38 @@ TEST_F(SceneSerializerSpec, MaterialLibrary_InstancesInheritAndOverrideGraphPara
     EXPECT_FLOAT_EQ(values.custom[7].w, 1.f);
     EXPECT_FLOAT_EQ(values.custom[1].w, 0.f);
 }
+
+TEST_F(SceneSerializerSpec, DynamicMaterials_ChangeOnlyTheCopyAndAreNeverSaved)
+{
+    const auto root = std::filesystem::temp_directory_path() / "frigga_dynamic_material";
+    std::filesystem::create_directories(root / "Materials" / "Graphs");
+    std::ofstream(root / "Materials" / "Graphs" / "Graph1.json")
+        << R"({"parameters":[{"name":"Tint","color":true,"slot":2},)"
+           R"({"name":"Wear","color":false,"slot":0}]})";
+    mAssets->SetResourcesRoot(root);
+
+    fg::MaterialCreateInfo info;
+    info.techniqueId  = 1;
+    const auto source = mAssets->CreateMaterial(info, "Body");
+    const auto listed = mAssets->GetMaterials().size();
+    const auto copy   = mAssets->CreateDynamicMaterial(source);
+    ASSERT_NE(copy, 0u);
+    ASSERT_NE(copy, source);
+    EXPECT_EQ(mAssets->GetMaterials().size(), listed);
+    EXPECT_TRUE(mAssets->GetMaterialGuid(copy).empty());
+
+    EXPECT_TRUE(mAssets->SetDynamicMaterialParameter(copy, "Tint", {0.1f, 0.2f, 0.3f}));
+    EXPECT_TRUE(mAssets->SetDynamicMaterialParameter(copy, "Wear", {0.5f, 9.f, 9.f}));
+    EXPECT_FALSE(mAssets->SetDynamicMaterialParameter(copy, "Missing", {}));
+    EXPECT_FALSE(mAssets->SetDynamicMaterialParameter(source, "Tint", {}));
+    const auto values = mAssets->GetMaterialCreateInfo(copy);
+    EXPECT_FLOAT_EQ(values.custom[2].z, 0.3f);
+    EXPECT_FLOAT_EQ(values.custom[0].z, 0.5f);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(source).custom[2].w, 0.f);
+
+    EXPECT_TRUE(mAssets->DestroyDynamicMaterial(copy));
+    EXPECT_FALSE(mAssets->DestroyDynamicMaterial(copy));
+    EXPECT_FALSE(mAssets->IsDynamicMaterial(copy));
+    EXPECT_EQ(mAssets->CreateDynamicMaterial(0), 0u);
+    std::filesystem::remove_all(root);
+}

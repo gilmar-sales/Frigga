@@ -351,7 +351,12 @@ namespace FRIGGA_NAMESPACE
             status.phase    = SceneLoadPhase::Idle;
             status.progress = 1.0f;
             simulation->ReplaceScene(
-                [&] { SceneSerializer::Replace(*scene, std::move(blueprint), file); });
+                [&]
+                {
+                    // The outgoing entities are the only users of their runtime materials.
+                    assets->DestroyDynamicMaterials();
+                    SceneSerializer::Replace(*scene, std::move(blueprint), file);
+                });
             SetCookedColliders({});
             logger->LogInformation("Switched to scene '{}' in {:.2f} s", file.string(),
                                    SecondsSince(started));

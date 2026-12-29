@@ -477,6 +477,7 @@ namespace FRIGGA_NAMESPACE
 
     void AssetRegistry::ClearCatalog()
     {
+        DestroyDynamicMaterials();
         mCatalogGeneration = NextCatalogGeneration();
         FlushManifest();
         if(mAudioEngine)
@@ -1924,6 +1925,25 @@ namespace FRIGGA_NAMESPACE
         {
             std::lock_guard lock(mMaterialCacheMutex);
             forgetSharedMaterialLocked(materialId);
+        }
+
+        // Writes only what changed, which keeps the maps cloned from a model material.
+        if(mDynamicMaterials.contains(materialId))
+        {
+            const auto changed =
+                ChangedMaterialFields(GetMaterialCreateInfo(materialId), createInfo);
+            if(changed != 0)
+            {
+                CatalogRegisterMaterial(materialId, createInfo);
+                if(mMaterialPool)
+                {
+                    auto builder =
+                        fra::MaterialBuilder::Edit(mMaterialPool, AsMaterialHandle(materialId));
+                    ApplyMaterialFields(builder, createInfo, changed);
+                    (void)builder.Apply();
+                }
+            }
+            return;
         }
 
         // A model material only takes what changed: writing every field would replace the

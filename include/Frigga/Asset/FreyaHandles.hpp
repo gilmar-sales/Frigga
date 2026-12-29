@@ -41,6 +41,7 @@ namespace FRIGGA_NAMESPACE
     /// and id 1 is reserved for the default material.
     [[nodiscard]] FRI_API std::uint32_t CatalogCreateMaterial(const fg::MaterialCreateInfo &info);
     FRI_API void CatalogRegisterMaterial(std::uint32_t id, const fg::MaterialCreateInfo &info);
+    FRI_API void CatalogForgetMaterial(std::uint32_t id);
     FRI_API void CatalogUpdateMaterial(std::uint32_t id, const fg::MaterialCreateInfo &info);
     [[nodiscard]] FRI_API bool CatalogTryGetMaterial(std::uint32_t id, fg::MaterialCreateInfo &out);
 } // namespace FRIGGA_NAMESPACE

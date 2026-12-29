@@ -115,6 +115,25 @@ assets->SetMaterialParameter("Wetness", {0.8f, 0.f, 0.f}); // Scalars read x.
 Runtime changes are not saved. **Stop** restores the values from the file, and
 `ResetMaterialParameters()` does the same from code.
 
+### Dynamic Material Instances
+
+Gameplay changes one object's look by giving it a runtime copy of its material, through the
+injected `fg::AssetRegistry`, on the main thread:
+
+```cpp
+const auto paint = assets->CreateDynamicMaterial(material.materialId); // 0 on failure
+material.materialId = paint;
+assets->SetDynamicMaterialParameter(paint, "Tint", {1.f, 0.2f, 0.2f}); // Blackboard name
+
+auto info = assets->GetMaterialCreateInfo(paint); // Any other property
+info.roughnessFactor = 0.8f;
+assets->UpdateMaterial(paint, info);
+```
+
+Create the copy once and keep its id. Copies are never saved or listed. **Stop** and scene switches
+destroy them. The renderer holds 1024 materials in total, so call `DestroyDynamicMaterial` when an
+object that owns one goes away mid-scene, after giving it another material or destroying it.
+
 **Save and compile** writes the document and fragment binary under
 `Resources/Materials/Graphs/GraphN.json` and `GraphN.frag.spv`. Save the project to persist
 material assignments separately. Uncompiled edits are local to the open editor session.

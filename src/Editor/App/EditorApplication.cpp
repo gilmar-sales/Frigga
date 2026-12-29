@@ -93,10 +93,12 @@ void EditorApplication::syncPlayPipelines()
     }
 
     const bool playing = mSimulation->IsPlaying();
-    // Gameplay changes to the global material parameters end with the play session.
+    // Gameplay changes to materials end with the play session.
     if(mWasPlaying && !playing)
     {
-        GetMainServiceProvider()->GetService<fg::AssetRegistry>()->ResetMaterialParameters();
+        const auto assets = GetMainServiceProvider()->GetService<fg::AssetRegistry>();
+        assets->ResetMaterialParameters();
+        assets->DestroyDynamicMaterials();
     }
     mWasPlaying = playing;
     if(const auto simId = mSystemManager->FindPipelineId("Simulation"))

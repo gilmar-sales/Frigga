@@ -1,5 +1,10 @@
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
+#include <Frigga/Graphics/ShaderGraphSlots.hpp>
+
+#include <simdjson.h>
+
+#include <stdexcept>
 
 namespace FRIGGA_NAMESPACE
 {
@@ -110,5 +115,112 @@ namespace FRIGGA_NAMESPACE
                 pending.push_back(id);
             }
         }
+    }
+
+    std::uint32_t AssetRegistry::CreateDynamicMaterial(std::uint32_t source)
+    {
+        std::uint32_t id = 0;
+        if(mMaterialPool)
+        {
+            if(!mMaterialPool->Contains(AsMaterialHandle(source)))
+            {
+                return 0;
+            }
+            // Cloned inside the pool: the embedded maps of model materials are not readable.
+            try
+            {
+                id = FromHandle(
+                    fra::MaterialBuilder::Edit(mMaterialPool, AsMaterialHandle(source)).Build());
+            }
+            catch(const std::runtime_error &)
+            {
+                return 0;
+            }
+            CatalogRegisterMaterial(id, GetMaterialCreateInfo(source));
+        }
+        else if(mMaterialIds.contains(source) || mDynamicMaterials.contains(source))
+        {
+            id = CatalogCreateMaterial(GetMaterialCreateInfo(source));
+        }
+        if(id != 0)
+        {
+            mDynamicMaterials.insert(id);
+        }
+        return id;
+    }
+
+    bool AssetRegistry::SetDynamicMaterialParameter(std::uint32_t materialId, std::string_view name,
+                                                    fra::Vec3 value)
+    {
+        if(!mDynamicMaterials.contains(materialId))
+        {
+            return false;
+        }
+        auto info              = GetMaterialCreateInfo(materialId);
+        const auto &parameters = graphParameters(info.techniqueId);
+        const auto parameter   = std::ranges::find(parameters, name, &GraphParameter::name);
+        if(parameter == parameters.end())
+        {
+            return false;
+        }
+        info.custom[parameter->slot] = {value.x, parameter->color ? value.y : value.x,
+                                        parameter->color ? value.z : value.x, 1.f};
+        UpdateMaterial(materialId, info);
+        return true;
+    }
+
+    bool AssetRegistry::DestroyDynamicMaterial(std::uint32_t materialId)
+    {
+        if(mDynamicMaterials.erase(materialId) == 0)
+        {
+            return false;
+        }
+        CatalogForgetMaterial(materialId);
+        if(mMaterialPool)
+        {
+            mMaterialPool->Destroy(AsMaterialHandle(materialId));
+        }
+        return true;
+    }
+
+    void AssetRegistry::DestroyDynamicMaterials()
+    {
+        while(!mDynamicMaterials.empty())
+        {
+            (void)DestroyDynamicMaterial(*mDynamicMaterials.begin());
+        }
+        // Graphs may be recompiled between play sessions.
+        mGraphParameters.clear();
+    }
+
+    const std::vector<AssetRegistry::GraphParameter> &AssetRegistry::graphParameters(
+        std::uint32_t technique)
+    {
+        const auto [entry, added] = mGraphParameters.try_emplace(technique);
+        if(!added || technique == 0 || technique > ShaderGraphSlots::Count)
+        {
+            return entry->second;
+        }
+        const auto path = ShaderGraphSlots::File(mResourcesRoot, technique).string() + ".json";
+        simdjson::dom::parser parser;
+        simdjson::dom::element root;
+        simdjson::dom::array parameters;
+        if(parser.load(path).get(root) || root["parameters"].get_array().get(parameters))
+        {
+            return entry->second;
+        }
+        for(auto item: parameters)
+        {
+            std::string_view name;
+            std::uint64_t slot = 0;
+            bool color         = false;
+            if(!item["name"].get_string().get(name) && !item["slot"].get_uint64().get(slot) &&
+               !item["color"].get_bool().get(color) && slot < fra::kMaterialCustomParams)
+            {
+                entry->second.push_back(
+                    {std::string(name), static_cast<std::uint32_t>(slot), color});
+            }
+        }
+        return entry->second;
     }
 } // namespace FRIGGA_NAMESPACE
