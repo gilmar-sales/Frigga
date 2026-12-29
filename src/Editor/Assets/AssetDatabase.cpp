@@ -49,6 +49,7 @@ namespace editorassets
             {"audio",     AssetType::AudioClip},
             {"clip",      AssetType::AudioClip},
             {"font",      AssetType::Font     },
+            {"mixer",     AssetType::Mixer    },
             {"primitive", AssetType::Primitive},
         };
     } // namespace
@@ -73,6 +74,8 @@ namespace editorassets
             return "Audio Clip";
         case AssetType::Font:
             return "Font";
+        case AssetType::Mixer:
+            return "Audio Mixer";
         case AssetType::File:
             return "File";
         case AssetType::None:
@@ -87,6 +90,10 @@ namespace editorassets
         if(name.ends_with(".audiobank.json"))
         {
             return AssetType::Bank;
+        }
+        if(name.ends_with(".audiomixer.json"))
+        {
+            return AssetType::Mixer;
         }
         const auto ext = Lower(path.extension().string());
         if(IsOneOf(ext, {".gltf", ".glb", ".fbx", ".obj", ".dae", ".3ds", ".blend"}))

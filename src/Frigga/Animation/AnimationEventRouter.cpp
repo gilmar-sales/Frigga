@@ -1,8 +1,6 @@
 #include <Frigga/Animation/AnimationEventRouter.hpp>
 #include <Frigga/Asset/AssetRegistry.hpp>
 
-#include "Frigga/ECS/Components/AudioSourceComponent.hpp"
-
 #include <algorithm>
 #include <cctype>
 
@@ -68,24 +66,16 @@ namespace FRIGGA_NAMESPACE
             return;
         }
 
-        const auto pose = TransformUtil::GetWorldPose(*mRegistry, entity);
-
         for(const auto &event : events)
         {
             const std::string audioPath = resolveAudioPath(animator, event.name);
-            if(audioPath.empty())
+            // A marker named after nothing the engine knows is for gameplay, not a mistake.
+            if(audioPath.empty() || (audioPath == event.name && !mAudio->HasEvent(audioPath)))
             {
                 continue;
             }
 
-            if(mRegistry->HasComponent<AudioSourceComponent>(entity))
-            {
-                (void)mAudio->Play(entity, audioPath, true);
-            }
-            else
-            {
-                (void)mAudio->PlayOneShotAt(audioPath, pose.position, 1.0f);
-            }
+            (void)mAudio->PlayAttached(audioPath, entity);
         }
     }
 

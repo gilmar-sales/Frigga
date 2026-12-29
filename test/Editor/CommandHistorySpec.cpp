@@ -112,6 +112,7 @@ class CommandHistorySpec: public ::testing::Test
                            .WithComponent<fg::AnimatorComponent>()
                            .WithComponent<fg::AudioSourceComponent>()
                            .WithComponent<fg::AudioListenerComponent>()
+                           .WithComponent<fg::AudioZoneComponent>()
                            .WithComponent<fg::PrefabComponent>()
                            .WithComponent<fg::LayerComponent>()
                            .WithComponent<fg::PhysicsJointComponent>()
@@ -885,6 +886,11 @@ TEST_F(CommandHistorySpec, Survives_AudioSource)
 TEST_F(CommandHistorySpec, Survives_AudioListener)
 {
     ExpectSurvivesUndo(fg::AudioListenerComponent {});
+}
+
+TEST_F(CommandHistorySpec, Survives_AudioZone)
+{
+    ExpectSurvivesUndo(fg::AudioZoneComponent {.priority = 2, .snapshot = "Cave"});
 }
 
 TEST_F(CommandHistorySpec, Survives_Prefab)

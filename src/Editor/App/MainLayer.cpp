@@ -19,6 +19,7 @@
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Audio/IAudioEngine.hpp>
+#include "Editor/Ui/AudioEditRequest.hpp"
 #include <Frigga/Gui/Extensions/Extensions.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
 
@@ -101,6 +102,7 @@ MainLayer::MainLayer(skr::Arc<fg::Scene> scene, skr::Arc<fg::LayerStack> layerSt
       mWindow(std::move(window)), mHierarchy(serviceProvider->GetService<HierarchyLayer>()),
       mSelection(serviceProvider->GetService<SelectionContext>()),
       mSimulation(serviceProvider->GetService<fg::SceneSimulationState>()),
+      mAudioEngine(serviceProvider->GetService<fg::IAudioEngine>()),
       mSession(std::move(session))
 {
     m_tabIds = {
@@ -120,7 +122,7 @@ MainLayer::MainLayer(skr::Arc<fg::Scene> scene, skr::Arc<fg::LayerStack> layerSt
 
     if(auto assets = serviceProvider->GetService<fg::AssetRegistry>())
     {
-        assets->SetAudioEngine(serviceProvider->GetService<fg::IAudioEngine>());
+        assets->SetAudioEngine(mAudioEngine);
     }
 }
 
@@ -137,7 +139,17 @@ void MainLayer::onUpdate()
     processPendingSceneActions();
     handleShortcuts();
     applyPendingTabSwitch();
+    if(!EditorAudioUi::g_editEventRequest.empty())
+    {
+        activateWorkflowTab("Audio");
+    }
     ensureGameplayWorkflowDuringPlay();
+
+    // AudioSystem drives the engine while playing; previews in Edit need it too.
+    if(!mSimulation->IsPlaying())
+    {
+        mAudioEngine->Update(ImGui::GetIO().DeltaTime);
+    }
 
     if(m_activeTab)
     {
@@ -554,7 +566,9 @@ void MainLayer::onGuiBegin()
             // One dockspace tree per workflow tab so layouts stay independent.
             // "v2": layouts saved before panels scaled with the window are rebuilt once.
             ImGui::PushID("v2");
-            auto dockspace_id    = ImGui::GetID(m_activeTabName);
+            ImGui::PushID(m_activeTab->LayoutRevision());
+            auto dockspace_id = ImGui::GetID(m_activeTabName);
+            ImGui::PopID();
             ImGui::PopID();
 
             if(m_resetDockLayout || ImGui::DockBuilderGetNode(dockspace_id) == nullptr)

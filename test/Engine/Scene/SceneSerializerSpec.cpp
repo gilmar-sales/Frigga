@@ -1,3 +1,4 @@
+#include <Frigga/Serialization/FormatVersions.hpp>
 #include <Frigga/Scene/Prefab.hpp>
 #include <Frigga/ECS/Systems/NavigationSystem.hpp>
 #include <Frigga/ECS/Components/PhysicsJointComponent.hpp>
@@ -2330,7 +2331,7 @@ TEST_F(SceneSerializerSpec, SharedTables_InlineVersion17SceneStillLoads)
     simdjson::dom::parser parser;
     simdjson::dom::element root;
     ParseSaved(saved, parser, root);
-    EXPECT_EQ(Int(root, "version"), 18);
+    EXPECT_EQ(Int(root, "version"), fg::FormatVersion::Scene);
     EXPECT_EQ(Items(Child(root, "shared"), "materials").size(), 1u);
     EXPECT_EQ(Items(Child(root, "shared"), "rigidBodies").size(), 1u);
 }

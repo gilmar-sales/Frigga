@@ -8,24 +8,75 @@
 #include <Skirnir/Logging/Logger.hpp>
 #include <Skirnir/Skirnir.hpp>
 
+#include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <string>
-#include <unordered_map>
 
 namespace FRIGGA_NAMESPACE
 {
 
+    /// Where a MiniaudioEngine's audio goes. The engine calls Open and Close from a thread of
+    /// its own and never waits long for them: both may block, even forever.
+    class FRI_API IAudioOutput
+    {
+      public:
+        /// Writes interleaved stereo into a buffer that starts out silent.
+        using Render = std::function<void(float *stereo, std::uint32_t frames)>;
+
+        virtual ~IAudioOutput() = default;
+
+        /// Starts calling @p render at @p sampleRate. False when there is no such device.
+        virtual bool Open(std::uint32_t sampleRate, Render render) = 0;
+        virtual void Close()                                       = 0;
+
+        [[nodiscard]] virtual std::uint32_t PeriodFrames() const
+        {
+            return 0;
+        }
+
+        /// For the log.
+        [[nodiscard]] virtual std::string Description() const = 0;
+    };
+
+    struct FRI_API AudioEngineOptions
+    {
+        /// No device: the caller mixes with RenderOffline.
+        bool offline = false;
+        std::uint32_t sampleRate = 48000; ///< Of the mix; a device converts from it.
+        /// Makes the output, once per attempt. Empty for the system's default device.
+        std::function<std::shared_ptr<IAudioOutput>()> output;
+        /// Without a callback for this long, Update mixes silently in the device's place.
+        float deviceGraceSec = 0.5f;
+        /// And after this long the device is opened again, then less and less often.
+        float deviceRetrySec = 3.0f;
+    };
+
+    /// Audio backend over miniaudio. Main thread only, like everything IAudioEngine declares;
+    /// the engine owns its audio thread. Call Update every frame: it retriggers, moves fades of
+    /// parameters and snapshots, frees finished voices and hands out the voice limit.
+    ///
+    /// Never waits for the device. While none is taking audio (failed, stalled or gone) it
+    /// keeps running silently, driven by Update, and takes the device back when it returns.
     class FRI_API MiniaudioEngine: public IAudioEngine
     {
       public:
         explicit MiniaudioEngine(const skr::Arc<skr::Logger<MiniaudioEngine>> &logger);
+        MiniaudioEngine(const skr::Arc<skr::Logger<MiniaudioEngine>> &logger,
+                        AudioEngineOptions                             options);
         ~MiniaudioEngine() override;
 
-        [[nodiscard]] bool IsInitialized() const override
-        {
-            return mInitialized;
-        }
+        MiniaudioEngine(const MiniaudioEngine &)            = delete;
+        MiniaudioEngine &operator=(const MiniaudioEngine &) = delete;
+
+        /// Mixes the next @p frames of interleaved stereo. Silence unless the engine is offline.
+        /// This is the audio thread of a deviceless engine: it may run on a thread of its own
+        /// once Initialize has returned, and must have stopped before Shutdown.
+        void RenderOffline(float *stereo, std::uint32_t frames);
+
+        [[nodiscard]] bool IsInitialized() const override;
 
         bool Initialize() override;
         void Update(float deltaTime) override;
@@ -72,43 +123,47 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] std::optional<WaveformData> DecodeWaveform(
             const std::filesystem::path &absolutePath, int targetPeakCount = 2048) const override;
 
+        void OverrideEvent(const AudioBankEventDef &event) override;
+        bool StartEventSynced(AudioEventInstance instance, AudioSync sync) override;
+        void StopEventFaded(AudioEventInstance instance, float fadeSec,
+                            AudioSync sync = AudioSync::Immediate) override;
+        void SetEventFadeIn(AudioEventInstance instance, float fadeSec) override;
+        void SeekEvent(AudioEventInstance instance, float seconds) override;
+        [[nodiscard]] float GetEventTime(AudioEventInstance instance) const override;
+        void SetEventOcclusion(AudioEventInstance instance, float occlusion) override;
+        void SetEventSend(AudioEventInstance instance, std::string_view busPath,
+                          float gainDb) override;
+        void SetEventDirection(AudioEventInstance instance, const fra::Vec3 &forward) override;
+        [[nodiscard]] std::optional<AudioAttenuationDef> GetEventAttenuation(
+            std::string_view eventPath) const override;
+        void SetListenerVelocity(const fra::Vec3 &velocity) override;
+        void SetEventAttenuation(AudioEventInstance instance,
+                                 const AudioAttenuationDef &attenuation) override;
+        bool SetMixer(const AudioMixerDefinition &mixer, std::string *error = nullptr) override;
+        [[nodiscard]] const AudioMixerDefinition &GetMixer() const override;
+        void SetBusVolumeDb(std::string_view busPath, float volumeDb,
+                            float fadeSec = 0.0f) override;
+        void SetBusSolo(std::string_view busPath, bool solo) override;
+        void SetBusPaused(std::string_view busPath, bool paused) override;
+        bool SetBusEffectParam(std::string_view busPath, std::string_view effectId,
+                               std::string_view paramKey, float value) override;
+        bool SetBusEffectBypass(std::string_view busPath, std::string_view effectId,
+                                bool bypass) override;
+        [[nodiscard]] std::vector<AudioBusMeter> GetBusMeters() const override;
+        bool ApplySnapshot(std::string_view name, float fadeSec = -1.0f) override;
+        [[nodiscard]] std::string GetActiveSnapshot() const override;
+        void SetGlobalParameter(std::string_view name, float value) override;
+        [[nodiscard]] float GetGlobalParameter(std::string_view name) const override;
+        void StartMusicClock(float bpm, int beatsPerBar) override;
+        void StopMusicClock() override;
+        [[nodiscard]] std::vector<AudioBeat> DrainBeats() override;
+        [[nodiscard]] AudioEngineStats GetStats() const override;
+        [[nodiscard]] std::vector<AudioVoiceInfo> GetVoices() const override;
+
       private:
-        struct FRI_API EventDef
-        {
-            std::filesystem::path clipAbsolute;
-            float                 volume = 1.0f;
-            float                 pitch  = 1.0f;
-            bool                  loop   = false;
-            std::string           bus    = "bus:/SFX";
-        };
+        struct Impl;
 
-        struct InstanceEntry;
-
-        [[nodiscard]] std::optional<EventDef> ResolveEvent(std::string_view eventPath) const;
-        [[nodiscard]] float BusGain(std::string_view busPath) const;
-        void ApplyBusGain(InstanceEntry &entry) const;
-        [[nodiscard]] InstanceEntry *TryGetInstance(AudioEventInstance instance);
-        [[nodiscard]] const InstanceEntry *TryGetInstance(AudioEventInstance instance) const;
-
-        skr::Arc<skr::Logger<MiniaudioEngine>> mLogger;
-        bool mInitialized = false;
-        // Matches AssetRegistry::EngineResourcesRoot() until the registry pushes its root.
-        std::filesystem::path mClipRoot {"Resources"};
-
-        void *mEngine = nullptr;
-
-        std::unordered_map<std::filesystem::path, std::vector<std::string>> mBankEvents;
-        std::unordered_map<std::string, EventDef> mEvents;
-        /// Single-entry ResolveEvent cache: repeated CreateEventInstance calls for the
-        /// same event (e.g. every enemy sharing a bank event) skip the map lookup,
-        /// lowercase copy, and filesystem probes. Invalidated on Load/UnloadBank.
-        mutable std::string mLastEventPath;
-        mutable std::optional<EventDef> mLastEventDef;
-        mutable bool mHasLastEvent = false;
-        std::unordered_map<std::uint64_t, InstanceEntry> mInstances;
-        std::unordered_map<std::string, float> mBusVolumes;
-        std::unordered_map<std::string, bool> mBusMuted;
-        std::uint64_t mNextInstanceId = 1;
+        std::unique_ptr<Impl> mImpl;
     };
 
 } // namespace FRIGGA_NAMESPACE

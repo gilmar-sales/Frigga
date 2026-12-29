@@ -214,6 +214,8 @@ namespace FRIGGA_NAMESPACE
         /// Bank files (`Audio/Banks/*.audiobank.json`) present on disk, sorted,
         /// relative to Resources/. Includes files not yet loaded in the catalog.
         [[nodiscard]] std::vector<std::filesystem::path> DiscoverBankFiles() const;
+        /// LoadBank for every file DiscoverBankFiles finds: what a project needs before playing.
+        void LoadAllBanks();
         [[nodiscard]] std::optional<AudioClipAsset> ImportAudioClip(
             const std::filesystem::path &sourcePath);
         [[nodiscard]] std::optional<AudioClipAsset> LoadAudioClip(
@@ -234,6 +236,8 @@ namespace FRIGGA_NAMESPACE
 
         [[nodiscard]] std::vector<std::string> GetAllEventPaths() const;
 
+        /// Connects the engine that plays the banks. It gets the clip root and the project mixer
+        /// (DefaultAudioMixer() without a mixer file), again on every SetResourcesRoot.
         void SetAudioEngine(const skr::Arc<IAudioEngine> &audioEngine);
 
         [[nodiscard]] std::uint32_t CreateMaterial(const fg::MaterialCreateInfo &createInfo,
@@ -428,6 +432,7 @@ namespace FRIGGA_NAMESPACE
             const std::filesystem::path &absolutePath,
             const std::filesystem::path &relativePath);
 
+        void applyAudioMixer();
         [[nodiscard]] std::optional<AudioClipAsset> loadAudioClipAbsolute(
             const std::filesystem::path &absolutePath,
             const std::filesystem::path &relativePath);

@@ -462,6 +462,12 @@ namespace FRIGGA_NAMESPACE
                 return false;
             }
 
+            std::optional<AudioZoneComponent> audioZone;
+            if(!DecodeInto(entityDto, audioZone, error))
+            {
+                return false;
+            }
+
             std::optional<NavMeshSurfaceComponent> navMeshSurface;
             if(!DecodeInto(entityDto, navMeshSurface, error))
             {
@@ -701,6 +707,7 @@ namespace FRIGGA_NAMESPACE
                 .animator       = std::move(animator),
                 .audioSource    = std::move(audioSource),
                 .audioListener  = audioListener,
+                .audioZone      = std::move(audioZone),
                 .navMeshSurface = std::move(navMeshSurface),
                 .navAgent       = std::move(navAgent),
                 .navFollow      = std::move(navFollow),
@@ -761,7 +768,8 @@ namespace FRIGGA_NAMESPACE
         createdEntities.reserve(blueprint.entities.size());
 
         for(auto &[name, transform, mesh, material, camera, light, rigidBody, animator, audioSource,
-                   audioListener, navMeshSurface, navAgent, navFollow, navPatrol, physicsJoint,
+                   audioListener, audioZone, navMeshSurface, navAgent, navFollow, navPatrol,
+                   physicsJoint,
                    terrain, billboard, particles, healthBar, billboardText, postProcess,
                    userComponents, prefabSource, editorLayer, parent]: blueprint.entities)
         {
@@ -892,6 +900,11 @@ namespace FRIGGA_NAMESPACE
             if(audioListener)
             {
                 registry->AddComponents(entity, *audioListener);
+                scene.FlushEcs();
+            }
+            if(audioZone)
+            {
+                registry->AddComponents(entity, *audioZone);
                 scene.FlushEcs();
             }
 

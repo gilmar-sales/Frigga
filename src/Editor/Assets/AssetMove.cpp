@@ -3,6 +3,7 @@
 #include "AssetDatabase.hpp"
 #include "AssetReferences.hpp"
 
+#include <Frigga/Audio/AudioMixerDefinition.hpp>
 #include <Frigga/Animation/AnimationMask.hpp>
 #include <Frigga/Animation/ClipEventSidecar.hpp>
 #include <Frigga/Asset/AssetManifest.hpp>
@@ -446,7 +447,7 @@ namespace editorassets
         // Paths the engine falls back to by name.
         for(const auto *fixed:
             {"Fonts/OpenSans.ttf", "Textures/default_gray.png", "Textures/default_roughness.png",
-             "Environments/studio_small_09_4k.hdr"})
+             "Environments/studio_small_09_4k.hdr", fg::kAudioMixerRelativePath.data()})
         {
             if(from == fixed)
             {

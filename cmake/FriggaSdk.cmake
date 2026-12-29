@@ -20,7 +20,7 @@ endif()
 option(FRIGGA_MODULES_LINK_GAME
        "Deprecated: gameplay modules always link Frigga.dll"
        OFF)
-set(FRIGGA_SDK_EXPECTED_ABI_VERSION "24")
+set(FRIGGA_SDK_EXPECTED_ABI_VERSION "25")
 if(DEFINED FRIGGA_SDK_ABI_VERSION AND
    NOT FRIGGA_SDK_ABI_VERSION STREQUAL FRIGGA_SDK_EXPECTED_ABI_VERSION)
     message(FATAL_ERROR
@@ -435,6 +435,8 @@ function(_frigga_configure_sdk_target TARGET)
     target_include_directories(${TARGET} PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/include"
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            # Headers shared by the whole project, such as the generated AudioEvents.hpp.
+            "${CMAKE_SOURCE_DIR}/include"
             "${_FRIGGA_SDK_INCLUDE}"
             "${_FRIGGA_DEPS_INCLUDE}"
             "${_FRIGGA_SKIRNIR_INCLUDE}"

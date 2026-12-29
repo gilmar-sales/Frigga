@@ -22,6 +22,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             if(key == "animator")      return ReadValue(member, out.animator);
             if(key == "audioSource")   return ReadValue(member, out.audioSource);
             if(key == "audioListener") return ReadValue(member, out.audioListener);
+            if(key == "audioZone") return ReadValue(member, out.audioZone);
             if(key == "navMeshSurface") return ReadValue(member, out.navMeshSurface);
             if(key == "navAgent") return ReadValue(member, out.navAgent);
             if(key == "navFollow") return ReadValue(member, out.navFollow);
@@ -54,6 +55,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         SIMDJSON_TRY(writer.Member("animator", dto.animator));
         SIMDJSON_TRY(writer.Member("audioSource", dto.audioSource));
         SIMDJSON_TRY(writer.Member("audioListener", dto.audioListener));
+        SIMDJSON_TRY(writer.Member("audioZone", dto.audioZone));
         SIMDJSON_TRY(writer.Member("navMeshSurface", dto.navMeshSurface));
         SIMDJSON_TRY(writer.Member("navAgent", dto.navAgent));
         SIMDJSON_TRY(writer.Member("navFollow", dto.navFollow));

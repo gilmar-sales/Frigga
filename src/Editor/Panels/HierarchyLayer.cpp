@@ -110,6 +110,7 @@ namespace
         {"Animator",       "animator",    HasAny<fg::AnimatorComponent>       },
         {"Audio Listener", "listener",    HasAny<fg::AudioListenerComponent>  },
         {"Audio Source",   "audio",       HasAny<fg::AudioSourceComponent>    },
+        {"Audio Zone",     "zone",        HasAny<fg::AudioZoneComponent>      },
         {"Billboard",      "billboard",
          HasAny<fg::BillboardComponent, fg::BillboardTextComponent>           },
         {"Camera",         "camera",      HasAny<fg::CameraComponent>         },
@@ -246,6 +247,10 @@ const char *HierarchyLayer::resolveEntityIcon(fr::Entity entity) const
     if(mRegistry->HasComponent<fg::AudioSourceComponent>(entity))
     {
         return ICON_FG_VOLUME_UP;
+    }
+    if(mRegistry->HasComponent<fg::AudioZoneComponent>(entity))
+    {
+        return ICON_FG_BOUNDING_BOX;
     }
     if(mRegistry->HasComponent<fg::PostProcessComponent>(entity))
     {
@@ -1182,6 +1187,10 @@ void HierarchyLayer::drawEntityMenuItems()
     {
         createAudioListenerEntity();
     }
+    if(ImGui::MenuItem(ICON_FG_BOUNDING_BOX " Create Audio Zone"))
+    {
+        createAudioZoneEntity();
+    }
     ImGui::Separator();
     if(ImGui::MenuItem(ICON_FG_PREFAB " Create Prefab from Selection", nullptr, false,
                        mSelection->HasSelection()))
@@ -1355,6 +1364,10 @@ void HierarchyLayer::drawComponentMenuItems()
             if(ImGui::MenuItem(ICON_FG_MICROPHONE " Audio Listener"))
             {
                 addAudioListenerToSelection();
+            }
+            if(ImGui::MenuItem(ICON_FG_BOUNDING_BOX " Audio Zone"))
+            {
+                addAudioZoneToSelection();
             }
             ImGui::EndMenu();
         }
@@ -2227,7 +2240,8 @@ bool HierarchyLayer::entityHasVisibleComponents(fr::Entity entity) const
               fg::NavAgentComponent, fg::NavFollowComponent, fg::NavPatrolComponent,
               fg::PhysicsJointComponent, fg::ParticleEmitterComponent, fg::HealthBarComponent,
               fg::BillboardTextComponent, fg::PostProcessComponent, fg::PrefabComponent,
-              fg::AudioSourceComponent, fg::AudioListenerComponent>(*mRegistry, entity))
+              fg::AudioSourceComponent, fg::AudioListenerComponent, fg::AudioZoneComponent>(
+               *mRegistry, entity))
     {
         return true;
     }
@@ -2678,6 +2692,8 @@ void HierarchyLayer::drawComponents()
     drawAudioListenerInspector(selection);
 
     drawAudioSourceInspector(selection);
+
+    drawAudioZoneInspector(selection);
 
     drawTerrainInspector(selection);
 

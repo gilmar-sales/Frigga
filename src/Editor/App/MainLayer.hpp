@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Frigga/Audio/IAudioEngine.hpp>
 #include "Editor/App/EditorFileDialog.hpp"
 
 #include <Frigga/Core/LayerStack.hpp>
@@ -82,6 +83,7 @@ class MainLayer: public fg::Layer
     skr::Arc<HierarchyLayer> mHierarchy;
     skr::Arc<SelectionContext> mSelection;
     skr::Arc<fg::SceneSimulationState> mSimulation;
+    skr::Arc<fg::IAudioEngine> mAudioEngine;
     skr::Arc<ProjectSession> mSession;
     std::unique_ptr<StatusBar> mStatusBar;
 

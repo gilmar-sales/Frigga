@@ -304,6 +304,19 @@ void HierarchyLayer::createAudioListenerEntity()
     parentNewEntity(entity);
 }
 
+void HierarchyLayer::createAudioZoneEntity()
+{
+    if(mSimulation->IsPlaying())
+    {
+        return;
+    }
+
+    const auto entity = mRegistry->CreateEntity(fg::NameComponent{.name = "Audio Zone"},
+                                                fg::TransformComponent{}, fg::AudioZoneComponent{});
+    recordCreated(entity);
+    parentNewEntity(entity);
+}
+
 void HierarchyLayer::createLightEntity(fra::LightType type)
 {
     if(mSimulation->IsPlaying())
@@ -536,6 +549,17 @@ void HierarchyLayer::addAudioListenerToSelection()
     const auto entity = mSelection->Get();
     ensureComponent(*mRegistry, entity, fg::TransformComponent{});
     ensureComponent(*mRegistry, entity, fg::AudioListenerComponent{});
+}
+
+void HierarchyLayer::addAudioZoneToSelection()
+{
+    if(!mSelection->HasSelection() || mSimulation->IsPlaying())
+    {
+        return;
+    }
+    const auto entity = mSelection->Get();
+    ensureComponent(*mRegistry, entity, fg::TransformComponent{});
+    ensureComponent(*mRegistry, entity, fg::AudioZoneComponent{});
 }
 
 void HierarchyLayer::addLightToSelection(fra::LightType type)

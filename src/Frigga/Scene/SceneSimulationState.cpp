@@ -241,6 +241,7 @@ namespace FRIGGA_NAMESPACE
         if(mAudioController)
         {
             mAudioController->StopAllPlayback();
+            mAudioController->ResetMix();
         }
 
         endProfiling();

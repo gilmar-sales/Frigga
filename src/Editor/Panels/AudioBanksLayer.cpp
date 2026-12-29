@@ -1,501 +1,585 @@
 #include "AudioBanksLayer.hpp"
-#include "Editor/Theme/Carbon.hpp"
-#include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
+#include "Editor/Theme/Carbon.hpp"
+#include "Editor/Theme/CarbonIconsFont.hpp"
 #include "Editor/Ui/AssetLibrary.hpp"
-#include "Editor/Theme/UiScale.hpp"
+#include "Editor/Ui/AudioWidgets.hpp"
+#include "Frigga/Asset/AssetRegistry.hpp"
 
 #include <algorithm>
-#include <cstdio>
-#include <cstring>
+#include <sstream>
 
 namespace
 {
-    constexpr std::size_t kFieldCapacity = 256;
+    const fra::FileDialogFilter kBankFilters[] = {
+        {"Audio Banks", "audiobank.json;json"},
+        {"All files",   "*"                  },
+    };
+    const fra::FileDialogFilter kClipFilters[] = {
+        {"Audio",     "wav;ogg;mp3;flac"},
+        {"All files", "*"               },
+    };
 
-    bool InputTextStd(const char *label, std::string &value, ImGuiInputTextFlags flags = 0)
+    std::vector<std::string> Lines(const char *text)
     {
-        char buffer[kFieldCapacity];
-        std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
-        if(ImGui::InputText(label, buffer, sizeof(buffer), flags))
+        std::vector<std::string> lines;
+        std::istringstream stream(text);
+        for(std::string line; std::getline(stream, line);)
         {
-            value = buffer;
-            return true;
+            lines.push_back(line);
         }
-        return false;
-    }
-
-    void ClipField(AssetLibrary &library, std::string &clip)
-    {
-        ImGui::SetNextItemWidth(-EditorUiScale::S(34.0f));
-        (void)InputTextStd("##clip", clip);
-        ImGui::SameLine();
-        if(ImGui::Button("..."))
-        {
-            ImGui::OpenPopup("##clip_pick");
-        }
-        if(ImGui::BeginPopup("##clip_pick"))
-        {
-            const auto clips = library.Database().ByType(editorassets::AssetType::AudioClip);
-            if(clips.empty())
-            {
-                ImGui::TextDisabled("No clips in Resources.");
-            }
-            for(auto handle: clips)
-            {
-                const auto &candidate = *library.Database().Resolve(handle);
-                const bool selected = candidate.path == clip;
-                if(ImGui::Selectable(candidate.path.c_str(), selected))
-                {
-                    clip = candidate.path;
-                }
-            }
-            ImGui::EndPopup();
-        }
-    }
-
-    void BusField(fg::IAudioEngine &engine, std::string &bus)
-    {
-        const auto buses = engine.GetMixerBuses();
-        if(ImGui::BeginCombo("##bus", bus.empty() ? "(none)" : bus.c_str()))
-        {
-            for(const auto &info : buses)
-            {
-                const bool selected = info.path == bus;
-                if(ImGui::Selectable(info.path.c_str(), selected))
-                {
-                    bus = info.path;
-                }
-            }
-            ImGui::EndCombo();
-        }
+        return lines;
     }
 } // namespace
 
-AudioBanksLayer::AudioBanksLayer(skr::Arc<fg::AssetRegistry> assets,
-                                 skr::Arc<fg::IAudioEngine> audioEngine,
-                                 skr::Arc<fg::AudioController> controller,
-                                 skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<AssetLibrary> library)
-    : Layer("Audio Banks"), mAssets(std::move(assets)), mAudioEngine(std::move(audioEngine)),
-      mController(std::move(controller)), mSimulation(std::move(simulation)), mLibrary(std::move(library))
+AudioBanksLayer::AudioBanksLayer(skr::Arc<AudioEditorSession> session, skr::Arc<fra::Window> window)
+    : Layer("Audio Banks"), mSession(std::move(session)), mWindow(std::move(window))
 {
+}
+
+void AudioBanksLayer::onUpdate()
+{
+    mFileDialog.Poll(mSession->Assets().CatalogGeneration());
 }
 
 void AudioBanksLayer::onGui()
 {
-    const auto title = EditorDock::WindowId(getName().c_str());
-    if(!ImGui::Begin(title.c_str()))
+    if(!ImGui::Begin(EditorDock::WindowId(getName().c_str()).c_str()))
     {
         ImGui::End();
         return;
     }
+    mSession->HandleShortcuts();
+    drawToolbar();
 
-    // The selected bank may have been renamed: saving would recreate the old file.
-    if(mCatalogGeneration != mAssets->CatalogGeneration())
+    if(ImGui::BeginTabBar("##browser"))
     {
-        mCatalogGeneration = mAssets->CatalogGeneration();
-        mSelectedBank.clear();
-        mDefinition = {};
-        mLoaded     = false;
-        mDirty      = false;
-        mListDirty  = true;
+        if(ImGui::BeginTabItem("Events"))
+        {
+            drawEvents();
+            ImGui::EndTabItem();
+        }
+        if(ImGui::BeginTabItem("Clips"))
+        {
+            drawClips();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
     }
-
-    if(mListDirty)
-    {
-        refreshBankList();
-    }
-
-    const bool playing = mSimulation != nullptr && mSimulation->IsPlaying();
-
-    drawToolbar(playing);
-    ImGui::Separator();
-
-    if(ImGui::BeginTable("##AudioBanksSplit", 2,
-                         ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
-    {
-        ImGui::TableSetupColumn("Banks", ImGuiTableColumnFlags_WidthFixed,
-                                EditorUiScale::S(220.0f));
-        ImGui::TableSetupColumn("Events", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableNextRow();
-
-        ImGui::TableSetColumnIndex(0);
-        drawBankList(playing);
-
-        ImGui::TableSetColumnIndex(1);
-        drawEventEditor(playing);
-
-        ImGui::EndTable();
-    }
-
-    if(!mStatus.empty())
-    {
-        ImGui::Spacing();
-        ImGui::TextDisabled("%s", mStatus.c_str());
-    }
-
-    mLibrary->SetBankDirty(mDirty);
+    drawPopups();
     ImGui::End();
 }
 
-void AudioBanksLayer::refreshBankList()
+void AudioBanksLayer::importFile(bool bank)
 {
-    mBankFiles = mAssets->DiscoverBankFiles();
-
-    for(const auto &bank : mAssets->GetBanks())
-    {
-        const std::filesystem::path relative(bank.relativePath);
-        if(std::ranges::find(mBankFiles, relative) == mBankFiles.end())
+    const auto callback = [](void *userdata, const std::filesystem::path &path) {
+        auto *self = static_cast<AudioBanksLayer *>(userdata);
+        if(path.empty() || !self->mSession->Editable())
         {
-            mBankFiles.push_back(relative);
+            return;
         }
-    }
-    std::ranges::sort(mBankFiles);
-    mListDirty = false;
+        auto &assets  = self->mSession->Assets();
+        const bool ok = fg::AssetRegistry::IsBankFilename(path.filename().string())
+                            ? assets.ImportBank(path).has_value()
+                            : assets.ImportAudioClip(path).has_value();
+        self->mSession->status =
+            (ok ? "Imported " : "Could not import ") + path.filename().string();
+    };
+    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(),
+                     bank ? std::span(kBankFilters) : std::span(kClipFilters), {},
+                     mSession->Assets().CatalogGeneration(), callback, this);
 }
 
-void AudioBanksLayer::selectBank(const std::filesystem::path &relativePath)
+void AudioBanksLayer::drawToolbar()
 {
-    if(const auto *bank = mAssets->Resolve(mAssets->AcquireBank(relativePath)))
-    {
-        mSelectedBank = bank->relativePath;
-        mDefinition   = bank->definition;
-        mLoaded       = true;
-        mDirty        = false;
-        mStatus       = "Loaded " + mSelectedBank;
-    }
-    else
-    {
-        mStatus = "Failed to load " + relativePath.string();
-    }
-}
-
-void AudioBanksLayer::createBank()
-{
-    std::string name = mNewBankName;
-    const auto first = name.find_first_not_of(" \t");
-    const auto last  = name.find_last_not_of(" \t");
-    if(first == std::string::npos)
-    {
-        mStatus = "Enter a bank name first.";
-        return;
-    }
-    name = name.substr(first, last - first + 1);
-
-    if(name.find_first_of("/\\") != std::string::npos || name.find("..") != std::string::npos)
-    {
-        mStatus = "Bank name cannot contain path separators.";
-        return;
-    }
-    if(!fg::AssetRegistry::IsBankFilename(name))
-    {
-        name += ".audiobank.json";
-    }
-
-    const std::filesystem::path relative = std::filesystem::path("Audio") / "Banks" / name;
-    std::string error;
-    if(!mAssets->SaveBank(relative.generic_string(), fg::AudioBankDefinition {}, &error))
-    {
-        mStatus = "Create failed: " + error;
-        return;
-    }
-
-    mNewBankName[0] = '\0';
-    mListDirty      = true;
-    mStatus         = "Created " + relative.generic_string();
-    selectBank(relative);
-}
-
-void AudioBanksLayer::drawToolbar(bool playing)
-{
-    ImGui::BeginDisabled(playing || !mLoaded || !mDirty);
-    if(ImGui::Button("Save"))
-    {
-        std::string error;
-        if(mAssets->SaveBank(mSelectedBank, mDefinition, &error))
+    auto &document = mSession->document;
+    // Buttons wrap when the panel is narrow.
+    const auto sameLine = [](const char *label) {
+        const auto &style = ImGui::GetStyle();
+        const float width =
+            ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * style.FramePadding.x;
+        const float right = ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x;
+        if(ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right)
         {
-            mDirty  = false;
-            mStatus = "Saved " + mSelectedBank;
-            // Reload the definition so any engine-side filtering is reflected.
-            if(const auto *bank = mAssets->Resolve(mAssets->AcquireBank(mSelectedBank)))
-            {
-                mDefinition = bank->definition;
-            }
+            ImGui::SameLine();
         }
-        else
-        {
-            mStatus = "Save failed: " + error;
-        }
-    }
-    ImGui::EndDisabled();
-
-    ImGui::SameLine();
-    ImGui::BeginDisabled(playing || !mLoaded);
-    if(ImGui::Button("Reload"))
+    };
+    ImGui::BeginDisabled(!mSession->Editable());
+    if(ImGui::Button("New Event"))
     {
-        if(const auto bank = mAssets->ReloadBank(mSelectedBank))
-        {
-            mDefinition = bank->definition;
-            mDirty      = false;
-            mStatus     = "Reloaded " + mSelectedBank;
-        }
-        else
-        {
-            mStatus = "Reload failed for " + mSelectedBank;
-        }
+        mSession->Defer(
+            [session = mSession] { session->CreateEvent({}, fg::AudioNodeKind::Random); });
     }
-    ImGui::EndDisabled();
-
-    ImGui::SameLine();
-    if(ImGui::Button("Refresh"))
+    EditorAudioUi::Help("An event is a named sound that gameplay code and components play.");
+    sameLine("Bank...");
+    if(ImGui::Button("Bank..."))
     {
-        mListDirty = true;
-        mStatus    = "Bank list refreshed.";
+        ImGui::OpenPopup("##bankMenu");
     }
-
-    ImGui::SameLine();
-    if(ImGui::Button("Stop Preview"))
+    EditorAudioUi::Help("A bank is a file that holds events.");
+    if(ImGui::BeginPopup("##bankMenu"))
     {
-        mController->StopPreview();
-    }
-
-    ImGui::Separator();
-
-    ImGui::SetNextItemWidth(EditorUiScale::S(180.0f));
-    ImGui::InputTextWithHint("##NewBank", "New bank name...", mNewBankName, sizeof(mNewBankName));
-    ImGui::SameLine();
-    ImGui::BeginDisabled(playing);
-    if(ImGui::Button("Create Bank"))
-    {
-        createBank();
-    }
-    ImGui::EndDisabled();
-
-    if(mLoaded)
-    {
+        ImGui::SetNextItemWidth(Carbon::Px(200.0f));
+        EditorAudioUi::InputText("##newBank", mNewBankName, "New bank name...");
         ImGui::SameLine();
-        ImGui::TextDisabled("%s%s", mSelectedBank.c_str(), mDirty ? " *" : "");
+        if(ImGui::Button("Create"))
+        {
+            mSession->Defer(
+                [session = mSession, name = mNewBankName] { session->CreateBank(name); });
+            mNewBankName.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::BeginDisabled(mFileDialog.Busy());
+        if(ImGui::MenuItem("Import bank..."))
+        {
+            importFile(true);
+        }
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+
+    const auto selected = document.selection.bank;
+    sameLine(ICON_FG_SAVE " Save");
+    ImGui::BeginDisabled(!document.AnyDirty());
+    if(ImGui::Button(ICON_FG_SAVE " Save"))
+    {
+        mSession->Defer([session = mSession] { session->SaveAll(); });
+    }
+    EditorAudioUi::Help("Saves every changed bank.");
+    ImGui::EndDisabled();
+    sameLine("Revert");
+    ImGui::BeginDisabled(!document.Dirty(selected));
+    if(ImGui::Button("Revert"))
+    {
+        mSession->Defer([session = mSession, selected] { session->Revert(selected); });
+    }
+    EditorAudioUi::Help("Goes back to the saved version of the selected event's bank.");
+    ImGui::EndDisabled();
+    sameLine(ICON_FG_CODE " Code");
+    if(ImGui::Button(ICON_FG_CODE " Code"))
+    {
+        mSession->status = "include/AudioEvents.hpp is up to date.";
+        mSession->GenerateCode();
+    }
+    EditorAudioUi::Help("Writes include/AudioEvents.hpp with the names of events, buses, "
+                        "parameters and snapshots. Saving also does it.");
+    ImGui::EndDisabled();
+
+    for(const auto &view: document.Banks())
+    {
+        if(document.Dirty(view.path))
+        {
+            ImGui::TextColored(Carbon::Color().supportWarning, "Unsaved: %.*s",
+                               static_cast<int>(view.path.size()), view.path.data());
+        }
+    }
+    if(!mSession->status.empty())
+    {
+        ImGui::PushTextWrapPos();
+        ImGui::TextDisabled("%s", mSession->status.c_str());
+        ImGui::PopTextWrapPos();
     }
 }
 
-void AudioBanksLayer::drawBankList(bool /*playing*/)
+void AudioBanksLayer::drawEvents()
 {
     ImGui::SetNextItemWidth(-1.0f);
-    ImGui::InputTextWithHint("##BankFilter", "Filter...", mFilter, sizeof(mFilter));
+    EditorAudioUi::InputText("##search", mSearch, "Search events...");
 
-    const std::string filter = mFilter;
-    if(ImGui::BeginChild("##BankList", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
+    Folder root;
+    const auto banks = mSession->document.Banks();
+    for(const auto &view: banks)
     {
-        for(const auto &relative : mBankFiles)
+        for(int i = 0; i < static_cast<int>(view.bank->events.size()); ++i)
         {
-            const std::string path = relative.generic_string();
-            if(!filter.empty() && path.find(filter) == std::string::npos)
+            const auto &path = view.bank->events[static_cast<std::size_t>(i)].path;
+            if(!EditorAudioUi::Matches(path, mSearch))
             {
                 continue;
             }
+            std::string_view rest = path;
+            if(rest.starts_with("event:/"))
+            {
+                rest.remove_prefix(7);
+            }
+            Folder *folder = &root;
+            for(auto slash = rest.find('/'); slash != std::string_view::npos;
+                slash      = rest.find('/'))
+            {
+                folder = &folder->folders[std::string(rest.substr(0, slash))];
+                rest.remove_prefix(slash + 1);
+            }
+            folder->events.emplace_back(rest.empty() ? "(unnamed)" : std::string(rest),
+                                        Leaf{std::string(view.path), i});
+        }
+    }
 
-            const bool selected = path == mSelectedBank;
-            std::string label    = relative.filename().string();
-            if(selected && mDirty)
+    if(ImGui::BeginChild("##events"))
+    {
+        drawFolder(root, {});
+        if(banks.empty())
+        {
+            ImGui::TextWrapped("No banks yet. Create an event, or drop audio clips here.");
+        }
+        // The rest of the list takes clips, and events going to the top level.
+        const auto space = ImGui::GetContentRegionAvail();
+        ImGui::Dummy({space.x, std::max(space.y, Carbon::Px(48.0f))});
+        acceptClipDrop();
+        acceptEventDrop({});
+    }
+    ImGui::EndChild();
+}
+
+void AudioBanksLayer::acceptClipDrop()
+{
+    if(!mSession->Editable() || !ImGui::BeginDragDropTarget())
+    {
+        return;
+    }
+    if(const auto *payload = ImGui::AcceptDragDropPayload(EditorAudioUi::kClipsDragId))
+    {
+        createFromClips(Lines(static_cast<const char *>(payload->Data)));
+    }
+    if(const auto *payload = ImGui::AcceptDragDropPayload(kAssetDragPayloadId))
+    {
+        const auto handle  = *static_cast<const AssetDragPayload *>(payload->Data);
+        const auto *record = mSession->Library().Database().Resolve(handle);
+        if(record && record->type == editorassets::AssetType::AudioClip)
+        {
+            createFromClips({record->path});
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
+
+void AudioBanksLayer::acceptEventDrop(const std::string &folder)
+{
+    if(!mSession->Editable() || !ImGui::BeginDragDropTarget())
+    {
+        return;
+    }
+    if(const auto *payload = ImGui::AcceptDragDropPayload(EditorAudioUi::kEventDragId))
+    {
+        const std::string event = static_cast<const char *>(payload->Data);
+        mSession->Defer([session = mSession, event, folder] {
+            session->document.ReparentEvent(event, folder);
+        });
+    }
+    ImGui::EndDragDropTarget();
+}
+
+void AudioBanksLayer::createFromClips(std::vector<std::string> clips)
+{
+    if(clips.size() > 1)
+    {
+        mDroppedClips  = std::move(clips);
+        mOpenDropPopup = true;
+        return;
+    }
+    mSession->Defer([session = mSession, clips = std::move(clips)] {
+        session->CreateEvent(clips, fg::AudioNodeKind::Random);
+    });
+}
+
+void AudioBanksLayer::drawFolder(const Folder &folder, const std::string &path)
+{
+    for(const auto &[name, child]: folder.folders)
+    {
+        if(!mSearch.empty())
+        {
+            ImGui::SetNextItemOpen(true);
+        }
+        const auto label     = std::string(ICON_FG_FOLDER " ") + name + "###" + name;
+        const auto childPath = path.empty() ? name : path + "/" + name;
+        const bool open = ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen |
+                                                               ImGuiTreeNodeFlags_SpanAvailWidth);
+        acceptEventDrop(childPath);
+        if(open)
+        {
+            drawFolder(child, childPath);
+            ImGui::TreePop();
+        }
+    }
+    for(const auto &[name, leaf]: folder.events)
+    {
+        drawEvent(name, leaf);
+    }
+}
+
+void AudioBanksLayer::drawEvent(const std::string &name, const Leaf &leaf)
+{
+    auto &document   = mSession->document;
+    const auto *bank = document.Working(leaf.bank);
+    const auto &path = bank->events[static_cast<std::size_t>(leaf.event)].path;
+
+    std::string problems;
+    for(const auto &warning: mSession->Warnings())
+    {
+        if(warning.bank == leaf.bank && warning.event == leaf.event)
+        {
+            problems += "\n" + warning.message;
+        }
+    }
+
+    ImGui::PushID(leaf.bank.c_str());
+    ImGui::PushID(leaf.event);
+    const bool selected =
+        document.selection.bank == leaf.bank && document.selection.event == leaf.event;
+    const auto label =
+        std::string(problems.empty() ? ICON_FG_VOLUME_UP : ICON_FG_CLOSE_CIRCLE) + " " + name;
+    if(!problems.empty())
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, Carbon::Color().supportWarning);
+    }
+    // A tree leaf, so its label lines up with the folders beside it.
+    ImGui::TreeNodeEx("##event",
+                      ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen |
+                          ImGuiTreeNodeFlags_SpanAvailWidth |
+                          (selected ? ImGuiTreeNodeFlags_Selected : 0),
+                      "%s", label.c_str());
+    const bool clicked = ImGui::IsItemClicked();
+    if(!problems.empty())
+    {
+        ImGui::PopStyleColor();
+    }
+    if(clicked)
+    {
+        if(!selected)
+        {
+            document.Select(leaf.bank, leaf.event);
+        }
+        mSession->browsedClip.clear();
+        if(ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        {
+            mSession->Play();
+        }
+    }
+    ImGui::SetItemTooltip("%s\n%s%s", path.c_str(), leaf.bank.c_str(), problems.c_str());
+    if(ImGui::BeginDragDropSource())
+    {
+        ImGui::SetDragDropPayload(EditorAudioUi::kEventDragId, path.c_str(), path.size() + 1);
+        ImGui::TextUnformatted(path.c_str());
+        ImGui::EndDragDropSource();
+    }
+
+    const bool editable = mSession->Editable();
+    const bool keys =
+        selected && editable && ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput;
+    bool remove = keys && ImGui::IsKeyPressed(ImGuiKey_Delete, false);
+    if(keys && ImGui::IsKeyPressed(ImGuiKey_F2, false))
+    {
+        beginRename(leaf);
+    }
+
+    if(ImGui::BeginPopupContextItem())
+    {
+        if(ImGui::MenuItem("Play"))
+        {
+            document.Select(leaf.bank, leaf.event);
+            mSession->browsedClip.clear();
+            mSession->Play();
+        }
+        ImGui::BeginDisabled(!editable);
+        if(ImGui::MenuItem("Assign to selected entity"))
+        {
+            mSession->Defer([session = mSession, path] { session->AssignToSelectedEntity(path); });
+        }
+        ImGui::Separator();
+        if(ImGui::MenuItem("Rename...", "F2"))
+        {
+            beginRename(leaf);
+        }
+        if(ImGui::MenuItem("Duplicate"))
+        {
+            mSession->Defer([session = mSession, leaf] {
+                session->document.DuplicateEvent(leaf.bank, leaf.event);
+            });
+        }
+        if(ImGui::BeginMenu("Move to bank"))
+        {
+            for(const auto &view: document.Banks())
             {
-                label += " *";
+                const std::string target(view.path);
+                if(target != leaf.bank && ImGui::MenuItem(target.c_str()))
+                {
+                    mSession->Defer([session = mSession, leaf, target] {
+                        session->document.MoveEvent(leaf.bank, leaf.event, target);
+                    });
+                }
             }
-            if(ImGui::Selectable(label.c_str(), selected))
+            ImGui::EndMenu();
+        }
+        remove |= ImGui::MenuItem("Delete", "Del");
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+    if(remove)
+    {
+        mSession->Defer([session = mSession, leaf] {
+            session->Stop();
+            session->document.RemoveEvent(leaf.bank, leaf.event);
+        });
+    }
+    ImGui::PopID();
+    ImGui::PopID();
+}
+
+void AudioBanksLayer::beginRename(const Leaf &leaf)
+{
+    mRenaming = leaf;
+    mRenameText =
+        mSession->document.Working(leaf.bank)->events[static_cast<std::size_t>(leaf.event)].path;
+    mOpenRenamePopup = true;
+}
+
+void AudioBanksLayer::drawClips()
+{
+    ImGui::SetNextItemWidth(-1.0f);
+    EditorAudioUi::InputText("##clipSearch", mClipSearch, "Search clips...");
+    const bool editable = mSession->Editable();
+    ImGui::BeginDisabled(!editable || mFileDialog.Busy());
+    if(ImGui::Button("Import..."))
+    {
+        importFile(false);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!editable || mClipSelection.empty());
+    if(ImGui::Button("New Event From Selection"))
+    {
+        createFromClips({mClipSelection.begin(), mClipSelection.end()});
+    }
+    ImGui::EndDisabled();
+
+    if(ImGui::BeginChild("##clips"))
+    {
+        std::vector<std::string> shown;
+        for(auto &clip: mSession->ClipPaths())
+        {
+            if(EditorAudioUi::Matches(clip, mClipSearch))
             {
-                selectBank(relative);
-            }
-            if(ImGui::IsItemHovered())
-            {
-                ImGui::SetTooltip("%s", path.c_str());
+                shown.push_back(std::move(clip));
             }
         }
-
-        if(mBankFiles.empty())
+        for(const auto &clip: shown)
         {
-            ImGui::TextDisabled("No banks found under Resources/Audio/Banks.");
+            if(ImGui::Selectable(clip.c_str(), mClipSelection.contains(clip),
+                                 ImGuiSelectableFlags_AllowDoubleClick))
+            {
+                const auto &io    = ImGui::GetIO();
+                const auto anchor = std::ranges::find(shown, mClipAnchor);
+                if(io.KeyShift && anchor != shown.end())
+                {
+                    const auto here = std::ranges::find(shown, clip);
+                    mClipSelection.insert(std::min(anchor, here), std::max(anchor, here) + 1);
+                }
+                else
+                {
+                    if(!io.KeyCtrl)
+                    {
+                        mClipSelection.clear();
+                    }
+                    if(io.KeyCtrl && mClipSelection.contains(clip))
+                    {
+                        mClipSelection.erase(clip);
+                    }
+                    else
+                    {
+                        mClipSelection.insert(clip);
+                    }
+                    mClipAnchor = clip;
+                }
+                mSession->browsedClip = clip;
+                if(ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                {
+                    mSession->PlayClip(clip);
+                }
+            }
+            if(ImGui::BeginDragDropSource())
+            {
+                std::string payload;
+                if(mClipSelection.contains(clip))
+                {
+                    for(const auto &selected: mClipSelection)
+                    {
+                        payload += selected + "\n";
+                    }
+                }
+                else
+                {
+                    payload = clip + "\n";
+                }
+                ImGui::SetDragDropPayload(EditorAudioUi::kClipsDragId, payload.c_str(),
+                                          payload.size() + 1);
+                ImGui::TextUnformatted(payload.c_str());
+                ImGui::EndDragDropSource();
+            }
+        }
+        if(shown.empty())
+        {
+            ImGui::TextDisabled("No audio clips in Resources.");
         }
     }
     ImGui::EndChild();
 }
 
-void AudioBanksLayer::drawEventEditor(bool playing)
+void AudioBanksLayer::drawPopups()
 {
-    if(!mLoaded)
+    if(std::exchange(mOpenDropPopup, false))
     {
-        ImGui::TextDisabled("Select a bank to edit its events.");
-        return;
+        ImGui::OpenPopup("##newFromClips");
+    }
+    if(ImGui::BeginPopup("##newFromClips"))
+    {
+        ImGui::Text("One event from %d clips:", static_cast<int>(mDroppedClips.size()));
+        const auto choose = [this](const char *label, const char *help, fg::AudioNodeKind kind) {
+            if(ImGui::MenuItem(label))
+            {
+                mSession->Defer([session = mSession, clips = mDroppedClips, kind] {
+                    session->CreateEvent(clips, kind);
+                });
+            }
+            EditorAudioUi::Help(help);
+        };
+        choose("Random", "Each play picks one of them.", fg::AudioNodeKind::Random);
+        choose("Shuffle", "Each play picks one; all are heard before any repeats.",
+               fg::AudioNodeKind::Shuffle);
+        choose("Layers", "Each play starts all of them together.", fg::AudioNodeKind::Layers);
+        ImGui::EndPopup();
     }
 
-    if(mDefinition.events.empty())
+    if(std::exchange(mOpenRenamePopup, false))
     {
-        ImGui::TextDisabled("This bank has no events.");
+        ImGui::OpenPopup("Rename event");
     }
-
-    if(ImGui::Button("Add Event"))
+    if(ImGui::BeginPopupModal("Rename event", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
-        fg::AudioBankEventDef event {};
-        event.path = "event:/SFX/NewEvent";
-        mDefinition.events.push_back(std::move(event));
-        mDirty = true;
-    }
-    if(mDirty)
-    {
-        ImGui::SameLine();
-        ImGui::TextDisabled("Unsaved changes");
-    }
-
-    if(mDefinition.events.empty())
-    {
-        return;
-    }
-
-    int removeIndex = -1;
-    int moveUp      = -1;
-    int moveDown    = -1;
-
-    constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
-                                           ImGuiTableFlags_Resizable |
-                                           ImGuiTableFlags_SizingStretchProp;
-
-    if(ImGui::BeginTable("##BankEvents", 7, tableFlags))
-    {
-        ImGui::TableSetupColumn("Event", ImGuiTableColumnFlags_WidthStretch, 1.4f);
-        ImGui::TableSetupColumn("Clip", ImGuiTableColumnFlags_WidthStretch, 1.4f);
-        ImGui::TableSetupColumn("Volume", ImGuiTableColumnFlags_WidthFixed,
-                                EditorUiScale::S(72.0f));
-        ImGui::TableSetupColumn("Pitch", ImGuiTableColumnFlags_WidthFixed,
-                                EditorUiScale::S(72.0f));
-        ImGui::TableSetupColumn("Loop", ImGuiTableColumnFlags_WidthFixed,
-                                EditorUiScale::S(42.0f));
-        ImGui::TableSetupColumn("Bus", ImGuiTableColumnFlags_WidthFixed,
-                                EditorUiScale::S(140.0f));
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed,
-                                EditorUiScale::S(96.0f));
-        ImGui::TableHeadersRow();
-
-        for(int i = 0; i < static_cast<int>(mDefinition.events.size()); ++i)
+        ImGui::TextUnformatted("Path ('/' makes folders). Sources and code that use the old "
+                               "path are not updated.");
+        if(ImGui::IsWindowAppearing())
         {
-            auto &event = mDefinition.events[static_cast<std::size_t>(i)];
-            ImGui::PushID(i);
-            ImGui::TableNextRow();
-
-            ImGui::TableNextColumn();
-            if(InputTextStd("##path", event.path))
-            {
-                mDirty = true;
-            }
-            if(event.path.empty())
-            {
-                ImGui::TextColored(Carbon::Color().supportError, "empty path");
-            }
-
-            ImGui::TableNextColumn();
-            ImGui::BeginDisabled(playing);
-            ClipField(*mLibrary, event.clip);
-            ImGui::EndDisabled();
-            if(!event.clip.empty())
-            {
-                const auto absolute = mAssets->ToAbsoluteResourcePath(event.clip);
-                if(!std::filesystem::is_regular_file(absolute))
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(Carbon::Px(360.0f));
+        EditorAudioUi::InputText("##path", mRenameText);
+        const bool accept = ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Enter);
+        if(Carbon::Button("Rename", Carbon::ButtonKind::Primary) || accept)
+        {
+            mSession->Defer([session = mSession, leaf = mRenaming, path = mRenameText] {
+                auto *bank = session->document.Working(leaf.bank);
+                if(bank && leaf.event < static_cast<int>(bank->events.size()))
                 {
-                    ImGui::TextColored(Carbon::Color().supportError, "missing clip");
+                    bank->events[static_cast<std::size_t>(leaf.event)].path = path;
                 }
-            }
-
-            ImGui::TableNextColumn();
-            ImGui::BeginDisabled(playing);
-            ImGui::SetNextItemWidth(-1.0f);
-            if(ImGui::DragFloat("##volume", &event.volume, 0.01f, 0.0f, 2.0f, "%.2f"))
-            {
-                mDirty = true;
-            }
-
-            ImGui::TableNextColumn();
-            ImGui::SetNextItemWidth(-1.0f);
-            if(ImGui::DragFloat("##pitch", &event.pitch, 0.01f, 0.1f, 4.0f, "%.2f"))
-            {
-                mDirty = true;
-            }
-
-            ImGui::TableNextColumn();
-            if(Carbon::Checkbox("##loop", &event.loop))
-            {
-                mDirty = true;
-            }
-
-            ImGui::TableNextColumn();
-            const std::string previousBus = event.bus;
-            BusField(*mAudioEngine, event.bus);
-            if(event.bus != previousBus)
-            {
-                mDirty = true;
-            }
-            ImGui::EndDisabled();
-
-            ImGui::TableNextColumn();
-            ImGui::BeginDisabled(event.path.empty());
-            if(ImGui::SmallButton("Play"))
-            {
-                (void)mController->PreviewEvent(event.path, event.volume, event.loop);
-            }
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            if(ImGui::SmallButton("^"))
-            {
-                moveUp = i;
-            }
-            ImGui::SameLine();
-            if(ImGui::SmallButton("v"))
-            {
-                moveDown = i;
-            }
-            ImGui::SameLine();
-            if(ImGui::SmallButton("X"))
-            {
-                removeIndex = i;
-            }
-
-            ImGui::PopID();
+            });
+            ImGui::CloseCurrentPopup();
         }
-
-        ImGui::EndTable();
-    }
-
-    if(removeIndex >= 0)
-    {
-        mDefinition.events.erase(mDefinition.events.begin() + removeIndex);
-        mDirty = true;
-    }
-    if(moveUp > 0)
-    {
-        std::swap(mDefinition.events[static_cast<std::size_t>(moveUp)],
-                  mDefinition.events[static_cast<std::size_t>(moveUp - 1)]);
-        mDirty = true;
-    }
-    if(moveDown >= 0 && moveDown + 1 < static_cast<int>(mDefinition.events.size()))
-    {
-        std::swap(mDefinition.events[static_cast<std::size_t>(moveDown)],
-                  mDefinition.events[static_cast<std::size_t>(moveDown + 1)]);
-        mDirty = true;
-    }
-
-    std::size_t duplicates = 0;
-    for(std::size_t i = 0; i < mDefinition.events.size(); ++i)
-    {
-        for(std::size_t j = i + 1; j < mDefinition.events.size(); ++j)
+        ImGui::SameLine();
+        if(Carbon::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
         {
-            if(!mDefinition.events[i].path.empty() &&
-               mDefinition.events[i].path == mDefinition.events[j].path)
-            {
-                ++duplicates;
-            }
+            ImGui::CloseCurrentPopup();
         }
-    }
-    if(duplicates > 0)
-    {
-        ImGui::Spacing();
-        ImGui::TextColored(Carbon::Color().supportWarning,
-                           "%zu duplicate event path(s); later entries win.", duplicates);
+        ImGui::EndPopup();
     }
 }

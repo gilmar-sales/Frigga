@@ -261,6 +261,19 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         bool active = true;
     };
 
+    struct SceneAudioZoneDto
+    {
+        std::string        shape;
+        std::vector<float> halfExtents;
+        float              radius        = 5.0f;
+        float              blendDistance = 2.0f;
+        int64_t            priority      = 0;
+        std::string        snapshot;
+        std::string        reverbBus;
+        float              sendDb = -6.0f;
+        std::string        ambienceEvent;
+    };
+
     // Vectors carry no default initialisers: simdjson reflection appends into seeded ones.
     struct SceneNavMeshSurfaceDto
     {
@@ -466,6 +479,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<SceneAnimatorDto>    animator;
         std::optional<SceneAudioSourceDto> audioSource;
         std::optional<SceneAudioListenerDto> audioListener;
+        std::optional<SceneAudioZoneDto> audioZone;
         std::optional<SceneNavMeshSurfaceDto> navMeshSurface;
         std::optional<SceneNavAgentDto> navAgent;
         std::optional<SceneNavFollowDto> navFollow;
@@ -552,6 +566,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<SceneAnimatorDto>    animator;
         std::optional<SceneAudioSourceDto> audioSource;
         std::optional<SceneAudioListenerDto> audioListener;
+        std::optional<SceneAudioZoneDto> audioZone;
         std::optional<SceneNavMeshSurfaceDto> navMeshSurface;
         std::optional<SceneNavAgentDto> navAgent;
         std::optional<SceneNavFollowDto> navFollow;

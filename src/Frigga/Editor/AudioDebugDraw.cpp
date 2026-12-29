@@ -6,6 +6,8 @@
 #include "Frigga/Editor/EditorIconBillboard.hpp"
 #include <Frigga/Scene/SceneLayers.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace FRIGGA_NAMESPACE
@@ -34,6 +36,66 @@ namespace FRIGGA_NAMESPACE
             out.x            = imageMin.x + (ndcX * 0.5f + 0.5f) * imageSize.x;
             out.y            = imageMin.y + (1.0f - (ndcY * 0.5f + 0.5f)) * imageSize.y;
             return true;
+        }
+
+        constexpr ImU32 kZoneColor  = IM_COL32(110, 170, 255, 200);
+        constexpr ImU32 kBlendColor = IM_COL32(110, 170, 255, 90);
+
+        /// The zone's shape grown by @p margin, as the listener test sees it.
+        void DrawZone(ImDrawList *drawList, const AudioZoneComponent &zone,
+                      const TransformUtil::Pose &pose, float margin, ImU32 color,
+                      const fra::Mat4 &viewProj, const ImVec2 &imageMin, const ImVec2 &imageSize)
+        {
+            const auto line = [&](const fra::Vec3 &from, const fra::Vec3 &to) {
+                ImVec2 a {};
+                ImVec2 b {};
+                if(Project(pose.position + pose.rotation * from, viewProj, imageMin, imageSize, a) &&
+                   Project(pose.position + pose.rotation * to, viewProj, imageMin, imageSize, b))
+                {
+                    drawList->AddLine(a, b, color, 1.0f);
+                }
+            };
+
+            if(zone.shape == AudioZoneShape::Sphere)
+            {
+                const float scale = std::max({std::abs(pose.scale.x), std::abs(pose.scale.y),
+                                              std::abs(pose.scale.z)});
+                const float radius = zone.radius * scale + margin;
+                constexpr int kSegments = 48;
+                for(int axis = 0; axis < 3; ++axis)
+                {
+                    const auto point = [&](int i) {
+                        const float angle = 6.2831853f * static_cast<float>(i) / kSegments;
+                        fra::Vec3 p(0.0f);
+                        p[(axis + 1) % 3] = std::cos(angle) * radius;
+                        p[(axis + 2) % 3] = std::sin(angle) * radius;
+                        return p;
+                    };
+                    for(int i = 0; i < kSegments; ++i)
+                    {
+                        line(point(i), point(i + 1));
+                    }
+                }
+                return;
+            }
+
+            const fra::Vec3 half(std::abs(zone.halfExtents.x * pose.scale.x) + margin,
+                                 std::abs(zone.halfExtents.y * pose.scale.y) + margin,
+                                 std::abs(zone.halfExtents.z * pose.scale.z) + margin);
+            const auto corner = [&](int i) {
+                return fra::Vec3((i & 1) ? half.x : -half.x, (i & 2) ? half.y : -half.y,
+                                 (i & 4) ? half.z : -half.z);
+            };
+            for(int i = 0; i < 8; ++i)
+            {
+                for(int bit = 1; bit <= 4; bit <<= 1)
+                {
+                    if((i & bit) == 0)
+                    {
+                        line(corner(i), corner(i | bit));
+                    }
+                }
+            }
         }
 
         void ConsiderHit(fr::Entity entity, const fra::Vec3 &world, const fra::Mat4 &viewProj,
@@ -69,6 +131,28 @@ namespace FRIGGA_NAMESPACE
         }
 
         const fra::Mat4 viewProj = FlipYProjection(vulkanProjection) * view;
+
+        registry->CreateMutation()->Each(
+            [&](fr::Entity entity, TransformComponent &, AudioZoneComponent &zone) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
+                const auto pose = TransformUtil::GetWorldPose(*registry, entity);
+                DrawZone(drawList, zone, pose, 0.0f, kZoneColor, viewProj, imageMin, imageSize);
+                // The fade region only for the selection, to keep the viewport readable.
+                if(entity == selectedEntity && zone.blendDistance > 0.0f)
+                {
+                    DrawZone(drawList, zone, pose, zone.blendDistance, kBlendColor, viewProj,
+                             imageMin, imageSize);
+                }
+                ImVec2 screen {};
+                if(Project(pose.position, viewProj, imageMin, imageSize, screen))
+                {
+                    EditorIconBillboard::Draw(drawList, screen, EditorIconBillboard::kVolumeUp,
+                                              kZoneColor, entity == selectedEntity);
+                }
+            });
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, AudioSourceComponent &) {
@@ -130,6 +214,16 @@ namespace FRIGGA_NAMESPACE
         fr::Entity bestEntity {};
         float bestDistSq = std::numeric_limits<float>::max();
         bool found       = false;
+
+        registry->CreateMutation()->Each(
+            [&](fr::Entity entity, TransformComponent &, AudioZoneComponent &) {
+                if(SceneLayers::IsHidden(*registry, entity))
+                {
+                    return;
+                }
+                ConsiderHit(entity, TransformUtil::GetWorldPose(*registry, entity).position, viewProj,
+                            imageMin, imageSize, mouse, radiusSq, bestEntity, bestDistSq, found);
+            });
 
         registry->CreateMutation()->Each(
             [&](fr::Entity entity, TransformComponent &, AudioSourceComponent &) {

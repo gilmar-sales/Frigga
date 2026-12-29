@@ -22,6 +22,11 @@ class Workflow: public fg::Layer
     // Builds a default dock tree for this workflow into the given dockspace.
     // Called when the dockspace has no saved layout, or on Reset Layout.
     virtual void buildDefaultDockLayout(ImGuiID dockspaceId);
+    /// Raise when the windows change, so saved layouts are rebuilt once.
+    virtual int LayoutRevision() const
+    {
+        return 0;
+    }
 
   private:
     fg::LayerStack m_layerStack;

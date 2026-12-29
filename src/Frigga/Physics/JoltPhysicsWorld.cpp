@@ -205,22 +205,23 @@ namespace FRIGGA_NAMESPACE
         class IgnoreEntityBodyFilter final: public JPH::BodyFilter
         {
           public:
-            explicit IgnoreEntityBodyFilter(std::uint64_t ignoreEntity)
-                : mIgnoreEntity(ignoreEntity)
+            explicit IgnoreEntityBodyFilter(std::uint64_t ignoreEntity, bool ignoreSensors)
+                : mIgnoreEntity(ignoreEntity), mIgnoreSensors(ignoreSensors)
             {
             }
 
             [[nodiscard]] bool ShouldCollideLocked(const JPH::Body &body) const override
             {
-                if(mIgnoreEntity == 0)
+                if(mIgnoreSensors && body.IsSensor())
                 {
-                    return true;
+                    return false;
                 }
-                return body.GetUserData() != mIgnoreEntity;
+                return mIgnoreEntity == 0 || body.GetUserData() != mIgnoreEntity;
             }
 
           private:
             std::uint64_t mIgnoreEntity;
+            bool          mIgnoreSensors;
         };
 
         JPH::EMotionType ToJoltMotion(BodyMotionType motion)
@@ -1599,7 +1600,8 @@ namespace FRIGGA_NAMESPACE
             IgnoreEntityBodyFilter         bodyFilter;
 
             explicit QueryFilters(const QueryFilter &filter)
-                : objectFilter(filter.collideWithLayers), bodyFilter(filter.ignoreEntity)
+                : objectFilter(filter.collideWithLayers),
+                  bodyFilter(filter.ignoreEntity, filter.ignoreSensors)
             {
             }
         };
