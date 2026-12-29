@@ -16,6 +16,7 @@
 #include "Editor/Ui/AudioComponentInspector.hpp"
 #include "Editor/Ui/ComponentClipboard.hpp"
 #include "Editor/Ui/FontPicker.hpp"
+#include "Editor/Ui/AnimationWidgets.hpp"
 #include "Editor/Ui/HistoryShortcut.hpp"
 #include "Editor/Ui/MaterialInspector.hpp"
 #include "Frigga/Asset/FreyaHandles.hpp"
@@ -124,39 +125,6 @@ namespace
         {"Rigid Body",     "rigidbody",   HasAny<fg::RigidBodyComponent>      },
         {"Terrain",        "terrain",     HasAny<fg::TerrainComponent>        },
     };
-
-    [[nodiscard]] std::string ModelSourceFromMesh(fg::AssetRegistry &assets, fr::Entity entity,
-                                                  fr::Registry &registry)
-    {
-        std::string source;
-        registry.TryGetComponents<fg::MeshComponent>(entity, [&](fg::MeshComponent &mesh) {
-            const fg::ModelAsset *model = nullptr;
-            std::uint32_t         submesh = 0;
-            if(assets.TryFindModelByMeshId(mesh.meshId, model, submesh) && model->skinned)
-            {
-                source = model->relativePath;
-            }
-        });
-        return source;
-    }
-
-    [[nodiscard]] std::string ResolveAnimatorModelSource(fg::AssetRegistry &assets,
-                                                         fr::Entity entity, fr::Registry &registry)
-    {
-        if(auto source = ModelSourceFromMesh(assets, entity, registry); !source.empty())
-        {
-            return source;
-        }
-
-        for(const auto child: registry.Children(entity))
-        {
-            if(auto fromChild = ModelSourceFromMesh(assets, child, registry); !fromChild.empty())
-            {
-                return fromChild;
-            }
-        }
-        return {};
-    }
 } // namespace
 
 HierarchyLayer::HierarchyLayer(
@@ -1245,7 +1213,8 @@ void HierarchyLayer::drawComponentMenuItems()
                 if(!mRegistry->HasComponent<fg::AnimatorComponent>(entity))
                 {
                     fg::AnimatorComponent animator{};
-                    animator.modelSource = ResolveAnimatorModelSource(*mAssets, entity, *mRegistry);
+                    animator.modelSource =
+                        AnimationUi::ResolveModelSource(*mAssets, *mRegistry, entity);
                     mRegistry->AddComponents(entity, std::move(animator));
                 }
             }

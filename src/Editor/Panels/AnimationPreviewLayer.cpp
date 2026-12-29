@@ -1,6 +1,7 @@
 #include "AnimationPreviewLayer.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
+#include "Editor/Ui/AnimationWidgets.hpp"
 #include "Editor/App/DockLayout.hpp"
 #include "Editor/Theme/UiScale.hpp"
 #include "Editor/Viewport/EditorViewportHost.hpp"
@@ -147,11 +148,14 @@ void AnimationPreviewLayer::onGuiEnd()
     {
         if(!mSelection->HasSelection())
         {
-            const char *hint      = "Select an entity to preview";
-            const ImVec2 textSize = ImGui::CalcTextSize(hint);
-            ImGui::SetCursorPosX((mLayoutAvail.x - textSize.x) * 0.5f);
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (mLayoutAvail.y - textSize.y) * 0.5f);
-            ImGui::TextDisabled("%s", hint);
+            const float pad = Carbon::Px(16.0f);
+            ImGui::SetCursorPos(ImVec2 {pad, ImGui::GetCursorPosY() + pad});
+            ImGui::BeginGroup();
+            ImGui::PushTextWrapPos(mLayoutAvail.x - pad);
+            AnimationUi::EmptyState("Nothing to preview",
+                                    "Select a character in the Hierarchy to see it here.");
+            ImGui::PopTextWrapPos();
+            ImGui::EndGroup();
             mViewportHovered = false;
         }
         else if(mViewport.IsActive())
@@ -345,20 +349,9 @@ void AnimationPreviewLayer::drawMaskSkeleton()
             {
                 pose = graph->SampleCurrent();
             }
-            else if(!model->clips.empty())
+            else if(const auto *clip = AnimationUi::ResolveClip(*model, animator.clipName))
             {
-                // Same lookup as AnimationSystem: exact name, then substring, then first clip.
-                auto clip = std::ranges::find(model->clips, animator.clipName,
-                                              &fra::AnimationClip::name);
-                if(clip == model->clips.end())
-                {
-                    clip = std::ranges::find_if(model->clips, [&](const auto &candidate) {
-                        return candidate.name.contains(animator.clipName);
-                    });
-                }
-                pose = fra::SampleClip(model->skeleton,
-                                       clip != model->clips.end() ? *clip : model->clips.front(),
-                                       animator.timeSec);
+                pose = fra::SampleClip(model->skeleton, *clip, animator.timeSec);
             }
             else
             {
