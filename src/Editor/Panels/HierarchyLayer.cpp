@@ -1100,11 +1100,21 @@ void HierarchyLayer::recordComponentEdits()
     }
     // A drag or an open field is one edit: it is recorded once it settles.
     const bool interacting = ImGui::IsAnyItemActive() || ImGuizmo::IsUsing();
-    if(auto command = mComponentTracker.Update(mScene, mRegistry, mUserComponents,
-                                               mHistory->Remap(), selected, mHistory->Revision(),
-                                               mSimulation->IsPlaying(), interacting))
+    // Both trackers see the revision from before either pushes, so one cannot make the other
+    // rebuild its baseline and drop an edit of the same interaction.
+    const auto revision = mHistory->Revision();
+    auto components = mComponentTracker.Update(mScene, mRegistry, mUserComponents,
+                                               mHistory->Remap(), selected, revision,
+                                               mSimulation->IsPlaying(), interacting);
+    auto animator   = mAnimatorTracker.Update(mRegistry, mHistory->Remap(), selected, revision,
+                                              mSimulation->IsPlaying(), interacting);
+    if(components)
     {
-        mHistory->Push(std::move(command));
+        mHistory->Push(std::move(components));
+    }
+    if(animator)
+    {
+        mHistory->Push(std::move(animator));
     }
 }
 

@@ -22,8 +22,8 @@
 ///
 /// Tracked: the built-in kinds listed in ComponentTracker.cpp and every user component. Not
 /// tracked here: camera (primary and locked affect other entities), material (shared ids),
-/// animator (its clip time moves during an Edit preview), terrain (its own history), layer and
-/// prefab links. Transform is tracked too; the gizmo's TransformCommand is pushed through the
+/// animator (AnimatorTracker: its clip time moves during an Edit preview), terrain (its own
+/// history), layer and prefab links. Transform is tracked too; the gizmo's TransformCommand is pushed through the
 /// same history, which makes the baseline stale, so the next update rebuilds it instead of
 /// recording the drag a second time.
 ///

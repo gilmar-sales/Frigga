@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/App/EditorFileDialog.hpp"
+#include "Editor/History/AnimatorTracker.hpp"
 #include "Editor/History/CommandHistory.hpp"
 #include "Editor/History/ComponentTracker.hpp"
 #include "Editor/History/DeleteEntitiesCommand.hpp"
@@ -284,6 +285,8 @@ class HierarchyLayer: public fg::Layer
     skr::Arc<skr::Logger<DeleteEntitiesCommand>> mHistoryLogger;
     /// Component edits (inspectors, add/remove, paste) of the selection, recorded when settled.
     ComponentTracker mComponentTracker;
+    /// Animator fields and the component itself, which mComponentTracker leaves out.
+    AnimatorTracker mAnimatorTracker;
     /// Waiting for the answer of the delete dialog.
     std::vector<fr::EntityHandle> mConfirmDelete;
     /// Part of the selection is locked and stays.
