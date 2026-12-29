@@ -85,6 +85,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<fra::PostProcessBuilder> mEffectBuilder;
         skr::Arc<IPhysicsWorld> mPhysicsWorld;
         skr::Arc<SceneSimulationState> mSimulation;
+        skr::Arc<fra::MaterialPool> mMaterialPool;
         std::unique_ptr<TerrainDrawCache> mTerrains;
 
         /// Original world matrices overwritten by the current presentation, in write order.

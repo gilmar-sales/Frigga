@@ -102,6 +102,7 @@ namespace FRIGGA_NAMESPACE
         : mRegistry(registry), mRenderer(renderer), mWindow(window), mLightService(lightService),
           mScene(scene), mAssets(assets), mFreyaOptions(freyaOptions), mTextures(textures),
           mEffectBuilder(effectBuilder), mPhysicsWorld(physicsWorld), mSimulation(simulation),
+          mMaterialPool(materialPool),
           mTerrains(std::make_unique<TerrainDrawCache>(terrainPool, assets, primitives,
                                                         terrainPrefabs, meshPool,
                                                         materialPool))
@@ -468,6 +469,10 @@ namespace FRIGGA_NAMESPACE
                         batch.reserve(chunk.size());
                     }
 
+                    // Neighbours mostly share a material, so look the pool up only on change.
+                    std::optional<std::uint32_t> drawMaterial;
+                    fra::MaterialDrawInfo drawInfo{};
+
                     for(std::size_t i = 0; i < chunk.size(); ++i)
                     {
                         const fr::Entity entity = entities[i];
@@ -491,6 +496,14 @@ namespace FRIGGA_NAMESPACE
                             .material = AsMaterialHandle(material.materialId),
                             .entityId = static_cast<std::uint32_t>(entity),
                         };
+                        // Freya leaves the technique to the caller; without it every
+                        // instance takes the stock PBR pipeline.
+                        if(drawMaterial != material.materialId)
+                        {
+                            drawMaterial = material.materialId;
+                            drawInfo     = mMaterialPool->GetDrawInfo(upload.material);
+                        }
+                        upload.techniqueId = drawInfo.techniqueId;
 
                         bool       skinned    = false;
                         // Rigid submeshes of a skinned import keep their node placement and
