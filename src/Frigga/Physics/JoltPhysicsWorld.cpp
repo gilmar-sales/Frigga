@@ -31,6 +31,8 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/RegisterTypes.h>
 
+#include <atomic>
+#include <string_view>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -75,6 +77,19 @@ namespace FRIGGA_NAMESPACE
         bool AssertFailedImpl(const char *expression, const char *message, const char *file,
                               unsigned line)
         {
+            // Not a broken invariant: busy worker threads left finished jobs queued and the
+            // pool ran out. JobSystemThreadPool sleeps and retries, which lets them drain, so
+            // only report it (once; it repeats while the pool stays full).
+            if(message != nullptr && std::string_view(message) == "No jobs available!")
+            {
+                static std::atomic_flag reported;
+                if(!reported.test_and_set())
+                {
+                    std::cerr << "[Jolt] Job pool exhausted: the physics worker threads are "
+                                 "starved and the step is waiting for them\n";
+                }
+                return false;
+            }
             std::cerr << "[Jolt Assert] " << file << ':' << line << " (" << expression << ") "
                       << (message != nullptr ? message : "") << '\n';
             return true;
