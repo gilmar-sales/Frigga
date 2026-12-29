@@ -109,6 +109,7 @@ namespace FRIGGA_NAMESPACE
         services.AddSingleton<fg::AssetRegistry>();
         services.AddSingleton<fg::AnimationController>();
         services.AddSingleton<fg::AnimationEventRouter>();
+        services.AddSingleton<fg::AnimationEvents>();
         services.AddSingleton<fg::IAudioEngine, fg::MiniaudioEngine>();
         services.AddSingleton<fg::AudioController>();
         services.AddSingleton<fg::IPhysicsWorld, fg::JoltPhysicsWorld>();

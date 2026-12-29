@@ -255,10 +255,11 @@ namespace FRIGGA_NAMESPACE
                                      const skr::Arc<fra::WindowOptions> &options,
                                      const skr::Arc<AnimationController> &controller,
                                      const skr::Arc<AnimationEventRouter> &eventRouter,
+                                     const skr::Arc<AnimationEvents> &events,
                                      const skr::Arc<skr::Logger<AnimationSystem>> &logger)
         : System(registry), mRenderer(renderer), mAssets(assets), mScene(scene),
           mSimulation(simulation), mOptions(options), mController(controller),
-          mEventRouter(eventRouter), mLogger(logger)
+          mEventRouter(eventRouter), mEvents(events), mLogger(logger)
     {
     }
 
@@ -689,31 +690,59 @@ namespace FRIGGA_NAMESPACE
         reportGpuCache(gpu);
     }
 
-    void AnimationSystem::enqueueEvents(fr::Entity entity,
-                                        std::vector<fra::FiredAnimationEvent> &&events)
+    void AnimationSystem::enqueueEvents(fr::Entity entity, PendingAnimEvents &&pending)
     {
-        if(events.empty())
+        if(pending.Empty())
         {
             return;
         }
-        mPendingEvents.emplace(mRegistry->HandleOf(entity), std::move(events));
+        pending.entity = mRegistry->HandleOf(entity);
+        mPendingEvents.push(std::move(pending));
     }
 
     void AnimationSystem::drainEvents()
     {
-        if(!mEventRouter)
+        // Gameplay interrupted these before the frame's evaluation, so they go first.
+        if(mController)
         {
-            PendingAnimEvents discarded;
-            while(mPendingEvents.try_pop(discarded))
+            for(const auto &ended: mController->TakeEndedOneShots())
             {
+                if(mEvents)
+                {
+                    mEvents->QueueOneShotEnd(ended.entity, ended.clip, ended.interrupted);
+                }
             }
-            return;
         }
 
         PendingAnimEvents entry;
         while(mPendingEvents.try_pop(entry))
         {
-            if(entry.events.empty() || !mRegistry->IsAlive(entry.entity))
+            if(!mRegistry->IsAlive(entry.entity))
+            {
+                continue;
+            }
+            if(mEvents)
+            {
+                if(!entry.stateTo.empty())
+                {
+                    mEvents->QueueStateChange(entry.entity, entry.stateFrom, entry.stateTo);
+                }
+                for(const auto &event: entry.events)
+                {
+                    mEvents->QueueEvent(entry.entity, event.name, event.timeSec,
+                                        event.clip != nullptr ? std::string_view{event.clip->name}
+                                                              : std::string_view{});
+                }
+                if(!entry.endedOneShot.empty())
+                {
+                    mEvents->QueueOneShotEnd(entry.entity, entry.endedOneShot, false);
+                }
+                if(!entry.endedClip.empty())
+                {
+                    mEvents->QueueClipEnd(entry.entity, entry.endedClip);
+                }
+            }
+            if(!mEventRouter || entry.events.empty())
             {
                 continue;
             }
@@ -721,6 +750,12 @@ namespace FRIGGA_NAMESPACE
                 entry.entity.entity, [&](AnimatorComponent &animator) {
                     mEventRouter->Dispatch(entry.entity.entity, animator, entry.events);
                 });
+        }
+
+        if(mEvents)
+        {
+            // Edit mode previews clips too. A game pause still delivers what gameplay caused.
+            mEvents->Publish(mSimulation->IsPlaying());
         }
     }
 
@@ -796,9 +831,13 @@ namespace FRIGGA_NAMESPACE
             // The layer has its own clock: the base speed (stride sync) must not affect it.
             if(runtime != nullptr && runtime->layer && mustEval && ticking)
             {
-                std::vector<fra::FiredAnimationEvent> layerEvents;
-                if(!AdvanceAnimationLayer(*runtime->layer, *model, advanceDt, &layerEvents))
+                PendingAnimEvents layerEvents;
+                if(!AdvanceAnimationLayer(*runtime->layer, *model, advanceDt, &layerEvents.events))
                 {
+                    if(runtime->layer->oneShot)
+                    {
+                        layerEvents.endedOneShot = runtime->layer->clip;
+                    }
                     runtime->layer.reset();
                 }
                 enqueueEvents(entity, std::move(layerEvents));
@@ -844,13 +883,18 @@ namespace FRIGGA_NAMESPACE
 
             if(graph != nullptr)
             {
-                std::vector<fra::FiredAnimationEvent> firedEvents;
+                PendingAnimEvents fired;
                 if(mustEval && ticking && runtime != nullptr)
                 {
                     const AnimGraphInputs inputs {runtime->floats, runtime->bools,
                                                   runtime->triggers};
-                    runtime->evaluator.Tick(*graph, inputs, advanceDt * animator.speed,
-                                            &firedEvents);
+                    const auto step = runtime->evaluator.Tick(
+                        *graph, inputs, advanceDt * animator.speed, &fired.events);
+                    if(step.changed)
+                    {
+                        fired.stateFrom = step.from;
+                        fired.stateTo   = step.to;
+                    }
                     // string_view compare first: same-state frames skip the allocation.
                     const std::string_view stateName = graph->CurrentStateName();
                     if(animator.clipName != stateName)
@@ -859,7 +903,7 @@ namespace FRIGGA_NAMESPACE
                     }
                 }
 
-                enqueueEvents(entity, std::move(firedEvents));
+                enqueueEvents(entity, std::move(fired));
 
                 if(canPlayOnGpu(graph, nullptr))
                 {
@@ -886,13 +930,19 @@ namespace FRIGGA_NAMESPACE
 
             if(mustEval && ticking)
             {
-                const float tPrev = animator.clipTimePrev;
+                const float tPrev      = animator.clipTimePrev;
+                const float timeBefore = animator.timeSec;
                 AdvanceClipTime(animator.timeSec, clip->duration, advanceDt * animator.speed,
                                 animator.loop);
-                std::vector<fra::FiredAnimationEvent> firedEvents;
+                PendingAnimEvents fired;
                 fra::CollectFiredClipEvents(*clip, tPrev, animator.timeSec, animator.loop,
-                                            firedEvents);
-                enqueueEvents(entity, std::move(firedEvents));
+                                            fired.events);
+                if(!animator.loop && clip->duration > 0.0f && timeBefore < clip->duration &&
+                   animator.timeSec >= clip->duration)
+                {
+                    fired.endedClip = clip->name;
+                }
+                enqueueEvents(entity, std::move(fired));
                 animator.clipTimePrev = animator.timeSec;
 
                 if(crossFading)

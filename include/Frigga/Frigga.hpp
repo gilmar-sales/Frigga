@@ -7,6 +7,7 @@
 #include <Skirnir/Skirnir.hpp>
 
 #include "Frigga/Animation/AnimationController.hpp"
+#include "Frigga/Animation/AnimationEvents.hpp"
 #include "Frigga/Asset/AssetRegistry.hpp"
 #include "Frigga/Audio/AudioController.hpp"
 #include "Frigga/ECS/Components/NavigationComponents.hpp"

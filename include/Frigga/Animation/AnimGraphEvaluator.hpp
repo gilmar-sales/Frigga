@@ -77,6 +77,10 @@ namespace FRIGGA_NAMESPACE
         /// longest sample clip.
         [[nodiscard]] float NormalizedTime() const;
         [[nodiscard]] bool  InTransition() const;
+        /// Time spent in the current state, in graph seconds.
+        [[nodiscard]] float ElapsedSeconds() const;
+        /// One play of the current state at its speed; 0 when unknown.
+        [[nodiscard]] float DurationSeconds() const;
 
       private:
         friend std::optional<CompiledAnimGraph>

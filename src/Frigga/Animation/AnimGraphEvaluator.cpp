@@ -440,4 +440,19 @@ namespace FRIGGA_NAMESPACE
         return mInTransition;
     }
 
+    float AnimGraphEvaluator::ElapsedSeconds() const
+    {
+        return mElapsed;
+    }
+
+    float AnimGraphEvaluator::DurationSeconds() const
+    {
+        if(mStates.empty())
+        {
+            return 0.0f;
+        }
+        const auto &state = mStates[mCurrent];
+        return state.speed > 0.0f ? state.duration / state.speed : 0.0f;
+    }
+
 } // namespace FRIGGA_NAMESPACE

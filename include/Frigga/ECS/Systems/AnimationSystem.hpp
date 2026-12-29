@@ -4,6 +4,7 @@
 
 #include "Frigga/Animation/AnimationController.hpp"
 #include "Frigga/Animation/AnimationEventRouter.hpp"
+#include "Frigga/Animation/AnimationEvents.hpp"
 #include "Frigga/Animation/BonePalette.hpp"
 #include "Frigga/Animation/GpuClipStreamQueue.hpp"
 #include "Frigga/Asset/AssetFwd.hpp"
@@ -37,12 +38,12 @@ namespace FRIGGA_NAMESPACE
       public:
         AnimationSystem(const skr::Arc<fr::Registry> &registry,
                         const skr::Arc<fra::Renderer> &renderer,
-                        const skr::Arc<AssetRegistry> &assets,
-                        const skr::Arc<Scene> &scene,
+                        const skr::Arc<AssetRegistry> &assets, const skr::Arc<Scene> &scene,
                         const skr::Arc<SceneSimulationState> &simulation,
                         const skr::Arc<fra::WindowOptions> &options,
                         const skr::Arc<AnimationController> &controller,
                         const skr::Arc<AnimationEventRouter> &eventRouter,
+                        const skr::Arc<AnimationEvents> &events,
                         const skr::Arc<skr::Logger<AnimationSystem>> &logger);
 
         ~AnimationSystem() override = default;
@@ -62,25 +63,31 @@ namespace FRIGGA_NAMESPACE
         void ServiceGpuStreaming();
 
       private:
-        /// Must be nothrow move-constructible for rigtorp::UnboundedMPMCQueue.
+        /// What one worker found for one entity. Published in this order: state change,
+        /// markers, one-shot end, clip end. Must be nothrow move-constructible for
+        /// rigtorp::UnboundedMPMCQueue.
         struct FRI_API PendingAnimEvents
         {
             fr::EntityHandle entity;
             std::vector<fra::FiredAnimationEvent> events;
+            std::string stateFrom;
+            std::string stateTo;
+            std::string endedOneShot;
+            std::string endedClip;
 
             PendingAnimEvents() noexcept = default;
-
-            PendingAnimEvents(fr::EntityHandle e,
-                              std::vector<fra::FiredAnimationEvent> &&ev) noexcept
-                : entity(e), events(std::move(ev))
-            {
-            }
 
             PendingAnimEvents(PendingAnimEvents &&other) noexcept = default;
             PendingAnimEvents &operator=(PendingAnimEvents &&other) noexcept = default;
 
             PendingAnimEvents(const PendingAnimEvents &)            = delete;
             PendingAnimEvents &operator=(const PendingAnimEvents &) = delete;
+
+            [[nodiscard]] bool Empty() const
+            {
+                return events.empty() && stateTo.empty() && endedOneShot.empty() &&
+                       endedClip.empty();
+            }
         };
 
         [[nodiscard]] const fra::AnimationClip *resolveClip(const ModelAsset &model,
@@ -113,8 +120,7 @@ namespace FRIGGA_NAMESPACE
         /// Captures GpuAnimDebugSnapshot at most once per second and logs pressure.
         void reportGpuCache(fra::GpuAnimationSystem &gpu);
 
-        void enqueueEvents(fr::Entity entity,
-                           std::vector<fra::FiredAnimationEvent> &&events);
+        void enqueueEvents(fr::Entity entity, PendingAnimEvents &&pending);
         void drainEvents();
 
         skr::Arc<fra::Renderer> mRenderer;
@@ -124,6 +130,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<fra::WindowOptions> mOptions;
         skr::Arc<AnimationController> mController;
         skr::Arc<AnimationEventRouter> mEventRouter;
+        skr::Arc<AnimationEvents> mEvents;
 
         skr::Arc<skr::Logger<AnimationSystem>> mLogger;
 

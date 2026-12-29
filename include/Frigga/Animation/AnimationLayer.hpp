@@ -48,6 +48,13 @@ namespace FRIGGA_NAMESPACE
 
         /// True when a one-shot reached its last frame (which it then holds).
         bool finished = false;
+
+        /// Ignore `mask` and override every joint.
+        bool fullBody = false;
+        /// Started by PlayOneShot: fades out over `fadeOut` seconds so that it ends with the
+        /// clip, then is removed and reported.
+        bool oneShot  = false;
+        float fadeOut = 0.0f;
     };
 
     /// Advance time, fades and events. Returns false when the layer faded out and must be removed.

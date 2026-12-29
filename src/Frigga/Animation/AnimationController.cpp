@@ -92,6 +92,18 @@ namespace FRIGGA_NAMESPACE
             }
             return hash;
         }
+
+        /// Allocates only the first time a parameter is set.
+        template<typename T>
+        void SetParam(ParamMap<T> &params, std::string_view name, T value)
+        {
+            if(const auto it = params.find(name); it != params.end())
+            {
+                it->second = value;
+                return;
+            }
+            params.emplace(std::string(name), value);
+        }
     } // namespace
 
     namespace
@@ -122,10 +134,117 @@ namespace FRIGGA_NAMESPACE
         }
     } // namespace
 
-    AnimationController::AnimationController(const skr::Arc<fr::Registry> &registry,
-                                             const skr::Arc<AssetRegistry> &assets)
-        : mRegistry(registry), mAssets(assets)
+    AnimationController::AnimationController(
+        const skr::Arc<fr::Registry> &registry, const skr::Arc<AssetRegistry> &assets,
+        const skr::Arc<skr::Logger<AnimationController>> &logger)
+        : mRegistry(registry), mAssets(assets), mLogger(logger)
     {
+    }
+
+    AnimatorRef AnimationController::For(fr::Entity entity)
+    {
+        return {*this,
+                mRegistry->IsAlive(entity) ? mRegistry->HandleOf(entity) : fr::EntityHandle{}};
+    }
+
+    namespace
+    {
+        /// False once the graph failed to compile: the clip then drives the entity.
+        [[nodiscard]] bool GraphDrives(const AnimatorComponent &animator,
+                                       const AnimationController::EntityRuntime *runtime)
+        {
+            return animator.useAnimGraph && !animator.animGraph.states.empty() &&
+                   (runtime == nullptr || runtime->animGraph || runtime->graphContentHash == 0);
+        }
+    } // namespace
+
+    bool AnimationController::GoToState(fr::Entity entity, std::string_view state)
+    {
+        bool ok = false;
+        mRegistry->TryGetComponents<AnimatorComponent>(entity, [&](AnimatorComponent &animator) {
+            if(!GraphDrives(animator, TryGetRuntime(entity)) || state.empty() ||
+               std::ranges::find(animator.animGraph.states, state, &AnimGraphStateDef::name) ==
+                   animator.animGraph.states.end())
+            {
+                return;
+            }
+            auto &runtime = EnsureRuntime(entity);
+            if(runtime.animGraph && runtime.evaluator.RequestState(state))
+            {
+                runtime.pendingState.clear();
+            }
+            else
+            {
+                runtime.pendingState = state;
+            }
+            ok = true;
+        });
+        return ok;
+    }
+
+    AnimatorStateInfo AnimationController::GetStateInfo(fr::Entity entity) const
+    {
+        AnimatorStateInfo info;
+        mRegistry->TryGetComponents<AnimatorComponent>(entity, [&](AnimatorComponent &animator) {
+            info.playing        = animator.playing;
+            const auto *runtime = TryGetRuntime(entity);
+            if(runtime != nullptr && runtime->animGraph)
+            {
+                info.state          = runtime->evaluator.State();
+                info.previousState  = runtime->evaluator.PreviousState();
+                info.normalizedTime = runtime->evaluator.NormalizedTime();
+                info.elapsed        = runtime->evaluator.ElapsedSeconds();
+                info.duration       = runtime->evaluator.DurationSeconds();
+                info.inTransition   = runtime->evaluator.InTransition();
+                return;
+            }
+            if(GraphDrives(animator, runtime))
+            {
+                info.state = animator.animGraph.entry.empty()
+                                 ? animator.animGraph.states.front().name
+                                 : animator.animGraph.entry;
+                return;
+            }
+
+            info.state   = animator.clipName;
+            info.elapsed = animator.timeSec;
+            if(runtime != nullptr)
+            {
+                info.previousState = runtime->fromClip;
+                info.inTransition  = runtime->crossFading;
+            }
+            const auto *model =
+                animator.modelSource.empty() ? nullptr : mAssets->FindModel(animator.modelSource);
+            if(model == nullptr || model->clips.empty())
+            {
+                return;
+            }
+            // Same lookup as AnimationSystem: exact name, then substring, then the first clip.
+            auto clip =
+                std::ranges::find(model->clips, animator.clipName, &fra::AnimationClip::name);
+            if(clip == model->clips.end() && !animator.clipName.empty())
+            {
+                clip = std::ranges::find_if(model->clips, [&](const fra::AnimationClip &c) {
+                    return c.name.find(animator.clipName) != std::string::npos;
+                });
+            }
+            if(clip == model->clips.end())
+            {
+                clip = model->clips.begin();
+            }
+            info.state    = clip->name;
+            info.duration = clip->duration;
+            if(clip->duration > 0.0f)
+            {
+                info.normalizedTime = animator.timeSec / clip->duration;
+            }
+        });
+        return info;
+    }
+
+    bool AnimationController::IsInState(fr::Entity entity, std::string_view state) const
+    {
+        return !state.empty() && GetStateInfo(entity).state == state;
     }
 
     AnimationController::EntityRuntime &AnimationController::EnsureRuntime(fr::Entity entity)
@@ -150,7 +269,19 @@ namespace FRIGGA_NAMESPACE
     void AnimationController::ClearRuntime(fr::Entity entity)
     {
         std::lock_guard lock(mRuntimesMutex);
-        mRuntimes.erase(entity);
+        if(const auto it = mRuntimes.find(entity); it != mRuntimes.end())
+        {
+            const auto &[generation, runtime] = it->second;
+            if(runtime && runtime->layer && runtime->layer->oneShot)
+            {
+                mEndedOneShots.push_back({
+                    {.entity = entity, .generation = generation},
+                    runtime->layer->clip,
+                    !runtime->layer->finished
+                });
+            }
+            mRuntimes.erase(it);
+        }
     }
 
     void AnimationController::PruneMissingAnimators()
@@ -162,6 +293,16 @@ namespace FRIGGA_NAMESPACE
                it->second.generation != mRegistry->GetGeneration(it->first) ||
                !mRegistry->HasComponent<AnimatorComponent>(it->first))
             {
+                // Only reaches handlers if the entity lives on without its Animator.
+                if(const auto &runtime = it->second.runtime;
+                   runtime && runtime->layer && runtime->layer->oneShot)
+                {
+                    mEndedOneShots.push_back({
+                        {.entity = it->first, .generation = it->second.generation},
+                        runtime->layer->clip,
+                        !runtime->layer->finished
+                    });
+                }
                 it = mRuntimes.erase(it);
             }
             else
@@ -227,6 +368,31 @@ namespace FRIGGA_NAMESPACE
             return false;
         }
 
+        bool graphDriven = false;
+        mRegistry->TryGetComponents<AnimatorComponent>(entity, [&](AnimatorComponent &animator) {
+            graphDriven = GraphDrives(animator, TryGetRuntime(entity));
+        });
+        if(graphDriven)
+        {
+            if(GoToState(entity, clipName))
+            {
+                Resume(entity);
+                return true;
+            }
+            auto &rejected = EnsureRuntime(entity).rejectedPlays;
+            if(std::ranges::find(rejected, clipName) == rejected.end())
+            {
+                rejected.emplace_back(clipName);
+                if(mLogger)
+                {
+                    mLogger->LogWarning("Play('{}') ignored on entity {}: an anim graph drives it "
+                                        "and has no state of that name",
+                                        clipName, entity);
+                }
+            }
+            return false;
+        }
+
         std::string resolved;
         if(!resolveClipName(entity, clipName, resolved))
         {
@@ -249,6 +415,10 @@ namespace FRIGGA_NAMESPACE
             else
             {
                 runtime.crossFading = false;
+                if(!sameClip)
+                {
+                    runtime.fromClip = animator.clipName;
+                }
             }
 
             animator.clipName = resolved;
@@ -268,11 +438,26 @@ namespace FRIGGA_NAMESPACE
     bool AnimationController::PlayLayer(fr::Entity entity, std::string_view clipName,
                                         std::string_view maskName, float fadeSeconds, bool loop)
     {
+        return playLayer(entity, clipName, maskName, fadeSeconds, loop, nullptr);
+    }
+
+    bool AnimationController::PlayOneShot(fr::Entity entity, std::string_view clipName,
+                                          const OneShotOptions &options)
+    {
+        return options.speed > 0.0f &&
+               playLayer(entity, clipName, options.mask, options.fadeIn, false, &options);
+    }
+
+    bool AnimationController::playLayer(fr::Entity entity, std::string_view clipName,
+                                        std::string_view maskName, float fadeSeconds, bool loop,
+                                        const OneShotOptions *oneShot)
+    {
         std::string modelSource;
         mRegistry->TryGetComponents<AnimatorComponent>(
             entity, [&](AnimatorComponent &animator) { modelSource = animator.modelSource; });
         const auto *model = modelSource.empty() ? nullptr : mAssets->FindModel(modelSource);
-        if(model == nullptr || !model->boneMasks.contains(maskName) ||
+        const bool fullBody = oneShot != nullptr && maskName.empty();
+        if(model == nullptr || (!fullBody && !model->boneMasks.contains(maskName)) ||
            std::ranges::find(model->clips, clipName, &fra::AnimationClip::name) ==
                model->clips.end())
         {
@@ -280,19 +465,30 @@ namespace FRIGGA_NAMESPACE
         }
 
         AnimationLayer next;
-        next.clip = std::string(clipName);
-        next.mask = std::string(maskName);
-        next.loop = loop;
+        next.clip     = std::string(clipName);
+        next.mask     = std::string(maskName);
+        next.loop     = loop;
+        next.fullBody = fullBody;
+        if(oneShot != nullptr)
+        {
+            next.oneShot = true;
+            next.speed   = oneShot->speed;
+            next.fadeOut = std::max(oneShot->fadeOut, 0.0f);
+        }
 
         auto &current     = EnsureRuntime(entity).layer;
         const bool fade   = fadeSeconds > 0.0f;
         const float rate  = fade ? 1.0f / fadeSeconds : 0.0f;
         next.weight       = fade ? 0.0f : 1.0f;
         next.fadeRate     = rate;
+        if(current)
+        {
+            releaseOneShot(mRegistry->HandleOf(entity), *current);
+        }
         if(fade && current)
         {
             next.weight = current->weight;
-            if(current->mask == next.mask)
+            if(current->mask == next.mask && current->fullBody == next.fullBody)
             {
                 next.fromClip    = current->clip;
                 next.fromTimeSec = current->timeSec;
@@ -305,6 +501,23 @@ namespace FRIGGA_NAMESPACE
         return true;
     }
 
+    void AnimationController::releaseOneShot(fr::EntityHandle entity, AnimationLayer &layer)
+    {
+        if(!layer.oneShot)
+        {
+            return;
+        }
+        layer.oneShot = false;
+        std::lock_guard lock(mRuntimesMutex);
+        mEndedOneShots.push_back({entity, layer.clip, !layer.finished});
+    }
+
+    std::vector<AnimationController::EndedOneShot> AnimationController::TakeEndedOneShots()
+    {
+        std::lock_guard lock(mRuntimesMutex);
+        return std::exchange(mEndedOneShots, {});
+    }
+
     void AnimationController::StopLayer(fr::Entity entity, float fadeSeconds)
     {
         auto *runtime = TryGetRuntime(entity);
@@ -312,6 +525,7 @@ namespace FRIGGA_NAMESPACE
         {
             return;
         }
+        releaseOneShot(mRegistry->HandleOf(entity), *runtime->layer);
         if(fadeSeconds <= 0.0f)
         {
             runtime->layer.reset();
@@ -388,17 +602,28 @@ namespace FRIGGA_NAMESPACE
 
     void AnimationController::SetFloat(fr::Entity entity, std::string_view name, float value)
     {
-        EnsureRuntime(entity).floats.insert_or_assign(std::string(name), value);
+        SetParam(EnsureRuntime(entity).floats, name, value);
     }
 
     void AnimationController::SetBool(fr::Entity entity, std::string_view name, bool value)
     {
-        EnsureRuntime(entity).bools.insert_or_assign(std::string(name), value);
+        SetParam(EnsureRuntime(entity).bools, name, value);
     }
 
     void AnimationController::SetTrigger(fr::Entity entity, std::string_view name)
     {
-        EnsureRuntime(entity).triggers.insert_or_assign(std::string(name), true);
+        SetParam(EnsureRuntime(entity).triggers, name, true);
+    }
+
+    void AnimationController::ResetTrigger(fr::Entity entity, std::string_view name)
+    {
+        if(auto *runtime = TryGetRuntime(entity))
+        {
+            if(const auto it = runtime->triggers.find(name); it != runtime->triggers.end())
+            {
+                it->second = false;
+            }
+        }
     }
 
     float AnimationController::GetFloat(fr::Entity entity, std::string_view name,
@@ -479,6 +704,7 @@ namespace FRIGGA_NAMESPACE
             runtime.evaluator = {};
             runtime.graphFingerprint.clear();
             runtime.graphContentHash = 0;
+            runtime.pendingState.clear();
             return;
         }
 
@@ -504,6 +730,7 @@ namespace FRIGGA_NAMESPACE
             runtime.evaluator = {};
             runtime.graphFingerprint.clear();
             runtime.graphContentHash = contentHash;
+            runtime.pendingState.clear();
             return;
         }
 
@@ -511,6 +738,11 @@ namespace FRIGGA_NAMESPACE
         runtime.evaluator        = std::move(compiled->evaluator);
         runtime.graphFingerprint = fingerprint;
         runtime.graphContentHash = contentHash;
+        if(!runtime.pendingState.empty())
+        {
+            (void)runtime.evaluator.RequestState(runtime.pendingState);
+            runtime.pendingState.clear();
+        }
 
         for(const auto &[name, value] : runtime.floats)
         {
