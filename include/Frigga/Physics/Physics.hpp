@@ -3,6 +3,7 @@
 #include <Frigga/Export.hpp>
 
 #include "Frigga/Macro.hpp"
+#include "Frigga/Physics/Locomotion.hpp"
 #include "Frigga/Physics/PhysicsJointHandle.hpp"
 #include "Frigga/Physics/PhysicsTypes.hpp"
 
@@ -76,6 +77,13 @@ namespace FRIGGA_NAMESPACE
                            CharacterStepMode mode = CharacterStepMode::Live);
         [[nodiscard]] bool GetCharacterState(fr::Entity entity, CharacterState &out) const;
         bool SetCharacterState(fr::Entity entity, const CharacterState &state);
+
+        /// Runs one tick of a command on the entity's virtual character: StepLocomotion, then
+        /// facing, then one StepCharacter of the fixed delta. Call once per Simulation tick from
+        /// PreUpdate, so the step happens before the world's. False without a virtual character.
+        bool SimulateCommand(fr::Entity entity, const MoveCommand &command,
+                             const LocomotionSettings &settings,
+                             CharacterStepMode mode = CharacterStepMode::Live);
 
         // --- Joints ---
 

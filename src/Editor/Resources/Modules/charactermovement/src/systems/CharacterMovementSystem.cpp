@@ -2,10 +2,13 @@
 
 #include "components/CharacterControllerComponent.hpp"
 
+#include <Frigga/ECS/Components/CameraComponent.hpp>
+#include <Frigga/ECS/Components/CharacterComponent.hpp>
 #include <Frigga/ECS/Components/NameComponent.hpp>
 #include <Frigga/ECS/Components/RigidBodyComponent.hpp>
 #include <Frigga/ECS/Components/TransformComponent.hpp>
 #include <Frigga/ECS/TransformUtil.hpp>
+#include <Frigga/Physics/Locomotion.hpp>
 
 #include <cmath>
 #include <Freya/Math/Math.hpp>
@@ -15,6 +18,46 @@ namespace
     constexpr fra::Vec3 WorldUp{0.0f, 1.0f, 0.0f};
     constexpr fra::Vec3 WorldForward{0.0f, 0.0f, -1.0f};
 
+    /// Primary camera (CameraComponent::primary), else the entity named "Main Camera".
+    bool FindCameraRotation(fr::Registry &registry, fra::Quat &outRotation)
+    {
+        fr::Entity camera = fr::NullEntity;
+        registry.CreateMutation()->Each([&](fr::Entity entity, const fg::CameraComponent &c) {
+            if(camera == fr::NullEntity && c.primary)
+            {
+                camera = entity;
+            }
+        });
+        if(camera == fr::NullEntity)
+        {
+            registry.CreateMutation()->Each(
+                [&](fr::Entity entity, const fg::NameComponent &name) {
+                    if(camera == fr::NullEntity && name.name == "Main Camera")
+                    {
+                        camera = entity;
+                    }
+                });
+        }
+        if(camera == fr::NullEntity || !registry.HasComponent<fg::TransformComponent>(camera))
+        {
+            return false;
+        }
+        outRotation = fg::TransformUtil::GetWorldPose(registry, camera).rotation;
+        return true;
+    }
+
+    /// Heading around +Y of the camera's flattened forward. 0 faces -Z; positive turns towards -X.
+    float YawFromRotation(const fra::Quat &rotation)
+    {
+        const fra::Vec3 forward = rotation * WorldForward;
+        if(forward.x * forward.x + forward.z * forward.z < 1e-8f)
+        {
+            return 0.0f;
+        }
+        return std::atan2(-forward.x, -forward.z);
+    }
+
+    /// Legacy path (Dynamic RigidBody characters): camera-relative planar velocity.
     fra::Vec3 CalculatePlanarMovement(float horizontal, float vertical, float speed,
                                       const fra::Quat &cameraRotation, bool hasCamera)
     {
@@ -48,43 +91,53 @@ namespace
     }
 } // namespace
 
-CharacterMovementSystem::CharacterMovementSystem(const skr::Arc<fr::Registry> &registry,
-                                                 const skr::Arc<fg::Input> &input,
-                                                 const skr::Arc<fg::Physics> &physics)
-    : fr::System(registry), mInput(input), mPhysics(physics)
+CharacterMovementSystem::CharacterMovementSystem(
+    const skr::Arc<fr::Registry> &registry, const skr::Arc<fg::Input> &input,
+    const skr::Arc<fg::Physics> &physics, const skr::Arc<fg::SceneSimulationState> &simulation)
+    : fr::System(registry), mInput(input), mPhysics(physics), mSimulation(simulation)
 {
 }
 
-void CharacterMovementSystem::Update(float)
+void CharacterMovementSystem::PreUpdate(float)
 {
-    if(!mInput || !mPhysics)
+    if(!mInput || !mPhysics || !mSimulation || !mSimulation->IsRunning())
     {
         return;
     }
 
     const float horizontal = mInput->GetAxis("Horizontal");
     const float vertical   = mInput->GetAxis("Vertical");
-    const bool jump        = mInput->WasPressed("Jump");
-    fra::Quat cameraRotation{0.0f, 0.0f, 0.0f, 1.0f};
-    bool hasCamera = false;
-    mRegistry->CreateMutation()->Each(
-        [&](fr::Entity entity, fg::NameComponent &name, fg::TransformComponent &) {
-            if(name.name != "Main Camera")
-            {
-                return;
-            }
-            cameraRotation = fg::TransformUtil::GetWorldPose(*mRegistry, entity).rotation;
-            hasCamera      = true;
-        });
+    // Press edge for this tick only; see Input::WasPressedThisTick.
+    const bool jump = mInput->WasPressedThisTick("Jump");
 
-    mRegistry->CreateMutation()->Each([&](fr::Entity entity, fg::NameComponent &name,
-                                          CharacterControllerComponent &controller,
-                                          fg::RigidBodyComponent &) {
-        if(name.name != "Player")
+    fra::Quat cameraRotation{0.0f, 0.0f, 0.0f, 1.0f};
+    const bool hasCamera = FindCameraRotation(*mRegistry, cameraRotation);
+    const float yaw      = hasCamera ? YawFromRotation(cameraRotation) : 0.0f;
+
+    mRegistry->CreateMutation()->Each([&](fr::Entity entity,
+                                          CharacterControllerComponent &controller) {
+        if(controller.locomotionLocked)
         {
             return;
         }
-        if(controller.locomotionLocked)
+
+        if(mRegistry->HasComponent<fg::CharacterComponent>(entity))
+        {
+            fg::MoveCommand command;
+            command.move = fra::Vec2{horizontal, vertical};
+            command.yaw  = yaw;
+            command.jump = jump;
+
+            fg::LocomotionSettings settings;
+            settings.movementSpeed = controller.movementSpeed;
+            settings.jumpSpeed     = controller.jumpSpeed;
+
+            mPhysics->SimulateCommand(entity, command, settings);
+            return;
+        }
+
+        // Legacy: Dynamic RigidBody driven by velocity.
+        if(!mRegistry->HasComponent<fg::RigidBodyComponent>(entity))
         {
             return;
         }

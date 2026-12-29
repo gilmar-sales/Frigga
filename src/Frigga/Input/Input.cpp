@@ -79,6 +79,16 @@ namespace FRIGGA_NAMESPACE
         return it != mActions.end() && it->second.released;
     }
 
+    bool Input::WasPressedThisTick(std::string_view action) const
+    {
+        if(!mSimulation)
+        {
+            return false;
+        }
+        const auto it = mPressedTick.find(std::string(action));
+        return it != mPressedTick.end() && it->second == mSimulation->GetTick();
+    }
+
     float Input::GetAxis(std::string_view axis) const
     {
         const auto it = mAxes.find(std::string(axis));
@@ -120,6 +130,7 @@ namespace FRIGGA_NAMESPACE
                 state.released = state.down;
                 state.down     = false;
             }
+            mPressedTick.clear();
             for(const auto &[name, binding] : mMap.axes)
             {
                 (void)binding;
@@ -140,6 +151,11 @@ namespace FRIGGA_NAMESPACE
             state.pressed  = raw && !state.down;
             state.released = !raw && state.down;
             state.down     = raw;
+            if(state.pressed)
+            {
+                // The next tick to run is the first one that can read this press.
+                mPressedTick[name] = mSimulation->GetTick();
+            }
         }
 
         for(const auto &[name, binding] : mMap.axes)

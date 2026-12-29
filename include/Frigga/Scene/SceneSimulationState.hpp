@@ -149,6 +149,18 @@ namespace FRIGGA_NAMESPACE
             return mRecordedTraces;
         }
 
+        /// Number of the Simulation tick that runs next (or is running). PhysicsSystem advances it
+        /// at the end of every tick that simulated.
+        [[nodiscard]] std::uint64_t GetTick() const
+        {
+            return mTick;
+        }
+
+        void AdvanceTick()
+        {
+            ++mTick;
+        }
+
         /// Cleared after a successful read. Used by the Gameplay viewport to steal focus on Play.
         [[nodiscard]] bool ConsumeFocusGameplayRequest()
         {
@@ -268,6 +280,7 @@ namespace FRIGGA_NAMESPACE
         bool mFocusEditorRequested   = false;
         bool mDeferModeChanges       = false;
         PendingCommand mPending      = PendingCommand::None;
+        std::uint64_t mTick = 0;
         std::string mEditSceneSnapshot;
         std::filesystem::path mEditScenePath;
         std::uint64_t mPlaySession = 0;

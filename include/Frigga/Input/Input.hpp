@@ -39,6 +39,10 @@ namespace FRIGGA_NAMESPACE
         [[nodiscard]] bool IsDown(std::string_view action) const;
         [[nodiscard]] bool WasPressed(std::string_view action) const;
         [[nodiscard]] bool WasReleased(std::string_view action) const;
+        /// Press edge for code in the Simulation pipeline, where WasPressed (per rendered frame)
+        /// is lost on frames without a tick and repeated on frames with two. True during exactly
+        /// one tick: the first that runs after the press. Read it in PreUpdate or Update.
+        [[nodiscard]] bool WasPressedThisTick(std::string_view action) const;
         [[nodiscard]] float GetAxis(std::string_view axis) const;
 
         /// Recompute action edges + axes for this frame (call before Freyr Update).
@@ -130,6 +134,8 @@ namespace FRIGGA_NAMESPACE
         std::unordered_map<std::string, float> mSimulatedAxes;
         std::unordered_set<std::string> mSimulatedActions;
         std::uint32_t mSimulatedFrames = 0;
+        /// Tick each action's latest press belongs to.
+        std::unordered_map<std::string, std::uint64_t> mPressedTick;
     };
 
 } // namespace FRIGGA_NAMESPACE

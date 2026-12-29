@@ -227,6 +227,11 @@ namespace FRIGGA_NAMESPACE
 
     void PhysicsSystem::PostUpdate(float)
     {
+        if(mAdvance)
+        {
+            // After Update, so this tick's gameplay has read its presses (WasPressedThisTick).
+            mSimulation->AdvanceTick();
+        }
         mPoses.clear();
         BodyPose pose;
         while(mPendingPoses.try_pop(pose))

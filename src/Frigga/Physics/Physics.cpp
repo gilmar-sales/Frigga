@@ -331,6 +331,23 @@ namespace FRIGGA_NAMESPACE
         return mWorld->StepCharacter(handle, velocity, deltaTime, mode, ignored);
     }
 
+    bool Physics::SimulateCommand(fr::Entity entity, const MoveCommand &command,
+                                  const LocomotionSettings &settings, CharacterStepMode mode)
+    {
+        CharacterState state {};
+        if(!GetCharacterState(entity, state))
+        {
+            return false;
+        }
+
+        const LocomotionStep step = StepLocomotion(state, command, settings);
+        if(std::abs(fra::Dot(state.rotation, step.rotation)) < 1.0f - 1e-6f)
+        {
+            SetCharacterFacing(entity, step.rotation);
+        }
+        return StepCharacter(entity, step.velocity, mWorld->GetFixedDeltaTime(), mode);
+    }
+
     bool Physics::GetCharacterState(fr::Entity entity, CharacterState &out) const
     {
         if(!mRegistry || !mWorld)
