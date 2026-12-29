@@ -11,7 +11,7 @@
 /// in pixels at 100% display scale.
 namespace animgraph
 {
-    inline constexpr float kNodeWidth  = 192.0f;
+    inline constexpr float kNodeWidth  = 176.0f;
     inline constexpr float kNodeHeight = 64.0f;
     inline constexpr float kGridStep   = 16.0f;
     inline constexpr float kMinZoom    = 0.25f;
@@ -157,6 +157,11 @@ namespace animgraph
     /// arrow. @p size and the result are in the unit of the link.
     [[nodiscard]] Vec2 LabelCenter(const Link &link, Vec2 size, float gap);
 
+    /// LabelCenter, moved along the link or to its other side when that covers one of
+    /// @p obstacles (nodes and labels placed before).
+    [[nodiscard]] Vec2 PlaceLabel(const Link &link, Vec2 size, float gap,
+                                  std::span<const Rect> obstacles);
+
     [[nodiscard]] float DistanceToSegment(Vec2 point, Vec2 a, Vec2 b);
 
     /// True within @p band of the border of the node (inside or out): dragging there links.
@@ -177,6 +182,6 @@ namespace animgraph
     /// Stored positions, or AutoLayout when the graph needs one.
     [[nodiscard]] std::vector<Vec2> DisplayPositions(const fg::AnimGraphDefinition &graph);
     void ApplyPositions(fg::AnimGraphDefinition &graph, std::span<const Vec2> positions);
-    /// Above and left of the states.
+    /// Above the leftmost column of states.
     [[nodiscard]] Vec2 AnyStatePosition(std::span<const Vec2> states);
 } // namespace animgraph

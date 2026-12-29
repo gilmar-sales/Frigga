@@ -8,7 +8,7 @@ namespace animgraph
 {
     namespace
     {
-        constexpr float kLayerGap = 144.0f;
+        constexpr float kLayerGap = 120.0f;
         constexpr float kRowGap   = 64.0f;
         constexpr int kColumns    = 3;
 
@@ -210,15 +210,42 @@ namespace animgraph
         return {tip, back - side * (size * 0.6f), back + side * (size * 0.6f)};
     }
 
+    namespace
+    {
+        Vec2 Beside(const Link &link, Vec2 size, float gap, float t, float flip)
+        {
+            // A single link labels its left side as seen when travelling along it.
+            const float side     = link.offset < -0.5f ? -1.0f : link.offset > 0.5f ? 1.0f : 0.0f;
+            const Vec2 direction = link.Direction();
+            const Vec2 normal =
+                (side != 0.0f ? link.normal * side : Vec2{direction.y, -direction.x}) * flip;
+            // Half extent of the label along the normal, so it never covers the line.
+            const float half = (std::abs(normal.x) * size.x + std::abs(normal.y) * size.y) * 0.5f;
+            return link.At(t) + normal * (half + gap);
+        }
+    } // namespace
+
     Vec2 LabelCenter(const Link &link, Vec2 size, float gap)
     {
-        // A single link labels its left side as seen when travelling along it.
-        const float side     = link.offset < -0.5f ? -1.0f : link.offset > 0.5f ? 1.0f : 0.0f;
-        const Vec2 direction = link.Direction();
-        const Vec2 normal    = side != 0.0f ? link.normal * side : Vec2{direction.y, -direction.x};
-        // Half extent of the label along the normal, so it never covers the line.
-        const float half = (std::abs(normal.x) * size.x + std::abs(normal.y) * size.y) * 0.5f;
-        return link.At(0.5f) + normal * (half + gap);
+        return Beside(link, size, gap, 0.5f, 1.0f);
+    }
+
+    Vec2 PlaceLabel(const Link &link, Vec2 size, float gap, std::span<const Rect> obstacles)
+    {
+        for(const float flip: {1.0f, -1.0f})
+        {
+            for(const float t: {0.5f, 0.35f, 0.65f, 0.22f, 0.78f})
+            {
+                const Vec2 center = Beside(link, size, gap, t, flip);
+                const Rect box{center - size * 0.5f, center + size * 0.5f};
+                if(std::ranges::none_of(obstacles,
+                                        [&](const Rect &other) { return box.Overlaps(other); }))
+                {
+                    return center;
+                }
+            }
+        }
+        return LabelCenter(link, size, gap);
     }
 
     float DistanceToSegment(Vec2 point, Vec2 a, Vec2 b)
@@ -427,6 +454,6 @@ namespace animgraph
         {
             min = Min(min, position);
         }
-        return min - Vec2{kNodeWidth * 0.75f, kNodeHeight + kRowGap};
+        return min - Vec2{0.0f, kNodeHeight + kRowGap};
     }
 } // namespace animgraph

@@ -122,6 +122,23 @@ TEST(AnimGraphGeometrySpec, OppositeAndRepeatedTransitionsGetTheirOwnLanes)
     EXPECT_GT(std::abs(a.y - c.y), 18.0f);
 }
 
+TEST(AnimGraphGeometrySpec, LabelsMoveOffNodesAndOtherLabels)
+{
+    const animgraph::Link link{
+        {0,   0},
+        {400, 0}
+    };
+    const Vec2 size{80, 18};
+    const Vec2 wanted = animgraph::LabelCenter(link, size, 4);
+    EXPECT_EQ(animgraph::PlaceLabel(link, size, 4, {}), wanted);
+
+    const std::vector<Rect> blocked{
+        {wanted - Vec2{10, 5}, wanted + Vec2{10, 5}}
+    };
+    const Vec2 moved = animgraph::PlaceLabel(link, size, 4, blocked);
+    EXPECT_FALSE((Rect{moved - size * 0.5f, moved + size * 0.5f}.Overlaps(blocked[0])));
+}
+
 TEST(AnimGraphGeometrySpec, AnyStateLinksAndUnknownEnds)
 {
     auto graph        = Graph({"A"});
