@@ -57,6 +57,8 @@
 #define ICON_FG_VIEW_OFF             "\ue930"
 #define ICON_FG_LOCKED               "\ue931"
 #define ICON_FG_UNLOCKED             "\ue932"
+#define ICON_FG_SKIP_BACK            "\ue933"
+#define ICON_FG_REPEAT               "\ue934"
 #define ICON_FG_PAD_A                "\uea00"
 #define ICON_FG_PAD_B                "\uea01"
 #define ICON_FG_PAD_X                "\uea02"

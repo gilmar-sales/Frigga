@@ -96,6 +96,8 @@ ICONS = [
     ("VIEW_OFF", "view--off"),
     ("LOCKED", "locked"),
     ("UNLOCKED", "unlocked"),
+    ("SKIP_BACK", "skip--back"),
+    ("REPEAT", "repeat"),
 ]
 
 # (macro suffix, file in ./gamepad)
