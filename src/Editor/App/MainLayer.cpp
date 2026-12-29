@@ -552,8 +552,8 @@ void MainLayer::onGuiBegin()
 
             auto dockspace_flags = ImGuiDockNodeFlags_None;
             // One dockspace tree per workflow tab so layouts stay independent.
-            // "v2": layouts saved before panels scaled with the window are rebuilt once.
-            ImGui::PushID("v2");
+            // A new version of a workflow's default layout replaces the saved one once.
+            ImGui::PushID(m_activeTab->LayoutVersion());
             auto dockspace_id    = ImGui::GetID(m_activeTabName);
             ImGui::PopID();
 

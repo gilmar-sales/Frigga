@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Editor/History/CommandHistory.hpp"
 #include "Editor/Panels/HierarchyLayer.hpp"
 #include "Editor/Preferences/EditorPreferences.hpp"
 #include "Editor/Selection/AnimationMaskContext.hpp"
@@ -25,9 +26,18 @@ class AnimationWorkflow: public Workflow
                       skr::Arc<fg::Scene> scene, skr::Arc<EditorPreferences> preferences,
                       skr::Arc<fg::AnimationController> controller,
                       skr::Arc<AnimationMaskContext> maskContext,
-                      skr::Arc<AssetLibrary> library);
+                      skr::Arc<AssetLibrary> library, skr::Arc<CommandHistory> history);
 
     ~AnimationWorkflow() = default;
 
+    void onGuiEnd() override;
     void buildDefaultDockLayout(ImGuiID dockspaceId) override;
+    /// Bumped with the default layout, so saved layouts are rebuilt once.
+    [[nodiscard]] const char *LayoutVersion() const override
+    {
+        return "v3";
+    }
+
+  private:
+    skr::Arc<CommandHistory> mHistory;
 };
