@@ -103,6 +103,7 @@ animator.GoToState("Hit");
 animator.PlayOneShot("Reload", {.mask = "UpperBody", .fadeIn = 0.1f, .fadeOut = 0.2f});
 const AnimatorStateInfo info = animator.State();      // state, previous, normalizedTime, inTransition
 
+// `events` is the new AnimationEvents service
 mHit   = events->OnEvent(player, "Hit", [](const AnimationEventInfo &e) { ... });
 mEnter = events->OnStateEnter(player, "Attack", ...);  // also OnStateExit
 mDone  = events->OnOneShotEnd(player, [](const OneShotEnd &e) { e.interrupted; });
@@ -112,6 +113,8 @@ if(events->WasEventFired(player, "Hit")) { ... }      // polling, for systems
 Subscriptions are move-only RAII tokens (`AnimationSubscription`) that are safe to destroy during a
 dispatch and after the router. Callbacks run on the main thread, after the frame's workers. A handler
 bound to a destroyed entity is dropped (compare generation, ids are recycled). Existing calls keep working.
+`AnimationEvents` is a new service: `AnimationEventRouter` keeps only the audio routing and is owned by the
+audio branch, which also takes scene format 19 and SDK ABI 25. This work takes 20 and 26.
 
 ### Undo, package C
 
@@ -140,9 +143,9 @@ Follow `src/Editor/AGENTS.md` (Carbon tokens, `EditorUiScale`, `ICON_FG_*`, one 
 
 | Package | Files | Needs |
 | --- | --- | --- |
-| A. Graph model, evaluator, scene v19, ABI | `AnimGraph*`, animation serialization, version constants, their specs | – |
+| A. Graph model, evaluator, scene v20, ABI | `AnimGraph*`, animation serialization, version constants, their specs | – |
 | C. Animator, Timeline, Clips, layout, undo | those panels, `AnimationWorkflow`, `History/Animator*` | – |
-| B. Gameplay API | `AnimationController`, `AnimationEventRouter`, `AnimationLayer`, `AnimationSystem`, docs | A |
+| B. Gameplay API | `AnimationController`, new `AnimationEvents`, `AnimationLayer`, `AnimationSystem`, docs | A |
 | D. Graph editor | `AnimGraphEditorLayer`, new `src/Editor/AnimGraph/` (headless) and `Panels/AnimGraph/` | A, C |
 | E. Integration review, visual check | – | all |
 
