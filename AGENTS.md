@@ -31,6 +31,8 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
   holds even while the user is building or running the Editor from `build/`: wait for a competing
   build to finish (next item) instead of configuring elsewhere. On Linux, check with
   `pgrep -a 'ninja|cmake'`.
+  The one exception is `--target FriggaSdkShipping`, which keeps its own tree in `build/shipping`
+  (the published games' engine, without profiling).
 - `build/` is shared with CLion, which configures/builds in that same directory. **Before any
   `cmake` configure or `cmake --build` (and ideally before `ctest`), check for a competing
   build:** `Get-Process -Name ninja,cmake -ErrorAction SilentlyContinue`. If anything is

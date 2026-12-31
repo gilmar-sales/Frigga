@@ -638,6 +638,8 @@ void PreferencesStore::Save(const EditorPreferences &preferences,
     json << "  ]\n";
     json << "}\n";
 
+    std::error_code ec;
+    std::filesystem::create_directories(resolved.parent_path(), ec);
     std::ofstream file(resolved, std::ios::binary | std::ios::trunc);
     file << json.str();
 }

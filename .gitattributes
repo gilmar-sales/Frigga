@@ -61,3 +61,7 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# Compared byte for byte with what the engine writes, which is always LF.
+*.audiobank.json text eol=lf
+*.audiomixer.json text eol=lf

@@ -154,7 +154,17 @@ set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
 # Jolt compute backends (v5.6+): keep CPU fallback and Vulkan, drop DirectX 12 and Metal.
 set(JPH_USE_CPU_COMPUTE ON CACHE BOOL "" FORCE)
-set(JPH_USE_VK ON CACHE BOOL "" FORCE)
+# Jolt compiles its Vulkan compute shaders with the dxc that sits next to glslc and never checks
+# that it exists, so a toolchain with glslc alone would fail to build.
+find_package(Vulkan QUIET)
+set(_frigga_jolt_vk OFF)
+if (Vulkan_GLSLC_EXECUTABLE)
+    string(REPLACE "glslc" "dxc" _frigga_dxc "${Vulkan_GLSLC_EXECUTABLE}")
+    if (EXISTS "${_frigga_dxc}")
+        set(_frigga_jolt_vk ON)
+    endif ()
+endif ()
+set(JPH_USE_VK ${_frigga_jolt_vk} CACHE BOOL "" FORCE)
 set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)
 set(JPH_USE_MTL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(

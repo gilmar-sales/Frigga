@@ -54,7 +54,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends glslc gcovr
+          apt-get install -y --no-install-recommends glslc dxc gcovr
 
       # github.workspace is the host path inside container jobs.
       - name: Set ccache base directory
