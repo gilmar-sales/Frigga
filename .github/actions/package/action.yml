@@ -21,6 +21,11 @@ runs:
         fi
         cp -a build/Resources publish/
         cp -a build/Sdk publish/
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          cp build/*.dll publish/
+        else
+          cmake -DFRIGGA_PACKAGE="$PWD/publish" -P cmake/StageEditorRuntime.cmake
+        fi
         test -f publish/Sdk/include/Frigga/Module/frigga_module.h
         test -f publish/Sdk/cmake/FriggaSdk.cmake
         test -f publish/Sdk/Runtime/main.cpp
