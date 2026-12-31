@@ -299,7 +299,6 @@ void MaterialsLayer::importTextureSet()
         handle = fg::AsTextureHandle(texture->textureId);
     }
 
-    mTextureSetMaterial.metalnessFactor = mTextureSetMaterial.metalness ? 1.f : 0.f;
     const auto id = mAssets->CreateMaterial(mTextureSetMaterial, mTextureSet->name);
     if(id == 0)
     {

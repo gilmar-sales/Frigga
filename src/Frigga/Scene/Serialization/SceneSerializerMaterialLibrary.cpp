@@ -56,9 +56,9 @@ namespace FRIGGA_NAMESPACE
             if(has(MaterialField::AlbedoFactor))
                 dto.albedoFactor = std::vector<float> {info.albedoFactor.x, info.albedoFactor.y,
                                                        info.albedoFactor.z, info.albedoFactor.w};
-            if(has(MaterialField::EmissiveFactor))
+            if(has(MaterialField::EmissiveFactor) && info.emissiveFactor)
                 dto.emissiveFactor = std::vector<float> {
-                    info.emissiveFactor.x, info.emissiveFactor.y, info.emissiveFactor.z};
+                    info.emissiveFactor->x, info.emissiveFactor->y, info.emissiveFactor->z};
             if(has(MaterialField::RoughnessFactor)) dto.roughnessFactor = info.roughnessFactor;
             if(has(MaterialField::MetalnessFactor)) dto.metalnessFactor = info.metalnessFactor;
             if(has(MaterialField::AoFactor)) dto.aoFactor = info.aoFactor;
@@ -254,6 +254,18 @@ namespace FRIGGA_NAMESPACE
         if(!scene.mAssets || library.version > FormatVersion::Material)
         {
             return false;
+        }
+
+        if(library.version < kMappedFactorsLibraryVersion)
+        {
+            for(auto &entry: library.materials)
+            {
+                // A model edit holds only what changed: a missing path keeps the imported map.
+                if(!entry.guid.starts_with("model:") && entry.modelSource.empty())
+                {
+                    DropUnmappedFactors(entry.material);
+                }
+            }
         }
 
         // Legacy libraries have only snapshots. Resolve links after all GUIDs are known.

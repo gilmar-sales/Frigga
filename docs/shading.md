@@ -58,7 +58,7 @@ The editor writes `Resources/Materials/library.json` version 4. Older entries op
 materials and upgrade on save or project migration. Each instance stores its parent GUID, an override
 mask and a resolved snapshot. A missing or invalid parent leaves the snapshot usable. The registry
 rejects cycles and propagates changes to descendants on edit. Draws still use a single material ID.
-Rebuild gameplay modules against SDK ABI 29.
+Rebuild gameplay modules against SDK ABI 30.
 
 ## Shader Graph
 

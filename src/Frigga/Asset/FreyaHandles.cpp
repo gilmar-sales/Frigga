@@ -33,7 +33,15 @@ namespace FRIGGA_NAMESPACE
                 MaterialField::RoughnessFactor);
         compare(a.metalnessFactor == b.metalnessFactor,
                 MaterialField::MetalnessFactor);
-        compare(a.emissiveFactor.x == b.emissiveFactor.x && a.emissiveFactor.y == b.emissiveFactor.y && a.emissiveFactor.z == b.emissiveFactor.z,
+        const auto sameColor = [](const std::optional<fra::Vec3> &left,
+                                  const std::optional<fra::Vec3> &right) {
+            if(!left || !right)
+            {
+                return left.has_value() == right.has_value();
+            }
+            return left->x == right->x && left->y == right->y && left->z == right->z;
+        };
+        compare(sameColor(a.emissiveFactor, b.emissiveFactor),
                 MaterialField::EmissiveFactor);
         compare(a.aoFactor == b.aoFactor,
                 MaterialField::AoFactor);
@@ -111,6 +119,23 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
+    std::uint32_t DependentMaterialFields(const MaterialCreateInfo &before,
+                                          const MaterialCreateInfo &after, std::uint32_t fields)
+    {
+        if(!after.metalnessFactor &&
+           before.EffectiveMetalnessFactor() != after.EffectiveMetalnessFactor())
+        {
+            fields |= MaterialField::MetalnessFactor;
+        }
+        // Without a factor the color is gray, so one channel tells.
+        if(!after.emissiveFactor &&
+           before.EffectiveEmissiveFactor().x != after.EffectiveEmissiveFactor().x)
+        {
+            fields |= MaterialField::EmissiveFactor;
+        }
+        return fields;
+    }
+
     void ApplyMaterialFields(fra::MaterialBuilder &builder, const MaterialCreateInfo &info,
                              std::uint32_t fields)
     {
@@ -131,9 +156,9 @@ namespace FRIGGA_NAMESPACE
         if(fields & MaterialField::RoughnessFactor)
             builder.SetRoughnessFactor(info.roughnessFactor);
         if(fields & MaterialField::MetalnessFactor)
-            builder.SetMetalnessFactor(info.metalnessFactor);
+            builder.SetMetalnessFactor(info.EffectiveMetalnessFactor());
         if(fields & MaterialField::EmissiveFactor)
-            builder.SetEmissiveFactor(info.emissiveFactor);
+            builder.SetEmissiveFactor(info.EffectiveEmissiveFactor());
         if(fields & MaterialField::AoFactor)
             builder.SetAoFactor(info.aoFactor);
         if(fields & MaterialField::AlphaCutoff)

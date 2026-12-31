@@ -67,7 +67,21 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         SIMDJSON_TRY(parser.iterate(json).get(parsed));
         od::value root;
         SIMDJSON_TRY(parsed.get_value().get(root));
-        return ReadDto(root, document);
+        SIMDJSON_TRY(ReadDto(root, document));
+        if(document.version < kMappedFactorsSceneVersion)
+        {
+            if(document.shared)
+            {
+                for(auto &material: document.shared->materials)
+                    DropUnmappedFactors(material);
+            }
+            for(auto &entity: document.entities)
+            {
+                if(entity.material)
+                    DropUnmappedFactors(*entity.material);
+            }
+        }
+        return simdjson::SUCCESS;
     }
 
     simdjson::error_code WriteJson(const SceneDocument &document, std::string &json)

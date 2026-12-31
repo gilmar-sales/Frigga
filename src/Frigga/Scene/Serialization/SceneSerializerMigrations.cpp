@@ -147,6 +147,22 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         return json;
     }
 
+    void DropUnmappedFactors(SceneMaterialDto &material)
+    {
+        const auto mapped = [](const std::optional<std::string> &path) {
+            return path && !path->empty();
+        };
+        if(!mapped(material.emissive))
+        {
+            material.emissiveFactor.reset();
+        }
+        const bool packed = material.packedMetallicRoughness.value_or(false);
+        if(!mapped(packed ? material.roughness : material.metalness))
+        {
+            material.metalnessFactor.reset();
+        }
+    }
+
     [[nodiscard]] std::string MigrateSceneJson(std::string json)
     {
         if(WritesSharedTables(json))

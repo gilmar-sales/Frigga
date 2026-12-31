@@ -1510,12 +1510,12 @@ TEST_F(SceneSerializerSpec, MaterialInstances_PropagateAndResetOverrides)
     mAssets->UpdateMaterial(parent, info);
     const auto resolved = mAssets->GetMaterialCreateInfo(grandchild);
     EXPECT_FLOAT_EQ(resolved.roughnessFactor, 0.75f);
-    EXPECT_FLOAT_EQ(resolved.metalnessFactor, 0.25f);
+    EXPECT_FLOAT_EQ(resolved.EffectiveMetalnessFactor(), 0.25f);
 
     ASSERT_TRUE(mAssets->SetMaterialParent(child, parent, 0));
     EXPECT_EQ(mAssets->MaterialOverrides(child), 0u);
     EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(grandchild).roughnessFactor, 0.5f);
-    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(grandchild).metalnessFactor, 0.5f);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(grandchild).EffectiveMetalnessFactor(), 0.5f);
 }
 
 TEST_F(SceneSerializerSpec, MaterialInstances_RejectCyclesAndKeepAppearanceOnDetach)
@@ -1573,7 +1573,7 @@ TEST_F(SceneSerializerSpec, MaterialLibrary_RoundTripsInstanceLinksAndEqualValue
     mAssets->UpdateMaterial(restoredParent, info);
     const auto resolved = mAssets->GetMaterialCreateInfo(restoredChild);
     EXPECT_FLOAT_EQ(resolved.roughnessFactor, 0.25f);
-    EXPECT_FLOAT_EQ(resolved.metalnessFactor, 0.75f);
+    EXPECT_FLOAT_EQ(resolved.EffectiveMetalnessFactor(), 0.75f);
 }
 
 TEST_F(SceneSerializerSpec, MaterialLibrary_LoadsLegacyFlatMaterialAndMissingParentSnapshot)
@@ -1632,7 +1632,7 @@ TEST_F(SceneSerializerSpec, MaterialLibrary_ModelCopyKeepsIndependentEditsAndSou
     EXPECT_EQ(mAssets->MaterialOverrides(restored),
               fg::MaterialField::RoughnessFactor | fg::MaterialField::MetalnessFactor);
     EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(restored).roughnessFactor, 0.35f);
-    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(restored).metalnessFactor, 0.6f);
+    EXPECT_FLOAT_EQ(mAssets->GetMaterialCreateInfo(restored).EffectiveMetalnessFactor(), 0.6f);
     EXPECT_FLOAT_EQ(mAssets->GetMaterialEdits().at(source).values.roughnessFactor, 0.8f);
     EXPECT_EQ(mAssets->RestoreModelMaterialCopy("model:../Chair.glb#1", {}, "Invalid"), 0u);
 }
@@ -2670,4 +2670,71 @@ TEST_F(SceneSerializerSpec, DynamicMaterials_ChangeOnlyTheCopyAndAreNeverSaved)
     EXPECT_FALSE(mAssets->IsDynamicMaterial(copy));
     EXPECT_EQ(mAssets->CreateDynamicMaterial(0), 0u);
     std::filesystem::remove_all(root);
+}
+
+TEST_F(SceneSerializerSpec, MaterialFactors_UnsetOnesFollowTheirMapsAndStayUnsetOnDisk)
+{
+    fg::MaterialCreateInfo info{};
+    EXPECT_FLOAT_EQ(info.EffectiveMetalnessFactor(), 0.f);
+    EXPECT_FLOAT_EQ(info.EffectiveEmissiveFactor().x, 0.f);
+
+    auto mapped     = info;
+    mapped.emissive = fg::AsTextureHandle(1);
+    mapped.roughness = fg::AsTextureHandle(2);
+    EXPECT_FLOAT_EQ(mapped.EffectiveEmissiveFactor().x, 1.f);
+    EXPECT_FLOAT_EQ(mapped.EffectiveMetalnessFactor(), 0.f);
+    fra::SetFlag(mapped.flags, fra::MaterialFlags::PackedMR, true);
+    EXPECT_FLOAT_EQ(mapped.EffectiveMetalnessFactor(), 1.f);
+    EXPECT_EQ(fg::DependentMaterialFields(info, mapped, 0u),
+              fg::MaterialField::MetalnessFactor | fg::MaterialField::EmissiveFactor);
+
+    info.metalnessFactor = 0.5f;
+    ASSERT_NE(mAssets->CreateMaterial(info, "Metal"), 0u);
+    ASSERT_NE(mAssets->CreateMaterial({}, "Plain"), 0u);
+    const auto path = std::filesystem::temp_directory_path() / "frigga_material_factors.json";
+    ASSERT_TRUE(fg::SceneSerializer::SaveMaterialLibrary(*mScene, path));
+    mAssets->ClearCatalog();
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+
+    const auto &materials = mAssets->GetMaterials();
+    ASSERT_EQ(materials.size(), 2u);
+    const auto metal = mAssets->GetMaterialCreateInfo(materials[0].materialId);
+    const auto plain = mAssets->GetMaterialCreateInfo(materials[1].materialId);
+    // A factor the user set without a map is kept by the current format.
+    EXPECT_EQ(metal.metalnessFactor, std::optional<float>(0.5f));
+    EXPECT_FALSE(plain.metalnessFactor.has_value());
+    EXPECT_FALSE(plain.emissiveFactor.has_value());
+    std::filesystem::remove(path);
+}
+
+TEST_F(SceneSerializerSpec, MaterialFactors_LegacyLibraryDropsFactorsWithoutAMap)
+{
+    const auto path = std::filesystem::temp_directory_path() / "frigga_material_factors_v4.json";
+    std::ofstream(path) << R"({"version":4,"materials":[{"name":"Old","guid":"old",)"
+                           R"("material":{"default":false,"metalnessFactor":1,)"
+                           R"("emissiveFactor":[1,1,1],"roughnessFactor":0.4}}]})";
+    ASSERT_TRUE(fg::SceneSerializer::LoadMaterialLibrary(*mScene, path));
+
+    const auto &materials = mAssets->GetMaterials();
+    ASSERT_EQ(materials.size(), 1u);
+    const auto info = mAssets->GetMaterialCreateInfo(materials[0].materialId);
+    EXPECT_FALSE(info.metalnessFactor.has_value());
+    EXPECT_FALSE(info.emissiveFactor.has_value());
+    EXPECT_FLOAT_EQ(info.roughnessFactor, 0.4f);
+    std::filesystem::remove(path);
+}
+
+TEST_F(SceneSerializerSpec, MaterialFactors_LegacySceneDropsFactorsWithoutAMap)
+{
+    ASSERT_TRUE(mScene->RestoreSnapshot(R"({"entities":[]})"));
+    const auto json = MakeSharedSceneJson(
+        "22", std::string(R"({"name":"Old",)") + std::string(kCubeTransform) +
+                  R"(,"material":{"default":false,"metalnessFactor":1,"emissiveFactor":[1,1,1]}})");
+    ASSERT_TRUE(fg::SceneSerializer::Deserialize(*mScene, json));
+
+    const auto id = MaterialOf(mRegistry, "Old");
+    ASSERT_NE(id, 0u);
+    const auto info = mAssets->GetMaterialCreateInfo(id);
+    EXPECT_FALSE(info.metalnessFactor.has_value());
+    EXPECT_FALSE(info.emissiveFactor.has_value());
 }

@@ -212,7 +212,14 @@ namespace EditorMaterialUi
             factor("Roughness", info.roughnessFactor, Field::RoughnessFactor);
             DrawTextureSlot("Roughness Map", TextureSlot::Roughness, info.roughness, changed, ctx);
             reset(Field::Roughness);
-            factor("Metalness", info.metalnessFactor, Field::MetalnessFactor);
+            // An untouched factor stays unset, so it keeps following the map.
+            float metalness      = info.EffectiveMetalnessFactor();
+            const auto before    = metalness;
+            factor("Metalness", metalness, Field::MetalnessFactor);
+            if(metalness != before)
+            {
+                info.metalnessFactor = metalness;
+            }
             DrawTextureSlot("Metalness Map", TextureSlot::Metalness, info.metalness, changed, ctx);
             reset(Field::Metalness);
         }
@@ -226,7 +233,12 @@ namespace EditorMaterialUi
         }
         if(ImGui::CollapsingHeader("Emission"))
         {
-            changed |= ImGui::ColorEdit3("##Emissive", &info.emissiveFactor.x);
+            auto emissive = info.EffectiveEmissiveFactor();
+            if(ImGui::ColorEdit3("##Emissive", &emissive.x))
+            {
+                info.emissiveFactor = emissive;
+                changed             = true;
+            }
             reset(Field::EmissiveFactor);
             DrawTextureSlot("Emissive Map", TextureSlot::Emissive, info.emissive, changed, ctx);
             reset(Field::Emissive);

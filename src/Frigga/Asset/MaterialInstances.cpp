@@ -109,7 +109,8 @@ namespace FRIGGA_NAMESPACE
                 if(mMaterialPool)
                 {
                     auto builder = fra::MaterialBuilder::Edit(mMaterialPool, AsMaterialHandle(id));
-                    ApplyMaterialFields(builder, resolved, changed);
+                    ApplyMaterialFields(builder, resolved,
+                                        DependentMaterialFields(previous, resolved, changed));
                     (void)builder.Apply();
                 }
                 pending.push_back(id);

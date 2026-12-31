@@ -110,9 +110,10 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                                                info.albedoFactor.z, info.albedoFactor.w};
         dto.roughnessFactor = info.roughnessFactor;
         dto.metalnessFactor = info.metalnessFactor;
-        dto.emissiveFactor =
-            std::vector<float> {info.emissiveFactor.x, info.emissiveFactor.y,
-                                info.emissiveFactor.z};
+        if(const auto &emissive = info.emissiveFactor)
+        {
+            dto.emissiveFactor = std::vector<float> {emissive->x, emissive->y, emissive->z};
+        }
         dto.aoFactor     = info.aoFactor;
         dto.alphaCutoff  = info.alphaCutoff;
         dto.clearcoat    = info.clearcoat;
@@ -196,7 +197,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             const auto &v = *dto.emissiveFactor;
             if(v.size() >= 3)
             {
-                info.emissiveFactor = {v[0], v[1], v[2]};
+                info.emissiveFactor = fra::Vec3 {v[0], v[1], v[2]};
             }
         }
         if(dto.roughnessFactor)

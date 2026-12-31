@@ -79,7 +79,12 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         SIMDJSON_TRY(parser.iterate(json).get(parsed));
         od::value root;
         SIMDJSON_TRY(parsed.get_value().get(root));
-        return ReadDto(root, document);
+        SIMDJSON_TRY(ReadDto(root, document));
+        if(document.version < 2 && document.material)
+        {
+            DropUnmappedFactors(*document.material);
+        }
+        return simdjson::SUCCESS;
     }
 
     simdjson::error_code WriteJson(const ComponentClipboardDocument &document, std::string &json)

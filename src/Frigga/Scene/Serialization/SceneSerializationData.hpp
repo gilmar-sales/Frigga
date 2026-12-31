@@ -14,7 +14,7 @@
 
 namespace FRIGGA_NAMESPACE::SceneSerializationDetail
 {
-    constexpr int64_t kComponentClipboardVersion = 1;
+    constexpr int64_t kComponentClipboardVersion = 2;
 
     struct TerrainSidecar;
 
@@ -68,6 +68,14 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         /// Stable identity (AssetRegistry::GetMaterialGuid). Resolved on load before the values.
         std::optional<std::string>             guid;
     };
+
+    /// First scene and material library formats where a factor without its map is rendered.
+    constexpr int64_t kMappedFactorsSceneVersion   = 23;
+    constexpr int64_t kMappedFactorsLibraryVersion = 5;
+
+    /// Older files wrote a metalness and an emissive factor of 1 on materials without those
+    /// maps, where they had no effect. Unsets them in a whole-material snapshot.
+    void DropUnmappedFactors(SceneMaterialDto &material);
 
     /// One named entry of the project material library (Resources/Materials/library.json).
     struct SceneMaterialLibraryEntryDto

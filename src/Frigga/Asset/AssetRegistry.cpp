@@ -148,10 +148,13 @@ namespace FRIGGA_NAMESPACE
             HashFloat(seed, info.albedoFactor.z);
             HashFloat(seed, info.albedoFactor.w);
             HashFloat(seed, info.roughnessFactor);
-            HashFloat(seed, info.metalnessFactor);
-            HashFloat(seed, info.emissiveFactor.x);
-            HashFloat(seed, info.emissiveFactor.y);
-            HashFloat(seed, info.emissiveFactor.z);
+            HashCombine(seed, info.metalnessFactor.has_value());
+            HashFloat(seed, info.metalnessFactor.value_or(0.f));
+            HashCombine(seed, info.emissiveFactor.has_value());
+            const auto emissive = info.emissiveFactor.value_or(fra::Vec3 {});
+            HashFloat(seed, emissive.x);
+            HashFloat(seed, emissive.y);
+            HashFloat(seed, emissive.z);
             HashFloat(seed, info.aoFactor);
             HashFloat(seed, info.alphaCutoff);
             HashFloat(seed, info.clearcoat);
@@ -1930,8 +1933,8 @@ namespace FRIGGA_NAMESPACE
         // Writes only what changed, which keeps the maps cloned from a model material.
         if(mDynamicMaterials.contains(materialId))
         {
-            const auto changed =
-                ChangedMaterialFields(GetMaterialCreateInfo(materialId), createInfo);
+            const auto previous = GetMaterialCreateInfo(materialId);
+            const auto changed  = ChangedMaterialFields(previous, createInfo);
             if(changed != 0)
             {
                 CatalogRegisterMaterial(materialId, createInfo);
@@ -1939,7 +1942,8 @@ namespace FRIGGA_NAMESPACE
                 {
                     auto builder =
                         fra::MaterialBuilder::Edit(mMaterialPool, AsMaterialHandle(materialId));
-                    ApplyMaterialFields(builder, createInfo, changed);
+                    ApplyMaterialFields(builder, createInfo,
+                                        DependentMaterialFields(previous, createInfo, changed));
                     (void)builder.Apply();
                 }
             }

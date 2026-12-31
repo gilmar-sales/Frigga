@@ -46,8 +46,9 @@ namespace
         }
         for(const float value:
             {info.albedoFactor.x, info.albedoFactor.y, info.albedoFactor.z, info.albedoFactor.w,
-             info.roughnessFactor, info.metalnessFactor, info.emissiveFactor.x,
-             info.emissiveFactor.y, info.emissiveFactor.z, info.aoFactor, info.alphaCutoff,
+             info.roughnessFactor, info.EffectiveMetalnessFactor(),
+             info.EffectiveEmissiveFactor().x, info.EffectiveEmissiveFactor().y,
+             info.EffectiveEmissiveFactor().z, info.aoFactor, info.alphaCutoff,
              info.clearcoat, info.clearcoatRoughness, info.transmission, info.ior})
         {
             HashCombine(seed, std::bit_cast<std::uint32_t>(value));

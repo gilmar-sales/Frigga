@@ -108,6 +108,6 @@ endif ()
 set(_graph_sources "${CMAKE_BINARY_DIR}/Resources/ShaderGraph")
 foreach (_shader IN ITEMS DeferredCompressed/gbuffer.frag Include/material_gpu.inc
         Include/pbr_sample.inc Include/pbr_common.inc Include/gbuffer.inc Include/velocity.inc
-        Include/material_globals.inc)
+        Include/material_globals.inc Include/specular_aa.inc)
     configure_file("${freya_SOURCE_DIR}/Shaders/${_shader}" "${_graph_sources}/${_shader}" COPYONLY)
 endforeach ()

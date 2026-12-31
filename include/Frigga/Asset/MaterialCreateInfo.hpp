@@ -27,8 +27,10 @@ namespace FRIGGA_NAMESPACE
 
         fra::Vec4          albedoFactor { 1.f, 1.f, 1.f, 1.f };
         float              roughnessFactor    = 1.f;
-        float              metalnessFactor    = 1.f;
-        fra::Vec3          emissiveFactor { 1.f, 1.f, 1.f };
+        /// Unset: 1 with a metalness map, 0 without one.
+        std::optional<float> metalnessFactor;
+        /// Unset: white with an emissive map, black without one.
+        std::optional<fra::Vec3> emissiveFactor;
         float              aoFactor           = 1.f;
         float              alphaCutoff        = 0.f;
         fra::AlphaMode     alphaMode          = fra::AlphaMode::Opaque;
@@ -40,6 +42,20 @@ namespace FRIGGA_NAMESPACE
         std::uint32_t      techniqueId        = 0;
         /// Shader graph parameters by Blackboard slot. w is 1 when xyz replaces the graph default.
         std::array<fra::Vec4, fra::kMaterialCustomParams> custom {};
+
+        /// The metalness the renderer uses. With PackedMR the roughness map carries it.
+        [[nodiscard]] float EffectiveMetalnessFactor() const
+        {
+            const bool mapped = fra::HasFlag(flags, fra::MaterialFlags::PackedMR)
+                                    ? roughness.has_value()
+                                    : metalness.has_value();
+            return metalnessFactor.value_or(mapped ? 1.f : 0.f);
+        }
+        [[nodiscard]] fra::Vec3 EffectiveEmissiveFactor() const
+        {
+            const float value = emissive.has_value() ? 1.f : 0.f;
+            return emissiveFactor.value_or(fra::Vec3 {value, value, value});
+        }
     };
 
     /// One bit per editable value of a MaterialCreateInfo.
@@ -86,6 +102,11 @@ namespace FRIGGA_NAMESPACE
     /// Copies the `fields` of `from` into `to`.
     FRI_API void CopyMaterialFields(const MaterialCreateInfo &from, std::uint32_t fields,
                                     MaterialCreateInfo &to);
+    /// `fields` plus the unset factors whose effective value differs between `before` and
+    /// `after`, which a builder that already holds a value has to be told about.
+    [[nodiscard]] FRI_API std::uint32_t DependentMaterialFields(const MaterialCreateInfo &before,
+                                                                const MaterialCreateInfo &after,
+                                                                std::uint32_t fields);
     /// Writes only the `fields` of `info` into `builder`.
     FRI_API void ApplyMaterialFields(fra::MaterialBuilder &builder, const MaterialCreateInfo &info,
                                      std::uint32_t fields);
