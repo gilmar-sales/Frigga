@@ -1,0 +1,102 @@
+name: Release
+
+# A manual run builds and packages the same way, without attaching anything.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    # Linux builds inside Freya's CI image (GCC 16.2, SDL3 dependencies, Vulkan); an empty
+    # value runs the job directly on the runner.
+    container: ${{ matrix.container }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-26.04
+            c_compiler: gcc
+            cxx_compiler: g++
+            container: ghcr.io/gilmar-sales/freya-ci:gcc-16.2
+          - os: windows-latest
+            c_compiler: C:/mingw64-gcc16/bin/gcc.exe
+            cxx_compiler: C:/mingw64-gcc16/bin/g++.exe
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "release" ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.2.0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: ./.github/actions/setup
+
+      - uses: ./.github/actions/build
+        with:
+          c-compiler: ${{ matrix.c_compiler }}
+          cxx-compiler: ${{ matrix.cxx_compiler }}
+          version: ${{ steps.version.outputs.version }}
+
+      - name: Shipping SDK
+        shell: bash
+        run: cmake --build build --target FriggaSdkShipping
+
+      - name: Check shipping SDK has no profiling
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e build/Sdk/lib/shipping/libperfetto.a
+          for lib in libFrigga.so libfreyr.so; do
+            symbols=$(nm -DC "build/Sdk/lib/shipping/$lib")
+            if grep -E 'perfetto|FreyrTrace' <<<"$symbols"; then
+              echo "$lib still carries profiling"; exit 1
+            fi
+          done
+
+      - name: ccache statistics
+        shell: bash
+        run: ccache --show-stats
+
+      - uses: ./.github/actions/package
+        with:
+          os: ${{ matrix.os }}
+          shipping: "true"
+
+      - name: Release zip
+        if: github.event_name == 'release'
+        id: pack
+        shell: bash
+        run: |
+          case "${{ matrix.os }}" in
+            ubuntu-26.04) PLATFORM=linux ;;
+            windows-latest) PLATFORM=windows ;;
+            *) PLATFORM="${{ matrix.os }}" ;;
+          esac
+          ASSET="Frigga-${PLATFORM}-Release"
+          "$(command -v python3 || command -v python)" -c "import shutil; shutil.make_archive('${ASSET}', 'zip', 'publish')"
+          echo "asset=${ASSET}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Attach release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.pack.outputs.asset }}
+          fail_on_unmatched_files: true

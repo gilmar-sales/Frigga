@@ -1,0 +1,94 @@
+name: Pull request
+
+on:
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    # Linux builds inside Freya's CI image (GCC 16.2, SDL3 dependencies, Vulkan); an empty
+    # value runs the job directly on the runner.
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-26.04
+            c_compiler: gcc
+            cxx_compiler: g++
+            container: ghcr.io/gilmar-sales/freya-ci:gcc-16.2
+          - os: windows-latest
+            c_compiler: C:/mingw64-gcc16/bin/gcc.exe
+            cxx_compiler: C:/mingw64-gcc16/bin/g++.exe
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      - uses: ./.github/actions/build
+        with:
+          c-compiler: ${{ matrix.c_compiler }}
+          cxx-compiler: ${{ matrix.cxx_compiler }}
+
+      - name: ccache statistics
+        shell: bash
+        run: ccache --show-stats
+
+  analysis:
+    runs-on: ubuntu-26.04
+    container: ghcr.io/gilmar-sales/freya-ci:gcc-16.2
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [sanitize, coverage, benchmark]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          ccache-key: ${{ matrix.variant }}
+          ccache-size: 1G
+
+      - name: Sanitizers
+        if: matrix.variant == 'sanitize'
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DFRIGGA_ENABLE_SANITIZERS=ON
+          cmake --build build --target FriggaTests --parallel 2
+          ctest --test-dir build --output-on-failure
+
+      - name: Coverage
+        if: matrix.variant == 'coverage'
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DFRIGGA_ENABLE_COVERAGE=ON
+          cmake --build build --target FriggaTests --parallel 2
+          ctest --test-dir build --output-on-failure
+          gcovr --root . --object-directory build \
+            --xml-pretty --output coverage.xml \
+            --exclude 'build/_deps'
+
+      - name: Benchmarks
+        if: matrix.variant == 'benchmark'
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFRIGGA_BUILD_BENCHMARKS=ON
+          cmake --build build --target FriggaBenchmarks --parallel 2
+          ./build/FriggaBenchmarks

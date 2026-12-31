@@ -1,0 +1,42 @@
+name: Stage and upload the Editor
+inputs:
+  os:
+    required: true
+  shipping:
+    description: The shipping SDK was built and must be in the package
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Stage
+      shell: bash
+      run: |
+        mkdir -p publish
+        if [[ -f build/Editor ]]; then
+          cp build/Editor publish/
+        elif [[ -f build/Editor.exe ]]; then
+          cp build/Editor.exe publish/
+        else
+          echo "Editor not found"; exit 1
+        fi
+        cp -a build/Resources publish/
+        cp -a build/Sdk publish/
+        test -f publish/Sdk/include/Frigga/Module/frigga_module.h
+        test -f publish/Sdk/cmake/FriggaSdk.cmake
+        test -f publish/Sdk/Runtime/main.cpp
+        test -f publish/Sdk/FriggaSdkConfig.cmake
+        if [[ "$RUNNER_OS" != "Windows" ]]; then
+          test -f publish/Sdk/lib/libFrigga.so
+        fi
+        test -f publish/Sdk/engine.stamp
+        if [[ "${{ inputs.shipping }}" == "true" ]]; then
+          test -f publish/Sdk/lib/shipping/engine.stamp
+        fi
+        find publish/Resources/Shaders -name '*.spv' | grep -q .
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: Frigga-${{ inputs.os }}-Release
+        path: publish/*
+        if-no-files-found: error

@@ -1,0 +1,93 @@
+name: Set up toolchain and caches
+inputs:
+  ccache-key:
+    default: ${{ runner.os }}
+  ccache-size:
+    default: 3G
+runs:
+  using: composite
+  steps:
+    # What Frigga needs on top of the image.
+    - name: Linux deps
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        apt-get update
+        apt-get install -y --no-install-recommends glslc dxc gcovr
+
+    # github.workspace is the host path inside container jobs.
+    - name: Set up ccache environment
+      shell: bash
+      run: |
+        {
+          echo "CCACHE_BASEDIR=${GITHUB_WORKSPACE}"
+          echo "CCACHE_NOHASHDIR=true"
+          echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
+        } >> "$GITHUB_ENV"
+
+    - name: Windows glslc
+      if: runner.os == 'Windows'
+      uses: humbletim/install-vulkan-sdk@v1.2
+      with:
+        version: 1.4.309.0
+        cache: true
+
+    - name: Remember glslc
+      if: runner.os == 'Windows'
+      shell: bash
+      run: echo "GLSLC_DIR=$(dirname "$(command -v glslc)")" >> "$GITHUB_ENV"
+
+    - name: Vulkan
+      if: runner.os == 'Windows'
+      uses: humbletim/setup-vulkan-sdk@v1.2.1
+      with:
+        vulkan-query-version: 1.4.328.1
+        vulkan-components: Vulkan-Headers, Vulkan-Loader
+        vulkan-use-cache: true
+
+    - name: Cache MinGW
+      if: runner.os == 'Windows'
+      id: cache-mingw
+      uses: actions/cache@v4
+      with:
+        path: C:\mingw64-gcc16
+        key: mingw64-gcc16-16.2.0-rt_v14-rev1-posix-seh-ucrt
+
+    - name: Install MinGW
+      if: runner.os == 'Windows' && steps.cache-mingw.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $url = 'https://github.com/niXman/mingw-builds-binaries/releases/download/16.2.0-rt_v14-rev1/x86_64-16.2.0-release-posix-seh-ucrt-rt_v14-rev1.7z'
+        $zip = "$env:TEMP\mingw64.7z"
+        Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+        Remove-Item -Recurse -Force C:\mingw64-scratch -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Path C:\mingw64-scratch | Out-Null
+        & 7z.exe x $zip "-oC:\mingw64-scratch\" -y | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "7z failed: $LASTEXITCODE" }
+        $extracted = Get-ChildItem C:\mingw64-scratch -Directory | Select-Object -First 1
+        Remove-Item -Recurse -Force C:\mingw64-gcc16 -ErrorAction SilentlyContinue
+        Move-Item $extracted.FullName C:\mingw64-gcc16
+
+    - name: Windows PATH
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        echo "C:/mingw64-gcc16/bin" >> "$GITHUB_PATH"
+        echo "${GLSLC_DIR}" >> "$GITHUB_PATH"
+
+    - name: Set up ccache
+      uses: hendrikmuhs/ccache-action@v1.2.26
+      with:
+        key: ${{ inputs.ccache-key }}
+        max-size: ${{ inputs.ccache-size }}
+        evict-old-files: job
+
+    # Sources and populate state only; build outputs are left to ccache.
+    - name: Cache FetchContent sources
+      uses: actions/cache@v4
+      with:
+        path: |
+          build/_deps/*-src
+          build/_deps/*-subbuild
+        key: fetchcontent-${{ runner.os }}-${{ hashFiles('cmake/FriggaDependencies.cmake') }}
