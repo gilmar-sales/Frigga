@@ -49,10 +49,11 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
 - Format with `clang-format` (`.clang-format`: Microsoft base, 4-space, 100 cols,
   `SpaceBeforeParens: Never`, namespace contents indented). `.clang-tidy` exists, but CI runs neither
   formatter nor tidy — keep changes formatted yourself.
-- CI (`.github/workflows/cmake-multi-platform.yml`): Release build + ctest on Linux (gcc-16) and
-  Windows (MinGW gcc 16.2), both also building the `FriggaSdkShipping` flavor; Linux additionally
-  runs sanitizer, coverage, and benchmark builds. Pushes
-  ignore `*.md` and `docs/**`.
+- CI, one workflow per trigger in `.github/workflows/`, sharing the composite actions in
+  `.github/actions/`: `ci.yml` (push to `main`: Release build + ctest on Linux gcc-16 and Windows
+  MinGW gcc 16.2; ignores `*.md` and `docs/**`), `pr.yml` (the same, plus sanitizers, coverage and
+  benchmarks) and `release.yml` (adds the `FriggaSdkShipping` flavor and attaches the assets). All
+  three can be run by hand.
 - Commits: Conventional Commits with scopes (`perf(render+anim): ...`, `fix(game-ui): ...`).
 
 ## CMake gotchas
