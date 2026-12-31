@@ -16,6 +16,8 @@ out
 .openidea
 build
 build-*/
+# The composite action named "build" is not a build tree.
+!.github/actions/build/
 cmake-build-*
 .pnpm-store/
 

@@ -1,0 +1,28 @@
+name: Build and test
+inputs:
+  c-compiler:
+    required: true
+  cxx-compiler:
+    required: true
+  version:
+    default: "0.2.0"
+runs:
+  using: composite
+  steps:
+    - name: Configure
+      shell: bash
+      run: |
+        cmake -B build -G Ninja \
+          -DCMAKE_C_COMPILER="${{ inputs.c-compiler }}" \
+          -DCMAKE_CXX_COMPILER="${{ inputs.cxx-compiler }}" \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DFRIGGA_VERSION="${{ inputs.version }}"
+
+    - name: Build
+      shell: bash
+      run: cmake --build build --config Release
+
+    - name: Test
+      working-directory: build
+      shell: bash
+      run: ctest --output-on-failure -C Release
