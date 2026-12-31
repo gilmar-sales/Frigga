@@ -201,6 +201,14 @@ class ProjectSession
     bool CreateScene(std::string name, fg::SceneTemplate sceneTemplate,
                      bool setAsStartup = true);
     bool SetStartupScene(const std::filesystem::path &scenePath);
+    [[nodiscard]] bool IsStartupScene(const std::filesystem::path &scenePath) const;
+    [[nodiscard]] bool IsOpenScene(const std::filesystem::path &scenePath) const;
+    /// Copies the saved file, without unsaved edits, and returns the copy.
+    std::optional<std::filesystem::path> DuplicateScene(const std::filesystem::path &scenePath);
+    /// Follows the rename in the open scene and in the startup scene.
+    bool RenameScene(const std::filesystem::path &scenePath, std::string_view name);
+    /// Refuses the startup scene and the open one.
+    bool DeleteScene(const std::filesystem::path &scenePath);
 
     /// Starts an asynchronous cmake configure+build. Empty @p cmakeTarget builds all modules.
     bool BuildModule(std::string cmakeTarget = {});
@@ -331,6 +339,7 @@ class ProjectSession
     bool tryLoadPendingStartupScene();
     bool loadEnabledModules();
     bool canOpenScene(const std::filesystem::path &scenePath);
+    bool canEditSceneFile(const std::filesystem::path &scenePath);
     void pollSceneOpen();
     [[nodiscard]] static std::filesystem::path projectRootFromPath(
         const std::filesystem::path &projectFileOrRoot);

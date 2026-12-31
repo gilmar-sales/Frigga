@@ -1,4 +1,5 @@
 #include "ProjectSession.hpp"
+#include "Editor/Assets/SceneFileOps.hpp"
 #include "Editor/Project/ProjectGraphics.hpp"
 
 #include "EditorWindowLayout.hpp"
@@ -1457,6 +1458,125 @@ bool ProjectSession::SetStartupScene(const std::filesystem::path &scenePath)
     return true;
 }
 
+bool ProjectSession::canEditSceneFile(const std::filesystem::path &scenePath)
+{
+    if(!canOpenScene(scenePath))
+    {
+        return false;
+    }
+    std::string error;
+    std::error_code ec;
+    if(IsBuilding())
+    {
+        error = "Wait for the build to finish";
+    }
+    else if(IsOpeningScene())
+    {
+        error = "Wait for the scene to finish opening";
+    }
+    else if(!std::filesystem::equivalent(scenePath.parent_path(), GetScenesDirectory(), ec))
+    {
+        error = "Not a scene of this project";
+    }
+    if(error.empty())
+    {
+        return true;
+    }
+    std::lock_guard lock(mMutex);
+    mLastError = std::move(error);
+    return false;
+}
+
+bool ProjectSession::IsStartupScene(const std::filesystem::path &scenePath) const
+{
+    const auto root = GetProjectRoot();
+    std::error_code ec;
+    return root &&
+           std::filesystem::equivalent(scenePath, *root / mDescriptor.sceneRelativePath, ec);
+}
+
+bool ProjectSession::IsOpenScene(const std::filesystem::path &scenePath) const
+{
+    std::error_code ec;
+    return mScene->HasPath() && std::filesystem::equivalent(scenePath, mScene->GetPath(), ec);
+}
+
+std::optional<std::filesystem::path> ProjectSession::DuplicateScene(
+    const std::filesystem::path &scenePath)
+{
+    if(!canEditSceneFile(scenePath))
+    {
+        return std::nullopt;
+    }
+    std::string error;
+    auto copy = editorassets::DuplicateScene(scenePath, error);
+    std::lock_guard lock(mMutex);
+    if(!copy)
+    {
+        mLastError = error;
+        return std::nullopt;
+    }
+    mStatusMessage = "Duplicated scene as " + copy->filename().string();
+    return copy;
+}
+
+bool ProjectSession::RenameScene(const std::filesystem::path &scenePath, std::string_view name)
+{
+    if(!canEditSceneFile(scenePath))
+    {
+        return false;
+    }
+    const bool wasStartup = IsStartupScene(scenePath);
+    const bool wasOpen    = IsOpenScene(scenePath);
+
+    std::string error;
+    const auto renamed = editorassets::RenameScene(scenePath, name, error);
+    if(!renamed)
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = error;
+        return false;
+    }
+    // Only the path changes: unsaved edits stay in memory.
+    if(wasOpen)
+    {
+        mScene->SetPath(*renamed);
+    }
+    if(wasStartup && !SetStartupScene(*renamed))
+    {
+        return false;
+    }
+    std::lock_guard lock(mMutex);
+    mStatusMessage = "Renamed scene to " + renamed->filename().string();
+    return true;
+}
+
+bool ProjectSession::DeleteScene(const std::filesystem::path &scenePath)
+{
+    if(!canEditSceneFile(scenePath))
+    {
+        return false;
+    }
+    std::string error;
+    if(IsStartupScene(scenePath))
+    {
+        error = "Set another startup scene before deleting this one";
+    }
+    else if(IsOpenScene(scenePath))
+    {
+        error = "Open another scene before deleting this one";
+    }
+    else if(editorassets::DeleteScene(scenePath, error))
+    {
+        std::lock_guard lock(mMutex);
+        mStatusMessage = "Deleted scene " + scenePath.filename().string();
+        return true;
+    }
+    std::lock_guard lock(mMutex);
+    mLastError = error;
+    return false;
+}
+
 bool ProjectSession::CreateScene(std::string name, fg::SceneTemplate sceneTemplate,
                                  bool setAsStartup)
 {
@@ -1477,24 +1597,7 @@ bool ProjectSession::CreateScene(std::string name, fg::SceneTemplate sceneTempla
         return false;
     }
 
-    // Sanitize to a simple file stem.
-    std::string stem;
-    stem.reserve(name.size());
-    for(const char ch: name)
-    {
-        if(std::isalnum(static_cast<unsigned char>(ch)) || ch == '_' || ch == '-')
-        {
-            stem.push_back(ch);
-        }
-        else if(ch == ' ' && !stem.empty() && stem.back() != '_')
-        {
-            stem.push_back('_');
-        }
-    }
-    while(!stem.empty() && stem.back() == '_')
-    {
-        stem.pop_back();
-    }
+    const auto stem = editorassets::SceneFileStem(name);
     if(stem.empty())
     {
         std::lock_guard lock(mMutex);

@@ -50,6 +50,8 @@ namespace FRIGGA_NAMESPACE
         bool SaveScene(const std::filesystem::path &path);
         bool SaveScene();
         bool LoadScene(const std::filesystem::path &path);
+        /// Follows a rename of the scene file on disk; reads and writes nothing.
+        void SetPath(std::filesystem::path path);
 
         /// Serialize the current edit scene without changing path / disk files.
         bool CaptureSnapshot(std::string &outJson);

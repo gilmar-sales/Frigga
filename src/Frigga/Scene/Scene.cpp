@@ -249,6 +249,11 @@ namespace FRIGGA_NAMESPACE
         return true;
     }
 
+    void Scene::SetPath(std::filesystem::path path)
+    {
+        mPath = std::move(path);
+    }
+
     bool Scene::SaveScene()
     {
         if(mPath.empty())
