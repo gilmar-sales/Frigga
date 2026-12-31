@@ -24,6 +24,27 @@ namespace diagnostics
     /// start another line.
     [[nodiscard]] std::vector<TextLine> SplitLines(std::string_view text, std::uint64_t firstId);
 
+    /// Tells when lines arrived, so that a view following its tail scrolls only then.
+    class LineFollower
+    {
+      public:
+        /// Whether the last line is newer than it was in the previous call. An empty view is
+        /// ignored.
+        [[nodiscard]] bool Advance(std::span<const TextLine> lines)
+        {
+            if(lines.empty())
+            {
+                return false;
+            }
+            const bool added = !mLastId || lines.back().id > *mLastId;
+            mLastId          = lines.back().id;
+            return added;
+        }
+
+      private:
+        std::optional<std::uint64_t> mLastId;
+    };
+
     enum class CaretMove
     {
         Left,

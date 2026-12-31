@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 using diagnostics::CaretMove;
+using diagnostics::LineFollower;
 using diagnostics::SplitLines;
 using diagnostics::TextSelection;
 using Point = TextSelection::Point;
@@ -109,4 +110,23 @@ TEST(TextSelection, KeyboardStartsAtTheEnd)
     TextSelection selection;
     selection.Move(lines, CaretMove::LineStart, true, 1);
     EXPECT_EQ(selection.Text(lines), "two");
+}
+
+TEST(LineFollower, AdvancesOnlyWhenALineArrives)
+{
+    auto lines = SplitLines("a\nb", 0);
+    LineFollower follower;
+    EXPECT_TRUE(follower.Advance(lines));
+    EXPECT_FALSE(follower.Advance(lines));
+
+    lines.push_back({.id = 2, .text = "c"});
+    EXPECT_TRUE(follower.Advance(lines));
+
+    // Old lines dropped, the last ones hidden or the view emptied: nothing new.
+    lines.erase(lines.begin());
+    EXPECT_FALSE(follower.Advance(lines));
+    lines.pop_back();
+    EXPECT_FALSE(follower.Advance(lines));
+    EXPECT_FALSE(follower.Advance({}));
+    EXPECT_FALSE(follower.Advance(lines));
 }

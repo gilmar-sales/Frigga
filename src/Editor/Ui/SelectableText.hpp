@@ -26,7 +26,8 @@ class SelectableText
     struct Options
     {
         ImGuiChildFlags childFlags = 0;
-        /// Keep the last line in view, except while text is selected or the caret is on another line.
+        /// Scroll to the last line when a new one arrives, except while text is selected or the
+        /// caret is on another line.
         bool follow = false;
         /// Also take the keyboard when the surrounding window has the focus.
         bool parentFocused = false;
@@ -47,6 +48,7 @@ class SelectableText
     void updatePause(std::span<const diagnostics::TextLine> lines);
 
     diagnostics::TextSelection mSelection;
+    diagnostics::LineFollower mFollower;
     bool mDragging = false;
     /// The caret was left above the last line: do not scroll away from it.
     bool mCaretPaused = false;

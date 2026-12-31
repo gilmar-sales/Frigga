@@ -293,7 +293,9 @@ void SelectableText::Draw(const char *id, ImVec2 size, std::span<const TextLine>
 
     // A caret whose line was dropped no longer holds the view.
     const bool paused = held || range || (mCaretPaused && mSelection.CaretLinePresent(lines));
-    if(options.follow && !paused && !reveal && !lines.empty())
+    // Tracked even while not following, so that old lines do not count as new later.
+    const bool added = mFollower.Advance(lines);
+    if(options.follow && added && !paused && !reveal)
     {
         ImGui::SetScrollY(height + ImGui::GetStyle().WindowPadding.y * 2.0f);
     }
