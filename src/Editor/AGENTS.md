@@ -76,7 +76,7 @@ The source sheets are `tools/editor-icons/gamepad/xbox-sheet.svg` and `playstati
 4. Re-run `cmake -S . -B build` (the font is copied at configure time), build, and look at the icon in the running Editor at 16 px.
 5. Commit the list, the new SVG, the font and the header together.
 
-`include/Frigga/Editor/EditorIconBillboard.hpp` repeats the first three codepoints (camera, speaker, microphone) because the engine cannot include Editor headers. Keep those three first.
+`include/Frigga/Editor/EditorIconBillboard.hpp` repeats some codepoints (camera, speaker, microphone, the light types) because the engine cannot include Editor headers. Appending keeps them stable; `LightDebugDrawSpec` checks the light ones.
 
 ## Settings windows
 

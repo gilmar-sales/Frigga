@@ -43,7 +43,7 @@ ASCENT = 960
 DESCENT = EM - ASCENT
 
 # (macro suffix, Carbon icon). Codepoints follow the order, so only append.
-# The first three are repeated in include/Frigga/Editor/EditorIconBillboard.hpp.
+# Some are repeated in include/Frigga/Editor/EditorIconBillboard.hpp.
 ICONS = [
     ("VIDEO", "video"),
     ("VOLUME_UP", "volume--up"),

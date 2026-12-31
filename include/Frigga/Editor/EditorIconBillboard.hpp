@@ -16,6 +16,11 @@ namespace FRIGGA_NAMESPACE
         inline constexpr const char *kCameraVideo = "\ue900";
         inline constexpr const char *kVolumeUp    = "\ue901";
         inline constexpr const char *kMic         = "\ue902";
+        // Light icons, the same ones the Hierarchy shows for each light type.
+        inline constexpr const char *kAreaLight        = "\ue906";
+        inline constexpr const char *kDirectionalLight = "\ue911";
+        inline constexpr const char *kSpotLight        = "\ue91c";
+        inline constexpr const char *kPointLight       = "\ue924";
 
         /// Matches EditorUiScale::Sync → ImGuiIO::FontGlobalScale (multi-monitor DPI).
         /// Explicit ImDrawList font sizes do not inherit FontGlobalScale automatically.

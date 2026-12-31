@@ -61,16 +61,20 @@ namespace FRIGGA_NAMESPACE
             return IM_COL32(r, g, b, selected ? 255 : 220);
         }
 
-        void DrawCross(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
-                       const ImVec2 &imageSize, const fra::Vec3 &center, float size, ImU32 color,
-                       float thickness)
+        const char *IconFor(fra::LightType type)
         {
-            DrawSegment(drawList, viewProj, imageMin, imageSize, center + fra::Vec3 {-size, 0, 0},
-                        center + fra::Vec3 {size, 0, 0}, color, thickness);
-            DrawSegment(drawList, viewProj, imageMin, imageSize, center + fra::Vec3 {0, -size, 0},
-                        center + fra::Vec3 {0, size, 0}, color, thickness);
-            DrawSegment(drawList, viewProj, imageMin, imageSize, center + fra::Vec3 {0, 0, -size},
-                        center + fra::Vec3 {0, 0, size}, color, thickness);
+            switch(type)
+            {
+            case fra::LightType::Point:
+                return EditorIconBillboard::kPointLight;
+            case fra::LightType::Directional:
+                return EditorIconBillboard::kDirectionalLight;
+            case fra::LightType::Spot:
+                return EditorIconBillboard::kSpotLight;
+            case fra::LightType::Area:
+                return EditorIconBillboard::kAreaLight;
+            }
+            return EditorIconBillboard::kSpotLight;
         }
 
         void DrawCircle(ImDrawList *drawList, const fra::Mat4 &viewProj, const ImVec2 &imageMin,
@@ -160,20 +164,6 @@ namespace FRIGGA_NAMESPACE
                 fra::Dot(direction, direction) > 1e-6f ? direction : fra::Vec3 {0.0f, -1.0f, 0.0f};
             const fra::Vec3 tangent = transform.rotation * fra::Vec3 {1.0f, 0.0f, 0.0f};
 
-            DrawCross(drawList, viewProj, imageMin, imageSize, pos, selected ? 0.28f : 0.2f, color,
-                      thickness);
-
-            if(selected)
-            {
-                ImVec2 screen {};
-                if(Project(pos, viewProj, imageMin, imageSize, screen))
-                {
-                    drawList->AddCircle(screen, EditorIconBillboard::Dpi(10.0f),
-                                        IM_COL32(255, 220, 80, 220), 16,
-                                        EditorIconBillboard::Dpi(1.5f));
-                }
-            }
-
             switch(light.type)
             {
             case fra::LightType::Point:
@@ -203,6 +193,13 @@ namespace FRIGGA_NAMESPACE
                          std::max(light.halfWidth, 0.01f), std::max(light.halfHeight, 0.01f), color,
                          thickness);
                 break;
+            }
+
+            // Last, so the icon sits on top of the shape drawn from the light's position.
+            ImVec2 screen {};
+            if(Project(pos, viewProj, imageMin, imageSize, screen))
+            {
+                EditorIconBillboard::Draw(drawList, screen, IconFor(light.type), color, selected);
             }
         }
     } // namespace
