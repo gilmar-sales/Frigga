@@ -178,6 +178,8 @@ namespace FRIGGA_NAMESPACE
             std::filesystem::path scene;
             SceneLoadOptions options;
             std::uint64_t session = 0;
+            /// From Open(): outside Play, so there is no session and no physics to build.
+            bool edit = false;
         };
         struct Job
         {
@@ -332,10 +334,19 @@ namespace FRIGGA_NAMESPACE
                 fail(std::move(error));
                 return false;
             }
-            spawn([colliders = CollectColliders(blueprint), logger = logger](Work &work) mutable {
-                CookColliders(work, std::move(colliders), logger);
-                work.cooked = true;
-            });
+            // Edit mode has no physics bodies, so there is nothing to cook.
+            if(job->request.edit)
+            {
+                job->work->cooked = true;
+            }
+            else
+            {
+                spawn(
+                    [colliders = CollectColliders(blueprint), logger = logger](Work &work) mutable {
+                        CookColliders(work, std::move(colliders), logger);
+                        work.cooked = true;
+                    });
+            }
             job->blueprint = std::move(blueprint);
             return true;
         }
@@ -346,17 +357,25 @@ namespace FRIGGA_NAMESPACE
             SetCookedColliders(std::move(job->work->colliders));
             const auto file    = job->file;
             const auto started = job->start;
+            const bool edit    = job->request.edit;
             job.reset();
             // Before the swap: SceneLoaded listeners may look at it.
             status.phase    = SceneLoadPhase::Idle;
             status.progress = 1.0f;
-            simulation->ReplaceScene(
-                [&]
-                {
+            if(edit)
+            {
+                SceneSerializer::Replace(*scene, std::move(blueprint), file);
+                scene->PreferEditorCamera();
+                scene->notifyLoaded();
+            }
+            else
+            {
+                simulation->ReplaceScene([&] {
                     // The outgoing entities are the only users of their runtime materials.
                     assets->DestroyDynamicMaterials();
                     SceneSerializer::Replace(*scene, std::move(blueprint), file);
                 });
+            }
             SetCookedColliders({});
             logger->LogInformation("Switched to scene '{}' in {:.2f} s", file.string(),
                                    SecondsSince(started));
@@ -396,6 +415,29 @@ namespace FRIGGA_NAMESPACE
         return true;
     }
 
+    bool SceneLoader::Open(std::filesystem::path file)
+    {
+        std::lock_guard lock(mImpl->requestMutex);
+        if(mImpl->pending || mImpl->job || mImpl->simulation->IsPlaying())
+        {
+            return false;
+        }
+        // Begun right away, so Status() reports it to the frame that asked.
+        mImpl->begin({.scene = std::move(file), .edit = true});
+        return true;
+    }
+
+    void SceneLoader::Cancel()
+    {
+        std::lock_guard lock(mImpl->requestMutex);
+        mImpl->pending.reset();
+        if(mImpl->job)
+        {
+            mImpl->cancel();
+        }
+        mImpl->status = {};
+    }
+
     void SceneLoader::Activate()
     {
         if(mImpl->status.phase == SceneLoadPhase::Activating)
@@ -420,6 +462,10 @@ namespace FRIGGA_NAMESPACE
             request = std::exchange(self.pending, std::nullopt);
         }
         const auto current = [&](const Impl::Request &r) {
+            if(r.edit)
+            {
+                return !self.simulation->IsPlaying();
+            }
             return self.simulation->IsPlaying() && self.simulation->PlaySession() == r.session;
         };
         if(self.job && !current(self.job->request))

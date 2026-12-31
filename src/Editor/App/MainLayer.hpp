@@ -60,6 +60,8 @@ class MainLayer: public fg::Layer
     /// Publishes right away, or asks first when the folder already has files.
     void publishTo(const std::filesystem::path &destination);
     void drawCleanDestinationPopup();
+    /// Modal with the progress of the scene being opened, or why it failed.
+    void drawSceneLoadingPopup();
     void openSceneDialog();
     void saveSceneDialog();
     void ensureEditMode();

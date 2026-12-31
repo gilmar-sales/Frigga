@@ -87,21 +87,18 @@ namespace
     }
 } // namespace
 
-ProjectSession::ProjectSession(skr::Arc<fg::Scene> scene,
-                               skr::Arc<fg::GameplayModuleHost> moduleHost,
-                               skr::Arc<fg::SceneSimulationState> simulation,
-                               skr::Arc<fg::Input> input, skr::Arc<fg::AssetRegistry> assets,
-                               skr::Arc<fr::Registry> registry,
-                               skr::Arc<EditorPreferences> preferences,
-                               skr::Arc<fra::Window> window,
-                               skr::Arc<skr::Logger<ProjectSession>> logger,
-                               skr::Arc<publish::IProcessRunner> processRunner,
-                               skr::Arc<publish::IAssetService> assetService,
-                               skr::Arc<publish::PipelineFactory> pipelineFactory)
-    : mScene(std::move(scene)), mModuleHost(std::move(moduleHost)),
-      mSimulation(std::move(simulation)), mInput(std::move(input)), mAssets(std::move(assets)),
-      mRegistry(std::move(registry)), mPreferences(std::move(preferences)),
-      mWindow(std::move(window)), mLogger(std::move(logger)),
+ProjectSession::ProjectSession(
+    skr::Arc<fg::Scene> scene, skr::Arc<fg::SceneLoader> sceneLoader,
+    skr::Arc<fg::GameplayModuleHost> moduleHost, skr::Arc<fg::SceneSimulationState> simulation,
+    skr::Arc<fg::Input> input, skr::Arc<fg::AssetRegistry> assets, skr::Arc<fr::Registry> registry,
+    skr::Arc<EditorPreferences> preferences, skr::Arc<fra::Window> window,
+    skr::Arc<skr::Logger<ProjectSession>> logger, skr::Arc<publish::IProcessRunner> processRunner,
+    skr::Arc<publish::IAssetService> assetService,
+    skr::Arc<publish::PipelineFactory> pipelineFactory)
+    : mScene(std::move(scene)), mSceneLoader(std::move(sceneLoader)),
+      mModuleHost(std::move(moduleHost)), mSimulation(std::move(simulation)),
+      mInput(std::move(input)), mAssets(std::move(assets)), mRegistry(std::move(registry)),
+      mPreferences(std::move(preferences)), mWindow(std::move(window)), mLogger(std::move(logger)),
       mProcessRunner(std::move(processRunner)), mAssetService(std::move(assetService)),
       mPipelineFactory(std::move(pipelineFactory))
 {
@@ -348,6 +345,8 @@ void ProjectSession::clearEditorSessionMarker()
 
 void ProjectSession::Poll()
 {
+    pollSceneOpen();
+
     // The worker publishes its exit code through the job's finished flag and stops touching
     // the session before the result is applied here.
     const auto exitCode = mBuildJob.TakeFinished();
@@ -1191,6 +1190,7 @@ void ProjectSession::bindProjectResources(const std::filesystem::path &projectRo
 
 void ProjectSession::unbindProjectResources()
 {
+    CancelSceneOpen();
     SaveMaterialLibrary();
     mMaterialLibraryLoaded = false;
     ++mProjectGeneration;
@@ -1242,6 +1242,7 @@ bool ProjectSession::MoveAsset(std::string_view from, std::string_view to,
         return false;
     }
 
+    CancelSceneOpen();
     // The registry must not hold, or write back, anything under the old path.
     mAssets->ClearCatalog();
     mMaterialLibraryLoaded = false;
@@ -1282,7 +1283,7 @@ std::vector<std::filesystem::path> ProjectSession::ListSceneFiles() const
     return scenes;
 }
 
-bool ProjectSession::OpenSceneFile(const std::filesystem::path &scenePath)
+bool ProjectSession::canOpenScene(const std::filesystem::path &scenePath)
 {
     {
         std::lock_guard lock(mMutex);
@@ -1306,6 +1307,96 @@ bool ProjectSession::OpenSceneFile(const std::filesystem::path &scenePath)
         mLastError = "Scene not found: " + scenePath.string();
         return false;
     }
+    return true;
+}
+
+bool ProjectSession::RequestOpenScene(const std::filesystem::path &scenePath)
+{
+    if(!canOpenScene(scenePath))
+    {
+        return false;
+    }
+    // The loader reads relative paths from the project root, not the working directory.
+    const auto file = std::filesystem::absolute(scenePath);
+    if(!mSceneLoader->Open(file))
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = "Another scene is still loading";
+        return false;
+    }
+    mSceneOpen = PendingSceneOpen{.path = file, .start = std::chrono::steady_clock::now()};
+    return true;
+}
+
+std::optional<SceneOpenStatus> ProjectSession::GetSceneOpenStatus() const
+{
+    if(!mSceneOpen)
+    {
+        return std::nullopt;
+    }
+    const auto &load = mSceneLoader->Status();
+    SceneOpenStatus status{
+        .sceneName = mSceneOpen->path.filename().string(),
+        .phase     = load.phase,
+        .progress  = load.progress,
+        .elapsedSeconds =
+            std::chrono::duration<float>(std::chrono::steady_clock::now() - mSceneOpen->start)
+                .count(),
+        .error = mSceneOpen->error,
+    };
+    if(!status.error.empty())
+    {
+        status.phase = fg::SceneLoadPhase::Failed;
+    }
+    return status;
+}
+
+void ProjectSession::CancelSceneOpen()
+{
+    if(mSceneOpen)
+    {
+        mSceneLoader->Cancel();
+        mSceneOpen.reset();
+    }
+}
+
+void ProjectSession::DismissSceneOpen()
+{
+    CancelSceneOpen();
+}
+
+void ProjectSession::pollSceneOpen()
+{
+    if(!mSceneOpen || !mSceneOpen->error.empty())
+    {
+        return;
+    }
+    const auto &load = mSceneLoader->Status();
+    if(load.phase == fg::SceneLoadPhase::Failed)
+    {
+        mSceneOpen->error = load.error.empty() ? "Failed to load the scene" : load.error;
+        std::lock_guard lock(mMutex);
+        mLastError = mSceneOpen->error;
+    }
+    else if(load.phase == fg::SceneLoadPhase::Idle)
+    {
+        // A finished switch reports full progress; anything else was cancelled, e.g. by Play.
+        if(load.progress >= 1.0f)
+        {
+            std::lock_guard lock(mMutex);
+            mStatusMessage = "Opened scene " + mSceneOpen->path.filename().string();
+        }
+        mSceneOpen.reset();
+    }
+}
+
+bool ProjectSession::OpenSceneFile(const std::filesystem::path &scenePath)
+{
+    if(!canOpenScene(scenePath))
+    {
+        return false;
+    }
+    CancelSceneOpen();
     if(!mScene->LoadScene(scenePath))
     {
         std::lock_guard lock(mMutex);
@@ -1412,6 +1503,7 @@ bool ProjectSession::CreateScene(std::string name, fg::SceneTemplate sceneTempla
         return false;
     }
 
+    CancelSceneOpen();
     mScene->NewSceneFromTemplate(sceneTemplate);
     if(!mScene->SaveScene(path))
     {
@@ -1725,6 +1817,7 @@ bool ProjectSession::reloadModule()
 
 void ProjectSession::UnloadModule()
 {
+    CancelSceneOpen();
     mModuleHost->Unload();
 }
 
@@ -1934,6 +2027,7 @@ bool ProjectSession::tryLoadPendingStartupScene()
 
 bool ProjectSession::loadEnabledModules()
 {
+    CancelSceneOpen();
     std::vector<fg::ModuleLoadRequest> requests;
     for(const auto &entry: mDescriptor.LoadOrder())
     {

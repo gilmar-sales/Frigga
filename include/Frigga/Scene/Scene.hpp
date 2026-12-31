@@ -203,6 +203,7 @@ namespace FRIGGA_NAMESPACE
         };
 
         friend class SceneSerializer;
+        friend class SceneLoader;
 
         void ClearEntities();
         void notifyLoaded();

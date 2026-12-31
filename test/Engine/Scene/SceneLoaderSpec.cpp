@@ -388,3 +388,53 @@ TEST_F(SceneLoaderSpec, SceneWithTerrainSidecarLoadsInTheBackground)
     });
     EXPECT_EQ(found, 1);
 }
+
+TEST_F(SceneLoaderSpec, OpenSwitchesTheSceneOutsidePlay)
+{
+    const auto file = mRoot / "Scenes/b.json";
+
+    ASSERT_TRUE(mLoader->Open(file));
+    EXPECT_EQ(mLoader->Status().phase, Phase::Preparing);
+    EXPECT_EQ(names(), std::vector<std::string>{"A"});
+    runFrames();
+
+    EXPECT_EQ(mLoader->Status().phase, Phase::Idle);
+    EXPECT_EQ(mLoader->Status().progress, 1.0f);
+    EXPECT_EQ(names(), std::vector<std::string>{"B"});
+    EXPECT_EQ(mScene->GetPath(), file);
+}
+
+TEST_F(SceneLoaderSpec, OpenKeepsTheCurrentSceneWhenTheFileIsBroken)
+{
+    write("broken.json", "{not json");
+
+    ASSERT_TRUE(mLoader->Open(mRoot / "Scenes/broken.json"));
+    runFrames();
+
+    EXPECT_EQ(mLoader->Status().phase, Phase::Failed);
+    EXPECT_FALSE(mLoader->Status().error.empty());
+    EXPECT_EQ(names(), std::vector<std::string>{"A"});
+    EXPECT_EQ(mScene->GetPath(), mRoot / "Scenes/a.json");
+}
+
+TEST_F(SceneLoaderSpec, CancelledOpenKeepsTheCurrentScene)
+{
+    ASSERT_TRUE(mLoader->Open(mRoot / "Scenes/b.json"));
+    EXPECT_FALSE(mLoader->Open(mRoot / "Scenes/b.json"));
+    mLoader->Cancel();
+    runFrames();
+
+    EXPECT_EQ(mLoader->Status().phase, Phase::Idle);
+    EXPECT_EQ(mLoader->Status().progress, 0.0f);
+    EXPECT_EQ(names(), std::vector<std::string>{"A"});
+}
+
+TEST_F(SceneLoaderSpec, PlayCancelsAnOpenAndOpenIsRefusedDuringPlay)
+{
+    ASSERT_TRUE(mLoader->Open(mRoot / "Scenes/b.json"));
+    mSimulation->Play();
+    runFrames();
+
+    EXPECT_EQ(names(), std::vector<std::string>{"A"});
+    EXPECT_FALSE(mLoader->Open(mRoot / "Scenes/b.json"));
+}

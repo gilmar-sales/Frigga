@@ -16,12 +16,14 @@
 #include <Frigga/Input/Input.hpp>
 #include <Frigga/Module/GameplayModuleHost.hpp>
 #include <Frigga/Scene/Scene.hpp>
+#include <Frigga/Scene/SceneLoader.hpp>
 #include <Frigga/Scene/SceneSimulationState.hpp>
 
 #include <Freyr/Freyr.hpp>
 #include <Skirnir/Skirnir.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <mutex>
 #include <optional>
@@ -66,6 +68,17 @@ struct EditorBackgroundTask
     std::uint64_t logFirstLine = 0;
 };
 
+/// A scene switch the Editor is showing progress for.
+struct SceneOpenStatus
+{
+    std::string sceneName;
+    fg::SceneLoadPhase phase = fg::SceneLoadPhase::Preparing;
+    float progress           = 0.0f;
+    float elapsedSeconds     = 0.0f;
+    /// Set once the phase is Failed.
+    std::string error;
+};
+
 /**
  * Owns the open Frigga project (if any), engine path discovery, module build/load,
  * and Home ↔ Editor mode transitions.
@@ -73,14 +86,11 @@ struct EditorBackgroundTask
 class ProjectSession
 {
   public:
-    ProjectSession(skr::Arc<fg::Scene> scene,
+    ProjectSession(skr::Arc<fg::Scene> scene, skr::Arc<fg::SceneLoader> sceneLoader,
                    skr::Arc<fg::GameplayModuleHost> moduleHost,
-                   skr::Arc<fg::SceneSimulationState> simulation,
-                   skr::Arc<fg::Input> input,
-                   skr::Arc<fg::AssetRegistry> assets,
-                   skr::Arc<fr::Registry> registry,
-                   skr::Arc<EditorPreferences> preferences,
-                   skr::Arc<fra::Window> window,
+                   skr::Arc<fg::SceneSimulationState> simulation, skr::Arc<fg::Input> input,
+                   skr::Arc<fg::AssetRegistry> assets, skr::Arc<fr::Registry> registry,
+                   skr::Arc<EditorPreferences> preferences, skr::Arc<fra::Window> window,
                    skr::Arc<skr::Logger<ProjectSession>> logger,
                    skr::Arc<publish::IProcessRunner> processRunner,
                    skr::Arc<publish::IAssetService> assetService,
@@ -166,7 +176,22 @@ class ProjectSession
     [[nodiscard]] std::filesystem::path GetResourcesDirectory() const;
     /// Absolute paths to `Scenes/*.json` in the open project (sorted by filename).
     [[nodiscard]] std::vector<std::filesystem::path> ListSceneFiles() const;
+    /// Opens a scene before returning, blocking the frame. For callers that need the result, such
+    /// as MCP; the UI uses RequestOpenScene.
     bool OpenSceneFile(const std::filesystem::path &scenePath);
+    /// Starts opening a scene in the background, with progress in GetSceneOpenStatus. False when
+    /// it cannot start; see GetLastError.
+    bool RequestOpenScene(const std::filesystem::path &scenePath);
+    /// Empty when no scene is being opened. A failure stays until DismissSceneOpen.
+    [[nodiscard]] std::optional<SceneOpenStatus> GetSceneOpenStatus() const;
+    [[nodiscard]] bool IsOpeningScene() const
+    {
+        return mSceneOpen.has_value();
+    }
+    /// Keeps the current scene.
+    void CancelSceneOpen();
+    /// Closes a failed open.
+    void DismissSceneOpen();
     /// Creates `Scenes/<name>.json` from a template and opens it. Updates startup scene.
     bool CreateScene(std::string name, fg::SceneTemplate sceneTemplate,
                      bool setAsStartup = true);
@@ -300,10 +325,21 @@ class ProjectSession
     [[nodiscard]] bool anyEnabledModuleMissing() const;
     bool tryLoadPendingStartupScene();
     bool loadEnabledModules();
+    bool canOpenScene(const std::filesystem::path &scenePath);
+    void pollSceneOpen();
     [[nodiscard]] static std::filesystem::path projectRootFromPath(
         const std::filesystem::path &projectFileOrRoot);
 
+    struct PendingSceneOpen
+    {
+        std::filesystem::path path;
+        std::chrono::steady_clock::time_point start;
+        std::string error;
+    };
+
     skr::Arc<fg::Scene> mScene;
+    skr::Arc<fg::SceneLoader> mSceneLoader;
+    std::optional<PendingSceneOpen> mSceneOpen;
     skr::Arc<fg::GameplayModuleHost> mModuleHost;
     skr::Arc<fg::SceneSimulationState> mSimulation;
     skr::Arc<fg::Input> mInput;

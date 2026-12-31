@@ -139,7 +139,11 @@ void MainLayer::onUpdate()
     }
 
     processPendingSceneActions();
-    handleShortcuts();
+    // A save or edit now would act on the scene that is about to be replaced.
+    if(!mSession->IsOpeningScene())
+    {
+        handleShortcuts();
+    }
     applyPendingTabSwitch();
     if(!mSimulation->IsPlaying() && !EditorAudioUi::g_editEventRequest.empty())
     {
@@ -368,7 +372,7 @@ void MainLayer::processPendingSceneActions()
     case PendingSceneAction::Open:
         if(path)
         {
-            mScene->LoadScene(*path);
+            (void)mSession->RequestOpenScene(*path);
         }
         break;
     case PendingSceneAction::SaveAs:
@@ -507,6 +511,89 @@ void MainLayer::drawCleanDestinationPopup()
     ImGui::EndPopup();
 }
 
+void MainLayer::drawSceneLoadingPopup()
+{
+    constexpr const char *kPopup = "##SceneLoading";
+    const auto status            = mSession->GetSceneOpenStatus();
+    if(status && !ImGui::IsPopupOpen(kPopup))
+    {
+        ImGui::OpenPopup(kPopup);
+    }
+
+    const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(Carbon::Px(480.0f), 0.0f), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Carbon::Px(16.0f), Carbon::Px(16.0f)));
+    const bool visible = ImGui::BeginPopupModal(
+        kPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar);
+    ImGui::PopStyleVar();
+    if(!visible)
+    {
+        return;
+    }
+    if(!status)
+    {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+
+    const bool failed = status->phase == fg::SceneLoadPhase::Failed;
+    Carbon::Heading(failed ? "Could not open scene" : "Opening scene", 20.0f);
+    ImGui::TextDisabled("%s", status->sceneName.c_str());
+    ImGui::Dummy(ImVec2(0.0f, Carbon::Px(16.0f)));
+
+    bool close = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    if(failed)
+    {
+        Carbon::ErrorNotification(status->error.c_str());
+        ImGui::TextWrapped("The previous scene is still open. See the log for details.");
+        ImGui::Dummy(ImVec2(0.0f, Carbon::Px(16.0f)));
+        close |= Carbon::Button("Close", Carbon::ButtonKind::Secondary, -1.0f);
+    }
+    else
+    {
+        const char *detail = "Reading scene file...";
+        if(status->phase == fg::SceneLoadPhase::Loading)
+        {
+            detail = "Loading models and textures...";
+        }
+        else if(status->phase == fg::SceneLoadPhase::Activating)
+        {
+            detail = "Creating entities...";
+        }
+        ImGui::TextUnformatted(detail);
+
+        const float progress = std::clamp(status->progress, 0.0f, 1.0f);
+        const ImVec2 min     = ImGui::GetCursorScreenPos();
+        const float width    = ImGui::GetContentRegionAvail().x;
+        const float height   = Carbon::Px(8.0f);
+        ImDrawList *draw     = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(min, ImVec2(min.x + width, min.y + height),
+                            Carbon::U32(Carbon::Color().layer03));
+        draw->AddRectFilled(min, ImVec2(min.x + width * progress, min.y + height),
+                            Carbon::U32(Carbon::Color().interactive));
+        ImGui::Dummy(ImVec2(width, height));
+        // The elapsed time keeps moving while one large asset holds the bar still.
+        ImGui::TextDisabled("%d%%  -  %.1f s", static_cast<int>(progress * 100.0f),
+                            status->elapsedSeconds);
+        ImGui::Dummy(ImVec2(0.0f, Carbon::Px(16.0f)));
+        if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary, -1.0f) || close)
+        {
+            mSession->CancelSceneOpen();
+            ImGui::CloseCurrentPopup();
+        }
+        close = false;
+    }
+    if(close)
+    {
+        mSession->DismissSceneOpen();
+        ImGui::CloseCurrentPopup();
+    }
+
+    ImGui::EndPopup();
+}
+
 void MainLayer::onOpenSceneDialog(void *userdata, const std::filesystem::path &path)
 {
     auto *self = static_cast<MainLayer *>(userdata);
@@ -639,6 +726,7 @@ void MainLayer::onGuiEnd()
     m_dockBegun = false;
 
     drawCleanDestinationPopup();
+    drawSceneLoadingPopup();
 
     if(mStatusBar)
     {

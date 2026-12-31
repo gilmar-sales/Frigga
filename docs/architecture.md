@@ -80,6 +80,9 @@ and it must not touch the `AssetRegistry`; it also
 uploads to the GPU, which needs Freya's thread-safe `MeshPool`. Mesh collider hulls are cooked
 ahead by the loader (`src/Frigga/Physics/ColliderCooking.hpp`). `AbstractApplication::Update` drives both the loader and
 `FrameDispatcher` before each frame. See [Switching scenes](gameplay/scene-loading.md).
+The Editor opens scenes outside Play with `SceneLoader::Open` and shows a progress dialog
+(`ProjectSession::RequestOpenScene`); callers that need the scene on return, such as MCP, use the
+blocking `ProjectSession::OpenSceneFile`.
 
 **Registry handles.** `AssetRegistry::Acquire*` loads once and returns an eight-byte
 `RegistryHandle<T>`; `Resolve` borrows the entry without copying it (the `Load*` calls still

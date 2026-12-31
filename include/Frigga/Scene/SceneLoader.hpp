@@ -48,9 +48,10 @@ namespace FRIGGA_NAMESPACE
         bool waitForActivation = false;
     };
 
-    /// Switches scenes during Play. The file and its assets load in the background while the
+    /// Switches scenes without blocking. The file and its assets load in the background while the
     /// current scene keeps running, and the entities are swapped between two frames. The loading
-    /// screen belongs to the game, which draws it from Status().
+    /// screen belongs to the caller, which draws it from Status(). Games use Request() during Play;
+    /// the Editor uses Open() outside it.
     ///
     /// In the Editor, Stop cancels a request and returns to the scene that was open on Play.
     class FRI_API SceneLoader
@@ -67,6 +68,15 @@ namespace FRIGGA_NAMESPACE
         /// False when another request is in progress or the game is not playing. Safe from any
         /// system.
         bool Request(std::filesystem::path scene, SceneLoadOptions options = {});
+
+        /// Editor only: like Scene::LoadScene, but in the background and outside Play. A file that
+        /// cannot be loaded keeps the current scene. False when another switch is in progress or
+        /// the game is playing. Starting Play cancels it. Main thread only.
+        bool Open(std::filesystem::path file);
+
+        /// Drops the switch in progress, keeping the current scene, and resets Status(). Main
+        /// thread only.
+        void Cancel();
 
         /// Lets a request with waitForActivation finish. Ignored before the Activating phase.
         void Activate();

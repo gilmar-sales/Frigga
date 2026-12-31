@@ -115,21 +115,14 @@ void ScenesLayer::drawList()
             {
                 if(!mSimulation->IsPlaying())
                 {
-                    if(mSession->OpenSceneFile(path))
+                    if(mSession->RequestOpenScene(path))
                     {
-                        mStatus = "Opened " + relative;
+                        mStatus.clear();
                     }
                     else
                     {
                         mStatus = mSession->GetLastError();
                     }
-                }
-            }
-            if(ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-            {
-                if(!mSimulation->IsPlaying())
-                {
-                    (void)mSession->OpenSceneFile(path);
                 }
             }
 
@@ -148,9 +141,9 @@ void ScenesLayer::drawList()
             ImGui::BeginDisabled(mSimulation->IsPlaying());
             if(ImGui::SmallButton("Open"))
             {
-                if(mSession->OpenSceneFile(path))
+                if(mSession->RequestOpenScene(path))
                 {
-                    mStatus = "Opened " + relative;
+                    mStatus.clear();
                 }
                 else
                 {
