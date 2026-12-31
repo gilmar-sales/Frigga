@@ -14,6 +14,7 @@
 #include "Frigga/Physics/CharacterPhysics.hpp"
 #include "Frigga/Physics/MeshColliderHull.hpp"
 #include "Frigga/Scene/SceneEvents.hpp"
+#include "Frigga/Scene/SimulationEvents.hpp"
 
 #include <cstdint>
 #include <utility>
@@ -34,6 +35,16 @@ namespace FRIGGA_NAMESPACE
           mAudioController(audioController), mNavigation(navigation),
           mTerrainPrefabs(terrainPrefabs)
     {
+        // Freyr creates an event's publisher on first use, from the code of whoever gets there
+        // first. A gameplay module would leave it pointing into a library that reload closes, so
+        // the engine creates its own here, before any module loads. The handles drop at once.
+        const auto reserve = [this]<typename TEvent>() {
+            (void)mRegistry->AddEventListener<TEvent>([](const TEvent &) {});
+        };
+        reserve.operator()<SceneUnloading>();
+        reserve.operator()<SceneLoaded>();
+        reserve.operator()<PlayStarted>();
+        reserve.operator()<PlayStopped>();
     }
 
     void SceneSimulationState::queue(PendingCommand command)
@@ -137,6 +148,10 @@ namespace FRIGGA_NAMESPACE
         mFocusGameplayRequested = true;
         mScene->PreferGameplayCamera();
         mLogger->LogInformation("Entered Play mode");
+
+        PlayStarted event;
+        event.session = mPlaySession;
+        mRegistry->SendEvent(std::move(event));
     }
 
     void SceneSimulationState::UseSceneNavigationCache()
@@ -257,6 +272,10 @@ namespace FRIGGA_NAMESPACE
         mFocusEditorRequested = true;
         mScene->PreferEditorCamera();
         mLogger->LogInformation("Exited Play mode");
+
+        PlayStopped event;
+        event.session = mPlaySession;
+        mRegistry->SendEvent(std::move(event));
     }
 
     void SceneSimulationState::StartProfiling(ProfilingLimit limit)

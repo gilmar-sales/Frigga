@@ -91,6 +91,17 @@ foreach(version IN ITEMS 1 2)
             COMPILE_DEFINITIONS RELOAD_MODULE_V${version}="$<TARGET_FILE:${probe}>")
 endforeach()
 
+add_library(play_events_module_probe MODULE Support/PlayEventsModuleProbe.cpp)
+target_compile_features(play_events_module_probe PRIVATE cxx_std_26)
+target_compile_definitions(play_events_module_probe PRIVATE FRI_MODULE_EXPORTS)
+target_link_libraries(play_events_module_probe PRIVATE Frigga::Frigga)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND UNIX)
+    target_compile_options(play_events_module_probe PRIVATE -fno-gnu-unique)
+endif()
+add_dependencies(FriggaTests play_events_module_probe)
+set_property(SOURCE Engine/Scene/SimulationEventsSpec.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS PLAY_EVENTS_MODULE="$<TARGET_FILE:play_events_module_probe>")
+
 gtest_discover_tests(FriggaTests
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
         DISCOVERY_TIMEOUT 60

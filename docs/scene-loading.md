@@ -62,7 +62,8 @@ mUnloading = registry->AddEventListener<fg::SceneUnloading>(
 ```
 
 `SceneUnloading` is sent while the old entities still exist, `SceneLoaded` once the new ones and
-their physics bodies do. Both are also sent when Stop restores the edited scene.
+their physics bodies do. Both are also sent when Stop restores the edited scene. To follow the
+play session itself, use the [Play start and stop events](play-mode-events.md).
 
 ## Running work between frames
 
