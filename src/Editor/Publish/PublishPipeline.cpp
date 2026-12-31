@@ -725,6 +725,13 @@ namespace publish
                         mSdk.string() + "')");
         }
 
+        if(mOptions.profile == Profile::Shipping && !fs::exists(mSdk / "lib" / "shipping", ec))
+        {
+            return fail("Shipping engine libraries not found under '" + mSdk.string() +
+                        "'. Build the FriggaSdkShipping target of the engine, or publish with the "
+                        "development profile");
+        }
+
         const auto resources = root / ProjectDescriptor::ResourcesDirName;
         if(fs::exists(resources, ec))
         {
@@ -764,6 +771,7 @@ namespace publish
                            " -DCMAKE_CXX_STANDARD_REQUIRED=ON"
                            " -DCMAKE_CXX_EXTENSIONS=ON"
                            " -DFRIGGA_MODULES_LINK_GAME=ON";
+        cmd += " -DFRIGGA_SDK_FLAVOR=" + std::string(ToString(mOptions.profile));
         const auto appendPath = [&cmd](const char *name, const fs::path &path) {
             if(!path.empty())
             {

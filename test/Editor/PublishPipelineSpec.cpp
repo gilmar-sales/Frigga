@@ -127,6 +127,7 @@ namespace
             sdk     = root / "sdk";
             out     = root / "out" / "game";
             WriteFile(sdk / "cmake/FriggaSdk.cmake", "# sdk");
+            fs::create_directories(sdk / "lib/shipping");
             WriteFile(project / "CMakeLists.txt", "project(Game)");
             WriteFile(project / "Resources/Textures/hero.png", "png");
 
@@ -315,6 +316,33 @@ TEST_F(PublishPipelineTest, PublishesCompletePackageAndManifest)
     EXPECT_NE(manifest.find("Resources/Textures/hero.png"), std::string::npos);
     // Manifest never lists itself.
     EXPECT_EQ(manifest.find("\"path\": \"frigga-release.json\""), std::string::npos);
+}
+
+TEST_F(PublishPipelineTest, LinksTheSdkFlavorOfTheProfile)
+{
+    for(const auto profile: {publish::Profile::Shipping, publish::Profile::Development})
+    {
+        runner->commands.clear();
+        auto options             = Options();
+        options.profile          = profile;
+        options.cleanDestination = true;
+        ASSERT_TRUE(MakePipeline(std::move(options)).Run().ok);
+        const auto flag = "-DFRIGGA_SDK_FLAVOR=" + std::string(publish::ToString(profile));
+        EXPECT_NE(runner->commands.front().find(flag), std::string::npos);
+    }
+}
+
+TEST_F(PublishPipelineTest, ShippingRequiresItsEngineLibraries)
+{
+    fs::remove_all(sdk / "lib/shipping");
+    const auto report = MakePipeline(Options()).Run();
+    EXPECT_FALSE(report.ok);
+    EXPECT_EQ(report.failedStage, publish::Stage::Validate);
+    EXPECT_TRUE(runner->commands.empty());
+
+    auto options    = Options();
+    options.profile = publish::Profile::Development;
+    EXPECT_TRUE(MakePipeline(std::move(options)).Run().ok);
 }
 
 TEST_F(PublishPipelineTest, PublishedProjectDropsHostEnginePaths)

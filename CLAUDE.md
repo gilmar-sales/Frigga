@@ -158,7 +158,9 @@ Keep the runtime sources self-contained.
 **Publish.** `src/Editor/Publish/PublishPipeline` runs the staged pipeline (Validate → Configure →
 Build → Install → Cook → Stage → Finalize) behind an injectable `IProcessRunner`; staging sits next to
 the destination and is swapped in atomically, and a `frigga-release.json` (file sizes + hashes,
-stage timings) is written. `ProjectSession::PublishGame` is a thin async adapter; headless:
+stage timings) is written. The profile picks the SDK flavor (`FRIGGA_SDK_FLAVOR`): `shipping`
+links `Sdk/lib/shipping` (Release, `FRIGGA_PROFILING=OFF`), built on demand by the
+`FriggaSdkShipping` target and rejected when `engine.stamp` differs from the SDK's. `ProjectSession::PublishGame` is a thin async adapter; headless:
 `Editor --publish <project> --out <dir> [--profile development|shipping] [--clean]`. Tests:
 `test/Editor/PublishPipelineSpec.cpp`.
 

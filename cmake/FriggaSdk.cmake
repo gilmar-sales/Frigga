@@ -56,7 +56,34 @@ find_package(Threads REQUIRED)
 find_package(Vulkan REQUIRED)
 include(CMakeParseArguments)
 
-set(_FRIGGA_LIB_DIR "${FRIGGA_SDK}/lib")
+# "development" links the engine as the SDK was built, Freyr profiling included. "shipping" links
+# the Release engine without it (the FriggaSdkShipping target of the engine build).
+set(FRIGGA_SDK_FLAVOR "development" CACHE STRING "Engine binaries: development or shipping")
+set_property(CACHE FRIGGA_SDK_FLAVOR PROPERTY STRINGS development shipping)
+if(FRIGGA_SDK_FLAVOR STREQUAL "development")
+    set(_FRIGGA_LIB_DIR "${FRIGGA_SDK}/lib")
+elseif(FRIGGA_SDK_FLAVOR STREQUAL "shipping")
+    set(_FRIGGA_LIB_DIR "${FRIGGA_SDK}/lib/shipping")
+    set(_FRIGGA_STAMPS "${FRIGGA_SDK}/engine.stamp" "${_FRIGGA_LIB_DIR}/engine.stamp")
+    set(_FRIGGA_HASHES)
+    foreach(_stamp IN LISTS _FRIGGA_STAMPS)
+        set(_hash "missing:${_stamp}")
+        if(EXISTS "${_stamp}")
+            file(READ "${_stamp}" _hash)
+        endif()
+        list(APPEND _FRIGGA_HASHES "${_hash}")
+    endforeach()
+    list(REMOVE_DUPLICATES _FRIGGA_HASHES)
+    list(LENGTH _FRIGGA_HASHES _FRIGGA_HASH_COUNT)
+    if(NOT _FRIGGA_HASH_COUNT EQUAL 1)
+        message(FATAL_ERROR
+                "The shipping SDK flavor is missing or out of date. Build it in the engine tree: "
+                "cmake --build <frigga-build> --target FriggaSdkShipping")
+    endif()
+    set(FRIGGA_SDK_FREYR_PROFILING OFF)
+else()
+    message(FATAL_ERROR "Unknown FRIGGA_SDK_FLAVOR: ${FRIGGA_SDK_FLAVOR}")
+endif()
 
 # Resolve a packaged SDK archive. NAME is the on-disk stem (casing matters for
 # Freya/Jolt/SDL3). One Sdk = one build type → unprefixed names only.

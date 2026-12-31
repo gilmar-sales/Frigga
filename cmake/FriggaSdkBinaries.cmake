@@ -54,6 +54,9 @@ if (TARGET Shaders)
     list(APPEND _FRIGGA_SDK_SYNC_DEPS Shaders)
 endif ()
 add_custom_target(FriggaSdkSync ALL
+        COMMAND ${CMAKE_COMMAND} "-DFRIGGA_SOURCE=${CMAKE_SOURCE_DIR}"
+        "-DFRIGGA_STAMP=${FRIGGA_SDK_DIR}/engine.stamp"
+        -P "${CMAKE_SOURCE_DIR}/cmake/FriggaEngineStamp.cmake"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_SOURCE_DIR}/cmake/FriggaSdk.cmake" "${FRIGGA_SDK_DIR}/cmake/FriggaSdk.cmake"
         COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different

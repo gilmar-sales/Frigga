@@ -10,14 +10,6 @@ list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 
 include(FriggaOptions)
 
-if (FRIGGA_PLATFORM_CONTRACT_ONLY)
-    if (NOT APPLE)
-        message(FATAL_ERROR "FRIGGA_PLATFORM_CONTRACT_ONLY is intended for macOS validation")
-    endif ()
-    message(STATUS "Frigga macOS platform contract validated")
-    return()
-endif ()
-
 include(FriggaToolchain)      # C++ standard, ccache, compiler workarounds, sanitizers
 include(FriggaDependencies)   # FetchContent deps + Frigga::Deps interface target
 
@@ -31,6 +23,7 @@ include(PackFriggaSdk)
 # --- Targets ------------------------------------------------------------------
 add_subdirectory(src/Frigga)  # Frigga engine library (Frigga.dll / libFrigga.so)
 include(FriggaSdkBinaries)    # engine/dependency archives -> build/Sdk/lib
+include(FriggaSdkShipping)    # on-demand engine without profiling -> Sdk/lib/shipping
 add_subdirectory(src/Editor)  # FriggaEditorServices + Editor executable
 
 if (FRIGGA_BUILD_TESTS)

@@ -186,11 +186,22 @@ and copies the platform package with its project identity and branding. The
 resulting folder contains no Editor, SDK, CMake files, source tree, or `_deps`
 directory.
 
+Published games ship without Freyr profiling: the `shipping` profile (the
+default) links a Release engine built with `FRIGGA_PROFILING=OFF`. Build it
+once before publishing, and again after changing the engine:
+
+```bash
+cmake --build build --target FriggaSdkShipping
+```
+
+The `development` profile (`Editor --publish ... --profile development`) links
+the same engine binaries as the Editor, profiling included.
+
 The same operation is available from the command line after configuring the
 project:
 
 ```bash
-cmake --preset publish
+cmake --preset publish -DFRIGGA_SDK_FLAVOR=shipping
 cmake --build build-release --parallel
 cmake --install build-release --prefix /path/to/published-game
 ```

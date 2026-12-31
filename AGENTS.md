@@ -48,8 +48,8 @@ python3 tools/docs-mcp/test_docs.py                            # docs MCP tests 
   `SpaceBeforeParens: Never`, namespace contents indented). `.clang-tidy` exists, but CI runs neither
   formatter nor tidy — keep changes formatted yourself.
 - CI (`.github/workflows/cmake-multi-platform.yml`): Release build + ctest on Linux (gcc-16) and
-  Windows (MinGW gcc 16.2); Linux additionally runs sanitizer, coverage, and benchmark builds; the
-  macOS job only validates platform conditionals (`-DFRIGGA_PLATFORM_CONTRACT_ONLY=ON`). Pushes
+  Windows (MinGW gcc 16.2), both also building the `FriggaSdkShipping` flavor; Linux additionally
+  runs sanitizer, coverage, and benchmark builds. Pushes
   ignore `*.md` and `docs/**`.
 - Commits: Conventional Commits with scopes (`perf(render+anim): ...`, `fix(game-ui): ...`).
 

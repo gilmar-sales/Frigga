@@ -15,6 +15,13 @@ on:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    # Linux builds inside Freya's CI image (GCC 16.2, SDL3 dependencies, Vulkan); an empty
+    # value runs the job directly on the runner.
+    container: ${{ matrix.container }}
+    env:
+      # Keep cache entries valid across build directories and runs.
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
     permissions:
       contents: write
     strategy:
@@ -24,6 +31,7 @@ jobs:
           - os: ubuntu-26.04
             c_compiler: gcc
             cxx_compiler: g++
+            container: ghcr.io/gilmar-sales/freya-ci:gcc-16.2
           - os: windows-latest
             c_compiler: C:/mingw64-gcc16/bin/gcc.exe
             cxx_compiler: C:/mingw64-gcc16/bin/g++.exe
@@ -41,31 +49,17 @@ jobs:
             echo "version=0.2.0" >> "$GITHUB_OUTPUT"
           fi
 
+      # What Frigga needs on top of the image.
       - name: Linux deps
         if: runner.os == 'Linux'
         run: |
-          set -euo pipefail
-          echo "deb http://archive.ubuntu.com/ubuntu stonking main universe" | sudo tee /etc/apt/sources.list.d/stonking-toolchain.list
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            glslc ninja-build gcovr \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
-            libxi-dev libxinerama-dev libxxf86vm-dev libxss-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev wayland-protocols \
-            libdrm-dev libgbm-dev \
-            libudev-dev libdbus-1-dev \
-            libpulse-dev libasound2-dev
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -t stonking \
-            gcc-16 g++-16
-          sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-16 100 \
-            --slave /usr/bin/g++ g++ /usr/bin/g++-16 \
-            --slave /usr/bin/gcov gcov /usr/bin/gcov-16
-          sudo update-alternatives --set gcc /usr/bin/gcc-16
-          gcc --version
-          g++ --version
-          gcc --version | grep -E '16\.2'
-          g++ --version | grep -E '16\.2'
+          apt-get update
+          apt-get install -y --no-install-recommends glslc gcovr
+
+      # github.workspace is the host path inside container jobs.
+      - name: Set ccache base directory
+        shell: bash
+        run: echo "CCACHE_BASEDIR=${GITHUB_WORKSPACE}" >> "$GITHUB_ENV"
 
       - name: Windows glslc
         if: runner.os == 'Windows'
@@ -80,6 +74,7 @@ jobs:
         run: echo "GLSLC_DIR=$(dirname "$(command -v glslc)")" >> "$GITHUB_ENV"
 
       - name: Vulkan
+        if: runner.os == 'Windows'
         uses: humbletim/setup-vulkan-sdk@v1.2.1
         with:
           vulkan-query-version: 1.4.328.1
@@ -117,6 +112,22 @@ jobs:
           echo "C:/mingw64-gcc16/bin" >> "$GITHUB_PATH"
           echo "${GLSLC_DIR}" >> "$GITHUB_PATH"
 
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2.26
+        with:
+          key: ${{ matrix.os }}
+          max-size: 3G
+          evict-old-files: job
+
+      # Sources and populate state only; build outputs are left to ccache.
+      - name: Cache FetchContent sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/_deps/*-src
+            build/_deps/*-subbuild
+          key: fetchcontent-${{ matrix.os }}-${{ hashFiles('cmake/FriggaDependencies.cmake') }}
+
       - name: Configure
         shell: bash
         run: |
@@ -134,6 +145,28 @@ jobs:
         working-directory: build
         shell: bash
         run: ctest --output-on-failure -C Release
+
+      - name: Shipping SDK
+        shell: bash
+        run: cmake --build build --target FriggaSdkShipping
+
+      - name: Check shipping SDK has no profiling
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e build/Sdk/lib/shipping/libperfetto.a
+          for lib in libFrigga.so libfreyr.so; do
+            symbols=$(nm -DC "build/Sdk/lib/shipping/$lib")
+            if grep -E 'perfetto|FreyrTrace' <<<"$symbols"; then
+              echo "$lib still carries profiling"; exit 1
+            fi
+          done
+
+      # The libraries are already in Sdk/lib/shipping; give the runner its disk back.
+      - name: Drop shipping build tree
+        shell: bash
+        run: rm -rf build/shipping
 
       - name: Sanitizer build
         if: runner.os == 'Linux'
@@ -168,6 +201,10 @@ jobs:
           cmake --build build-bench --target FriggaBenchmarks --parallel 2
           ./build-bench/FriggaBenchmarks
 
+      - name: ccache statistics
+        shell: bash
+        run: ccache --show-stats
+
       - name: Stage
         shell: bash
         run: |
@@ -186,8 +223,11 @@ jobs:
           test -f publish/Sdk/Runtime/main.cpp
           test -f publish/Sdk/FriggaSdkConfig.cmake
           if [[ "${{ matrix.os }}" != "windows-latest" ]]; then
-            test -f publish/Sdk/lib/libfrigga.a
+            test -f publish/Sdk/lib/libFrigga.so
+            test -f publish/Sdk/lib/shipping/libFrigga.so
           fi
+          test -f publish/Sdk/engine.stamp
+          test -f publish/Sdk/lib/shipping/engine.stamp
           find publish/Resources/Shaders -name '*.spv' | grep -q .
 
       - name: Upload artifact
@@ -208,7 +248,7 @@ jobs:
             *) PLATFORM="${{ matrix.os }}" ;;
           esac
           ASSET="Frigga-${PLATFORM}-Release"
-          python -c "import shutil; shutil.make_archive('${ASSET}', 'zip', 'publish')"
+          "$(command -v python3 || command -v python)" -c "import shutil; shutil.make_archive('${ASSET}', 'zip', 'publish')"
           echo "asset=${ASSET}.zip" >> "$GITHUB_OUTPUT"
 
       - name: Attach release
@@ -217,12 +257,3 @@ jobs:
         with:
           files: ${{ steps.pack.outputs.asset }}
           fail_on_unmatched_files: true
-
-  macos-contract:
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-      - name: Validate macOS platform contract
-        run: |
-          cmake -S . -B build-macos-contract \
-            -DFRIGGA_PLATFORM_CONTRACT_ONLY=ON

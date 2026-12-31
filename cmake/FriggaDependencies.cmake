@@ -84,7 +84,7 @@ FetchContent_Declare(
 # Freyr's ECS registries (component ids, pipelines) are process-global: one shared copy for
 # Frigga.dll, the Editor and every gameplay module.
 set(FREYR_BUILD_SHARED ON CACHE BOOL "Build Freyr as a shared library" FORCE)
-set(FREYR_PROFILING ON CACHE BOOL "Enables Freyr Perfetto profiling" FORCE)
+set(FREYR_PROFILING ${FRIGGA_PROFILING} CACHE BOOL "Enables Freyr Perfetto profiling" FORCE)
 frigga_fetch_optimized(freyr)
 if (MINGW)
     target_link_options(freyr PRIVATE -Wl,--exclude-libs,ALL)
