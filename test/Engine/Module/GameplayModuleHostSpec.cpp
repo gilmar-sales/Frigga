@@ -100,3 +100,25 @@ TEST(GameplayModuleHost, UnloadDropsTasksWaitingForTheNextFrame)
     dispatcher->Drain();
     EXPECT_FALSE(ran);
 }
+
+TEST(GameplayModuleHost, RefusesModulesBuiltAgainstAnotherSdk)
+{
+    auto app = skr::ApplicationBuilder()
+                   .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension &freyr) {
+                       freyr.WithPipeline(
+                           [](fr::PipelineBuilder &pipeline) { pipeline.WithName("Main"); });
+                   })
+                   .Build<EmptyApp>();
+    auto services = app->GetRootServiceProvider();
+    auto catalog  = skr::MakeArc<fg::UserComponentRegistry>();
+    fg::GameplayModuleHost host(services->GetService<fr::Registry>(), catalog,
+                                services->GetService<fr::SystemManager>(), services,
+                                services->GetService<skr::Logger<fg::GameplayModuleHost>>());
+
+    for(const auto *path: {STALE_SDK_MODULE, NO_SDK_ABI_MODULE})
+    {
+        EXPECT_FALSE(host.Load(path)) << path;
+        EXPECT_NE(host.GetLastError().find("SDK ABI"), std::string::npos) << host.GetLastError();
+        EXPECT_FALSE(catalog->Find("ReloadInventory")) << path;
+    }
+}

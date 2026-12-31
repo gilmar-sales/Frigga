@@ -91,6 +91,21 @@ foreach(version IN ITEMS 1 2)
             COMPILE_DEFINITIONS RELOAD_MODULE_V${version}="$<TARGET_FILE:${probe}>")
 endforeach()
 
+add_library(stale_sdk_module_probe MODULE Support/ReloadModuleProbe.cpp)
+target_compile_definitions(stale_sdk_module_probe PRIVATE
+        FRI_MODULE_EXPORTS RELOAD_VERSION=1 FRIGGA_MODULE_SDK_ABI_VERSION=0u)
+add_library(no_sdk_abi_module_probe MODULE Support/NoSdkAbiModuleProbe.cpp)
+target_compile_definitions(no_sdk_abi_module_probe PRIVATE FRI_MODULE_EXPORTS)
+foreach(probe IN ITEMS stale_sdk_module_probe no_sdk_abi_module_probe)
+    target_compile_features(${probe} PRIVATE cxx_std_26)
+    target_link_libraries(${probe} PRIVATE Frigga::Frigga)
+    add_dependencies(FriggaTests ${probe})
+endforeach()
+set_property(SOURCE Engine/Module/GameplayModuleHostSpec.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS
+        STALE_SDK_MODULE="$<TARGET_FILE:stale_sdk_module_probe>"
+        NO_SDK_ABI_MODULE="$<TARGET_FILE:no_sdk_abi_module_probe>")
+
 add_library(play_events_module_probe MODULE Support/PlayEventsModuleProbe.cpp)
 target_compile_features(play_events_module_probe PRIVATE cxx_std_26)
 target_compile_definitions(play_events_module_probe PRIVATE FRI_MODULE_EXPORTS)

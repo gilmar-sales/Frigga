@@ -1,4 +1,5 @@
 #include "Frigga/Module/GameplayModuleHost.hpp"
+#include "Frigga/Serialization/FormatVersions.hpp"
 
 #include "Frigga/Core/FrameDispatcher.hpp"
 #include "Frigga/Module/FriFreyaUiKeep.hpp"
@@ -382,6 +383,22 @@ namespace FRIGGA_NAMESPACE
         {
             mLastError = "Module ABI " + std::to_string(moduleAbi) + " does not match the Editor ABI " +
                          std::to_string(FRIGGA_MODULE_ABI_VERSION) + "; rebuild it against the current SDK";
+            mLogger->LogError("{} ({})", mLastError, absolute.string());
+            CloseLibrary(slot.handle);
+            removeStaged();
+            return false;
+        }
+
+        // The module ABI only tracks the C interface; dependency and engine layout changes are
+        // tracked by the SDK ABI.
+        auto *sdkAbiFn    = LookupSymbol(slot.handle, "fri_module_sdk_abi_version");
+        const auto sdkAbi = sdkAbiFn ? reinterpret_cast<AbiFn>(sdkAbiFn)() : 0u;
+        if(sdkAbi != FormatVersion::SdkAbi)
+        {
+            mLastError = (sdkAbiFn ? "Module SDK ABI " + std::to_string(sdkAbi) + " does not match"
+                                   : std::string("Module has no SDK ABI revision to match")) +
+                         " the Editor SDK ABI " + std::to_string(FormatVersion::SdkAbi) +
+                         "; rebuild it against the current SDK";
             mLogger->LogError("{} ({})", mLastError, absolute.string());
             CloseLibrary(slot.handle);
             removeStaged();

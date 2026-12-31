@@ -67,6 +67,12 @@ FRI_MODULE_API const FriModuleApi *fri_module_api(void);
 /** Exported ABI revision; modules built before the check existed do not export it. */
 FRI_MODULE_API uint32_t fri_module_abi_version(void);
 
+/**
+ * Engine SDK ABI (fg::FormatVersion::SdkAbi) the module was built against. It covers the C++
+ * layouts that FRIGGA_MODULE_ABI_VERSION does not, including the Skirnir, Freyr and Freya pins.
+ */
+FRI_MODULE_API uint32_t fri_module_sdk_abi_version(void);
+
 #ifdef __cplusplus
 }
 #endif

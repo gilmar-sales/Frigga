@@ -110,6 +110,8 @@ with fluent `.Component<T>()`, `.System<T>()`, `.Singleton<T>()`; components wit
 inspector draw callback get a reflection-based inspector (`UserComponentReflection.hpp`, C++26
 reflection). `GameplayModuleHost` loads/unloads modules (hot reload) and `FriModuleRuntime`
 records detach ops. SDK ABI version is `FRIGGA_SDK_ABI_VERSION`; bump it on ABI breaks.
+The host refuses a module whose C interface (`FRIGGA_MODULE_ABI_VERSION`) or SDK ABI differs from
+the Editor's, so rebuild modules after either changes.
 `src/Runtime` is retained as the game-host template and copied into `Sdk/Runtime` by
 `cmake/PackFriggaSdk.cmake`; "Publish Game" compiles those sources into the project's own executable.
 Keep the runtime sources self-contained.

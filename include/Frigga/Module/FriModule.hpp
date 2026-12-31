@@ -29,6 +29,7 @@
 #include "Frigga/Module/FriComponentInspector.hpp"
 
 #include "Frigga/ECS/UserComponentReflection.hpp"
+#include "Frigga/Serialization/FormatVersions.hpp"
 
 #include <Freyr/Core/SystemManager.hpp>
 #include <Freyr/Freyr.hpp>
@@ -217,6 +218,11 @@ namespace FRIGGA_NAMESPACE
  * Declares the module export and opens the fluent configure block.
  * @param name Identifier for the FriModuleBuilder parameter.
  */
+// Overridable so tests can build a module that claims another SDK.
+#ifndef FRIGGA_MODULE_SDK_ABI_VERSION
+#    define FRIGGA_MODULE_SDK_ABI_VERSION ::FRIGGA_NAMESPACE::FormatVersion::SdkAbi
+#endif
+
 #define FRI_MODULE(name)                                                                           \
     static void fri_module_configure(fg::FriModuleBuilder &name);                                   \
                                                                                                    \
@@ -261,7 +267,17 @@ namespace FRIGGA_NAMESPACE
     {                                                                                              \
     }                                                                                              \
                                                                                                    \
-    extern "C" FRI_MODULE_API uint32_t fri_module_abi_version(void)                                    {                                                                                                      return FRIGGA_MODULE_ABI_VERSION;                                                              }                                                                                                                                                                                                     extern "C" FRI_MODULE_API const FriModuleApi *fri_module_api(void)                             \
+    extern "C" FRI_MODULE_API uint32_t fri_module_abi_version(void)                                \
+    {                                                                                              \
+        return FRIGGA_MODULE_ABI_VERSION;                                                          \
+    }                                                                                              \
+                                                                                                   \
+    extern "C" FRI_MODULE_API uint32_t fri_module_sdk_abi_version(void)                            \
+    {                                                                                              \
+        return FRIGGA_MODULE_SDK_ABI_VERSION;                                                      \
+    }                                                                                              \
+                                                                                                   \
+    extern "C" FRI_MODULE_API const FriModuleApi *fri_module_api(void)                             \
     {                                                                                              \
         static const FriModuleApi api {                                                            \
             .create    = fri_module_create,                                                        \
