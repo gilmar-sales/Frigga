@@ -1,6 +1,6 @@
 # Carregamento de cenas com tela de loading
 
-**Estado**: implementado (etapas 1 a 5). O uso está em `docs/scene-loading.md`; o texto abaixo é a proposta original, e a seção "Problema" descreve o motor antes dela.
+**Estado**: implementado (etapas 1 a 5). O uso está em `docs/gameplay/scene-loading.md`; o texto abaixo é a proposta original, e a seção "Problema" descreve o motor antes dela.
 
 ## Problema
 

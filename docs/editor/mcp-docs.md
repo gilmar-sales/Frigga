@@ -99,6 +99,6 @@ Somente biblioteca especificada: `--root` aponta para a pasta com
 
 ## Relacionado
 
-`docs/mcp-editor.md` — bridge do Editor, compartilha `tools/frigga-mcp/transports.py`
+`docs/editor/mcp-editor.md` — bridge do Editor, compartilha `tools/frigga-mcp/transports.py`
 com este servidor (os dois diretórios precisam continuar irmãos, inclusive em
 `Sdk/tools/`).

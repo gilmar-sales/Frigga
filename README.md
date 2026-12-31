@@ -40,7 +40,7 @@ Personal C++ game engine and ImGui editor built on [Freyr](https://github.com/gi
 - Separate editor camera vs gameplay (Main Camera) camera
 - JSON scene serialization (v1) with open/save dialogs
 - Jolt-backed play mode with transform snapshot/restore
-- Scene switching during Play with background loading and progress for a loading screen ([docs](docs/scene-loading.md))
+- Scene switching during Play with background loading and progress for a loading screen ([docs](docs/gameplay/scene-loading.md))
 - Persistent preferences in the OS preferred config dir (via SDL `GetPrefPath`)
 
 ## Requirements
@@ -48,7 +48,7 @@ Personal C++ game engine and ImGui editor built on [Freyr](https://github.com/gi
 | Tool               | Notes                                                                                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **CMake**          | ≥ 3.29                                                                                                                                            |
-| **C++26 compiler** | Reflection support required — **GCC 16+** or **Clang 22+**                                                                                        |
+| **C++26 compiler** | Reflection support required — **GCC 16+**                                                                                                         |
 | **Vulkan SDK**     | Headers + loader; `glslc` on `PATH` (Freya compiles shaders)                                                                                      |
 | **Git + network**  | First configure pulls Freyr, Freya, ImGui, ImGuizmo, Jolt, and Freya’s transitive deps (SDL3, Assimp, Skirnir, simdjson, …) via FetchContent |
 | **GPU / drivers**  | Vulkan-capable GPU and up-to-date drivers                                                                                                         |
@@ -77,7 +77,7 @@ momento da tool call. Use as ferramentas para inspecionar projetos,
 editar/capturar cenas, validar/cozinhar assets, controlar Play mode e consultar
 diagnósticos. A integração é local e autenticada por sessão; Streamable HTTP
 está preparado na interface de transporte, mas ainda não é exposto. Consulte
-[`docs/mcp-editor.md`](docs/mcp-editor.md).
+[`docs/editor/mcp-editor.md`](docs/editor/mcp-editor.md).
 
 ### Format and SDK compatibility
 

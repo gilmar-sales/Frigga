@@ -1,7 +1,7 @@
 # Sistema de terrenos e edição de mapas do Frigga
 
 **Estado** — O sistema de terreno editável está implementado; uso, API e limites em
-[`docs/terrain.md`](../docs/terrain.md). O restante deste plano registra o desenho original e
+[`docs/rendering/terrain.md`](../docs/rendering/terrain.md). O restante deste plano registra o desenho original e
 o que ainda falta (asset separado para mapas grandes, streaming).
 
 O objetivo é criar e editar mapas 3D no editor ImGui, salvar o resultado como parte do projeto e usar o mesmo terreno no modo Play e no jogo publicado. A primeira versão usa um mapa de alturas (heightmap), com uma altura Y por posição XZ. Cavernas e superfícies sobrepostas exigirão meshes complementares e, futuramente, máscaras de abertura.

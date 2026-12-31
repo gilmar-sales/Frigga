@@ -16,5 +16,5 @@ namespace FRIGGA_NAMESPACE::FormatVersion
     inline constexpr std::uint32_t RuntimeProject = 1;
     inline constexpr std::uint32_t AudioBank = 2;
     inline constexpr std::uint32_t AudioMixer = 1;
-    inline constexpr std::uint32_t SdkAbi               = 30;
+    inline constexpr std::uint32_t SdkAbi               = 31;
 } // namespace FRIGGA_NAMESPACE::FormatVersion

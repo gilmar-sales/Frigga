@@ -302,7 +302,7 @@ struct Health
         out << "ctest --test-dir build --output-on-failure\n";
         out << "```\n\n";
         out << "## Build modules\n\n";
-        out << "Requires a **C++26** compiler with reflection (GCC 16+ or Clang 22+), "
+        out << "Requires a **C++26** compiler with reflection (GCC 16+), "
                "same as Frigga.\n\n";
         out << "Point CMake at the packaged self-contained `Sdk/` next to the Editor "
                "(or the engine tree):\n\n";

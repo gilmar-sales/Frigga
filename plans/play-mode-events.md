@@ -1,6 +1,6 @@
 # Eventos de início e fim do Play
 
-**Estado**: implementada (ver `docs/play-mode-events.md`).
+**Estado**: implementada (ver `docs/gameplay/play-mode-events.md`).
 
 Resultado da etapa 1: o Freyr cria os sistemas no primeiro `Update` do pipeline e só então eles
 assinam, portanto um `Flush` antes do `Play()` não adiantaria; ficou apenas a regra de ler

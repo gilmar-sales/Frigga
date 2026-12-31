@@ -12,7 +12,7 @@
 #include <fstream>
 #include <optional>
 
-// The example of docs/animation-gameplay.md; keep the two in step.
+// The example of docs/gameplay/animation-gameplay.md; keep the two in step.
 class PlayerCombatSystem: public fr::System
 {
   public:

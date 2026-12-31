@@ -25,3 +25,7 @@ cmake-build-*
 .openidea/
 *.log
 *.dmp
+
+# Documentation site (zensical build)
+site/
+.cache/
