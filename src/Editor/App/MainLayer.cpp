@@ -590,8 +590,9 @@ void MainLayer::drawSceneLoadingPopup()
         ImGui::TextDisabled("%d%%  -  %.1f s", static_cast<int>(progress * 100.0f),
                             status->elapsedSeconds);
         ImGui::Dummy(ImVec2(0.0f, Carbon::Px(16.0f)));
-        // The new scene is already in place while its terrain builds.
-        if(!building && (Carbon::Button("Cancel", Carbon::ButtonKind::Secondary, -1.0f) || close))
+        // Not offered once the new scene is in place.
+        if(status->canCancel &&
+           (Carbon::Button("Cancel", Carbon::ButtonKind::Secondary, -1.0f) || close))
         {
             mSession->CancelSceneOpen();
             ImGui::CloseCurrentPopup();

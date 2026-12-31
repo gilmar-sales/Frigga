@@ -1345,6 +1345,8 @@ std::optional<SceneOpenStatus> ProjectSession::GetSceneOpenStatus() const
         .error = mSceneOpen->error,
         .done  = load.done,
         .total = load.total,
+        .canCancel =
+            load.phase != fg::SceneLoadPhase::Building || mScene->GetPath() != mSceneOpen->path,
     };
     if(!status.error.empty())
     {

@@ -80,6 +80,8 @@ struct SceneOpenStatus
     /// Items of the phase; see fg::SceneLoadStatus.
     std::size_t done  = 0;
     std::size_t total = 0;
+    /// False once the new scene is in place.
+    bool canCancel = true;
 };
 
 /**

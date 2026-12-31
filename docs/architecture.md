@@ -85,7 +85,8 @@ The Editor opens scenes outside Play with `SceneLoader::Open` and shows a progre
 blocking `ProjectSession::OpenSceneFile`.
 Terrain chunk meshes are built by the renderer under a per-frame budget
 (`TerrainDrawCache`); `AbstractApplication` reports it to the loader, which shows it as the
-`Building` phase.
+`Building` phase. A switch builds them before the swap (`SceneLoader::TerrainPreparer`) and the
+draw cache adopts them, matched by `TerrainData::Revision`.
 
 **Registry handles.** `AssetRegistry::Acquire*` loads once and returns an eight-byte
 `RegistryHandle<T>`; `Resolve` borrows the entry without copying it (the `Load*` calls still

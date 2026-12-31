@@ -40,6 +40,10 @@ namespace FRIGGA_NAMESPACE
         void Sync(fr::Registry &registry, Scene &scene, fra::Renderer &renderer, bool playing,
                   const std::function<bool(fr::Entity)> &hidden);
 
+        /// Builds terrains that no entity has yet, a slice per call, for Sync to adopt. An
+        /// empty span drops those left over.
+        TerrainBuildStatus Prepare(std::span<const fra::TerrainData *const> terrains);
+
         /// As of the last Sync.
         [[nodiscard]] TerrainBuildStatus BuildStatus() const
         {
@@ -91,6 +95,16 @@ namespace FRIGGA_NAMESPACE
             bool built = false;
         };
 
+        struct Prepared
+        {
+            std::unique_ptr<fra::Terrain> terrain;
+            fra::TerrainDesc desc{};
+            std::uint64_t revision = 0;
+        };
+
+        /// The prepared terrain holding @p data, or a new one. Null when none is left.
+        [[nodiscard]] std::unique_ptr<fra::Terrain> takeTerrain(const fra::TerrainData &data);
+
         static void upload(fra::Renderer &renderer, Batch &batch,
                            std::span<const fra::SceneInstanceUpload> instances);
         static void show(fra::Renderer &renderer, Batch &batch, bool visible);
@@ -118,5 +132,6 @@ namespace FRIGGA_NAMESPACE
         /// Reused to compare a terrain's chunks with the ones already sent.
         std::vector<fra::SceneInstanceUpload> mScratch;
         TerrainBuildStatus mBuildStatus;
+        std::vector<Prepared> mPrepared;
     };
 } // namespace FRIGGA_NAMESPACE

@@ -57,6 +57,11 @@ namespace FRIGGA_NAMESPACE
         mLights    = sp->GetService<fra::LightService>();
         mDispatcher    = sp->GetService<FrameDispatcher>();
         mSceneLoader   = sp->GetService<SceneLoader>();
+        mSceneLoader->SetTerrainPreparer(
+            // Not an owner: the renderer must not outlive the device with the loader.
+            [renderer = mSceneRenderer.get()](std::span<const fra::TerrainData *const> terrains) {
+                return renderer->PrepareTerrains(terrains);
+            });
         mRenderTrace    = skr::MakeArc<RenderTrace>();
         mFramesInFlight = sp->GetService<fra::WindowOptions>()->frameCount;
     }

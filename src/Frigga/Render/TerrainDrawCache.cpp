@@ -20,6 +20,12 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
+        /// A new terrain takes several frames, so the application can report it meanwhile.
+        constexpr std::chrono::milliseconds kBuildBudget{40};
+    } // namespace
+
+    namespace
+    {
         fra::SceneTransform ToSceneTransform(const fra::Mat4 &matrix)
         {
             const auto pose = TransformUtil::Decompose(matrix);
@@ -403,6 +409,63 @@ namespace FRIGGA_NAMESPACE
         }
     }
 
+    TerrainBuildStatus TerrainDrawCache::Prepare(std::span<const fra::TerrainData *const> terrains)
+    {
+        if(terrains.empty())
+        {
+            mPrepared.clear();
+            return {};
+        }
+        if(mPrepared.size() != terrains.size())
+        {
+            mPrepared.clear();
+            for(const auto *data: terrains)
+            {
+                mPrepared.push_back({.terrain  = mPool ? mPool->Create() : nullptr,
+                                     .desc     = data->Desc(),
+                                     .revision = data->Revision()});
+            }
+        }
+        const auto deadline = std::chrono::steady_clock::now() + kBuildBudget;
+        TerrainBuildStatus status;
+        for(std::size_t i = 0; i < terrains.size(); ++i)
+        {
+            auto &terrain = mPrepared[i].terrain;
+            if(!terrain)
+            {
+                continue;
+            }
+            bool stored = true;
+            do
+            {
+                stored = terrain->Sync(*terrains[i], 1);
+            } while(stored && terrain->PendingChunks() > 0 &&
+                    std::chrono::steady_clock::now() < deadline);
+            if(!stored)
+            {
+                terrain.reset();
+                continue;
+            }
+            status.total += terrain->ChunkCount();
+            status.built += terrain->ChunkCount() - terrain->PendingChunks();
+        }
+        return status;
+    }
+
+    std::unique_ptr<fra::Terrain> TerrainDrawCache::takeTerrain(const fra::TerrainData &data)
+    {
+        // Equal revisions mean equal content, so nothing is uploaded again.
+        for(auto &prepared: mPrepared)
+        {
+            if(prepared.terrain && prepared.revision == data.Revision() &&
+               prepared.desc == data.Desc())
+            {
+                return std::move(prepared.terrain);
+            }
+        }
+        return mPool ? mPool->Create() : nullptr;
+    }
+
     void TerrainDrawCache::upload(fra::Renderer &renderer, Batch &batch,
                                   std::span<const fra::SceneInstanceUpload> instances)
     {
@@ -458,7 +521,7 @@ namespace FRIGGA_NAMESPACE
                 }
                 if(!entry.terrain)
                 {
-                    entry.terrain = mPool ? mPool->Create() : nullptr;
+                    entry.terrain = takeTerrain(component.data);
                     if(!entry.terrain)
                     {
                         return;

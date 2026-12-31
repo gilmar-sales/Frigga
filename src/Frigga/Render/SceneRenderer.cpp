@@ -138,6 +138,12 @@ namespace FRIGGA_NAMESPACE
         syncPostProcessComponents();
     }
 
+    TerrainBuildStatus SceneRenderer::PrepareTerrains(
+        std::span<const fra::TerrainData *const> terrains)
+    {
+        return mTerrains->Prepare(terrains);
+    }
+
     TerrainBuildStatus SceneRenderer::TerrainBuild() const
     {
         return mTerrains->BuildStatus();

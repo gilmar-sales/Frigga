@@ -11,8 +11,15 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
+#include <span>
 #include <string>
+
+namespace FREYA_NAMESPACE
+{
+    class TerrainData;
+}
 
 namespace FRIGGA_NAMESPACE
 {
@@ -29,8 +36,9 @@ namespace FRIGGA_NAMESPACE
         Activating,
         /// The current scene was kept; see SceneLoadStatus::error.
         Failed,
-        /// The new scene is in place and its terrains are being built. Also reported without a
-        /// request, for a terrain the renderer has not built yet.
+        /// Terrain chunks are being built. During a switch this happens before the swap, while
+        /// the current scene is still in place. Also reported without a request, for a terrain
+        /// the renderer has not built yet.
         Building,
     };
 
@@ -91,6 +99,14 @@ namespace FRIGGA_NAMESPACE
 
         /// Changes only between frames, so a request made in this frame shows up in the next one.
         [[nodiscard]] const SceneLoadStatus &Status() const;
+
+        /// Builds the given terrains, a slice per call, and keeps them for the renderer to adopt.
+        /// An empty span drops what was not adopted. The data stays valid during the call only.
+        using TerrainPreparer =
+            std::function<TerrainBuildStatus(std::span<const fra::TerrainData *const>)>;
+
+        /// Engine only: without one, terrains are built after the swap.
+        void SetTerrainPreparer(TerrainPreparer preparer);
 
         /// Engine only: what the renderer drew of the terrains in the last frame. Called before
         /// Update.

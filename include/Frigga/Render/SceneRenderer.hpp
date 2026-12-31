@@ -3,6 +3,7 @@
 #include <Frigga/Export.hpp>
 #include <Frigga/Render/PostProcessProfile.hpp>
 #include <Frigga/Scene/TerrainBuildStatus.hpp>
+#include <span>
 
 #include "Frigga/ECS/Components/PostProcessComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
@@ -17,6 +18,11 @@
 #include <optional>
 #include <string>
 #include <vector>
+
+namespace FREYA_NAMESPACE
+{
+    class TerrainData;
+}
 
 namespace FRIGGA_NAMESPACE
 {
@@ -57,6 +63,10 @@ namespace FRIGGA_NAMESPACE
 
         /// Call between Freya BeginSceneInstances and EndSceneInstances, after the ECS update.
         void Draw(float deltaTime);
+
+        /// Builds terrains of a scene that is not in the world yet; see
+        /// SceneLoader::TerrainPreparer. Call between frames.
+        TerrainBuildStatus PrepareTerrains(std::span<const fra::TerrainData *const> terrains);
 
         /// Terrain chunks as of the last Draw.
         [[nodiscard]] TerrainBuildStatus TerrainBuild() const;

@@ -484,3 +484,47 @@ TEST_F(SceneLoaderSpec, TerrainAssetsLoadBeforeTheSwapAndBuildingFollowsIt)
     EXPECT_EQ(mLoader->Status().phase, Phase::Idle);
     EXPECT_EQ(mLoader->Status().progress, 1.0f);
 }
+
+TEST_F(SceneLoaderSpec, TheSwapWaitsForTheTerrainsToBePrepared)
+{
+    fg::TerrainComponent terrain;
+    const std::size_t side   = terrain.data.ChunksPerSide();
+    const std::size_t chunks = side * side;
+    mRegistry->CreateEntity(fg::NameComponent{.name = "Land"}, fg::TransformComponent{},
+                            std::move(terrain));
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(mScene->SaveScene(mRoot / "Scenes/land.json"));
+    ASSERT_TRUE(mScene->LoadScene(mRoot / "Scenes/a.json"));
+
+    std::size_t built = 0;
+    bool dropped      = false;
+    mLoader->SetTerrainPreparer(
+        [&](std::span<const fra::TerrainData *const> terrains) -> fg::TerrainBuildStatus {
+            if(terrains.empty())
+            {
+                dropped = true;
+                return {};
+            }
+            built = std::min(built + 1, chunks);
+            return {.built = built, .total = chunks};
+        });
+
+    mSimulation->Play();
+    ASSERT_TRUE(mLoader->Request("Scenes/land.json"));
+    std::size_t framesBuilding = 0;
+    runFrames([&] {
+        if(mLoader->Status().phase == Phase::Building)
+        {
+            ++framesBuilding;
+            // The current scene stays until the terrain is ready.
+            EXPECT_EQ(names(), std::vector<std::string>{"A"});
+        }
+    });
+
+    EXPECT_GE(framesBuilding, chunks - 1);
+    EXPECT_EQ(mLoader->Status().phase, Phase::Idle);
+    EXPECT_EQ(mLoader->Status().progress, 1.0f);
+    EXPECT_FALSE(dropped);
+    mLoader->Update();
+    EXPECT_TRUE(dropped);
+}

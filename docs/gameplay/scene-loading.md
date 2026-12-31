@@ -32,10 +32,10 @@ if(status.phase == fg::SceneLoadPhase::Failed)
 | `Loading` | Loading models and textures that are not in memory yet, uploading them to the GPU and computing the hulls of Mesh colliders. |
 | `Activating` | Everything is ready; swaps on the next frame. |
 | `Failed` | The current scene was kept. A new request is accepted. |
-| `Building` | The new scene is in place and its terrains are being built, a few chunks per frame; they show once complete. Also reported without a request, e.g. for the first scene. |
+| `Building` | Terrain chunks are being built, a few per frame. In a switch this is before the swap, so the new scene appears with its terrain. Also reported without a request, e.g. for the first scene, which is already in place then. |
 
 `done` and `total` count models and textures while `Loading`, and terrain chunks while `Building`.
-Keep the loading screen up until the phase is `Idle`.
+Keep the loading screen up until the phase is `Idle`: the scene path changes only at the swap.
 
 - `minimumSeconds` keeps a loading screen from flashing by.
 - `waitForActivation` holds the switch in `Activating` until `SceneLoader::Activate()`, for a

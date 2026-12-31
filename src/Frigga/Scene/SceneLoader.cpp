@@ -192,6 +192,8 @@ namespace FRIGGA_NAMESPACE
             std::size_t committed = 0;
             /// Terrain chunks the renderer will build after the swap.
             std::size_t chunks = 0;
+            /// All of them were built ahead of the swap.
+            bool prepared = false;
             /// Set once every asset is in; its colliders are cooked before the swap.
             std::optional<SceneBlueprint> blueprint;
             /// After `work`, so the threads are joined while it is still alive.
@@ -206,6 +208,10 @@ namespace FRIGGA_NAMESPACE
         SceneLoadStatus status;
         std::optional<Job> job;
         TerrainBuildStatus terrain;
+        TerrainPreparer preparer;
+        /// The renderer adopts the prepared terrains in the frame of the swap; what is left is
+        /// dropped on the next update.
+        bool releasePrepared = false;
         /// Share of the progress done before Building.
         float loadedShare = 0.0f;
         /// Cancelled jobs whose threads are still finishing their current file. What they loaded
@@ -226,8 +232,18 @@ namespace FRIGGA_NAMESPACE
             });
         }
 
+        void dropPrepared()
+        {
+            releasePrepared = false;
+            if(preparer)
+            {
+                (void)preparer({});
+            }
+        }
+
         void cancel()
         {
+            dropPrepared();
             job->work->cancelled = true;
             retired.push_back(std::move(*job));
             job.reset();
@@ -405,6 +421,37 @@ namespace FRIGGA_NAMESPACE
             return true;
         }
 
+        void prepareTerrains()
+        {
+            std::vector<const fra::TerrainData *> terrains;
+            for(const auto &entity: job->blueprint->entities)
+            {
+                if(entity.terrain)
+                {
+                    terrains.push_back(&entity.terrain->data);
+                }
+            }
+            const auto build = preparer(terrains);
+            if(build.IsPending())
+            {
+                status.done  = build.built;
+                status.total = build.total;
+                const float built =
+                    static_cast<float>(build.built) / static_cast<float>(build.total);
+                status.progress =
+                    std::max(status.progress, loadedShare + (1.0f - loadedShare) * built);
+                return;
+            }
+            // One that could not be stored yet is built after the swap, once the outgoing
+            // terrains are gone.
+            job->prepared   = build.total == job->chunks;
+            activate        = false;
+            status.phase    = SceneLoadPhase::Activating;
+            status.progress = 1.0f;
+            status.done     = 0;
+            status.total    = 0;
+        }
+
         void swap()
         {
             auto blueprint     = std::move(*job->blueprint);
@@ -412,7 +459,8 @@ namespace FRIGGA_NAMESPACE
             const auto file    = job->file;
             const auto started = job->start;
             const bool edit    = job->request.edit;
-            const auto chunks  = job->chunks;
+            const auto chunks  = job->prepared ? 0 : job->chunks;
+            releasePrepared    = preparer && job->chunks > 0;
             job.reset();
             // Before the swap: SceneLoaded listeners may look at it.
             status.phase    = chunks > 0 ? SceneLoadPhase::Building : SceneLoadPhase::Idle;
@@ -453,6 +501,8 @@ namespace FRIGGA_NAMESPACE
 
     SceneLoader::~SceneLoader()
     {
+        // The renderer may be gone already.
+        mImpl->preparer = nullptr;
         if(mImpl->job)
         {
             mImpl->cancel();
@@ -508,6 +558,11 @@ namespace FRIGGA_NAMESPACE
         return mImpl->status;
     }
 
+    void SceneLoader::SetTerrainPreparer(TerrainPreparer preparer)
+    {
+        mImpl->preparer = std::move(preparer);
+    }
+
     void SceneLoader::ReportTerrainBuild(const TerrainBuildStatus &terrain)
     {
         mImpl->terrain = terrain;
@@ -517,6 +572,10 @@ namespace FRIGGA_NAMESPACE
     {
         auto &self = *mImpl;
         self.reapRetired();
+        if(self.releasePrepared)
+        {
+            self.dropPrepared();
+        }
 
         std::optional<Impl::Request> request;
         {
@@ -586,6 +645,12 @@ namespace FRIGGA_NAMESPACE
             {
                 self.status.done  = 0;
                 self.status.total = 0;
+                if(job.chunks > 0 && self.preparer)
+                {
+                    self.status.phase = SceneLoadPhase::Building;
+                    self.status.total = job.chunks;
+                    return;
+                }
                 // Swapped on the next update, so the full bar is shown for a frame.
                 self.activate     = false;
                 self.status.phase = SceneLoadPhase::Activating;
@@ -600,9 +665,12 @@ namespace FRIGGA_NAMESPACE
             }
             return;
 
+        case SceneLoadPhase::Building:
+            self.prepareTerrains();
+            return;
+
         case SceneLoadPhase::Idle:
         case SceneLoadPhase::Failed:
-        case SceneLoadPhase::Building:
             return;
         }
     }

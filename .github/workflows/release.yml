@@ -80,19 +80,29 @@ jobs:
           os: ${{ matrix.os }}
           shipping: "true"
 
-      - name: Release zip
+      # Zip stores local time without a zone, so files packed on a UTC runner land in the future
+      # west of UTC and Ninja re-runs CMake forever. Tar stores UTC; the Windows zip is backdated.
+      - name: Release archive
         if: github.event_name == 'release'
         id: pack
         shell: bash
         run: |
-          case "${{ matrix.os }}" in
-            ubuntu-26.04) PLATFORM=linux ;;
-            windows-latest) PLATFORM=windows ;;
-            *) PLATFORM="${{ matrix.os }}" ;;
-          esac
-          ASSET="Frigga-${PLATFORM}-Release"
-          "$(command -v python3 || command -v python)" -c "import shutil; shutil.make_archive('${ASSET}', 'zip', 'publish')"
-          echo "asset=${ASSET}.zip" >> "$GITHUB_OUTPUT"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            ASSET=Frigga-windows-Release.zip
+            python - "$ASSET" <<'PY'
+          import os, shutil, sys, time
+
+          past = time.time() - 24 * 60 * 60
+          for root, _, files in os.walk("publish"):
+              for name in files:
+                  os.utime(os.path.join(root, name), (past, past))
+          shutil.make_archive(sys.argv[1].removesuffix(".zip"), "zip", "publish")
+          PY
+          else
+            ASSET=Frigga-linux-Release.tar.gz
+            tar -czf "$ASSET" -C publish .
+          fi
+          echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
 
       - name: Attach release
         if: github.event_name == 'release'
