@@ -190,6 +190,8 @@ namespace FRIGGA_NAMESPACE
             skr::Arc<Work> work = skr::MakeArc<Work>();
             std::size_t total     = 0;
             std::size_t committed = 0;
+            /// Terrain chunks the renderer will build after the swap.
+            std::size_t chunks = 0;
             /// Set once every asset is in; its colliders are cooked before the swap.
             std::optional<SceneBlueprint> blueprint;
             /// After `work`, so the threads are joined while it is still alive.
@@ -203,6 +205,9 @@ namespace FRIGGA_NAMESPACE
 
         SceneLoadStatus status;
         std::optional<Job> job;
+        TerrainBuildStatus terrain;
+        /// Share of the progress done before Building.
+        float loadedShare = 0.0f;
         /// Cancelled jobs whose threads are still finishing their current file. What they loaded
         /// is kept for the next request.
         std::vector<Job> retired;
@@ -272,7 +277,14 @@ namespace FRIGGA_NAMESPACE
         void startImports()
         {
             auto &work      = *job->work;
-            const auto list = SceneSerializationDetail::CollectAssets(work.document);
+            auto list       = SceneSerializationDetail::CollectAssets(work.document);
+            for(const auto &prefab: list.prefabs)
+            {
+                if(const auto json = assets->LoadPrefabJson(prefab))
+                {
+                    SceneSerializationDetail::CollectPrefabAssets(*json, list);
+                }
+            }
             const auto add  = [&](AssetImport import) {
                 if(import.IsValid())
                 {
@@ -287,8 +299,16 @@ namespace FRIGGA_NAMESPACE
             {
                 add(assets->BeginTextureImport(texture));
             }
-            job->total   = work.imports.size();
+            job->total = work.imports.size();
+            // Fixed before loading, so the progress never goes back: the chunk count is only
+            // known once the terrain is decoded.
+            loadedShare =
+                std::ranges::any_of(work.document.entities,
+                                    [](const auto &entity) { return entity.terrain.has_value(); })
+                    ? 0.5f
+                    : 1.0f;
             status.phase = SceneLoadPhase::Loading;
+            status.total = job->total;
 
             // Leaves cores for the game, which keeps running.
             const auto cores   = std::max(std::thread::hardware_concurrency(), 2u);
@@ -316,12 +336,38 @@ namespace FRIGGA_NAMESPACE
                     work.ready.pop_back();
                 }
                 (void)assets->CommitImport(std::move(work.imports[index]));
-                ++job->committed;
+                status.done = ++job->committed;
                 if(Clock::now() - start >= kCommitBudget)
                 {
                     return;
                 }
             }
+        }
+
+        /// Follows the renderer, with or without a request behind it.
+        void followTerrain()
+        {
+            if(status.phase == SceneLoadPhase::Idle && terrain.IsPending())
+            {
+                status      = {.phase = SceneLoadPhase::Building, .scene = scene->GetPath()};
+                loadedShare = 0.0f;
+            }
+            if(status.phase != SceneLoadPhase::Building)
+            {
+                return;
+            }
+            if(!terrain.IsPending())
+            {
+                status.phase    = SceneLoadPhase::Idle;
+                status.progress = 1.0f;
+                status.done     = status.total;
+                return;
+            }
+            status.done  = terrain.built;
+            status.total = terrain.total;
+            const float built =
+                static_cast<float>(terrain.built) / static_cast<float>(terrain.total);
+            status.progress = std::max(status.progress, loadedShare + (1.0f - loadedShare) * built);
         }
 
         /// False when the request failed.
@@ -347,6 +393,14 @@ namespace FRIGGA_NAMESPACE
                         work.cooked = true;
                     });
             }
+            for(const auto &entity: blueprint.entities)
+            {
+                if(entity.terrain)
+                {
+                    const std::size_t side = entity.terrain->data.ChunksPerSide();
+                    job->chunks += side * side;
+                }
+            }
             job->blueprint = std::move(blueprint);
             return true;
         }
@@ -358,10 +412,13 @@ namespace FRIGGA_NAMESPACE
             const auto file    = job->file;
             const auto started = job->start;
             const bool edit    = job->request.edit;
+            const auto chunks  = job->chunks;
             job.reset();
             // Before the swap: SceneLoaded listeners may look at it.
-            status.phase    = SceneLoadPhase::Idle;
-            status.progress = 1.0f;
+            status.phase    = chunks > 0 ? SceneLoadPhase::Building : SceneLoadPhase::Idle;
+            status.progress = chunks > 0 ? loadedShare : 1.0f;
+            status.done     = 0;
+            status.total    = chunks;
             if(edit)
             {
                 SceneSerializer::Replace(*scene, std::move(blueprint), file);
@@ -451,6 +508,11 @@ namespace FRIGGA_NAMESPACE
         return mImpl->status;
     }
 
+    void SceneLoader::ReportTerrainBuild(const TerrainBuildStatus &terrain)
+    {
+        mImpl->terrain = terrain;
+    }
+
     void SceneLoader::Update()
     {
         auto &self = *mImpl;
@@ -481,6 +543,7 @@ namespace FRIGGA_NAMESPACE
         }
         if(!self.job)
         {
+            self.followTerrain();
             return;
         }
 
@@ -513,13 +576,16 @@ namespace FRIGGA_NAMESPACE
             }
             // The colliders count as one more asset.
             const bool ready   = job.blueprint && work.cooked;
-            const float loaded = static_cast<float>(job.committed + (ready ? 1 : 0)) /
-                                 static_cast<float>(job.total + 1);
+            const float loaded  = static_cast<float>(job.committed + (ready ? 1 : 0)) /
+                                  static_cast<float>(job.total + 1);
             const float minimum = job.request.options.minimumSeconds;
             const float waited = minimum > 0.0f ? SecondsSince(job.start) / minimum : 1.0f;
-            self.status.progress = std::max(self.status.progress, std::min({loaded, waited, 1.0f}));
+            self.status.progress =
+                std::max(self.status.progress, std::min({loaded, waited, 1.0f}) * self.loadedShare);
             if(ready && waited >= 1.0f)
             {
+                self.status.done  = 0;
+                self.status.total = 0;
                 // Swapped on the next update, so the full bar is shown for a frame.
                 self.activate     = false;
                 self.status.phase = SceneLoadPhase::Activating;
@@ -536,6 +602,7 @@ namespace FRIGGA_NAMESPACE
 
         case SceneLoadPhase::Idle:
         case SceneLoadPhase::Failed:
+        case SceneLoadPhase::Building:
             return;
         }
     }

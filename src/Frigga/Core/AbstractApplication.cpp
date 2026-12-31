@@ -92,6 +92,10 @@ namespace FRIGGA_NAMESPACE
         }
         if(mSceneLoader)
         {
+            if(mSceneRenderer)
+            {
+                mSceneLoader->ReportTerrainBuild(mSceneRenderer->TerrainBuild());
+            }
             mSceneLoader->Update();
         }
         mRenderTrace->Mark("Frame: streaming and loading");

@@ -1343,6 +1343,8 @@ std::optional<SceneOpenStatus> ProjectSession::GetSceneOpenStatus() const
             std::chrono::duration<float>(std::chrono::steady_clock::now() - mSceneOpen->start)
                 .count(),
         .error = mSceneOpen->error,
+        .done  = load.done,
+        .total = load.total,
     };
     if(!status.error.empty())
     {
@@ -1367,11 +1369,17 @@ void ProjectSession::DismissSceneOpen()
 
 void ProjectSession::pollSceneOpen()
 {
+    const auto &load = mSceneLoader->Status();
+    // Terrain also builds after a project is opened or Play is stopped.
+    if(!mSceneOpen && load.phase == fg::SceneLoadPhase::Building && !mSimulation->IsPlaying())
+    {
+        mSceneOpen =
+            PendingSceneOpen{.path = mScene->GetPath(), .start = std::chrono::steady_clock::now()};
+    }
     if(!mSceneOpen || !mSceneOpen->error.empty())
     {
         return;
     }
-    const auto &load = mSceneLoader->Status();
     if(load.phase == fg::SceneLoadPhase::Failed)
     {
         mSceneOpen->error = load.error.empty() ? "Failed to load the scene" : load.error;

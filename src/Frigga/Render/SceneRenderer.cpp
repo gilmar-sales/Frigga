@@ -138,6 +138,11 @@ namespace FRIGGA_NAMESPACE
         syncPostProcessComponents();
     }
 
+    TerrainBuildStatus SceneRenderer::TerrainBuild() const
+    {
+        return mTerrains->BuildStatus();
+    }
+
     void SceneRenderer::beginPresentation()
     {
         mPresentedWorlds.clear();

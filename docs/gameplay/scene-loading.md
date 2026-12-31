@@ -32,6 +32,10 @@ if(status.phase == fg::SceneLoadPhase::Failed)
 | `Loading` | Loading models and textures that are not in memory yet, uploading them to the GPU and computing the hulls of Mesh colliders. |
 | `Activating` | Everything is ready; swaps on the next frame. |
 | `Failed` | The current scene was kept. A new request is accepted. |
+| `Building` | The new scene is in place and its terrains are being built, a few chunks per frame; they show once complete. Also reported without a request, e.g. for the first scene. |
+
+`done` and `total` count models and textures while `Loading`, and terrain chunks while `Building`.
+Keep the loading screen up until the phase is `Idle`.
 
 - `minimumSeconds` keeps a loading screen from flashing by.
 - `waitForActivation` holds the switch in `Activating` until `SceneLoader::Activate()`, for a
@@ -46,7 +50,7 @@ if(status.phase == fg::SceneLoadPhase::Failed)
 Creating the entities and their physics bodies happens in the frame of the swap, so that frame is
 longer in scenes with many entities. Work that the game does in its first frames, such as
 `AssetRegistry::LoadModel` or creating render viewports, also blocks: the loader only knows the
-assets that the scene file refers to.
+assets that the scene file, its terrains and their prefabs refer to.
 
 ## Dropping entity ids
 

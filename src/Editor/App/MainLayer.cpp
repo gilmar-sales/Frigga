@@ -553,16 +553,28 @@ void MainLayer::drawSceneLoadingPopup()
     }
     else
     {
-        const char *detail = "Reading scene file...";
+        const bool building = status->phase == fg::SceneLoadPhase::Building;
+        const char *detail  = "Reading scene file...";
         if(status->phase == fg::SceneLoadPhase::Loading)
         {
-            detail = "Loading models and textures...";
+            detail = "Loading models and textures";
         }
         else if(status->phase == fg::SceneLoadPhase::Activating)
         {
             detail = "Creating entities...";
         }
-        ImGui::TextUnformatted(detail);
+        else if(building)
+        {
+            detail = "Building terrain";
+        }
+        if(status->total > 0)
+        {
+            ImGui::Text("%s  %zu/%zu", detail, status->done, status->total);
+        }
+        else
+        {
+            ImGui::TextUnformatted(detail);
+        }
 
         const float progress = std::clamp(status->progress, 0.0f, 1.0f);
         const ImVec2 min     = ImGui::GetCursorScreenPos();
@@ -578,7 +590,8 @@ void MainLayer::drawSceneLoadingPopup()
         ImGui::TextDisabled("%d%%  -  %.1f s", static_cast<int>(progress * 100.0f),
                             status->elapsedSeconds);
         ImGui::Dummy(ImVec2(0.0f, Carbon::Px(16.0f)));
-        if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary, -1.0f) || close)
+        // The new scene is already in place while its terrain builds.
+        if(!building && (Carbon::Button("Cancel", Carbon::ButtonKind::Secondary, -1.0f) || close))
         {
             mSession->CancelSceneOpen();
             ImGui::CloseCurrentPopup();

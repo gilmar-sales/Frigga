@@ -85,6 +85,8 @@ namespace FRIGGA_NAMESPACE
         };
         std::vector<Model>       models;
         std::vector<std::string> textures;
+        /// Prefabs a terrain places; see CollectPrefabAssets.
+        std::vector<std::string> prefabs;
     };
 
     namespace SceneSerializationDetail
@@ -97,5 +99,9 @@ namespace FRIGGA_NAMESPACE
                                       const std::filesystem::path &directory = {});
 
         [[nodiscard]] SceneAssetList CollectAssets(const SceneDocument &document);
+
+        /// Adds what the prefab saved as @p json refers to and @p list does not have yet. A
+        /// prefab that cannot be read adds nothing.
+        void CollectPrefabAssets(std::string_view json, SceneAssetList &list);
     } // namespace SceneSerializationDetail
 } // namespace FRIGGA_NAMESPACE

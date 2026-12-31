@@ -83,6 +83,9 @@ ahead by the loader (`src/Frigga/Physics/ColliderCooking.hpp`). `AbstractApplica
 The Editor opens scenes outside Play with `SceneLoader::Open` and shows a progress dialog
 (`ProjectSession::RequestOpenScene`); callers that need the scene on return, such as MCP, use the
 blocking `ProjectSession::OpenSceneFile`.
+Terrain chunk meshes are built by the renderer under a per-frame budget
+(`TerrainDrawCache`); `AbstractApplication` reports it to the loader, which shows it as the
+`Building` phase.
 
 **Registry handles.** `AssetRegistry::Acquire*` loads once and returns an eight-byte
 `RegistryHandle<T>`; `Resolve` borrows the entry without copying it (the `Load*` calls still

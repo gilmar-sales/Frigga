@@ -438,3 +438,49 @@ TEST_F(SceneLoaderSpec, PlayCancelsAnOpenAndOpenIsRefusedDuringPlay)
     EXPECT_EQ(names(), std::vector<std::string>{"A"});
     EXPECT_FALSE(mLoader->Open(mRoot / "Scenes/b.json"));
 }
+
+TEST_F(SceneLoaderSpec, TerrainTheRendererIsBuildingIsReported)
+{
+    mLoader->ReportTerrainBuild({.built = 1, .total = 4});
+    mLoader->Update();
+    EXPECT_EQ(mLoader->Status().phase, Phase::Building);
+    EXPECT_EQ(mLoader->Status().done, 1u);
+    EXPECT_EQ(mLoader->Status().total, 4u);
+    EXPECT_FLOAT_EQ(mLoader->Status().progress, 0.25f);
+
+    mLoader->ReportTerrainBuild({.built = 4, .total = 4});
+    mLoader->Update();
+    EXPECT_EQ(mLoader->Status().phase, Phase::Idle);
+    EXPECT_EQ(mLoader->Status().progress, 1.0f);
+}
+
+TEST_F(SceneLoaderSpec, TerrainAssetsLoadBeforeTheSwapAndBuildingFollowsIt)
+{
+    fs::create_directories(mRoot / "Resources/Textures");
+    std::ofstream(mRoot / "Resources/Textures/ground.png") << "png";
+    fg::TerrainComponent terrain;
+    terrain.layers = {
+        {.name = "ground", .albedo = "Textures/ground.png"}
+    };
+    mRegistry->CreateEntity(fg::NameComponent{.name = "Land"}, fg::TransformComponent{},
+                            std::move(terrain));
+    mRegistry->ExecuteTasks();
+    ASSERT_TRUE(mScene->SaveScene(mRoot / "Scenes/land.json"));
+    ASSERT_TRUE(mScene->LoadScene(mRoot / "Scenes/a.json"));
+    ASSERT_TRUE(mAssets->BeginTextureImport("Textures/ground.png").IsValid());
+
+    ASSERT_TRUE(mLoader->Open(mRoot / "Scenes/land.json"));
+    mStopAt = Phase::Building;
+    runFrames();
+
+    ASSERT_EQ(mLoader->Status().phase, Phase::Building);
+    EXPECT_GT(mLoader->Status().total, 0u);
+    EXPECT_LT(mLoader->Status().progress, 1.0f);
+    // Already in the catalog: nothing left for the renderer to read.
+    EXPECT_FALSE(mAssets->BeginTextureImport("Textures/ground.png").IsValid());
+
+    // No renderer here, so nothing is pending.
+    mLoader->Update();
+    EXPECT_EQ(mLoader->Status().phase, Phase::Idle);
+    EXPECT_EQ(mLoader->Status().progress, 1.0f);
+}

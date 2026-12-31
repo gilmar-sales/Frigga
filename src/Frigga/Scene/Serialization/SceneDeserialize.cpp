@@ -211,8 +211,92 @@ namespace FRIGGA_NAMESPACE
             {
                 addTexture(entity.particles->texture);
             }
+            if(const auto &terrain = entity.terrain)
+            {
+                const auto addPrefab = [&](const std::string &path) {
+                    if(path.ends_with(".prefab") && !std::ranges::contains(list.prefabs, path))
+                    {
+                        list.prefabs.push_back(path);
+                    }
+                };
+                for(const auto &layer: terrain->layers)
+                {
+                    addTexture(layer.albedo);
+                    addTexture(layer.normal);
+                    addTexture(layer.orm);
+                }
+                for(const auto &type: terrain->foliageTypes)
+                {
+                    if(type.grass)
+                    {
+                        addTexture(type.grass->texture);
+                        continue;
+                    }
+                    const auto &asset = type.asset ? type.asset : type.mesh;
+                    if(!asset)
+                    {
+                        continue;
+                    }
+                    if(asset->ends_with(".prefab"))
+                    {
+                        addPrefab(*asset);
+                    }
+                    // Primitives are named without an extension and need no file.
+                    else if(std::filesystem::path(*asset).has_extension())
+                    {
+                        addModel(*asset, false);
+                    }
+                }
+                if(terrain->splines)
+                {
+                    for(const auto &spline: *terrain->splines)
+                    {
+                        for(const auto &piece: spline.pieces)
+                        {
+                            addPrefab(piece.prefab);
+                        }
+                        addPrefab(spline.post);
+                        addPrefab(spline.startCap);
+                        addPrefab(spline.endCap);
+                    }
+                }
+            }
         }
         return list;
+    }
+
+    void SceneSerializationDetail::CollectPrefabAssets(std::string_view json, SceneAssetList &list)
+    {
+        const simdjson::padded_string padded(MigrateSceneJson(std::string(json)));
+        PrefabDocument prefab{};
+        if(ReadJson(padded, prefab))
+        {
+            return;
+        }
+        SceneDocument document{};
+        document.entities = std::move(prefab.entities);
+        // Only the files matter here, so unchecked parent indices are not followed.
+        for(auto &entity: document.entities)
+        {
+            entity.childOf.reset();
+            entity.terrain.reset();
+        }
+
+        auto found = CollectAssets(document);
+        for(auto &model: found.models)
+        {
+            if(!std::ranges::contains(list.models, model.path, &SceneAssetList::Model::path))
+            {
+                list.models.push_back(std::move(model));
+            }
+        }
+        for(auto &texture: found.textures)
+        {
+            if(!std::ranges::contains(list.textures, texture))
+            {
+                list.textures.push_back(std::move(texture));
+            }
+        }
     }
 
     bool SceneSerializer::Deserialize(Scene &scene, std::string_view json)

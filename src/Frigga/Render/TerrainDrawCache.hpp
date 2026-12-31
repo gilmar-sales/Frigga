@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Frigga/ECS/Components/TerrainComponent.hpp>
+#include <Frigga/Scene/TerrainBuildStatus.hpp>
 
 #include <Freya/Asset/MaterialPool.hpp>
 #include <Freya/Asset/MeshPool.hpp>
@@ -38,6 +39,12 @@ namespace FRIGGA_NAMESPACE
         /// out: they exist as entities. Call on the main thread, before EndSceneInstances.
         void Sync(fr::Registry &registry, Scene &scene, fra::Renderer &renderer, bool playing,
                   const std::function<bool(fr::Entity)> &hidden);
+
+        /// As of the last Sync.
+        [[nodiscard]] TerrainBuildStatus BuildStatus() const
+        {
+            return mBuildStatus;
+        }
 
       private:
         struct Part
@@ -80,6 +87,8 @@ namespace FRIGGA_NAMESPACE
             /// One material per grass type, edited in place.
             std::vector<std::pair<TerrainGrass, std::uint32_t>> grass;
             bool seen = false;
+            /// Every chunk has had a mesh once; later changes are uploaded at once.
+            bool built = false;
         };
 
         static void upload(fra::Renderer &renderer, Batch &batch,
@@ -108,5 +117,6 @@ namespace FRIGGA_NAMESPACE
         std::map<std::array<std::uint32_t, 5>, std::uint32_t> mGrassMeshes;
         /// Reused to compare a terrain's chunks with the ones already sent.
         std::vector<fra::SceneInstanceUpload> mScratch;
+        TerrainBuildStatus mBuildStatus;
     };
 } // namespace FRIGGA_NAMESPACE

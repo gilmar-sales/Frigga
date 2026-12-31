@@ -77,6 +77,9 @@ struct SceneOpenStatus
     float elapsedSeconds     = 0.0f;
     /// Set once the phase is Failed.
     std::string error;
+    /// Items of the phase; see fg::SceneLoadStatus.
+    std::size_t done  = 0;
+    std::size_t total = 0;
 };
 
 /**

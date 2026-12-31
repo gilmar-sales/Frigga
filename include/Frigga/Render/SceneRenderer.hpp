@@ -2,6 +2,7 @@
 
 #include <Frigga/Export.hpp>
 #include <Frigga/Render/PostProcessProfile.hpp>
+#include <Frigga/Scene/TerrainBuildStatus.hpp>
 
 #include "Frigga/ECS/Components/PostProcessComponent.hpp"
 #include "Frigga/ECS/Components/TransformComponent.hpp"
@@ -56,6 +57,9 @@ namespace FRIGGA_NAMESPACE
 
         /// Call between Freya BeginSceneInstances and EndSceneInstances, after the ECS update.
         void Draw(float deltaTime);
+
+        /// Terrain chunks as of the last Draw.
+        [[nodiscard]] TerrainBuildStatus TerrainBuild() const;
 
       private:
         void updateCamera();

@@ -5,6 +5,7 @@
 #include "Frigga/Asset/AssetFwd.hpp"
 #include "Frigga/Scene/Scene.hpp"
 #include "Frigga/Scene/SceneSimulationState.hpp"
+#include "Frigga/Scene/TerrainBuildStatus.hpp"
 
 #include <Skirnir/Skirnir.hpp>
 
@@ -28,6 +29,9 @@ namespace FRIGGA_NAMESPACE
         Activating,
         /// The current scene was kept; see SceneLoadStatus::error.
         Failed,
+        /// The new scene is in place and its terrains are being built. Also reported without a
+        /// request, for a terrain the renderer has not built yet.
+        Building,
     };
 
     struct FRI_API SceneLoadStatus
@@ -38,6 +42,10 @@ namespace FRIGGA_NAMESPACE
         /// As passed to SceneLoader::Request.
         std::filesystem::path scene;
         std::string error;
+        /// Items of the current phase: models and textures while Loading, terrain chunks while
+        /// Building. Both 0 in the other phases.
+        std::size_t done  = 0;
+        std::size_t total = 0;
     };
 
     struct FRI_API SceneLoadOptions
@@ -83,6 +91,10 @@ namespace FRIGGA_NAMESPACE
 
         /// Changes only between frames, so a request made in this frame shows up in the next one.
         [[nodiscard]] const SceneLoadStatus &Status() const;
+
+        /// Engine only: what the renderer drew of the terrains in the last frame. Called before
+        /// Update.
+        void ReportTerrainBuild(const TerrainBuildStatus &terrain);
 
         /// Engine only: advances the request. Called between frames.
         void Update();

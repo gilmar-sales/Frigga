@@ -12,6 +12,7 @@
 #include <Freya/Asset/MaterialBuilder.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <span>
 
@@ -441,46 +442,86 @@ namespace FRIGGA_NAMESPACE
             fra::Mat4 world;
             std::uint32_t id;
             bool drawn;
+            TerrainCursorState cursor;
         };
         std::vector<Found> found;
-        registry.CreateMutation()->Each([&](fr::Entity entity, WorldTransformComponent &world,
-                                            TerrainComponent &component) {
-            auto &entry       = mEntries[entity];
-            entry.seen        = true;
-            const auto cursor = std::exchange(component.cursor, {});
-            const auto id     = static_cast<std::uint32_t>(entity);
-            found.push_back({&entry, &component, world.matrix, id, false});
-            if(hidden(entity))
-            {
-                return;
-            }
-            if(!entry.terrain)
-            {
-                entry.terrain = mPool ? mPool->Create() : nullptr;
-                if(!entry.terrain)
+        registry.CreateMutation()->Each(
+            [&](fr::Entity entity, WorldTransformComponent &world, TerrainComponent &component) {
+                auto &entry       = mEntries[entity];
+                entry.seen        = true;
+                const auto cursor = std::exchange(component.cursor, {});
+                const auto id     = static_cast<std::uint32_t>(entity);
+                found.push_back({&entry, &component, world.matrix, id, false, cursor});
+                if(hidden(entity))
                 {
                     return;
                 }
-                entry.layerCatalog = 0;
-            }
-            if(!entry.terrain->Sync(component.data))
+                if(!entry.terrain)
+                {
+                    entry.terrain = mPool ? mPool->Create() : nullptr;
+                    if(!entry.terrain)
+                    {
+                        return;
+                    }
+                    entry.layerCatalog = 0;
+                }
+                found.back().drawn = true;
+            });
+        std::erase_if(mEntries, [&](const auto &item) {
+            if(item.second.seen) return false;
+            // The batches go before the materials they use.
+            for(const auto handle: {item.second.chunkBatch.handle, item.second.foliageBatch.handle})
             {
-                return;
+                if(handle.IsValid()) renderer.DestroyStaticInstances(handle);
             }
-            syncLayers(entry, component);
-            entry.terrain->SetAppearance(
-                {.antiTiling = component.antiTiling, .macroVariation = component.macroVariation});
-            entry.terrain->SetCursor({.visible  = cursor.visible,
-                                      .center   = cursor.center,
-                                      .radius   = cursor.radius,
-                                      .hardness = cursor.hardness});
-            found.back().drawn = true;
+            for(const auto &[built, material]: item.second.grass)
+            {
+                if(material) mMaterials->Destroy(AsMaterialHandle(material));
+            }
+            return true;
         });
-        for(const auto &item: found)
+        // A new terrain takes several frames, so the application can report it meanwhile.
+        constexpr std::chrono::milliseconds kBuildBudget{40};
+        const auto deadline = std::chrono::steady_clock::now() + kBuildBudget;
+        mBuildStatus        = {};
+        for(auto &item: found)
         {
             auto &entry = *item.entry;
             if(item.drawn)
             {
+                const auto &component = *item.component;
+                if(entry.built)
+                {
+                    item.drawn = entry.terrain->Sync(component.data);
+                }
+                else
+                {
+                    do
+                    {
+                        item.drawn = entry.terrain->Sync(component.data, 1);
+                    } while(item.drawn && entry.terrain->PendingChunks() > 0 &&
+                            std::chrono::steady_clock::now() < deadline);
+                    entry.built = item.drawn && entry.terrain->PendingChunks() == 0;
+                }
+                // One that cannot be stored is not waited for.
+                if(item.drawn)
+                {
+                    mBuildStatus.total += entry.terrain->ChunkCount();
+                    mBuildStatus.built +=
+                        entry.terrain->ChunkCount() - entry.terrain->PendingChunks();
+                }
+            }
+            // Shown once complete.
+            if(item.drawn && entry.built)
+            {
+                syncLayers(entry, *item.component);
+                entry.terrain->SetAppearance({.antiTiling     = item.component->antiTiling,
+                                              .macroVariation = item.component->macroVariation});
+                const auto &cursor = item.cursor;
+                entry.terrain->SetCursor({.visible  = cursor.visible,
+                                          .center   = cursor.center,
+                                          .radius   = cursor.radius,
+                                          .hardness = cursor.hardness});
                 // Sculpting can change a chunk's mesh in place, hence the revision check.
                 mScratch.clear();
                 entry.terrain->Append(mScratch, ToSceneTransform(item.world), item.id,
@@ -498,21 +539,8 @@ namespace FRIGGA_NAMESPACE
                     upload(renderer, entry.foliageBatch, entry.foliage);
                 }
             }
-            show(renderer, entry.chunkBatch, item.drawn);
-            show(renderer, entry.foliageBatch, item.drawn);
+            show(renderer, entry.chunkBatch, item.drawn && entry.built);
+            show(renderer, entry.foliageBatch, item.drawn && entry.built);
         }
-        std::erase_if(mEntries, [&](const auto &item) {
-            if(item.second.seen) return false;
-            // The batches go before the materials they use.
-            for(const auto handle: {item.second.chunkBatch.handle, item.second.foliageBatch.handle})
-            {
-                if(handle.IsValid()) renderer.DestroyStaticInstances(handle);
-            }
-            for(const auto &[built, material]: item.second.grass)
-            {
-                if(material) mMaterials->Destroy(AsMaterialHandle(material));
-            }
-            return true;
-        });
     }
 } // namespace FRIGGA_NAMESPACE
