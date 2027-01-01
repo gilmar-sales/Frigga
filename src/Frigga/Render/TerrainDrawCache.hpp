@@ -65,8 +65,6 @@ namespace FRIGGA_NAMESPACE
         {
             TerrainGrass built{};
             std::uint32_t material = 0;
-            /// Vertex colour of the base, when it matches the ground.
-            std::optional<fra::Vec3> baseColor;
             /// By planes, variant and atlas tile.
             std::map<std::array<std::uint32_t, 3>, std::uint32_t> meshes;
         };

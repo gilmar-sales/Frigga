@@ -46,9 +46,7 @@ valem com o ponteiro sobre o viewport. O histórico dura enquanto a entidade est
   visuais.
 - **Add grass**: basta uma textura com transparência. Cada tufo é um conjunto de planos em
   ângulos irregulares. Largura, altura, **Planes** (1 a 4), **Offset** (distância dos planos ao
-  centro), **Lean** (inclinação do topo para o centro), **Size variation**, **Base shade**. **Blend base into ground** troca o sombreado por uma transição até a
-  **Ground colour** (começa com o tint da primeira camada; em camadas com textura, escolha à
-  mão), na altura de **Blend height**. Não há transparência, só cor, tint e
+  centro), **Lean** (inclinação do topo para o centro), **Size variation**, **Base shade**, tint e
   corte de alfa são ajustáveis por tipo. Se a textura for um atlas, informe **Atlas columns,
   rows** (2 e 2 para um 2x2): com **Tile** aleatório cada plano do tufo usa um quadro, ou fixe um
   (contados por linha, a partir do canto superior esquerdo). **Flip horizontally** e

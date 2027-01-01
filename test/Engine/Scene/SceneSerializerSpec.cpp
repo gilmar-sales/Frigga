@@ -448,9 +448,7 @@ TEST_F(SceneSerializerSpec, TerrainRoundTripAndInvalidData)
                                               .offset        = 0.35f,
                                               .lean          = 12.0f,
                                               .sizeVariation = 0.1f,
-                                              .baseFade      = 0.4f,
-                                              .matchGround   = true,
-                                              .groundColor   = {0.2f, 0.3f, 0.1f}}});
+                                              .baseFade      = 0.4f}});
     terrain.splines.push_back({.name     = "Fence",
                                .points   = {{0.0f, 1.0f}, {4.0f, 2.0f}},
                                .pieces   = {{.prefab = "Prefabs/Panel.prefab", .repeat = 3}},

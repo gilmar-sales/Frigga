@@ -1,7 +1,6 @@
 #include <Frigga/Terrain/Grass.hpp>
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <cmath>
 #include <utility>
@@ -56,20 +55,8 @@ namespace FRIGGA_NAMESPACE
         return {.planes = 0, .variants = 0, .density = 0.0f};
     }
 
-    fra::Vec3 GrassBaseColor(const fra::Vec3 &ground, const fra::Vec3 &average,
-                             const fra::Vec3 &tint)
-    {
-        // The cap keeps a nearly black channel of the texture from blowing up.
-        const auto channel = [](float wanted, float has) {
-            return std::clamp(std::max(wanted, 0.0f) / std::max(has, 0.01f), 0.0f, 8.0f);
-        };
-        return {channel(ground.x, average.x * tint.x), channel(ground.y, average.y * tint.y),
-                channel(ground.z, average.z * tint.z)};
-    }
-
     GrassMeshData BuildGrassMesh(const TerrainGrass &grass, std::uint32_t planes,
-                                 std::uint32_t variant, std::uint32_t tile,
-                                 const std::optional<fra::Vec3> &baseColor)
+                                 std::uint32_t variant, std::uint32_t tile)
     {
         planes             = std::clamp(planes, 1u, 8u);
         const auto columns = std::clamp(grass.columns, 1u, 8u);
@@ -122,48 +109,25 @@ namespace FRIGGA_NAMESPACE
             const fra::Vec2 corner(float(picked % columns) * size.x,
                                    1.0f - float(picked / columns + 1) * size.y);
             const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
-            const float fade  = std::min(grass.baseFade, 1.0f);
-            const bool blends = baseColor && fade > 0.0f;
-            // Rows from the base up, as fractions of the height.
-            std::vector<float> levels{0.0f, 1.0f};
-            if(blends && fade < 1.0f)
+            // Bottom edge first; `v` runs from the top of the quad down.
+            for(const auto &[u, v]: {std::pair{0.0f, 1.0f}, std::pair{1.0f, 1.0f},
+                                     std::pair{1.0f, 0.0f}, std::pair{0.0f, 0.0f}})
             {
-                levels.insert(levels.begin() + 1, fade);
+                const float s  = grass.flipX ? 1.0f - u : u;
+                const float up = grass.flipY ? v : 1.0f - v;
+                // Normals point up so both sides take the light the ground takes.
+                mesh.vertices.push_back(
+                    {.position = (v > 0.5f ? base : top) + side * ((u - 0.5f) * width),
+                     .color    = v > 0.5f ? colour * shade : colour,
+                     .normal   = {0.0f, 1.0f, 0.0f},
+                     .tangent  = side,
+                     .texCoord = {corner.x + size.x * (inset + s * (1.0f - 2.0f * inset)),
+                                  corner.y + size.y * (inset + up * (1.0f - 2.0f * inset))}});
             }
-            for(const float level: levels)
+            // Both windings: a double sided material would flip the normal on the back.
+            for(const std::uint32_t i: {0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2})
             {
-                const fra::Vec3 middle = base + (top - base) * level;
-                const fra::Vec3 tone   = level > 0.0f ? colour
-                                         : blends     ? *baseColor
-                                                      : colour * shade;
-                // Left to right along the top row, so a quad reads base edge then top edge.
-                for(const float u: level > 0.0f ? std::array{1.0f, 0.0f} : std::array{0.0f, 1.0f})
-                {
-                    const float s  = grass.flipX ? 1.0f - u : u;
-                    const float up = grass.flipY ? 1.0f - level : level;
-                    // Normals point up so both sides take the light the ground takes.
-                    mesh.vertices.push_back(
-                        {.position = middle + side * ((u - 0.5f) * width),
-                         .color    = tone,
-                         .normal   = {0.0f, 1.0f, 0.0f},
-                         .tangent  = side,
-                         .texCoord = {corner.x + size.x * (inset + s * (1.0f - 2.0f * inset)),
-                                      corner.y + size.y * (inset + up * (1.0f - 2.0f * inset))}});
-                }
-            }
-            for(std::uint32_t row = 0; row + 1 < levels.size(); ++row)
-            {
-                // Rows are stored left-right at the base and right-left above it.
-                const auto low   = first + row * 2;
-                const auto left  = row == 0 ? low : low + 1;
-                const auto right = row == 0 ? low + 1 : low;
-                // Both windings: a double sided material would flip the normal on the back.
-                for(const std::uint32_t i:
-                    {left, right, low + 2, left, low + 2, low + 3, left, low + 2, right, left,
-                     low + 3, low + 2})
-                {
-                    mesh.indices.push_back(i);
-                }
+                mesh.indices.push_back(first + i);
             }
         }
         return mesh;

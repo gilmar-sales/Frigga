@@ -1,7 +1,6 @@
 #include "TerrainDrawCache.hpp"
 
 #include "../Terrain/TerrainPrefabCache.hpp"
-#include "TextureAverage.hpp"
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
@@ -153,8 +152,7 @@ namespace FRIGGA_NAMESPACE
         auto &mesh = grass.meshes[{planes, variant, tile}];
         if(mesh == 0)
         {
-            const auto data =
-                BuildGrassMesh(grass.built, planes, variant, tile, grass.baseColor);
+            const auto data = BuildGrassMesh(grass.built, planes, variant, tile);
             // Simplifying a handful of quads would only remove blades.
             mesh = FromHandle(mMeshes->CreateMesh(data.vertices, data.indices, {.enabled = false}));
         }
@@ -182,15 +180,6 @@ namespace FRIGGA_NAMESPACE
             entry.retiredMeshes.push_back(mesh);
         }
         cached.meshes.clear();
-        cached.baseColor.reset();
-        if(grass.matchGround)
-        {
-            if(const auto average = AverageOpaqueColor(
-                   mAssets->ToAbsoluteResourcePath(grass.texture), grass.alphaCutoff))
-            {
-                cached.baseColor = GrassBaseColor(grass.groundColor, *average, grass.tint);
-            }
-        }
         auto builder =
             cached.material
                 ? fra::MaterialBuilder::Edit(mMaterials, AsMaterialHandle(cached.material))

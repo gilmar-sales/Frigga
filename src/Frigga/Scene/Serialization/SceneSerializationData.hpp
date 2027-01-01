@@ -404,8 +404,6 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<float> lean;
         std::optional<float> sizeVariation;
         std::optional<float> baseFade;
-        std::optional<bool> matchGround;
-        std::optional<std::vector<float>> groundColor;
     };
 
     struct SceneTerrainFoliageDto

@@ -427,23 +427,3 @@ TEST(GrassSpec, ExtraTuftsStayOffHolesAndInsideTheTerrain)
         }
     }
 }
-
-TEST(GrassSpec, BaseTakesTheGroundColour)
-{
-    const auto base = fg::GrassBaseColor({0.1f, 0.2f, 0.05f}, {0.2f, 0.4f, 0.1f}, {1.0f, 0.5f, 1.0f});
-    EXPECT_FLOAT_EQ(base.x, 0.5f);
-    EXPECT_FLOAT_EQ(base.y, 1.0f);
-    EXPECT_FLOAT_EQ(base.z, 0.5f);
-
-    const fg::TerrainGrass grass{.baseFade = 0.25f};
-    const auto mesh = fg::BuildGrassMesh(grass, 1, 0, 0, base);
-    ASSERT_EQ(mesh.vertices.size(), 6u);
-    EXPECT_EQ(mesh.indices.size(), 24u);
-    EXPECT_FLOAT_EQ(mesh.vertices[0].color.x, 0.5f);
-    EXPECT_FLOAT_EQ(mesh.vertices[1].color.y, 1.0f);
-    EXPECT_NEAR(mesh.vertices[2].position.y, mesh.vertices[4].position.y * 0.25f, 1e-5f);
-    for(const auto index: mesh.indices)
-    {
-        EXPECT_LT(index, mesh.vertices.size());
-    }
-}

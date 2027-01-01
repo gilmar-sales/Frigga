@@ -22,8 +22,6 @@ frigga_add_module(FriggaInput DIRS Input)
 frigga_add_module(FriggaModule DIRS Module)
 frigga_add_module(FriggaGui DIRS Gui Editor)
 frigga_add_module(FriggaCore DIRS Core Render Terrain FILES Frigga.cpp)
-# The stb_image header Freya vendors, to average grass textures.
-target_include_directories(FriggaCore PRIVATE "${freya_SOURCE_DIR}/src")
 
 # Frigga.dll (libFrigga.so off Windows). Like Freyr, Freya, Skirnir, simdjson, ImGui and SDL3 it
 # is shared by the Editor, the game host and every gameplay module, so engine singletons exist

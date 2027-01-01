@@ -7,7 +7,6 @@
 #include <Freya/Asset/Vertex.hpp>
 
 #include <cstdint>
-#include <optional>
 #include <vector>
 
 namespace FRIGGA_NAMESPACE
@@ -18,21 +17,13 @@ namespace FRIGGA_NAMESPACE
         std::vector<std::uint32_t> indices;
     };
 
-    /// Vertex colour that turns a texture of `average` colour, tinted, into `ground`. Linear.
-    [[nodiscard]] FRI_API fra::Vec3 GrassBaseColor(const fra::Vec3 &ground,
-                                                   const fra::Vec3 &average,
-                                                   const fra::Vec3 &tint);
-
     /// One tuft of quads: base at y = 0, one unit wide and high before the type's size. Each
     /// quad is four vertices, bottom edge first, wound for both sides. Deterministic for a
     /// `variant`. `tile` is the atlas tile of the first quad; with a random tile the others
-    /// take the following ones. With a `baseColor` and a `baseFade`, the bottom edge takes that
-    /// colour, and a middle row at that height (six vertices a quad) returns to the texture.
+    /// take the following ones.
     [[nodiscard]] FRI_API GrassMeshData BuildGrassMesh(const TerrainGrass &grass,
                                                        std::uint32_t planes, std::uint32_t variant,
-                                                       std::uint32_t tile,
-                                                       const std::optional<fra::Vec3> &baseColor =
-                                                           std::nullopt);
+                                                       std::uint32_t tile);
 
     /// One tuft to draw.
     struct GrassTuft

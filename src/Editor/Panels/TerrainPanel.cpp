@@ -362,18 +362,7 @@ void TerrainPanel::foliageTab(fg::TerrainComponent &terrain, AssetLibrary &libra
         ImGui::SliderFloat("Lean", &edited.grass.lean, 0.0f, 45.0f, "%.0f deg");
         ImGui::SetItemTooltip("Largest random tilt of a plane's top towards the centre.");
         ImGui::SliderFloat("Size variation", &edited.grass.sizeVariation, 0.0f, 0.6f, "%.2f");
-        if(Carbon::Checkbox("Blend base into ground", &edited.grass.matchGround) &&
-           edited.grass.matchGround && !terrain.layers.empty())
-        {
-            edited.grass.groundColor = terrain.layers.front().tint;
-        }
-        if(edited.grass.matchGround)
-        {
-            ImGui::ColorEdit3("Ground colour", &edited.grass.groundColor.x,
-                              ImGuiColorEditFlags_Float);
-        }
-        ImGui::SliderFloat(edited.grass.matchGround ? "Blend height" : "Base shade",
-                           &edited.grass.baseFade, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Base shade", &edited.grass.baseFade, 0.0f, 1.0f, "%.2f");
         ImGui::ColorEdit3("Tint", &edited.grass.tint.x, ImGuiColorEditFlags_Float);
         ImGui::SliderFloat("Alpha cutoff", &edited.grass.alphaCutoff, 0.01f, 1.0f, "%.2f");
     }

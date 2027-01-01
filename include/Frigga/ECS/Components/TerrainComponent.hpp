@@ -54,10 +54,6 @@ namespace FRIGGA_NAMESPACE
         float lean          = 20.0f; ///< Largest tilt of a plane's top to the centre, degrees
         float sizeVariation = 0.25f; ///< Random size of planes and tufts, 0 to 0.6
         float baseFade      = 0.25f; ///< Darkens the base, 0 to 1
-        /// Colours the base like the ground instead of darkening it; `baseFade` is then the
-        /// fraction of the height over which it turns back into the texture.
-        bool matchGround = false;
-        fra::Vec3 groundColor{0.09f, 0.18f, 0.04f}; ///< Linear, as a terrain layer tint
 
         bool operator==(const TerrainGrass &) const = default;
     };

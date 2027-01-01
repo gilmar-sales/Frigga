@@ -93,10 +93,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                     .offset        = grass.offset,
                     .lean          = grass.lean,
                     .sizeVariation = grass.sizeVariation,
-                    .baseFade      = grass.baseFade,
-                    .matchGround   = grass.matchGround,
-                    .groundColor   = std::vector<float>{grass.groundColor.x, grass.groundColor.y,
-                                                        grass.groundColor.z}
+                    .baseFade      = grass.baseFade
                 };
             }
             dto.foliageTypes.push_back(std::move(item));
@@ -254,10 +251,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                 const auto lean   = grass->lean.value_or(defaults.lean);
                 const auto vary   = grass->sizeVariation.value_or(defaults.sizeVariation);
                 const auto fade   = grass->baseFade.value_or(defaults.baseFade);
-                const auto ground = grass->groundColor.value_or(std::vector<float>{
-                    defaults.groundColor.x, defaults.groundColor.y, defaults.groundColor.z});
-                if(!Finite({offset, lean, vary, fade}) || ground.size() != 3 ||
-                   !Finite({ground[0], ground[1], ground[2]}))
+                if(!Finite({offset, lean, vary, fade}))
                 {
                     return false;
                 }
@@ -277,9 +271,7 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                     .offset        = std::clamp(offset, 0.0f, 1.0f),
                     .lean          = std::clamp(lean, 0.0f, 45.0f),
                     .sizeVariation = std::clamp(vary, 0.0f, 0.6f),
-                    .baseFade      = std::clamp(fade, 0.0f, 1.0f),
-                    .matchGround   = grass->matchGround.value_or(false),
-                    .groundColor   = {ground[0], ground[1], ground[2]}
+                    .baseFade      = std::clamp(fade, 0.0f, 1.0f)
                 };
             }
         }
