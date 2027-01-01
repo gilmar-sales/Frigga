@@ -105,3 +105,52 @@ TEST_F(AssetFileOpsSpec, FileUriEscapesSpecialCharacters)
 {
     EXPECT_EQ(editorassets::FileUri("/home/a b/#1"), "file:///home/a%20b/%231");
 }
+
+TEST_F(AssetFileOpsSpec, FolderActionsFollowTheFolder)
+{
+    using namespace editorassets;
+    EXPECT_EQ(FolderActions("Materials"), NewMaterial);
+    EXPECT_EQ(FolderActions("Models/Cars"), ImportModel);
+    EXPECT_EQ(FolderActions("Textures"), ImportTexture);
+    EXPECT_EQ(FolderActions("Prefabs"), NewPrefab);
+    EXPECT_EQ(FolderActions("Audio/Banks"), ImportAudio | NewAudioBank);
+    EXPECT_EQ(FolderActions("Audio/Clips"), ImportAudio);
+    EXPECT_EQ(FolderActions("Primitives"), 0u);
+    EXPECT_NE(FolderActions("Props") & ImportModel, 0u);
+    EXPECT_NE(FolderActions("") & NewMaterial, 0u);
+}
+
+TEST_F(AssetFileOpsSpec, ImportsLandInTheOpenFolderWhenItTakesThem)
+{
+    using namespace editorassets;
+    EXPECT_EQ(ImportFolder("Textures/Rocks", ImportTexture), "Textures/Rocks");
+    EXPECT_EQ(ImportFolder("Props", ImportModel), "Props");
+    EXPECT_EQ(ImportFolder("", ImportModel), "Models");
+    EXPECT_EQ(ImportFolder("Prefabs", ImportTexture), "Textures");
+    EXPECT_EQ(ImportFolder("Audio/Banks", ImportAudio), "Audio/Clips");
+}
+
+TEST_F(AssetFileOpsSpec, ImportCopiesAModelWithItsFilesAndNeverOverwrites)
+{
+    const auto outside = root / "Downloads";
+    fs::create_directories(outside);
+    std::ofstream(outside / "a.obj") << "mtllib a.mtl\n";
+    std::ofstream(outside / "a.mtl") << "newmtl a\n";
+
+    EXPECT_EQ(editorassets::ImportFile(resources, outside / "a.obj", "Models/Props", error),
+              "Models/Props/a.obj");
+    EXPECT_TRUE(fs::exists(resources / "Models/Props/a.mtl"));
+    EXPECT_EQ(editorassets::ImportFile(resources, outside / "a.obj", "Models/Props", error),
+              "Models/Props/a_copy.obj");
+    EXPECT_EQ(
+        editorassets::ImportFile(resources, resources / "Models/Props/a.obj", "Models", error),
+        "Models/Props/a.obj");
+    EXPECT_FALSE(editorassets::ImportFile(resources, outside / "a.obj", "Shaders", error));
+}
+
+TEST_F(AssetFileOpsSpec, NewBankPathsDoNotCollide)
+{
+    EXPECT_EQ(editorassets::FreeBankPath(resources), "Audio/Banks/NewBank.audiobank.json");
+    Write("Audio/Banks/NewBank.audiobank.json");
+    EXPECT_EQ(editorassets::FreeBankPath(resources), "Audio/Banks/NewBank2.audiobank.json");
+}

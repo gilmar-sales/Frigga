@@ -1687,6 +1687,18 @@ TEST_F(SceneSerializerSpec, MaterialLibrary_RemovedMaterialIsNotSaved)
     EXPECT_FALSE(mAssets->RemoveMaterial(id));
 }
 
+TEST_F(SceneSerializerSpec, MaterialLibrary_RenameKeepsIdentity)
+{
+    const auto id   = mAssets->CreateMaterial({}, "Old");
+    const auto guid = mAssets->GetMaterialGuid(id);
+
+    EXPECT_FALSE(mAssets->RenameMaterial(id, ""));
+    EXPECT_TRUE(mAssets->RenameMaterial(id, "New"));
+    EXPECT_EQ(mAssets->GetMaterials().front().name, "New");
+    EXPECT_EQ(mAssets->GetMaterialGuid(id), guid);
+    EXPECT_FALSE(mAssets->RenameMaterial(id + 1000, "Missing"));
+}
+
 TEST_F(SceneSerializerSpec, MaterialLibrary_MissingFileLoadsEmpty)
 {
     const auto path =

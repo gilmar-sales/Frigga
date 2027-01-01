@@ -2040,6 +2040,18 @@ namespace FRIGGA_NAMESPACE
         return true;
     }
 
+    bool AssetRegistry::RenameMaterial(std::uint32_t materialId, std::string name)
+    {
+        const auto material = std::ranges::find(mMaterials, materialId, &MaterialAsset::materialId);
+        if(name.empty() || material == mMaterials.end() ||
+           GetMaterialGuid(materialId).starts_with("model:"))
+        {
+            return false;
+        }
+        material->name = std::move(name);
+        return true;
+    }
+
     std::string AssetRegistry::GetMaterialGuid(std::uint32_t materialId) const
     {
         const auto it = mMaterialGuidById.find(materialId);

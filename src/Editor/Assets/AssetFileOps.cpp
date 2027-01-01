@@ -97,6 +97,138 @@ namespace editorassets
         }
     } // namespace
 
+    std::uint32_t FolderActions(const fs::path &folder)
+    {
+        constexpr std::uint32_t everything =
+            NewMaterial | NewPrefab | ImportModel | ImportTexture | ImportAudio | ImportFont;
+        if(folder.empty())
+        {
+            return everything;
+        }
+        const auto first = Lower(folder.begin()->string());
+        if(first == "materials")
+        {
+            return NewMaterial;
+        }
+        if(first == "prefabs")
+        {
+            return NewPrefab;
+        }
+        if(first == "models")
+        {
+            return ImportModel;
+        }
+        if(first == "textures" || first == "environments")
+        {
+            return ImportTexture;
+        }
+        if(first == "fonts")
+        {
+            return ImportFont;
+        }
+        if(first == "audio")
+        {
+            const auto path = Lower(folder.generic_string());
+            const bool banks =
+                path == "audio" || path == "audio/banks" || path.starts_with("audio/banks/");
+            return banks ? ImportAudio | NewAudioBank : std::uint32_t{ImportAudio};
+        }
+        if(first == "primitives" || first == "shaders" || first == "modules" ||
+           first == "projecttemplate")
+        {
+            return 0;
+        }
+        return everything;
+    }
+
+    std::string ImportFolder(const fs::path &folder, FolderAction action)
+    {
+        const auto path = Lower(folder.generic_string());
+        // Audio/ itself and Audio/Banks hold no loose clips.
+        const bool noClips = action == ImportAudio && (path == "audio" || path == "audio/banks" ||
+                                                       path.starts_with("audio/banks/"));
+        if(!folder.empty() && !noClips && (FolderActions(folder) & action) != 0)
+        {
+            return folder.generic_string();
+        }
+        switch(action)
+        {
+        case ImportModel:
+            return "Models";
+        case ImportTexture:
+            return "Textures";
+        case ImportAudio:
+            return "Audio/Clips";
+        case ImportFont:
+            return "Fonts";
+        case NewPrefab:
+            return "Prefabs";
+        case NewAudioBank:
+            return "Audio/Banks";
+        case NewMaterial:
+            return "Materials";
+        }
+        return {};
+    }
+
+    std::optional<std::string> ImportFile(const fs::path &resources, const fs::path &source,
+                                          std::string_view folder, std::string &error)
+    try
+    {
+        if(!fs::is_regular_file(source))
+        {
+            error = "Not found: " + source.string();
+            return std::nullopt;
+        }
+        const auto inside =
+            fs::weakly_canonical(source).lexically_relative(fs::weakly_canonical(resources));
+        if(!inside.empty() && *inside.begin() != "..")
+        {
+            return inside.generic_string();
+        }
+        const fs::path destination(folder);
+        error = CheckPath(resources, destination);
+        if(!error.empty())
+        {
+            return std::nullopt;
+        }
+        const auto directory = resources / destination;
+        fs::create_directories(directory);
+        const auto target = FreePath(directory, source.filename().string(), false);
+        fs::copy_file(source, target);
+        if(ClassifyFile(source) == AssetType::Model)
+        {
+            const auto origin = fs::absolute(source).lexically_normal();
+            for(const auto &file: ModelDependencies(origin))
+            {
+                const auto relative = file.lexically_relative(origin.parent_path());
+                if(relative.empty() || *relative.begin() == "..")
+                {
+                    continue;
+                }
+                fs::create_directories((directory / relative).parent_path());
+                fs::copy_file(file, directory / relative, fs::copy_options::skip_existing);
+            }
+        }
+        return target.lexically_relative(resources).generic_string();
+    }
+    catch(const std::exception &failure)
+    {
+        error = failure.what();
+        return std::nullopt;
+    }
+
+    std::string FreeBankPath(const fs::path &resources)
+    {
+        std::string path = "Audio/Banks/NewBank.audiobank.json";
+        std::error_code ec;
+        for(int n = 2; fs::exists(resources / path, ec); ++n)
+        {
+            path = "Audio/Banks/NewBank" + std::to_string(n) + ".audiobank.json";
+        }
+        return path;
+    }
+
     std::optional<std::string> CreateFolder(const fs::path &resources, std::string_view parent,
                                             std::string_view name, std::string &error)
     {

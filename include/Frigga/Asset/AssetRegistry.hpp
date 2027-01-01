@@ -291,6 +291,10 @@ namespace FRIGGA_NAMESPACE
         /// Returns false for model owned and unlisted materials.
         bool RemoveMaterial(std::uint32_t materialId);
 
+        /// Renames a library material. Returns false for an empty name and for model owned and
+        /// unlisted materials.
+        bool RenameMaterial(std::uint32_t materialId, std::string name);
+
         /// User changes to model materials, by guid, including models that are not loaded.
         [[nodiscard]] const std::map<std::string, MaterialEdit> &GetMaterialEdits() const;
         /// Records @p edit and applies it now, or when a material takes @p guid.

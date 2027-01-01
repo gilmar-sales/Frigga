@@ -1,7 +1,7 @@
 #include "ResourcesLayer.hpp"
 #include "Editor/Assets/AssetFileOps.hpp"
-#include "Editor/Viewport/SceneGeometry.hpp"
 #include "Editor/Theme/Carbon.hpp"
+#include "Editor/Viewport/SceneGeometry.hpp"
 #include <Frigga/Asset/AssetRegistry.hpp>
 
 #include "Editor/App/DockLayout.hpp"
@@ -47,6 +47,11 @@ namespace
         {"Audio Banks", "audiobank.json;json"                 },
         {"Audio Clips", "wav;ogg;mp3;flac"                    },
         {"All files",   "*"                                   },
+    };
+
+    const fra::FileDialogFilter kFontFilters[] = {
+        {"Fonts",     "ttf;otf"},
+        {"All files", "*"      },
     };
 
     int FolderSortPriority(std::string_view name)
@@ -463,8 +468,10 @@ void ResourcesLayer::handleEntryInteraction(const AssetEntry &entry)
             assignMaterialToSelection(entry.materialId);
         }
         const bool editable = canEditFiles();
-        if(isLibraryMaterial(entry))
+        if(entry.type == EntryKind::Material)
         {
+            // Model and default materials can be copied, but not renamed or removed.
+            const bool library = editable && isLibraryMaterial(entry);
             ImGui::Separator();
             if(ImGui::MenuItem("Copy", "Ctrl+C", false, editable))
             {
@@ -474,14 +481,18 @@ void ResourcesLayer::handleEntryInteraction(const AssetEntry &entry)
             {
                 paste(currentRelativePath());
             }
-            if(ImGui::MenuItem("Delete...", "Del", false, editable))
+            if(ImGui::MenuItem("Rename...", "F2", false, library))
+            {
+                requestRenameMaterial(entry.materialId, entry.name);
+            }
+            if(ImGui::MenuItem("Delete...", "Del", false, library))
             {
                 requestDelete({.name = entry.name, .materialId = entry.materialId});
             }
         }
         if(!entry.path.empty())
         {
-            const auto &path = entry.path;
+            const auto &path  = entry.path;
             const auto parent = std::filesystem::path(path).parent_path();
             ImGui::Separator();
             if(ImGui::MenuItem("Copy", "Ctrl+C", false, editable))
@@ -847,22 +858,43 @@ void ResourcesLayer::onImportAudioDialog(void *userdata, const std::filesystem::
     self->mPendingPath   = path;
 }
 
-void ResourcesLayer::requestImportModel()
+void ResourcesLayer::onImportFontDialog(void *userdata, const std::filesystem::path &path)
 {
-    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(), kModelFilters, {},
-                     mAssets->CatalogGeneration(), onImportModelDialog, this);
+    auto *self = static_cast<ResourcesLayer *>(userdata);
+    if(path.empty())
+    {
+        return;
+    }
+
+    self->mPendingImport = PendingImport::Font;
+    self->mPendingPath   = path;
 }
 
-void ResourcesLayer::requestImportTexture()
+void ResourcesLayer::requestImport(editorassets::FolderAction action,
+                                   const std::filesystem::path &folder)
 {
-    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(), kTextureFilters, {},
-                     mAssets->CatalogGeneration(), onImportTextureDialog, this);
-}
-
-void ResourcesLayer::requestImportAudio()
-{
-    mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(), kAudioFilters, {},
-                     mAssets->CatalogGeneration(), onImportAudioDialog, this);
+    mImportFolder   = folder;
+    const auto show = [this](const auto &filters, auto callback) {
+        mFileDialog.Show(fra::FileDialogKind::OpenFile, mWindow.get(), filters, {},
+                         mAssets->CatalogGeneration(), callback, this);
+    };
+    switch(action)
+    {
+    case editorassets::ImportModel:
+        show(kModelFilters, onImportModelDialog);
+        break;
+    case editorassets::ImportTexture:
+        show(kTextureFilters, onImportTextureDialog);
+        break;
+    case editorassets::ImportAudio:
+        show(kAudioFilters, onImportAudioDialog);
+        break;
+    case editorassets::ImportFont:
+        show(kFontFilters, onImportFontDialog);
+        break;
+    default:
+        break;
+    }
 }
 
 void ResourcesLayer::processPendingImports()
@@ -875,7 +907,44 @@ void ResourcesLayer::processPendingImports()
     auto path         = std::move(*mPendingPath);
     mPendingPath.reset();
 
-    if(action == PendingImport::Model)
+    const auto filename = path.filename().string();
+    const bool isBank   = action == PendingImport::Audio &&
+                          (fg::AssetRegistry::IsBankFilename(filename) ||
+                           fg::AssetRegistry::IsBankExtension(path.extension().string()));
+    // Banks always go to Audio/Banks, which ImportBank does itself. Everything else is copied
+    // where the user asked first: the registry leaves a file inside Resources where it is.
+    if(!isBank && !mLibrary->ProjectRoot().empty())
+    {
+        const auto kind = action == PendingImport::Model     ? editorassets::ImportModel
+                          : action == PendingImport::Texture ? editorassets::ImportTexture
+                          : action == PendingImport::Audio   ? editorassets::ImportAudio
+                                                             : editorassets::ImportFont;
+        std::string error;
+        const auto copied = editorassets::ImportFile(
+            resourcesDirectory(), path, editorassets::ImportFolder(mImportFolder, kind), error);
+        if(!copied)
+        {
+            mStatus = error;
+            return;
+        }
+        path = resourcesDirectory() / *copied;
+    }
+
+    if(action == PendingImport::Font)
+    {
+        const auto relative = mAssets->MakeRelativeToResources(path);
+        if(!relative.empty() && mAssets->LoadFont(relative))
+        {
+            mStatus        = std::format("Imported font '{}'", relative.generic_string());
+            mPendingReveal = AssetItem::File(EntryKind::Font, relative.generic_string());
+        }
+        else
+        {
+            mStatus = std::format("Failed to import font '{}'", path.string());
+        }
+        MarkDirty();
+    }
+    else if(action == PendingImport::Model)
     {
         if(const auto model = mAssets->ImportModel(path))
         {
@@ -904,8 +973,7 @@ void ResourcesLayer::processPendingImports()
     else if(action == PendingImport::Audio)
     {
         const auto ext = path.extension().string();
-        if(fg::AssetRegistry::IsBankFilename(path.filename().string()) ||
-           fg::AssetRegistry::IsBankExtension(ext))
+        if(isBank)
         {
             if(const auto bank = mAssets->ImportBank(path))
             {
@@ -1219,6 +1287,25 @@ void ResourcesLayer::createMaterialAsset()
     mStatus           = std::format("Created material '{}'", name);
 }
 
+void ResourcesLayer::createAudioBank()
+{
+    if(!canEditFiles())
+    {
+        return;
+    }
+
+    const auto path = editorassets::FreeBankPath(resourcesDirectory());
+    std::string error;
+    if(!mAssets->SaveBank(path, {}, &error))
+    {
+        mStatus = std::format("Failed to create bank: {}", error);
+        return;
+    }
+    mPendingReveal = AssetItem::File(EntryKind::Bank, path);
+    mStatus        = std::format("Created bank '{}'", path);
+    MarkDirty();
+}
+
 void ResourcesLayer::assignMaterialToSelection(std::uint32_t materialId)
 {
     if(mSimulation->IsPlaying())
@@ -1236,19 +1323,18 @@ void ResourcesLayer::assignMaterialToSelection(std::uint32_t materialId)
     std::optional<std::uint32_t> previous;
     if(mRegistry->HasComponent<fg::MaterialComponent>(entity))
     {
-        mRegistry->TryGetComponents<fg::MaterialComponent>(
-            entity, [&](fg::MaterialComponent &material) {
-                previous = material.materialId;
-                material.materialId = materialId;
-            });
+        mRegistry->TryGetComponents<fg::MaterialComponent>(entity,
+                                                           [&](fg::MaterialComponent &material) {
+                                                               previous = material.materialId;
+                                                               material.materialId = materialId;
+                                                           });
     }
     else
     {
         mRegistry->AddComponents(entity, fg::MaterialComponent{.materialId = materialId});
     }
-    if(auto command = MaterialAssignCommand::Make(mRegistry, mHistory->Remap(),
-                                                  mRegistry->HandleOf(entity), previous,
-                                                  materialId))
+    if(auto command = MaterialAssignCommand::Make(
+           mRegistry, mHistory->Remap(), mRegistry->HandleOf(entity), previous, materialId))
     {
         mHistory->Push(std::move(command));
     }
@@ -1290,47 +1376,61 @@ void ResourcesLayer::assignAudioClipToSelection(const AssetEntry &entry)
 
 void ResourcesLayer::drawToolbar()
 {
-    const bool playing = mSimulation->IsPlaying();
-    ImGui::BeginDisabled(playing);
-    if(ImGui::Button(ICON_FG_CUBE " Import Model"))
+    ImGui::SetNextItemWidth(EditorUiScale::S(140.0f));
+    constexpr EntryKind kFilterable[] = {
+        EntryKind::Model,     EntryKind::Texture, EntryKind::Material, EntryKind::Prefab,
+        EntryKind::AudioClip, EntryKind::Bank,    EntryKind::Font};
+    const char *filterName = "All types";
+    for(const auto kind: kFilterable)
     {
-        requestImportModel();
+        if(mTypeFilter == editorassets::MaskOf(kind))
+        {
+            filterName = editorassets::TypeName(kind);
+        }
+    }
+    if(ImGui::BeginCombo("##type_filter", filterName))
+    {
+        if(ImGui::Selectable("All types", mTypeFilter == 0))
+        {
+            mTypeFilter = 0;
+        }
+        for(const auto kind: kFilterable)
+        {
+            if(ImGui::Selectable(editorassets::TypeName(kind),
+                                 mTypeFilter == editorassets::MaskOf(kind)))
+            {
+                mTypeFilter = editorassets::MaskOf(kind);
+                // Materials and files live in different folders: search from the root.
+                mFolderPath.clear();
+            }
+        }
+        ImGui::EndCombo();
     }
     ImGui::SameLine();
-    if(ImGui::Button(ICON_FG_IMAGE " Import Texture"))
-    {
-        requestImportTexture();
-    }
+    ImGui::SetNextItemWidth(EditorUiScale::S(100.0f));
+    ImGui::SliderFloat("##thumbnail_size", &mThumbnailSize, 64.0f, 160.0f, "%.0f px");
+    ImGui::SetItemTooltip("Thumbnail size");
     ImGui::SameLine();
-    if(ImGui::Button(ICON_FG_VOLUME_UP " Import Audio"))
+
+    // The search box takes what the view mode buttons leave on the right.
+    const ImGuiStyle &style = ImGui::GetStyle();
+    float buttonsWidth      = 0.0f;
+    for(const auto *icon: {ICON_FG_LIST, ICON_FG_GRID, ICON_FG_SETTINGS_ADJUST})
     {
-        requestImportAudio();
+        buttonsWidth +=
+            ImGui::CalcTextSize(icon).x + style.FramePadding.x * 2.0f + style.ItemSpacing.x;
     }
-    ImGui::SameLine();
-    if(ImGui::Button(ICON_FG_LAYERS " New Material"))
+    ImGui::SetNextItemWidth(
+        std::max(EditorUiScale::S(80.0f), ImGui::GetContentRegionAvail().x - buttonsWidth));
+    char filterBuf[128]{};
+    std::snprintf(filterBuf, sizeof(filterBuf), "%s", mFilter.c_str());
+    if(ImGui::InputTextWithHint("##resource_filter", ICON_FG_SEARCH " Search (t:texture rock)",
+                                filterBuf, sizeof(filterBuf)))
     {
-        createMaterialAsset();
-    }
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!canEditFiles() || isVirtualPath(currentRelativePath()));
-    if(ImGui::Button(ICON_FG_FOLDER_ADD " New Folder"))
-    {
-        requestNewFolder(currentRelativePath());
-    }
-    ImGui::EndDisabled();
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if(ImGui::Button(ICON_FG_RENEW " Refresh"))
-    {
-        mNeedsRefresh = true;
+        mFilter = filterBuf;
     }
 
     ImGui::SameLine();
-    const float buttonsWidth =
-        ImGui::CalcTextSize(ICON_FG_LIST ICON_FG_GRID ICON_FG_SETTINGS_ADJUST).x +
-        ImGui::GetStyle().ItemSpacing.x * 6.0f + ImGui::GetStyle().FramePadding.x * 6.0f;
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
-                         std::max(0.0f, ImGui::GetContentRegionAvail().x - buttonsWidth));
     if(ViewModeButton("list", ICON_FG_LIST, "List", mViewMode == ViewMode::List))
     {
         mViewMode = ViewMode::List;
@@ -1718,52 +1818,6 @@ void ResourcesLayer::onGui()
     }
 
     drawToolbar();
-
-    ImGui::SetNextItemWidth(-1.0f);
-    ImGui::SetNextItemWidth(EditorUiScale::S(140.0f));
-    constexpr EntryKind kFilterable[] = {
-        EntryKind::Model,     EntryKind::Texture, EntryKind::Material, EntryKind::Prefab,
-        EntryKind::AudioClip, EntryKind::Bank,    EntryKind::Font};
-    const char *filterName = "All types";
-    for(const auto kind: kFilterable)
-    {
-        if(mTypeFilter == editorassets::MaskOf(kind))
-        {
-            filterName = editorassets::TypeName(kind);
-        }
-    }
-    if(ImGui::BeginCombo("##type_filter", filterName))
-    {
-        if(ImGui::Selectable("All types", mTypeFilter == 0))
-        {
-            mTypeFilter = 0;
-        }
-        for(const auto kind: kFilterable)
-        {
-            if(ImGui::Selectable(editorassets::TypeName(kind),
-                                 mTypeFilter == editorassets::MaskOf(kind)))
-            {
-                mTypeFilter = editorassets::MaskOf(kind);
-                // Materials and files live in different folders: search from the root.
-                mFolderPath.clear();
-            }
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(EditorUiScale::S(100.0f));
-    ImGui::SliderFloat("##thumbnail_size", &mThumbnailSize, 64.0f, 160.0f, "%.0f px");
-    ImGui::SetItemTooltip("Thumbnail size");
-    ImGui::SameLine();
-
-    char filterBuf[128]{};
-    std::snprintf(filterBuf, sizeof(filterBuf), "%s", mFilter.c_str());
-    if(ImGui::InputTextWithHint("##resource_filter", ICON_FG_SEARCH " Search (t:texture rock)",
-                                filterBuf, sizeof(filterBuf)))
-    {
-        mFilter = filterBuf;
-    }
-
     drawBreadcrumbs();
     ImGui::Separator();
 
@@ -1797,13 +1851,20 @@ void ResourcesLayer::onGui()
 
     const auto *selected = mLibrary->Database().Resolve(mSelected);
     if(ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) &&
-       ImGui::IsKeyPressed(ImGuiKey_F2, false) && !mSimulation->IsPlaying() && selected &&
-       !selected->path.empty())
+       ImGui::IsKeyPressed(ImGuiKey_F2, false) && !mSimulation->IsPlaying() && selected)
     {
-        requestMove(selected->path);
+        if(!selected->path.empty())
+        {
+            requestMove(selected->path);
+        }
+        else if(isLibraryMaterial(*selected))
+        {
+            requestRenameMaterial(selected->materialId, selected->name);
+        }
     }
     handleFileShortcuts();
     drawMovePopup();
+    drawRenameMaterialPopup();
     drawFilePopups();
 
     ImGui::End();
@@ -1875,7 +1936,7 @@ void ResourcesLayer::copySelection()
     {
         return;
     }
-    if(isLibraryMaterial(*entry))
+    if(entry->type == EntryKind::Material)
     {
         copyMaterial(entry->materialId);
     }
@@ -1919,8 +1980,8 @@ void ResourcesLayer::paste(const std::filesystem::path &folder)
         mStatus = std::format("Pasted '{}'", *pasted);
         if(!std::filesystem::is_directory(resourcesDirectory() / *pasted))
         {
-            mPendingReveal =
-                AssetItem::File(editorassets::ClassifyFile(std::filesystem::path(*pasted)), *pasted);
+            mPendingReveal = AssetItem::File(
+                editorassets::ClassifyFile(std::filesystem::path(*pasted)), *pasted);
         }
         MarkDirty();
     };
@@ -2037,6 +2098,8 @@ void ResourcesLayer::drawFolderMenu(const AssetFolder &folder)
     {
         mPendingFolder = folder.name;
     }
+    ImGui::Separator();
+    drawCreateMenu(path);
     if(ImGui::MenuItem("New Folder...", nullptr, false, editable))
     {
         requestNewFolder(path);
@@ -2080,8 +2143,8 @@ void ResourcesLayer::drawBackgroundMenu()
         return;
     }
     const auto folder = currentRelativePath();
-    if(ImGui::MenuItem("New Folder...", nullptr, false,
-                       canEditFiles() && !isVirtualPath(folder)))
+    drawCreateMenu(folder);
+    if(ImGui::MenuItem("New Folder...", nullptr, false, canEditFiles() && !isVirtualPath(folder)))
     {
         requestNewFolder(folder);
     }
@@ -2094,6 +2157,104 @@ void ResourcesLayer::drawBackgroundMenu()
     {
         openInFileManager(folder);
     }
+    ImGui::EndPopup();
+}
+
+void ResourcesLayer::drawCreateMenu(const std::filesystem::path &folder)
+{
+    const auto actions = editorassets::FolderActions(folder);
+    if(actions == 0)
+    {
+        return;
+    }
+    const bool playing = mSimulation->IsPlaying();
+    const auto item    = [&](editorassets::FolderAction action, const char *label, bool enabled) {
+        return (actions & action) != 0 && ImGui::MenuItem(label, nullptr, false, enabled);
+    };
+
+    if(item(editorassets::NewMaterial, ICON_FG_LAYERS " New Material", !playing))
+    {
+        mPendingFileOp = [this] { createMaterialAsset(); };
+    }
+    const auto selection = mSelection->Get();
+    if(item(editorassets::NewPrefab, ICON_FG_CUBE " New Prefab from Selection",
+            !playing && selection != SelectionContext::Invalid))
+    {
+        mPendingFileOp = [this, selection,
+                          to = std::filesystem::path(
+                              editorassets::ImportFolder(folder, editorassets::NewPrefab))] {
+            (void)CreatePrefabFromEntity(selection, to);
+        };
+    }
+    if(item(editorassets::NewAudioBank, ICON_FG_VOLUME_UP " New Audio Bank", canEditFiles()))
+    {
+        mPendingFileOp = [this] { createAudioBank(); };
+    }
+    if(item(editorassets::ImportModel, ICON_FG_CUBE " Import Model...", !playing))
+    {
+        requestImport(editorassets::ImportModel, folder);
+    }
+    if(item(editorassets::ImportTexture, ICON_FG_IMAGE " Import Texture...", !playing))
+    {
+        requestImport(editorassets::ImportTexture, folder);
+    }
+    if(item(editorassets::ImportAudio, ICON_FG_VOLUME_UP " Import Audio...", !playing))
+    {
+        requestImport(editorassets::ImportAudio, folder);
+    }
+    if(item(editorassets::ImportFont, "Import Font...", !playing))
+    {
+        requestImport(editorassets::ImportFont, folder);
+    }
+    ImGui::Separator();
+}
+
+void ResourcesLayer::requestRenameMaterial(std::uint32_t materialId, const std::string &name)
+{
+    mRenameMaterial = materialId;
+    std::snprintf(mRenameName, sizeof(mRenameName), "%s", name.c_str());
+    mOpenRenamePopup = true;
+}
+
+void ResourcesLayer::drawRenameMaterialPopup()
+{
+    constexpr const char *kPopup = "Rename material";
+    // Opened here: the request comes from inside another popup, with its own id stack.
+    if(std::exchange(mOpenRenamePopup, false))
+    {
+        ImGui::OpenPopup(kPopup);
+    }
+    if(!ImGui::BeginPopupModal(kPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        return;
+    }
+
+    if(ImGui::IsWindowAppearing())
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
+    (void)Carbon::TextInput("Name", "##material_name", mRenameName, sizeof(mRenameName),
+                            EditorUiScale::S(400.0f));
+    const bool submitted = ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+                           ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+    if(Carbon::Button("Cancel", Carbon::ButtonKind::Secondary) ||
+       ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(mRenameName[0] == '\0' || mSimulation->IsPlaying());
+    if(Carbon::Button("Rename", Carbon::ButtonKind::Primary) ||
+       (submitted && mRenameName[0] != '\0' && !mSimulation->IsPlaying()))
+    {
+        if(mAssets->RenameMaterial(mRenameMaterial, mRenameName))
+        {
+            mStatus = std::format("Renamed material to '{}'", mRenameName);
+            MarkDirty();
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
     ImGui::EndPopup();
 }
 
@@ -2131,9 +2292,8 @@ void ResourcesLayer::drawFilePopups()
         ImGui::SameLine();
         if(Carbon::Button("Create", Carbon::ButtonKind::Primary) || submitted)
         {
-            if(canEditFiles() &&
-               editorassets::CreateFolder(resourcesDirectory(), mNewFolderParent, mNewFolderName,
-                                          mNewFolderError))
+            if(canEditFiles() && editorassets::CreateFolder(resourcesDirectory(), mNewFolderParent,
+                                                            mNewFolderName, mNewFolderError))
             {
                 mStatus = std::format("Created folder '{}'", mNewFolderName);
                 // The tree is rebuilt on the next frame, outside this draw.

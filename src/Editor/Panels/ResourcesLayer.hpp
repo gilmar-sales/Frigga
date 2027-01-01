@@ -2,6 +2,7 @@
 
 #include "Editor/App/EditorFileDialog.hpp"
 #include "Editor/App/ProjectSession.hpp"
+#include "Editor/Assets/AssetFileOps.hpp"
 #include "Editor/History/CommandHistory.hpp"
 
 #include "Editor/Selection/SelectionContext.hpp"
@@ -14,12 +15,12 @@
 
 #include <Frigga/Core/Layer.hpp>
 
-#include <Freya/Config.hpp>
 #include <Freya/Asset/MeshPool.hpp>
+#include <Freya/Config.hpp>
 
 #include <cstdint>
-#include <functional>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -105,6 +106,12 @@ class ResourcesLayer: public fg::Layer
     void openInFileManager(const std::filesystem::path &relative);
     void drawFolderMenu(const AssetFolder &folder);
     void drawBackgroundMenu();
+    /// The "new" and "import" items that fit @p folder, ending in a separator when any.
+    void drawCreateMenu(const std::filesystem::path &folder);
+    void requestImport(editorassets::FolderAction action, const std::filesystem::path &folder);
+    void createAudioBank();
+    void requestRenameMaterial(std::uint32_t materialId, const std::string &name);
+    void drawRenameMaterialPopup();
     void drawFilePopups();
     void handleFileShortcuts();
 
@@ -124,6 +131,7 @@ class ResourcesLayer: public fg::Layer
         Model,
         Texture,
         Audio,
+        Font,
     };
 
     void refresh();
@@ -160,9 +168,6 @@ class ResourcesLayer: public fg::Layer
         const std::filesystem::path &relative);
     void acceptHierarchyPrefabDrop(const std::filesystem::path &destRelative);
 
-    void requestImportModel();
-    void requestImportTexture();
-    void requestImportAudio();
     void processPendingImports();
     void spawnSelected();
     void processPendingSpawn();
@@ -177,6 +182,7 @@ class ResourcesLayer: public fg::Layer
     static void onImportModelDialog(void *userdata, const std::filesystem::path &path);
     static void onImportTextureDialog(void *userdata, const std::filesystem::path &path);
     static void onImportAudioDialog(void *userdata, const std::filesystem::path &path);
+    static void onImportFontDialog(void *userdata, const std::filesystem::path &path);
 
     skr::Arc<fg::PrimitiveMeshFactory> mPrimitives;
     skr::Arc<fg::AssetRegistry> mAssets;
@@ -236,4 +242,10 @@ class ResourcesLayer: public fg::Layer
     EditorFileDialog mFileDialog;
     PendingImport mPendingImport = PendingImport::None;
     std::optional<std::filesystem::path> mPendingPath;
+    /// Folder that was open, or clicked, when the import was asked for.
+    std::filesystem::path mImportFolder;
+
+    std::uint32_t mRenameMaterial = 0;
+    char mRenameName[128]{};
+    bool mOpenRenamePopup = false;
 };
