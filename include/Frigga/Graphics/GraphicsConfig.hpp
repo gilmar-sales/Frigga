@@ -17,7 +17,7 @@ namespace FRIGGA_NAMESPACE
     /// Quality fields use Freya preset names: Low, Medium, High, Ultra, Off.
     struct FRI_API GraphicsConfig
     {
-        int version = 5;
+        int version = 6;
 
         std::uint32_t width       = 1280;
         std::uint32_t height      = 720;
@@ -154,6 +154,14 @@ namespace FRIGGA_NAMESPACE
         // in metres. Needs enableFog; off while the end is not past the start. Applies live.
         double fogSkyFadeStart = 0.0;
         double fogSkyFadeEnd   = 0.0;
+
+        // Added in version 6: generated terrain grass and the wind that sways it. Apply live.
+        std::string foliageQuality = "High";
+        double windStrength        = 0.04; ///< Sway of a 1 m plant in metres; 0 turns it off
+        double windDirection       = 0.0;  ///< Degrees in XZ, from +X towards +Z
+        double windSpeed           = 4.0;  ///< Gust travel, m/s
+        double windGustStrength    = 0.5;
+        double windTurbulence      = 0.25;
     };
 
     [[nodiscard]] FRI_API GraphicsConfig MakeDefaultGraphicsConfig();

@@ -141,6 +141,17 @@ namespace
         to.gpuAnimSkeletonCapacity = from.gpuAnimSkeletonCapacity;
     }
 
+    /// Fields added in version 6 (wind; the foliage quality is a label in the file).
+    template<typename From, typename To>
+    void CopyVersion6(const From &from, To &to)
+    {
+        to.windStrength     = from.windStrength;
+        to.windDirection    = from.windDirection;
+        to.windSpeed        = from.windSpeed;
+        to.windGustStrength = from.windGustStrength;
+        to.windTurbulence   = from.windTurbulence;
+    }
+
     /// Fields added in version 5 (sky fade).
     template <typename From, typename To> void CopyVersion5(const From &from, To &to)
     {
@@ -158,6 +169,7 @@ namespace ProjectGraphics
         CopyVersion3(config, graphics);
         CopyVersion4(config, graphics);
         CopyVersion5(config, graphics);
+        CopyVersion6(config, graphics);
 
         auto &game         = graphics.gameplayViewport;
         game.shadowQuality = QualityFromLabel(config.shadowQuality, game.shadowQuality);
@@ -166,6 +178,7 @@ namespace ProjectGraphics
         game.bloomQuality  = QualityFromLabel(config.bloomQuality, game.bloomQuality);
         graphics.animationQuality =
             QualityFromLabel(config.animationQuality, graphics.animationQuality);
+        graphics.foliageQuality = QualityFromLabel(config.foliageQuality, graphics.foliageQuality);
     }
 
     void Capture(const GraphicsPreferences &graphics, fg::GraphicsConfig &config)
@@ -182,6 +195,7 @@ namespace ProjectGraphics
         config.taaQuality       = Label(game.taaQuality);
         config.bloomQuality     = Label(game.bloomQuality);
         config.animationQuality = Label(graphics.animationQuality);
+        config.foliageQuality   = Label(graphics.foliageQuality);
     }
 
     bool Upgrade(const GraphicsPreferences &graphics, fg::GraphicsConfig &config)

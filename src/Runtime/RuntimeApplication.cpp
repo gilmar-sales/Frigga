@@ -2,6 +2,8 @@
 #include <Frigga/Graphics/ShaderGraphSlots.hpp>
 #include <Freya/EngineOptions.hpp>
 #include <Frigga/Gui/GuiLayer.hpp>
+#include <Frigga/Graphics/GraphicsConfigIO.hpp>
+#include <Frigga/Render/SceneRenderer.hpp>
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Audio/IAudioEngine.hpp>
@@ -47,6 +49,12 @@ RuntimeApplication::RuntimeApplication(const skr::Arc<skr::ServiceProvider> &ser
     {
         mRenderer->RebuildSwapChain();
         fg::GuiLayer::RecreateMainPipeline(mRenderer);
+    }
+    if(fg::GraphicsConfig graphics;
+       fg::LoadGraphicsConfigFile(project->root / fg::kGraphicsConfigFileName, graphics))
+    {
+        serviceProvider->GetService<fg::SceneRenderer>()->SetFoliageSettings(
+            fg::MakeFoliageSettings(graphics));
     }
     assets->SetAudioEngine(serviceProvider->GetService<fg::IAudioEngine>());
     assets->LoadAllBanks();

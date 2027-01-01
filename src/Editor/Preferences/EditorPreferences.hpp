@@ -94,6 +94,14 @@ struct GraphicsPreferences
     /// 0=Low … 3=Ultra, 4=Off (fra::AnimationQuality)
     int animationQuality = 2;
 
+    /// Generated grass: 0=Low … 3=Ultra, 4=Off (fg::FoliageQuality), and its wind.
+    int foliageQuality      = 2;
+    double windStrength     = 0.04;
+    double windDirection    = 0.0;
+    double windSpeed        = 4.0;
+    double windGustStrength = 0.5;
+    double windTurbulence   = 0.25;
+
     /// Anti-aliasing / upscaling. Upscaler: 0=None, 1=Fsr3, 2=Xess.
     /// Upscaler quality: 0=NativeAA … 6=UltraPerformance (fra::UpscalerQuality).
     bool   fxaa            = false;

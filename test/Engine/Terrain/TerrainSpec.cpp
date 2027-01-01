@@ -1,11 +1,13 @@
 #include <Frigga/Navigation/NavigationWorld.hpp>
 #include <Frigga/Physics/JoltPhysicsWorld.hpp>
+#include <Frigga/Terrain/Grass.hpp>
 #include <Frigga/Terrain/Terrain.hpp>
 
 #include <gtest/gtest.h>
 
 #include <array>
 #include <cfloat>
+#include <cmath>
 #include <thread>
 #include <filesystem>
 
@@ -319,4 +321,129 @@ TEST(TerrainSpec, GrassAtlasTilesAreStableAndCanBePinned)
     EXPECT_EQ(fg::TerrainGrassTile(grass, {.x = 1.0f}), 2u);
     grass.tile = 9;
     EXPECT_EQ(fg::TerrainGrassTile(grass, {.x = 1.0f}), 3u);
+}
+
+TEST(GrassSpec, MeshIsDeterministicAndStandsOnItsBase)
+{
+    const fg::TerrainGrass grass{.offset = 0.3f, .lean = 20.0f, .sizeVariation = 0.25f};
+    const auto mesh  = fg::BuildGrassMesh(grass, 5, 2, 0);
+    const auto again = fg::BuildGrassMesh(grass, 5, 2, 0);
+    ASSERT_EQ(mesh.vertices.size(), 20u);
+    EXPECT_EQ(mesh.indices.size(), 60u);
+    for(std::size_t i = 0; i < mesh.vertices.size(); ++i)
+    {
+        EXPECT_EQ(mesh.vertices[i].position.x, again.vertices[i].position.x);
+        EXPECT_EQ(mesh.vertices[i].position.y, again.vertices[i].position.y);
+    }
+    for(std::size_t quad = 0; quad < mesh.vertices.size(); quad += 4)
+    {
+        EXPECT_FLOAT_EQ(mesh.vertices[quad].position.y, 0.0f);
+        EXPECT_FLOAT_EQ(mesh.vertices[quad + 1].position.y, 0.0f);
+        EXPECT_GT(mesh.vertices[quad + 2].position.y, 0.0f);
+        // The top is pulled towards the centre.
+        const auto base = (mesh.vertices[quad].position + mesh.vertices[quad + 1].position) * 0.5f;
+        const auto top =
+            (mesh.vertices[quad + 2].position + mesh.vertices[quad + 3].position) * 0.5f;
+        EXPECT_LT(top.x * base.x + top.z * base.z, base.x * base.x + base.z * base.z);
+        // The base is darker.
+        EXPECT_LT(mesh.vertices[quad].color.y, mesh.vertices[quad + 2].color.y);
+    }
+    EXPECT_NE(fg::BuildGrassMesh(grass, 5, 3, 0).vertices[0].position.x,
+              mesh.vertices[0].position.x);
+}
+
+TEST(GrassSpec, NoVariationKeepsCrossedQuadsAtTheCentre)
+{
+    const fg::TerrainGrass grass{.offset = 0.0f, .lean = 0.0f, .sizeVariation = 0.0f};
+    const auto mesh = fg::BuildGrassMesh(grass, 4, 1, 0);
+    for(const auto &vertex: mesh.vertices)
+    {
+        const float radius = std::hypot(vertex.position.x, vertex.position.z);
+        EXPECT_NEAR(radius, 0.5f, 1e-5f);
+        EXPECT_TRUE(vertex.position.y == 0.0f || std::abs(vertex.position.y - 1.0f) < 1e-5f);
+    }
+}
+
+TEST(GrassSpec, PlanesOfATuftTakeDifferentTiles)
+{
+    fg::TerrainGrass grass{.columns = 2, .rows = 2};
+    const auto mixed = fg::BuildGrassMesh(grass, 2, 0, 0);
+    EXPECT_NE(mixed.vertices[0].texCoord.x, mixed.vertices[4].texCoord.x);
+    grass.tile       = 1;
+    const auto fixed = fg::BuildGrassMesh(grass, 2, 0, 0);
+    EXPECT_FLOAT_EQ(fixed.vertices[0].texCoord.x, fixed.vertices[4].texCoord.x);
+}
+
+TEST(GrassSpec, QualityAddsPlanesAndTufts)
+{
+    EXPECT_EQ(fg::FoliagePresetFor(fg::FoliageQuality::Low, 3).planes, 2u);
+    EXPECT_EQ(fg::FoliagePresetFor(fg::FoliageQuality::Medium, 3).planes, 3u);
+    EXPECT_EQ(fg::FoliagePresetFor(fg::FoliageQuality::High, 3).planes, 5u);
+    EXPECT_EQ(fg::FoliagePresetFor(fg::FoliageQuality::Ultra, 4).planes, 8u);
+    EXPECT_TRUE(fg::FoliagePresetFor(fg::FoliageQuality::Ultra, 3).shadows);
+
+    auto terrain                 = FlatTerrain();
+    terrain.foliageTypes[0].kind = fg::TerrainFoliageKind::Grass;
+    const fg::TerrainFoliageInstance instance{.x = 3.0f, .z = 4.0f};
+    const auto count = [&](fg::FoliageQuality quality) {
+        return fg::TerrainGrassTufts(terrain, instance, quality).size();
+    };
+    EXPECT_EQ(count(fg::FoliageQuality::Off), 0u);
+    EXPECT_EQ(count(fg::FoliageQuality::Medium), 1u);
+    EXPECT_EQ(count(fg::FoliageQuality::High), 2u);
+    EXPECT_EQ(count(fg::FoliageQuality::Ultra), 3u);
+
+    std::size_t low = 0;
+    for(int i = 0; i < 200; ++i)
+    {
+        low += fg::TerrainGrassTufts(terrain, {.x = 0.1f * float(i), .z = 1.0f},
+                                     fg::FoliageQuality::Low)
+                   .size();
+    }
+    EXPECT_GT(low, 60u);
+    EXPECT_LT(low, 140u);
+}
+
+TEST(GrassSpec, ExtraTuftsStayOffHolesAndInsideTheTerrain)
+{
+    auto terrain                 = FlatTerrain();
+    terrain.foliageTypes[0].kind = fg::TerrainFoliageKind::Grass;
+    for(std::uint32_t z = 28; z < 36; ++z)
+    {
+        for(std::uint32_t x = 28; x < 36; ++x)
+        {
+            terrain.data.SetCellHole(x, z, true);
+        }
+    }
+    for(int i = 0; i < 100; ++i)
+    {
+        const fg::TerrainFoliageInstance instance{.x = -32.0f + 0.64f * float(i), .z = 4.5f};
+        const auto tufts = fg::TerrainGrassTufts(terrain, instance, fg::FoliageQuality::Ultra);
+        for(std::size_t t = 1; t < tufts.size(); ++t)
+        {
+            const fra::Vec2 p{tufts[t].instance.x, tufts[t].instance.z};
+            EXPECT_TRUE(terrain.data.Contains(p));
+            EXPECT_FALSE(terrain.data.IsHole(p));
+        }
+    }
+}
+
+TEST(GrassSpec, BaseTakesTheGroundColour)
+{
+    const auto base = fg::GrassBaseColor({0.1f, 0.2f, 0.05f}, {0.2f, 0.4f, 0.1f}, {1.0f, 0.5f, 1.0f});
+    EXPECT_FLOAT_EQ(base.x, 0.5f);
+    EXPECT_FLOAT_EQ(base.y, 1.0f);
+    EXPECT_FLOAT_EQ(base.z, 0.5f);
+
+    const fg::TerrainGrass grass{.baseFade = 0.25f};
+    const auto mesh = fg::BuildGrassMesh(grass, 1, 0, 0, base);
+    ASSERT_EQ(mesh.vertices.size(), 6u);
+    EXPECT_EQ(mesh.indices.size(), 24u);
+    EXPECT_FLOAT_EQ(mesh.vertices[0].color.x, 0.5f);
+    EXPECT_FLOAT_EQ(mesh.vertices[1].color.y, 1.0f);
+    EXPECT_NEAR(mesh.vertices[2].position.y, mesh.vertices[4].position.y * 0.25f, 1e-5f);
+    for(const auto index: mesh.indices)
+    {
+        EXPECT_LT(index, mesh.vertices.size());
+    }
 }

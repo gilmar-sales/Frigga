@@ -33,23 +33,31 @@ namespace FRIGGA_NAMESPACE
     enum class TerrainFoliageKind : std::uint8_t
     {
         Prefab,
-        Grass, ///< Crossed quads generated from one texture
+        Grass, ///< Tufts of quads generated from one texture
     };
 
     struct TerrainGrass
     {
-        std::string texture; ///< Relative to Resources/; alpha cuts the shape
-        float width       = 0.8f; ///< Metres at scale 1
-        float height      = 0.6f; ///< Metres at scale 1
-        std::uint32_t planes = 3; ///< Crossed quads, 1 to 4
+        std::string texture;         ///< Relative to Resources/; alpha cuts the shape
+        float width          = 0.8f; ///< Metres at scale 1
+        float height         = 0.6f; ///< Metres at scale 1
+        std::uint32_t planes = 3;    ///< Quads per tuft at Medium quality, 1 to 4
         fra::Vec3 tint{1.0f, 1.0f, 1.0f};
         float alphaCutoff = 0.4f;
         std::uint32_t columns = 1; ///< Tiles across the texture atlas, 1 to 8
         std::uint32_t rows    = 1; ///< Tiles down the texture atlas, 1 to 8
         /// 0 gives each tuft a random tile; 1 and up pick one, counted row by row.
-        std::uint32_t tile = 0;
-        bool flipX         = false; ///< Mirrors the image
-        bool flipY         = false; ///< Turns the image upside down
+        std::uint32_t tile  = 0;
+        bool flipX          = false; ///< Mirrors the image
+        bool flipY          = false; ///< Turns the image upside down
+        float offset        = 0.2f;  ///< How far planes sit from the centre, in widths, 0 to 1
+        float lean          = 20.0f; ///< Largest tilt of a plane's top to the centre, degrees
+        float sizeVariation = 0.25f; ///< Random size of planes and tufts, 0 to 0.6
+        float baseFade      = 0.25f; ///< Darkens the base, 0 to 1
+        /// Colours the base like the ground instead of darkening it; `baseFade` is then the
+        /// fraction of the height over which it turns back into the texture.
+        bool matchGround = false;
+        fra::Vec3 groundColor{0.09f, 0.18f, 0.04f}; ///< Linear, as a terrain layer tint
 
         bool operator==(const TerrainGrass &) const = default;
     };

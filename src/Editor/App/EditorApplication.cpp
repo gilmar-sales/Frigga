@@ -1,6 +1,7 @@
 #include "EditorApplication.hpp"
 #include "Editor/Viewport/FreyaGraphicsRuntime.hpp"
 #include <Freya/EngineOptions.hpp>
+#include <Frigga/Graphics/GraphicsConfigIO.hpp>
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include "Editor/Theme/Carbon.hpp"
 
@@ -329,6 +330,9 @@ bool EditorApplication::OpenPlayWindow()
         return false;
     }
     EditorWindowLayout::Maximize(*window);
+    // Wind is per renderer; the quality is already set on the shared SceneRenderer.
+    GetWindowServices(*window)->GetService<fra::Renderer>()->SetWind(
+        fg::MakeFoliageSettings(game).wind);
     mPlayWindow->window = std::move(window);
 
     // Freya delivers keyboard and mouse events only to the source window's EventManager, while

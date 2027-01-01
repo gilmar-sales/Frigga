@@ -1,15 +1,18 @@
 #include "TerrainDrawCache.hpp"
 
 #include "../Terrain/TerrainPrefabCache.hpp"
+#include "TextureAverage.hpp"
 
 #include <Frigga/Asset/AssetRegistry.hpp>
 #include <Frigga/Asset/FreyaHandles.hpp>
 #include <Frigga/Asset/PrimitiveMeshFactory.hpp>
 #include <Frigga/ECS/Components/WorldTransformComponent.hpp>
 #include <Frigga/ECS/TransformUtil.hpp>
+#include <Frigga/Terrain/Grass.hpp>
 #include <Frigga/Terrain/Terrain.hpp>
 
 #include <Freya/Asset/MaterialBuilder.hpp>
+#include <Freya/Core/Atmosphere.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -144,110 +147,72 @@ namespace FRIGGA_NAMESPACE
         return parts;
     }
 
-    std::uint32_t TerrainDrawCache::grassMesh(std::uint32_t planes, std::uint32_t columns,
-                                              std::uint32_t rows, std::uint32_t tile, bool flipX,
-                                              bool flipY)
+    std::uint32_t TerrainDrawCache::grassMesh(Grass &grass, std::uint32_t planes,
+                                              std::uint32_t variant, std::uint32_t tile)
     {
-        planes     = std::clamp(planes, 1u, 4u);
-        auto &mesh = mGrassMeshes[{planes, columns, rows, tile,
-                                          std::uint32_t(flipX) | std::uint32_t(flipY) << 1}];
+        auto &mesh = grass.meshes[{planes, variant, tile}];
         if(mesh == 0)
         {
-            const fra::Vec2 size(1.0f / float(columns), 1.0f / float(rows));
-            // Freya loads images bottom row first: v = 0 is the bottom of the file, so the first
-            // row of tiles sits at the high end of v.
-            const fra::Vec2 corner(float(tile % columns) * size.x,
-                                   1.0f - float(tile / columns + 1) * size.y);
-            // Inset so filtering and mipmaps do not pull in the neighbouring tiles.
-            const float inset = columns * rows > 1 ? 0.01f : 0.0f;
-            std::vector<fra::Vertex> vertices;
-            std::vector<std::uint32_t> indices;
-            for(std::uint32_t plane = 0; plane < planes; ++plane)
-            {
-                const float angle = 3.14159265f * float(plane) / float(planes);
-                const fra::Vec3 side(std::cos(angle), 0.0f, std::sin(angle));
-                const auto base = static_cast<std::uint32_t>(vertices.size());
-                for(const auto &[u, v]: {std::pair{0.0f, 0.0f}, std::pair{1.0f, 0.0f},
-                                         std::pair{1.0f, 1.0f}, std::pair{0.0f, 1.0f}})
-                {
-                    // Normals point up so both sides take the light the ground takes.
-                    // `v` runs from the top of the quad down.
-                    const float across = flipX ? 1.0f - u : u;
-                    const float up     = flipY ? v : 1.0f - v;
-                    vertices.push_back(
-                        {.position = side * (u - 0.5f) + fra::Vec3(0.0f, 1.0f - v, 0.0f),
-                         .color    = fra::Vec3(1.0f),
-                         .normal   = {0.0f, 1.0f, 0.0f},
-                         .tangent  = side,
-                         .texCoord = {corner.x + size.x * (inset + across * (1.0f - 2.0f * inset)),
-                                      corner.y + size.y * (inset + up * (1.0f - 2.0f * inset))}});
-                }
-                // Both windings: a double sided material would flip the normal on the back.
-                for(const std::uint32_t i: {0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2})
-                {
-                    indices.push_back(base + i);
-                }
-            }
+            const auto data =
+                BuildGrassMesh(grass.built, planes, variant, tile, grass.baseColor);
             // Simplifying a handful of quads would only remove blades.
-            mesh = FromHandle(mMeshes->CreateMesh(vertices, indices, {.enabled = false}));
+            mesh = FromHandle(mMeshes->CreateMesh(data.vertices, data.indices, {.enabled = false}));
         }
         return mesh;
     }
 
-    std::vector<TerrainDrawCache::Part> TerrainDrawCache::resolveGrass(Entry &entry,
-                                                                       std::uint32_t slot,
-                                                                       const TerrainGrass &grass)
+    bool TerrainDrawCache::resolveGrass(Entry &entry, std::uint32_t slot, const TerrainGrass &grass)
     {
-        const auto texture = resolveTexture(grass.texture);
-        if(!mMeshes || !mMaterials || !texture || !(grass.width > 0.0f) || !(grass.height > 0.0f))
-        {
-            return {};
-        }
         if(slot >= entry.grass.size())
         {
             entry.grass.resize(slot + 1);
         }
-        auto &[built, material] = entry.grass[slot];
-        if(material == 0 || built != grass)
+        auto &cached       = entry.grass[slot];
+        const auto texture = resolveTexture(grass.texture);
+        if(!mMeshes || !mMaterials || !texture || !(grass.width > 0.0f) || !(grass.height > 0.0f))
         {
-            auto builder = material ? fra::MaterialBuilder::Edit(mMaterials,
-                                                                 AsMaterialHandle(material))
-                                    : fra::MaterialBuilder(mMaterials);
-            builder.SetAlbedo(*texture)
-                .SetAlbedoFactor({grass.tint.x, grass.tint.y, grass.tint.z, 1.0f})
-                .SetRoughnessFactor(1.0f)
-                .SetMetalnessFactor(0.0f)
-                .SetEmissiveFactor({0.0f, 0.0f, 0.0f})
-                .SetAlphaMode(fra::AlphaMode::Mask)
-                .SetAlphaCutoff(std::clamp(grass.alphaCutoff, 0.01f, 1.0f))
-                .SetDebugName("Terrain grass");
-            if(material)
-            {
-                builder.Apply();
-            }
-            else
-            {
-                material = FromHandle(builder.Build());
-            }
-            built = grass;
+            return false;
         }
-        // One part per atlas tile in use; each instance draws one of them.
-        const auto columns = std::clamp(grass.columns, 1u, 8u);
-        const auto rows    = std::clamp(grass.rows, 1u, 8u);
-        const auto local = fra::Scale(fra::Mat4(1.0f), {grass.width, grass.height, grass.width});
-        std::vector<Part> parts(columns * rows);
-        for(std::uint32_t tile = 0; tile < parts.size(); ++tile)
+        if(cached.material != 0 && !entry.catalogChanged && cached.built == grass)
         {
-            if(grass.tile == 0 || tile == std::min<std::uint32_t>(grass.tile, columns * rows) - 1)
+            return true;
+        }
+        for(const auto &[key, mesh]: cached.meshes)
+        {
+            entry.retiredMeshes.push_back(mesh);
+        }
+        cached.meshes.clear();
+        cached.baseColor.reset();
+        if(grass.matchGround)
+        {
+            if(const auto average = AverageOpaqueColor(
+                   mAssets->ToAbsoluteResourcePath(grass.texture), grass.alphaCutoff))
             {
-                parts[tile] = {.meshId      = grassMesh(grass.planes, columns, rows, tile,
-                                                        grass.flipX, grass.flipY),
-                               .materialId  = material,
-                               .local       = local,
-                               .castShadows = false};
+                cached.baseColor = GrassBaseColor(grass.groundColor, *average, grass.tint);
             }
         }
-        return parts;
+        auto builder =
+            cached.material
+                ? fra::MaterialBuilder::Edit(mMaterials, AsMaterialHandle(cached.material))
+                : fra::MaterialBuilder(mMaterials);
+        builder.SetAlbedo(*texture)
+            .SetAlbedoFactor({grass.tint.x, grass.tint.y, grass.tint.z, 1.0f})
+            .SetRoughnessFactor(1.0f)
+            .SetMetalnessFactor(0.0f)
+            .SetEmissiveFactor({0.0f, 0.0f, 0.0f})
+            .SetAlphaMode(fra::AlphaMode::Mask)
+            .SetAlphaCutoff(std::clamp(grass.alphaCutoff, 0.01f, 1.0f))
+            .SetDebugName("Terrain grass");
+        if(cached.material)
+        {
+            builder.Apply();
+        }
+        else
+        {
+            cached.material = FromHandle(builder.Build());
+        }
+        cached.built = grass;
+        return true;
     }
 
     void TerrainDrawCache::syncLayers(Entry &entry, const TerrainComponent &component)
@@ -277,8 +242,8 @@ namespace FRIGGA_NAMESPACE
     }
 
     void TerrainDrawCache::syncFoliage(Entry &entry, const TerrainComponent &component,
-                                       const fra::Mat4 &world, std::uint32_t entityId,
-                                       Scene &scene, bool playing)
+                                       const fra::Mat4 &world, std::uint32_t entityId, Scene &scene,
+                                       bool playing, FoliageQuality quality)
     {
         const auto catalog = mAssets ? mAssets->CatalogGeneration() + 1 : 1;
         const bool prefabsCurrent =
@@ -288,19 +253,15 @@ namespace FRIGGA_NAMESPACE
         if(entry.foliageCatalog == catalog && entry.foliageRevision == component.foliageRevision &&
            entry.foliageCount == component.foliage.size() &&
            entry.dataRevision == component.data.Revision() && entry.playing == playing &&
-           entry.foliageTypes == component.foliageTypes && entry.splines == component.splines &&
-           SameMatrix(entry.foliageWorld, world) && prefabsCurrent)
+           entry.quality == quality && entry.foliageTypes == component.foliageTypes &&
+           entry.splines == component.splines && SameMatrix(entry.foliageWorld, world) &&
+           prefabsCurrent)
         {
             return;
         }
-        if(entry.foliageCatalog != catalog)
-        {
-            // A catalog change drops the textures the grass materials point at.
-            for(auto &[built, material]: entry.grass)
-            {
-                built = {};
-            }
-        }
+        // A catalog change drops the textures the grass materials point at.
+        entry.catalogChanged  = entry.foliageCatalog != catalog;
+        entry.quality         = quality;
         entry.foliageCatalog  = catalog;
         entry.foliageRevision = component.foliageRevision;
         entry.foliageCount    = component.foliage.size();
@@ -352,41 +313,63 @@ namespace FRIGGA_NAMESPACE
             }
         };
 
-        std::vector<std::vector<Part>> parts;
+        std::vector<std::vector<Part>> parts(component.foliageTypes.size());
+        std::vector<bool> grass(component.foliageTypes.size(), false);
         for(std::uint32_t i = 0; i < component.foliageTypes.size(); ++i)
         {
             const auto &type = component.foliageTypes[i];
             if(type.kind == TerrainFoliageKind::Grass)
             {
-                parts.push_back(resolveGrass(entry, i, type.grass));
+                grass[i] = quality != FoliageQuality::Off && resolveGrass(entry, i, type.grass);
                 continue;
             }
-            else if(TerrainPrefabCache::IsPrefab(type.asset))
+            if(TerrainPrefabCache::IsPrefab(type.asset))
             {
-                parts.push_back(prefabParts(type.asset));
+                parts[i] = prefabParts(type.asset);
                 continue;
             }
-            else
-            {
-                parts.push_back(resolveMesh(type.asset));
-            }
-            for(auto &part: parts.back())
+            parts[i] = resolveMesh(type.asset);
+            for(auto &part: parts[i])
             {
                 part.castShadows = type.castShadows;
             }
         }
+
+        const auto addGrass = [&](const TerrainFoliageInstance &instance) {
+            const auto &type   = component.foliageTypes[instance.type];
+            const auto preset  = FoliagePresetFor(quality, type.grass.planes);
+            const auto tile    = TerrainGrassTile(type.grass, instance);
+            auto &cached       = entry.grass[instance.type];
+            const auto shadows = preset.shadows ? fra::SceneInstanceFlags::CastShadows
+                                                : fra::SceneInstanceFlags::None;
+            for(const auto &tuft: TerrainGrassTufts(component, instance, quality))
+            {
+                const auto size   = fra::Vec3(type.grass.width * tuft.widthScale,
+                                              type.grass.height * tuft.heightScale,
+                                              type.grass.width * tuft.widthScale);
+                const auto matrix = world * TerrainFoliageMatrix(component, tuft.instance) *
+                                    fra::Scale(fra::Mat4(1.0f), size);
+                entry.foliage.push_back(
+                    {.transform = ToSceneTransform(matrix),
+                     .mesh     = AsMeshHandle(grassMesh(cached, preset.planes, tuft.variant, tile)),
+                     .material = AsMaterialHandle(cached.material),
+                     .entityId = entityId,
+                     .flags    = fra::PackWind(shadows, 1.0f)});
+            }
+        };
         for(const auto &instance: component.foliage)
         {
-            if(instance.type < parts.size() && !component.data.IsHole({instance.x, instance.z}))
+            if(instance.type >= parts.size() || component.data.IsHole({instance.x, instance.z}))
             {
-                const auto &type  = component.foliageTypes[instance.type];
-                const auto matrix = TerrainFoliageMatrix(component, instance);
-                std::span<const Part> drawn = parts[instance.type];
-                if(type.kind == TerrainFoliageKind::Grass && !drawn.empty())
-                {
-                    drawn = drawn.subspan(TerrainGrassTile(type.grass, instance), 1);
-                }
-                add(matrix, drawn);
+                continue;
+            }
+            if(grass[instance.type])
+            {
+                addGrass(instance);
+            }
+            else
+            {
+                add(TerrainFoliageMatrix(component, instance), parts[instance.type]);
             }
         }
 
@@ -491,7 +474,8 @@ namespace FRIGGA_NAMESPACE
     }
 
     void TerrainDrawCache::Sync(fr::Registry &registry, Scene &scene, fra::Renderer &renderer,
-                                bool playing, const std::function<bool(fr::Entity)> &hidden)
+                                bool playing, const std::function<bool(fr::Entity)> &hidden,
+                                FoliageQuality quality)
     {
         for(auto &[entity, entry]: mEntries)
         {
@@ -537,9 +521,17 @@ namespace FRIGGA_NAMESPACE
             {
                 if(handle.IsValid()) renderer.DestroyStaticInstances(handle);
             }
-            for(const auto &[built, material]: item.second.grass)
+            for(const auto &grass: item.second.grass)
             {
-                if(material) mMaterials->Destroy(AsMaterialHandle(material));
+                if(grass.material) mMaterials->Destroy(AsMaterialHandle(grass.material));
+                for(const auto &[key, mesh]: grass.meshes)
+                {
+                    mMeshes->Destroy(AsMeshHandle(mesh));
+                }
+            }
+            for(const auto mesh: item.second.retiredMeshes)
+            {
+                mMeshes->Destroy(AsMeshHandle(mesh));
             }
             return true;
         });
@@ -596,10 +588,15 @@ namespace FRIGGA_NAMESPACE
                     entry.chunkRevision = item.component->data.Revision();
                     upload(renderer, entry.chunkBatch, entry.chunks);
                 }
-                syncFoliage(entry, *item.component, item.world, item.id, scene, playing);
+                syncFoliage(entry, *item.component, item.world, item.id, scene, playing, quality);
                 if(std::exchange(entry.foliageDirty, false))
                 {
                     upload(renderer, entry.foliageBatch, entry.foliage);
+                    // Nothing draws them now.
+                    for(const auto mesh: std::exchange(entry.retiredMeshes, {}))
+                    {
+                        mMeshes->Destroy(AsMeshHandle(mesh));
+                    }
                 }
             }
             show(renderer, entry.chunkBatch, item.drawn && entry.built);

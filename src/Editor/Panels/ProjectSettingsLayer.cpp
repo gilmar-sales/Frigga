@@ -3,10 +3,13 @@
 #include "SettingsWidgets.hpp"
 
 #include "../Preferences/PreferencesStore.hpp"
+#include "../Project/ProjectGraphics.hpp"
 #include "Editor/Theme/Carbon.hpp"
 #include "Editor/Viewport/FreyaGraphicsRuntime.hpp"
 
+#include <Frigga/Graphics/GraphicsConfigIO.hpp>
 #include <Frigga/Graphics/GraphicsFeatures.hpp>
+#include <Frigga/Render/SceneRenderer.hpp>
 
 #include <cstring>
 
@@ -49,6 +52,13 @@ void ProjectSettingsLayer::applyPendingGraphics()
     }
 }
 
+void ProjectSettingsLayer::applyFoliage()
+{
+    fg::GraphicsConfig config;
+    ProjectGraphics::Capture(mPreferences->graphics, config);
+    mServices->GetService<fg::SceneRenderer>()->SetFoliageSettings(fg::MakeFoliageSettings(config));
+}
+
 void ProjectSettingsLayer::applyProjectGraphics()
 {
     const auto &prefs = mPreferences->graphics;
@@ -75,6 +85,8 @@ void ProjectSettingsLayer::applyProjectGraphics()
     mRenderer->SetSsaoIntensity(static_cast<float>(prefs.ssaoIntensity));
     fra::ApplyAnimationQuality(
         *mFreyaOptions, static_cast<fra::AnimationQuality>(ClampQuality(prefs.animationQuality)));
+
+    applyFoliage();
 
     // These rebuild GPU resources, so only when the project differs from what is loaded.
     if(prefs.shaderRoot != mEngineOptions->shaderRoot)
@@ -502,6 +514,43 @@ void ProjectSettingsLayer::drawQualityTab()
         qualityRow("Shadows", "##Shadows", prefs.gameplayViewport.shadowQuality);
         qualityRow("SSAO", "##Ssao", prefs.gameplayViewport.ssaoQuality);
         qualityRow("Bloom", "##Bloom", prefs.gameplayViewport.bloomQuality);
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Foliage");
+    if(BeginSettings("##QualityFoliage"))
+    {
+        Row("Grass Quality", Apply::Live,
+            "Planes per tuft, tufts per painted point and grass shadows (Ultra). Off hides "
+            "generated grass.");
+        if(ImGui::Combo("##FoliageQuality", &prefs.foliageQuality, kQualityLabels))
+        {
+            prefs.foliageQuality = ClampQuality(prefs.foliageQuality);
+            applyFoliage();
+            persist();
+        }
+
+        const auto windRow = [&](const char *label, const char *id, const char *help, double &value,
+                                 float max, const char *format) {
+            Row(label, Apply::Live, help);
+            float current = static_cast<float>(value);
+            if(ImGui::SliderFloat(id, &current, 0.0f, max, format))
+            {
+                value = current;
+                applyFoliage();
+                persist();
+            }
+        };
+        windRow("Wind Strength", "##WindStrength", "How far a 1 m plant sways. 0 turns wind off.",
+                prefs.windStrength, 0.5f, "%.2f m");
+        windRow("Wind Direction", "##WindDirection", "Heading on the ground, from +X.",
+                prefs.windDirection, 360.0f, "%.0f deg");
+        windRow("Wind Speed", "##WindSpeed", "How fast gusts travel.", prefs.windSpeed, 20.0f,
+                "%.1f m/s");
+        windRow("Gusts", "##WindGusts", "How much gusts change the sway.", prefs.windGustStrength,
+                1.0f, "%.2f");
+        windRow("Turbulence", "##WindTurbulence", "Small fast flutter.", prefs.windTurbulence, 1.0f,
+                "%.2f");
         ImGui::EndTable();
     }
 

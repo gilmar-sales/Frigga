@@ -2,6 +2,7 @@
 
 #include <Frigga/Export.hpp>
 
+#include "Frigga/Graphics/FoliageSettings.hpp"
 #include "Frigga/Graphics/GraphicsConfig.hpp"
 
 #include <Freya/Builders/EngineOptionsBuilder.hpp>
@@ -29,6 +30,9 @@ namespace FRIGGA_NAMESPACE
 
     /// Maps Freya quality ordinals (0=Low … 3=Ultra, 4=Off) to JSON labels.
     [[nodiscard]] FRI_API std::string_view GraphicsQualityLabel(int quality);
+
+    /// The foliage and wind part, for SceneRenderer::SetFoliageSettings.
+    [[nodiscard]] FRI_API FoliageSettings MakeFoliageSettings(const GraphicsConfig &config);
 
     /// Applies project graphics settings to Freya before the device/window are built.
     FRI_API void ApplyGraphicsConfig(fra::EngineOptionsBuilder &builder, const GraphicsConfig &config);

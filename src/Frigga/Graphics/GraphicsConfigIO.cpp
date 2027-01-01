@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <limits>
 
@@ -14,7 +15,7 @@ namespace FRIGGA_NAMESPACE
 {
     namespace
     {
-        constexpr int kGraphicsConfigVersion = 5;
+        constexpr int kGraphicsConfigVersion = 6;
 
         struct GraphicsConfigDto
         {
@@ -107,6 +108,12 @@ namespace FRIGGA_NAMESPACE
             double      fogColorB = 0.80;
             double      fogSkyFadeStart = 0.0;
             double      fogSkyFadeEnd = 0.0;
+            std::string foliageQuality = "High";
+            double      windStrength = 0.04;
+            double      windDirection = 0.0;
+            double      windSpeed = 4.0;
+            double      windGustStrength = 0.5;
+            double      windTurbulence = 0.25;
             double      volFogDensity = 0.03;
             double      volFogHeightFalloff = 0.1;
             double      volFogBaseHeight = 0.0;
@@ -598,6 +605,12 @@ namespace FRIGGA_NAMESPACE
             if(key == "ssrMaxRoughness") { return asDouble(out.ssrMaxRoughness); }
             if(key == "ssrMaxDistance") { return asDouble(out.ssrMaxDistance); }
             if(key == "ssrMaxSteps") { return asInt(1, 256, out.ssrMaxSteps); }
+            if(key == "foliageQuality") { return asQuality(out.foliageQuality); }
+            if(key == "windStrength") { return asDouble(out.windStrength); }
+            if(key == "windDirection") { return asDouble(out.windDirection); }
+            if(key == "windSpeed") { return asDouble(out.windSpeed); }
+            if(key == "windGustStrength") { return asDouble(out.windGustStrength); }
+            if(key == "windTurbulence") { return asDouble(out.windTurbulence); }
             if(key == "vsmPhysicalPages") { return asInt(64, 4096, out.vsmPhysicalPages); }
             if(key == "vsmResolutionScale") { return asDouble(out.vsmResolutionScale); }
             if(key == "vsmLocalTexelScale") { return asDouble(out.vsmLocalTexelScale); }
@@ -716,6 +729,12 @@ namespace FRIGGA_NAMESPACE
             document.ssrMaxRoughness = config.ssrMaxRoughness;
             document.ssrMaxDistance = config.ssrMaxDistance;
             document.ssrMaxSteps = config.ssrMaxSteps;
+            document.foliageQuality = CanonicalQuality(config.foliageQuality);
+            document.windStrength = config.windStrength;
+            document.windDirection = config.windDirection;
+            document.windSpeed = config.windSpeed;
+            document.windGustStrength = config.windGustStrength;
+            document.windTurbulence = config.windTurbulence;
             document.vsmPhysicalPages = config.vsmPhysicalPages;
             document.vsmResolutionScale = config.vsmResolutionScale;
             document.vsmLocalTexelScale = config.vsmLocalTexelScale;
@@ -891,6 +910,19 @@ namespace FRIGGA_NAMESPACE
             return fra::Vec3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
         }
     } // namespace
+
+    FoliageSettings MakeFoliageSettings(const GraphicsConfig &config)
+    {
+        const auto direction = static_cast<float>(config.windDirection) * 3.14159265f / 180.0f;
+        return {
+            .quality = QualityFromName<FoliageQuality>(config.foliageQuality),
+            .wind    = {.direction    = {std::cos(direction), std::sin(direction)},
+                        .strength     = static_cast<float>(std::max(config.windStrength, 0.0)),
+                        .speed        = static_cast<float>(config.windSpeed),
+                        .gustStrength = static_cast<float>(config.windGustStrength),
+                        .turbulence   = static_cast<float>(config.windTurbulence)}
+        };
+    }
 
     void ApplyGraphicsConfig(fra::EngineOptionsBuilder &builder, const GraphicsConfig &config)
     {

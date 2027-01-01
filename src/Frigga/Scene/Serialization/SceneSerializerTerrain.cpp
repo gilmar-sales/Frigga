@@ -79,17 +79,25 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
             {
                 const auto &grass = type.grass;
                 item.grass        = SceneTerrainGrassDto{
-                    .texture     = grass.texture,
-                    .width       = grass.width,
-                    .height      = grass.height,
-                    .planes      = grass.planes,
-                    .tint        = {grass.tint.x, grass.tint.y, grass.tint.z},
-                    .alphaCutoff = grass.alphaCutoff,
-                    .columns     = grass.columns,
-                    .rows        = grass.rows,
-                    .tile        = grass.tile,
-                    .flipX       = grass.flipX,
-                    .flipY       = grass.flipY};
+                    .texture       = grass.texture,
+                    .width         = grass.width,
+                    .height        = grass.height,
+                    .planes        = grass.planes,
+                    .tint          = {grass.tint.x, grass.tint.y, grass.tint.z},
+                    .alphaCutoff   = grass.alphaCutoff,
+                    .columns       = grass.columns,
+                    .rows          = grass.rows,
+                    .tile          = grass.tile,
+                    .flipX         = grass.flipX,
+                    .flipY         = grass.flipY,
+                    .offset        = grass.offset,
+                    .lean          = grass.lean,
+                    .sizeVariation = grass.sizeVariation,
+                    .baseFade      = grass.baseFade,
+                    .matchGround   = grass.matchGround,
+                    .groundColor   = std::vector<float>{grass.groundColor.x, grass.groundColor.y,
+                                                        grass.groundColor.z}
+                };
             }
             dto.foliageTypes.push_back(std::move(item));
         }
@@ -241,18 +249,38 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
                 {
                     return false;
                 }
+                const TerrainGrass defaults;
+                const auto offset = grass->offset.value_or(defaults.offset);
+                const auto lean   = grass->lean.value_or(defaults.lean);
+                const auto vary   = grass->sizeVariation.value_or(defaults.sizeVariation);
+                const auto fade   = grass->baseFade.value_or(defaults.baseFade);
+                const auto ground = grass->groundColor.value_or(std::vector<float>{
+                    defaults.groundColor.x, defaults.groundColor.y, defaults.groundColor.z});
+                if(!Finite({offset, lean, vary, fade}) || ground.size() != 3 ||
+                   !Finite({ground[0], ground[1], ground[2]}))
+                {
+                    return false;
+                }
                 item.kind  = TerrainFoliageKind::Grass;
-                item.grass = {.texture     = grass->texture,
-                              .width       = grass->width,
-                              .height      = grass->height,
-                              .planes      = std::clamp(grass->planes, 1u, 4u),
-                              .tint        = {grass->tint[0], grass->tint[1], grass->tint[2]},
-                              .alphaCutoff = grass->alphaCutoff,
-                              .columns = std::clamp(grass->columns.value_or(1u), 1u, 8u),
-                              .rows    = std::clamp(grass->rows.value_or(1u), 1u, 8u),
-                              .tile    = grass->tile.value_or(0u),
-                              .flipX   = grass->flipX.value_or(false),
-                              .flipY   = grass->flipY.value_or(false)};
+                item.grass = {
+                    .texture       = grass->texture,
+                    .width         = grass->width,
+                    .height        = grass->height,
+                    .planes        = std::clamp(grass->planes, 1u, 4u),
+                    .tint          = {grass->tint[0], grass->tint[1], grass->tint[2]},
+                    .alphaCutoff   = grass->alphaCutoff,
+                    .columns       = std::clamp(grass->columns.value_or(1u), 1u, 8u),
+                    .rows          = std::clamp(grass->rows.value_or(1u), 1u, 8u),
+                    .tile          = grass->tile.value_or(0u),
+                    .flipX         = grass->flipX.value_or(false),
+                    .flipY         = grass->flipY.value_or(false),
+                    .offset        = std::clamp(offset, 0.0f, 1.0f),
+                    .lean          = std::clamp(lean, 0.0f, 45.0f),
+                    .sizeVariation = std::clamp(vary, 0.0f, 0.6f),
+                    .baseFade      = std::clamp(fade, 0.0f, 1.0f),
+                    .matchGround   = grass->matchGround.value_or(false),
+                    .groundColor   = {ground[0], ground[1], ground[2]}
+                };
             }
         }
         for(const auto &spline: dto.splines.value_or(std::vector<SceneTerrainSplineDto>{}))

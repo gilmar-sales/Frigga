@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Frigga/Export.hpp>
+#include <Frigga/Graphics/FoliageSettings.hpp>
 #include <Frigga/Render/PostProcessProfile.hpp>
 #include <Frigga/Scene/TerrainBuildStatus.hpp>
 #include <span>
@@ -64,6 +65,9 @@ namespace FRIGGA_NAMESPACE
         /// Call between Freya BeginSceneInstances and EndSceneInstances, after the ECS update.
         void Draw(float deltaTime);
 
+        /// Foliage quality and wind of the open project. Applies to the next Draw.
+        void SetFoliageSettings(const FoliageSettings &settings);
+
         /// Builds terrains of a scene that is not in the world yet; see
         /// SceneLoader::TerrainPreparer. Call between frames.
         TerrainBuildStatus PrepareTerrains(std::span<const fra::TerrainData *const> terrains);
@@ -101,6 +105,7 @@ namespace FRIGGA_NAMESPACE
         skr::Arc<SceneSimulationState> mSimulation;
         skr::Arc<fra::MaterialPool> mMaterialPool;
         std::unique_ptr<TerrainDrawCache> mTerrains;
+        FoliageQuality mFoliageQuality = FoliageQuality::High;
 
         /// Original world matrices overwritten by the current presentation, in write order.
         std::vector<std::pair<fr::Entity, fra::Mat4>> mPresentedWorlds;

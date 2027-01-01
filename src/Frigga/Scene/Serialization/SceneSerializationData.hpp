@@ -399,6 +399,13 @@ namespace FRIGGA_NAMESPACE::SceneSerializationDetail
         std::optional<std::uint32_t> tile;
         std::optional<bool> flipX;
         std::optional<bool> flipY;
+        /// v24+; absent takes the TerrainGrass default.
+        std::optional<float> offset;
+        std::optional<float> lean;
+        std::optional<float> sizeVariation;
+        std::optional<float> baseFade;
+        std::optional<bool> matchGround;
+        std::optional<std::vector<float>> groundColor;
     };
 
     struct SceneTerrainFoliageDto

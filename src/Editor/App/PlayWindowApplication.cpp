@@ -2,6 +2,8 @@
 
 #include "EditorWindowLayout.hpp"
 
+#include <Frigga/Graphics/GraphicsConfigIO.hpp>
+#include <Frigga/Render/SceneRenderer.hpp>
 #include <Frigga/Scene/Scene.hpp>
 
 namespace
@@ -38,6 +40,12 @@ PlayWindowApplication::PlayWindowApplication(const skr::Arc<skr::ServiceProvider
     if(const auto scene = GetMainServiceProvider()->GetService<fg::Scene>())
     {
         scene->PreferGameplayCamera();
+    }
+
+    if(session->HasProjectGraphics())
+    {
+        GetMainServiceProvider()->GetService<fg::SceneRenderer>()->SetFoliageSettings(
+            fg::MakeFoliageSettings(session->ProjectGraphicsConfig()));
     }
 
     EditorWindowLayout::Maximize(*mWindow);

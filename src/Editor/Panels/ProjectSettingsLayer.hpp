@@ -63,6 +63,7 @@ class ProjectSettingsLayer: public fg::Layer
     void applyPendingGraphics();
     /// Pushes a newly opened project's live settings into the Editor renderer.
     void applyProjectGraphics();
+    void applyFoliage();
     /// Copies the build-time render options from preferences and queues a graph rebuild.
     void applyBuildTimeOptions();
 

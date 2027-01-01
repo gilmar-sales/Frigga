@@ -59,7 +59,7 @@ namespace
 
 TEST_F(AnimGraphSerializationSpec, ConditionsExitTimeAndAnyStateRoundTrip)
 {
-    static_assert(fg::FormatVersion::Scene == 23);
+    static_assert(fg::FormatVersion::Scene == 24);
 
     fg::AnimGraphDefinition graph;
     graph.entry  = "Idle";

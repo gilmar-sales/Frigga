@@ -528,6 +528,12 @@ void PreferencesStore::Save(const EditorPreferences &preferences,
     json << "    \"deferredDebugView\": " << g.deferredDebugView << ",\n";
     json << "    \"reverseZ\": " << g.reverseZ << ",\n";
     json << "    \"animationQuality\": " << g.animationQuality << ",\n";
+    json << "    \"foliageQuality\": " << g.foliageQuality << ",\n";
+    json << "    \"windStrength\": " << g.windStrength << ",\n";
+    json << "    \"windDirection\": " << g.windDirection << ",\n";
+    json << "    \"windSpeed\": " << g.windSpeed << ",\n";
+    json << "    \"windGustStrength\": " << g.windGustStrength << ",\n";
+    json << "    \"windTurbulence\": " << g.windTurbulence << ",\n";
     json << "    \"fxaa\": " << g.fxaa << ",\n";
     json << "    \"upscaler\": " << g.upscaler << ",\n";
     json << "    \"upscalerQuality\": " << g.upscalerQuality << ",\n";

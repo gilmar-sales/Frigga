@@ -44,13 +44,34 @@ valem com o ponteiro sobre o viewport. O histórico dura enquanto a entidade est
   animador...), cada posição vira uma entidade filha do terreno ao dar **Play** e some no
   **Stop**. No modo Edit só as malhas aparecem. Para milhares de instâncias, use prefabs só
   visuais.
-- **Add grass**: basta uma textura com transparência. Largura, altura, número de planos
-  cruzados (1 a 4), tint e corte de alfa são ajustáveis. Se a textura for um atlas, informe
-  **Atlas columns, rows** (2 e 2 para um 2x2): cada tufo sorteia um quadro, ou fixe um em **Tile**
+- **Add grass**: basta uma textura com transparência. Cada tufo é um conjunto de planos em
+  ângulos irregulares. Largura, altura, **Planes** (1 a 4), **Offset** (distância dos planos ao
+  centro), **Lean** (inclinação do topo para o centro), **Size variation**, **Base shade**. **Blend base into ground** troca o sombreado por uma transição até a
+  **Ground colour** (começa com o tint da primeira camada; em camadas com textura, escolha à
+  mão), na altura de **Blend height**. Não há transparência, só cor, tint e
+  corte de alfa são ajustáveis por tipo. Se a textura for um atlas, informe **Atlas columns,
+  rows** (2 e 2 para um 2x2): com **Tile** aleatório cada plano do tufo usa um quadro, ou fixe um
   (contados por linha, a partir do canto superior esquerdo). **Flip horizontally** e
-  **Flip vertically** espelham a imagem. A grama não projeta sombra (o passe
-  de sombra da Freya não aplica a máscara de alfa) e ainda não balança com vento.
+  **Flip vertically** espelham a imagem. A grama balança com o vento do projeto e só projeta
+  sombra em Ultra (a sombra não se move com o vento).
 - Cenas antigas com primitiva ou modelo continuam sendo desenhadas.
+
+### Qualidade da grama
+
+**Project Settings → Quality → Foliage**, salvo em `graphics.json` (`foliageQuality`), com o
+vento (`windStrength`, `windDirection`, `windSpeed`, `windGustStrength`, `windTurbulence`).
+`n` é o **Planes** do tipo.
+
+| | Low | Medium | High (padrão) | Ultra |
+|---|---|---|---|---|
+| Planos por tufo | max(2, n − 1) | n | n + 2 | n + 4 (máx. 8) |
+| Variantes de malha | 2 | 4 | 6 | 8 |
+| Tufos por ponto pintado | 0,5 | 1 | 2 | 3 |
+| Sombra | não | não | não | sim |
+
+`Off` não desenha a grama; prefabs continuam. Os tufos extras são derivados na renderização e não
+são salvos, então a cena é a mesma em qualquer nível. A API é `FoliagePresetFor`,
+`TerrainGrassTufts`, `BuildGrassMesh` e `SceneRenderer::SetFoliageSettings`.
 
 ## Curves
 
@@ -120,9 +141,10 @@ carregar. Corpos estáticos criados pelos módulos em runtime não entram nesse 
 
 ## Formato
 
-Cenas e prefabs usam a versão 17, com o campo `terrain`; a 17 acrescenta curvas suspensas, a 16 acrescenta prefabs, grama e
+Cenas e prefabs usam a versão 24, com o campo `terrain`; a 24 acrescenta a forma dos tufos de
+grama (arquivos antigos recebem os valores padrão), a 17 acrescentou curvas suspensas, a 16 acrescenta prefabs, grama e
 curvas, e o antigo `mesh` de cada tipo de vegetação é lido como `asset`. O antigo `terrainHeights` (65 × 65)
-é migrado ao carregar. Recompile os módulos de gameplay com a ABI 23.
+é migrado ao carregar. Recompile os módulos de gameplay com a ABI 34.
 
 ## Sidecar do terreno
 

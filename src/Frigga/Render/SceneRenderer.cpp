@@ -109,6 +109,13 @@ namespace FRIGGA_NAMESPACE
     {
     }
 
+    void SceneRenderer::SetFoliageSettings(const FoliageSettings &settings)
+    {
+        mFoliageQuality = settings.quality;
+        // Only here, so gameplay code may still drive the wind afterwards.
+        mRenderer->SetWind(settings.wind);
+    }
+
     void SceneRenderer::Draw(float deltaTime)
     {
         // Pipeline systems get their tasks run and awaited by Registry::Update. This runs
@@ -566,7 +573,8 @@ namespace FRIGGA_NAMESPACE
             [&](fr::Entity entity) {
                 return (isolate && !IsInIsolatedSubtree(*mRegistry, entity, isolatedEntity)) ||
                        (layers && SceneLayers::IsHidden(*mRegistry, entity));
-            });
+            },
+            mFoliageQuality);
     }
 
     std::uint32_t SceneRenderer::textureHeapIndex(std::optional<std::uint32_t> textureId) const
