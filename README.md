@@ -269,7 +269,7 @@ The Editor starts on a **home screen**: create a 2D/3D project (scaffolds CMake 
 1. Install the Frigga VS Code extension from `tools/vscode-frigga` (and the Microsoft C/C++ extension).
 2. Open the gameplay project in the Frigga Editor (writes `.frigga/editor-session.json` with Editor PID / binary path).
 3. Open the same project folder in VS Code (**File → Open in Code Editor** / Ctrl+Shift+E).
-4. Use the **Frigga → Modules** sidebar to create modules, scaffold components/systems, enable/disable, build, install from the user library, or export.
+4. Use the **Frigga → Modules** sidebar to create modules, scaffold components/systems, enable/disable, build, install bundled or user library modules, or export. Select a module to list its components, systems, services and source files (read from its `FRI_MODULE` block), and to delete a project or user library module.
 5. Run **Frigga: Attach Debugger to Editor**, set breakpoints in module sources, and press Play in the Editor.
 
 Build progress and other background work appear in the Editor bottom status bar (click the mini progress indicator to expand the task list).

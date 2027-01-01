@@ -920,6 +920,50 @@ bool ProjectScaffold::InstallModule(const std::filesystem::path &projectRoot,
     return SyncManagedModuleSubdirs(projectRoot, desc, error);
 }
 
+bool ProjectScaffold::DeleteModule(const std::filesystem::path &projectRoot,
+                                   ProjectDescriptor &desc, std::string_view moduleId,
+                                   std::string &error)
+{
+    const auto entry = std::ranges::find(desc.modules, moduleId, &ProjectModuleEntry::id);
+    if(entry == desc.modules.end())
+    {
+        error = "Unknown module: " + std::string(moduleId);
+        return false;
+    }
+    if(entry->IsGameplay())
+    {
+        error = "The gameplay module cannot be deleted";
+        return false;
+    }
+    // The id comes from frigga.project: never let it point outside Modules/.
+    const std::filesystem::path folder(moduleId);
+    if(folder.empty() || folder != folder.filename() || folder == "." || folder == "..")
+    {
+        error = "Invalid module id: " + std::string(moduleId);
+        return false;
+    }
+
+    ProjectDescriptor updated = desc;
+    std::erase_if(updated.modules,
+                  [&](const ProjectModuleEntry &module) { return module.id == moduleId; });
+    if(!SyncManagedModuleSubdirs(projectRoot, updated, error))
+    {
+        return false;
+    }
+
+    std::error_code ec;
+    std::filesystem::remove_all(projectRoot / ProjectDescriptor::ModulesDirName / folder, ec);
+    if(ec)
+    {
+        error = "Failed to delete the module folder: " + ec.message();
+        std::string ignored;
+        (void)SyncManagedModuleSubdirs(projectRoot, desc, ignored);
+        return false;
+    }
+    desc = std::move(updated);
+    return true;
+}
+
 ProjectScaffoldResult ProjectScaffold::Create(const std::filesystem::path &parentDir,
                                               const ProjectDescriptor &descIn, fg::Scene &scene)
 {

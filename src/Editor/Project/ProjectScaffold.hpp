@@ -85,6 +85,11 @@ class ProjectScaffold
     static bool InstallModule(const std::filesystem::path &projectRoot, ProjectDescriptor &desc,
                               const std::filesystem::path &sourceRoot, std::string &error);
 
+    /// Unregisters @p moduleId from @p desc and deletes Modules/<id>. The gameplay module is
+    /// refused. On failure @p desc is left unchanged.
+    static bool DeleteModule(const std::filesystem::path &projectRoot, ProjectDescriptor &desc,
+                             std::string_view moduleId, std::string &error);
+
     /// Rewrites the managed add_subdirectory block in the root CMakeLists.
     static bool SyncManagedModuleSubdirs(const std::filesystem::path &projectRoot,
                                          const ProjectDescriptor &desc, std::string &error);

@@ -2177,6 +2177,54 @@ bool ProjectSession::SaveDescriptor()
     return ProjectFile::Save(*mProjectFile, mDescriptor);
 }
 
+bool ProjectSession::DeleteModule(std::string_view moduleId)
+{
+    if(!canChangeProject()) return false;
+    if(!mProjectFile)
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = "No project open";
+        return false;
+    }
+    const auto root  = mProjectFile->parent_path();
+    const auto entry =
+        std::ranges::find(mDescriptor.modules, moduleId, &ProjectModuleEntry::id);
+    std::filesystem::path library;
+    if(entry != mDescriptor.modules.end())
+    {
+        library = moduleLibraryAbsolute(*entry);
+    }
+
+    const std::string id(moduleId);
+    std::string error;
+    if(!ProjectScaffold::DeleteModule(root, mDescriptor, id, error))
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = error;
+        return false;
+    }
+    if(!SaveDescriptor())
+    {
+        std::lock_guard lock(mMutex);
+        mLastError = "Failed to save frigga.project";
+        return false;
+    }
+    loadEnabledModules();
+    SyncEcsLayout();
+
+    // A module created later with the same id must not load this build.
+    const auto relative = library.lexically_relative(root);
+    if(!relative.empty() && *relative.begin() == "build")
+    {
+        std::error_code ec;
+        std::filesystem::remove(library, ec);
+    }
+
+    std::lock_guard lock(mMutex);
+    mStatusMessage = "Deleted module " + id;
+    return true;
+}
+
 bool ProjectSession::CreateModule(std::string name)
 {
     if(!canChangeProject()) return false;

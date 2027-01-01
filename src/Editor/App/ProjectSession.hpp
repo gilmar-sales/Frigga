@@ -225,6 +225,8 @@ class ProjectSession
     bool InstallModuleFrom(const std::filesystem::path &sourceRoot);
     bool ExportModule(std::string_view moduleId);
     bool SetModuleEnabled(std::string_view moduleId, bool enabled);
+    /// Removes the module and its sources from the project. Cannot be undone.
+    bool DeleteModule(std::string_view moduleId);
     bool SaveDescriptor();
     /// Name the published game shows in its window title. Empty falls back to the project name.
     bool SetGameTitle(std::string title);

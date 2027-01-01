@@ -277,6 +277,25 @@ std::vector<DiscoveredModule> ModuleCatalog::ScanBundled(const std::filesystem::
     return result;
 }
 
+bool ModuleCatalog::RemoveModuleTree(const std::filesystem::path &libraryDir,
+                                     const std::filesystem::path &moduleRoot, std::string &error)
+{
+    std::error_code ec;
+    if(!std::filesystem::equivalent(moduleRoot.parent_path(), libraryDir, ec) ||
+       !std::filesystem::exists(moduleRoot / ManifestFileName, ec))
+    {
+        error = "Not a module of this library: " + moduleRoot.string();
+        return false;
+    }
+    std::filesystem::remove_all(moduleRoot, ec);
+    if(ec)
+    {
+        error = "Failed to delete the module folder: " + ec.message();
+        return false;
+    }
+    return true;
+}
+
 bool ModuleCatalog::CopyModuleTree(const std::filesystem::path &from, const std::filesystem::path &to,
                                    std::string &error)
 {

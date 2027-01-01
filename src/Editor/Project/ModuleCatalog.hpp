@@ -39,6 +39,10 @@ class ModuleCatalog
         const std::filesystem::path &friggaSdk, const std::filesystem::path &friggaRoot,
         const std::filesystem::path &executableDir);
 
+    /// Deletes a module folder that sits directly inside @p libraryDir.
+    static bool RemoveModuleTree(const std::filesystem::path &libraryDir,
+                                 const std::filesystem::path &moduleRoot, std::string &error);
+
     static bool CopyModuleTree(const std::filesystem::path &from, const std::filesystem::path &to,
                                std::string &error);
 };
